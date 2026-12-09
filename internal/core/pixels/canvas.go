@@ -174,28 +174,6 @@ func (c *Canvas) SetColour(index uint8, colour RGB) bool {
 	return true
 }
 
-func (c *Canvas) SetKey(index uint8, key rune) bool {
-	if int(index) >= len(c.palette) || !ValidKey(key) {
-		return false
-	}
-	if c.palette[index].Key == key {
-		return true
-	}
-	if c.usedKeys()[key] {
-		return false
-	}
-	c.palette[index].Key = key
-	return true
-}
-
-func (c *Canvas) SetName(index uint8, name string) bool {
-	if int(index) >= len(c.palette) {
-		return false
-	}
-	c.palette[index].Name = cleanName(name)
-	return true
-}
-
 func (c *Canvas) transparentCount() int {
 	count := 0
 	for _, entry := range c.palette {

@@ -3,7 +3,7 @@ package sheet
 import (
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"mdoffice/internal/core/layout"
 )
 
 type sourceLayout struct {
@@ -76,7 +76,7 @@ func anchorOf(pad padding, align Alignment) anchoring {
 }
 
 func placed(text string, width int, anchor anchoring, minLeft, minRight int) string {
-	free := max(0, width-uniseg.StringWidth(text)-minLeft-minRight)
+	free := max(0, width-layout.TextWidth(text)-minLeft-minRight)
 	left, right := minLeft, minRight+free
 	switch anchor {
 	case anchorRight:
@@ -89,7 +89,7 @@ func placed(text string, width int, anchor anchoring, minLeft, minRight int) str
 }
 
 func minimums(old string, closed bool) (left, right int) {
-	width := uniseg.StringWidth(old)
+	width := layout.TextWidth(old)
 	pad := paddingOf(old)
 	if pad.blank {
 		left = min(1, width)
@@ -158,7 +158,7 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 			uniform = false
 			continue
 		}
-		if w := uniseg.StringWidth(texts[line]); width < 0 {
+		if w := layout.TextWidth(texts[line]); width < 0 {
 			width = w
 		} else if w != width {
 			uniform = false
@@ -181,7 +181,7 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 		}
 		changes = append(changes, change{line, s.cells[row][col]})
 		minLeft, minRight := minimums(texts[line], slots[line][col].closed)
-		needed = max(needed, uniseg.StringWidth(s.cells[row][col])+minLeft+minRight)
+		needed = max(needed, layout.TextWidth(s.cells[row][col])+minLeft+minRight)
 	}
 	realigned := s.aligns[col] != src.aligns[col]
 	if realigned {
@@ -202,7 +202,7 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 			replaced[line] = placed(strings.TrimSpace(old), needed, anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight)
 		}
 	} else if realigned {
-		replaced[1] = placedDelimiter(texts[1], s.aligns[col], uniseg.StringWidth(texts[1]))
+		replaced[1] = placedDelimiter(texts[1], s.aligns[col], layout.TextWidth(texts[1]))
 	}
 	for _, c := range changes {
 		old := texts[c.line]
@@ -218,9 +218,9 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 		case uniform:
 			replaced[c.line] = placed(c.text, max(needed, width), anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight)
 		default:
-			own := uniseg.StringWidth(c.text) + minLeft + minRight
-			if sharedWidth(texts, uniseg.StringWidth(old)) {
-				own = max(own, uniseg.StringWidth(old))
+			own := layout.TextWidth(c.text) + minLeft + minRight
+			if sharedWidth(texts, layout.TextWidth(old)) {
+				own = max(own, layout.TextWidth(old))
 			}
 			replaced[c.line] = placed(c.text, own, anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight)
 		}
@@ -231,7 +231,7 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 func sharedWidth(texts []string, width int) bool {
 	same := 0
 	for _, text := range texts {
-		if uniseg.StringWidth(text) == width {
+		if layout.TextWidth(text) == width {
 			same++
 		}
 	}

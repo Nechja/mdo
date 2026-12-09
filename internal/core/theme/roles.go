@@ -307,12 +307,6 @@ func Roles() []Role {
 	return out
 }
 
-func RoleNames() []string {
-	out := make([]string, roleCount)
-	copy(out, roleNames[:])
-	return out
-}
-
 func RoleByName(name string) (Role, bool) {
 	n := strings.ToLower(strings.TrimSpace(name))
 	n = strings.NewReplacer("_", "-", " ", "-").Replace(n)

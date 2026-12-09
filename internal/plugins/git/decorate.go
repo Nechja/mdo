@@ -5,7 +5,6 @@ import (
 
 	"context"
 	"mdoffice/internal/ui/draw"
-	"strings"
 	"time"
 
 	"mdoffice/internal/core/buffer"
@@ -193,8 +192,6 @@ func (p *Plugin) toggleBlame() {
 	}
 	p.h.Redraw()
 }
-
-func trimMessage(s string) string { return strings.TrimSpace(s) }
 
 func (conflictTag) PlainClick() bool { return true }
 

@@ -122,6 +122,17 @@ func TestUnclosedFenceTakesTheRest(t *testing.T) {
 	expectAbsent(t, got, "<h1", "<li>")
 }
 
+func TestTabIndentedFenceDoesNotClose(t *testing.T) {
+	got := fragment("```\nkept\n\t```\n# still code\n```\n# heading")
+	expectContains(t, got, "<code>kept\n\t```\n# still code</code>", "<h1")
+}
+
+func TestTildeFenceInfoMayContainBackticks(t *testing.T) {
+	got := fragment("~~~ js `odd`\nlet x\n~~~\n# after")
+	expectContains(t, got, `data-lang="js"`, "<h1")
+	expectAbsent(t, got, "<p>~~~")
+}
+
 func TestTablesShowComputedValuesAndAlignment(t *testing.T) {
 	got := fragment("| Month | Income | Costs | Net |\n|:------|-------:|:-----:|-----|\n| Jan | 1200 | 800 | =B2-C2 |\n| Feb | 1350 | 790 | =B3-C3 |\n| **Total** | | | =SUM(D2:D3) |\n")
 	expectContains(t, got,

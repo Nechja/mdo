@@ -91,11 +91,21 @@ func TestAutomaticVaultBackupsInAPlantedRepoRunNoConfiguredCommands(t *testing.T
 	if code := tm.WaitExit(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
+	committed := func() bool {
+		return strings.HasPrefix(s.git("log", "-1", "--format=%s"), "vault backup: ") && strings.Contains(s.git("cat-file", "-p", "HEAD:b.txt"), "changed for the quit commit")
+	}
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for !committed() {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("the quit commit never landed:\n%s", s.git("log", "--format=%s"))
+		}
+	}
 	if got := ran(); len(got) > 0 {
 		t.Fatalf("automatic backups ran repo-configured commands: %s", strings.Join(got, ", "))
-	}
-	if !strings.HasPrefix(s.git("log", "-1", "--format=%s"), "vault backup: ") || !strings.Contains(s.git("show", "HEAD:b.txt"), "changed for the quit commit") {
-		t.Fatalf("automatic backups did not commit:\n%s", s.git("log", "--format=%s"))
 	}
 }
 

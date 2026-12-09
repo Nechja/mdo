@@ -59,14 +59,6 @@ func (t *Theme) Style(r Role) Style {
 	return t.styles[r]
 }
 
-func (t *Theme) StyleByName(name string) (Style, bool) {
-	r, ok := RoleByName(name)
-	if !ok {
-		return Style{}, false
-	}
-	return t.styles[r], true
-}
-
 func (t *Theme) On(r, surface Role) Style {
 	s := t.Style(r)
 	if !s.BG.IsSet() {

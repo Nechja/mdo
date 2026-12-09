@@ -77,8 +77,8 @@ func (p *Plugin) Activate(h plugin.Host) {
 	}
 }
 
-func dotGitAbove(dir string) bool {
-	ceilings := filepath.SplitList(os.Getenv("GIT_CEILING_DIRECTORIES"))
+func dotGitAbove(dir, ceilingEnv string) bool {
+	ceilings := filepath.SplitList(ceilingEnv)
 	for {
 		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
 			return true
@@ -114,7 +114,7 @@ func (p *Plugin) discover(dir string) *repoState {
 		return r
 	}
 	p.dirs[dir] = nil
-	if !dotGitAbove(dir) {
+	if !dotGitAbove(dir, p.h.Getenv("GIT_CEILING_DIRECTORIES")) {
 		return nil
 	}
 	if !p.client.Available() {

@@ -74,17 +74,6 @@ func ZoomedSize(width, height, zoom int) (columns, rows int) {
 	return max(0, width) * zoom, (max(0, height)*zoom + 1) / 2
 }
 
-func CentredViewport(c *Canvas, columns, rows, zoom int) Viewport {
-	zoom = clampZoom(zoom)
-	visibleWidth, visibleHeight := columns/zoom, rows*2/zoom
-	return Viewport{
-		X:      floorDiv(c.width-visibleWidth, 2),
-		Y:      floorDiv(c.height-visibleHeight, 2),
-		Width:  columns,
-		Height: rows,
-	}
-}
-
 func CellToPixel(v Viewport, zoom, cellX, cellY int, half Half) Point {
 	zoom = clampZoom(zoom)
 	halfRow := 2 * cellY

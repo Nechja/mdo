@@ -68,20 +68,6 @@ func arrowAt(line string, i int) int {
 	return j - i
 }
 
-func closing(open byte) byte {
-	switch open {
-	case '[':
-		return ']'
-	case '(':
-		return ')'
-	case '{':
-		return '}'
-	case '>':
-		return ']'
-	}
-	return 0
-}
-
 func highlightLine(line string) []token {
 	var out []token
 	trimmed := strings.TrimLeft(line, " \t")

@@ -3,7 +3,8 @@ package layout
 import (
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"mdoffice/internal/core/buffer"
+	screen "mdoffice/internal/core/layout"
 )
 
 type Grapheme struct {
@@ -11,23 +12,18 @@ type Grapheme struct {
 	Width int
 }
 
-func Width(s string) int { return uniseg.StringWidth(s) }
+func Width(s string) int { return screen.TextWidth(s) }
 
 func Graphemes(s string) []Grapheme {
 	var out []Grapheme
-	state := -1
-	for s != "" {
-		var cluster string
-		var w int
-		cluster, s, w, state = uniseg.FirstGraphemeClusterInString(s, state)
+	buffer.EachCluster(s, func(start, end, w int) bool {
+		cluster := s[start:end]
 		if cluster == "\t" {
 			cluster, w = " ", 1
 		}
-		if w > 2 {
-			w = 2
-		}
-		out = append(out, Grapheme{Text: cluster, Width: w})
-	}
+		out = append(out, Grapheme{Text: cluster, Width: min(w, 2)})
+		return true
+	})
 	return out
 }
 

@@ -9,19 +9,3 @@ var defaultSkippedDirs = map[string]bool{
 }
 
 func SkippedByDefault(name string) bool { return defaultSkippedDirs[name] }
-
-var projectMarkers = []string{
-	".git", "go.mod", "go.work", "package.json", "Cargo.toml", "pyproject.toml", "setup.py", "setup.cfg",
-	"requirements.txt", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile",
-	"meson.build", "composer.json", "Gemfile", "mix.exs", "deno.json", "tsconfig.json", ".hg", "pubspec.yaml",
-	"Package.swift", "stack.yaml", "dune-project", "build.zig", "flake.nix",
-}
-
-func IsProjectMarker(name string) bool {
-	for _, m := range projectMarkers {
-		if m == name {
-			return true
-		}
-	}
-	return false
-}

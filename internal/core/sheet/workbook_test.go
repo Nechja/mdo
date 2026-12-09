@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -243,5 +244,19 @@ func TestRenamingASheetRewritesItsNameEverywhere(t *testing.T) {
 	}
 	if got := strings.Join(report.Lines(), "\n"); !strings.Contains(got, "| last | =facts!B4 |") || !strings.Contains(got, "| what | value |") {
 		t.Errorf("renaming re-padded the referring table:\n%s", got)
+	}
+}
+
+func TestFindTablesFollowsCommonMarkFences(t *testing.T) {
+	table := []string{"| a |", "|---|", "| 1 |"}
+	doc := slices.Concat(
+		[]string{"    ```"}, table,
+		[]string{"", "````", "```"}, table,
+		[]string{"\t````", "````", ""}, table,
+	)
+	got := FindTables(doc)
+	want := []TableSpan{{First: 1, End: 4}, {First: 13, End: 16}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

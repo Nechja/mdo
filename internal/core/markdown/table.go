@@ -3,7 +3,7 @@ package markdown
 import (
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"mdoffice/internal/core/layout"
 )
 
 type Align uint8
@@ -137,7 +137,7 @@ func (t *Table) widths() []int {
 	}
 	for _, r := range t.Rows {
 		for c, cell := range r {
-			w[c] = max(w[c], uniseg.StringWidth(cell))
+			w[c] = max(w[c], layout.TextWidth(cell))
 		}
 	}
 	return w
@@ -148,7 +148,7 @@ func (t *Table) formatRow(cells []string, w []int, want int) (text string, start
 	sb.WriteString(t.Prefix)
 	sb.WriteByte('|')
 	for c, cell := range cells {
-		pad := w[c] - uniseg.StringWidth(cell)
+		pad := w[c] - layout.TextWidth(cell)
 		left, right := 0, pad
 		switch t.Align[c] {
 		case AlignRight:

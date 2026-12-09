@@ -192,8 +192,6 @@ func (s *Sheet) SetAlignment(column int, alignment Alignment) error {
 	return nil
 }
 
-func (s *Sheet) MaxDecimals() int { return s.maxDecimals }
-
 func (s *Sheet) SetMaxDecimals(places int) { s.maxDecimals = places }
 
 func (s *Sheet) refsOf(indices []int) []Ref {

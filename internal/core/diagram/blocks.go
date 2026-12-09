@@ -6,8 +6,6 @@ const Language = "mermaid"
 
 type Block = fence.Block
 
-func IsFence(line string) bool { return fence.Opens(line, Language) }
-
 func FindBlocks(lines []string) []Block { return fence.FindBlocks(lines, Language) }
 
 func FenceEnd(lines []string, line int) (int, bool) { return fence.End(lines, line) }

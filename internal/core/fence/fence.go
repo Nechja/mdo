@@ -88,6 +88,22 @@ func FindBlocks(lines []string, language string) []Block {
 	return blocks
 }
 
+func Mask(lines []string) []bool {
+	inside := make([]bool, len(lines))
+	for i := 0; i < len(lines); i++ {
+		opening, ok := Parse(lines[i])
+		if !ok {
+			continue
+		}
+		end, _ := closing(lines, opening, i)
+		for j := i; j <= end; j++ {
+			inside[j] = true
+		}
+		i = end
+	}
+	return inside
+}
+
 func End(lines []string, line int) (int, bool) {
 	for i := 0; i < len(lines) && i <= line; i++ {
 		opening, ok := Parse(lines[i])

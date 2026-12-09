@@ -118,11 +118,6 @@ func groupedByCommas(s string) string {
 	return groupSpaces.Replace(s)
 }
 
-func parseNumber(s string) (float64, bool) {
-	a, ok := parseAmount(s)
-	return a.number, ok
-}
-
 func parseAmount(s string) (amount, bool) {
 	s, accounting := cutAccounting(s)
 	s, negative, signed := cutSign(s)

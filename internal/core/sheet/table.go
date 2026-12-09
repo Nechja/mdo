@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"mdoffice/internal/core/layout"
 )
 
 type Alignment uint8
@@ -156,7 +156,7 @@ func listMarkerEnd(line string, i int) (int, bool) {
 }
 
 func prefixWidth(prefix string) int {
-	return uniseg.StringWidth(strings.ReplaceAll(prefix, "\t", "    "))
+	return layout.TextWidth(strings.ReplaceAll(prefix, "\t", "    "))
 }
 
 func headerPrefix(header, delimiter string) int {
@@ -255,7 +255,7 @@ func (s *Sheet) columnWidths() []int {
 	}
 	for _, row := range s.cells {
 		for col, text := range row {
-			widths[col] = max(widths[col], uniseg.StringWidth(text))
+			widths[col] = max(widths[col], layout.TextWidth(text))
 		}
 	}
 	return widths
@@ -265,7 +265,7 @@ func (s *Sheet) formatRow(row []string, widths []int) string {
 	var b strings.Builder
 	b.WriteByte('|')
 	for col, text := range row {
-		padding := widths[col] - uniseg.StringWidth(text)
+		padding := widths[col] - layout.TextWidth(text)
 		left, right := 0, padding
 		switch s.aligns[col] {
 		case AlignRight:

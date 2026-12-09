@@ -315,3 +315,22 @@ func TestValueChoicesFollowWhatIsTyped(t *testing.T) {
 		t.Fatalf("transition names %v", got)
 	}
 }
+
+func TestFencedLinesFollowCommonMark(t *testing.T) {
+	cases := []struct {
+		name string
+		body []string
+		want []bool
+	}{
+		{"deep indent is text", []string{"    ```", "x"}, []bool{false, false}},
+		{"short closer stays inside", []string{"````", "```", "x", "````", "y"}, []bool{true, true, true, true, false}},
+		{"other marker stays inside", []string{"~~~", "```", "x", "~~~", "y"}, []bool{true, true, true, true, false}},
+		{"tab indented closer stays inside", []string{"```", "\t```", "x", "```", "y"}, []bool{true, true, true, true, false}},
+		{"closer with info stays inside", []string{"```", "``` go", "```", "y"}, []bool{true, true, true, false}},
+	}
+	for _, c := range cases {
+		if got := fencedLines(c.body); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}

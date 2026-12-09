@@ -170,22 +170,10 @@ func FromOKLCH(l, ch, h float64) Color {
 	return RGB(linearToSRGB(r), linearToSRGB(g), linearToSRGB(b))
 }
 
-func (c Color) WithLightness(l float64) Color {
-	_, ch, h := c.OKLCH()
-	return FromOKLCH(l, ch, h)
-}
-
-func (c Color) WithChroma(ch float64) Color {
-	l, _, h := c.OKLCH()
-	return FromOKLCH(l, ch, h)
-}
-
 func (c Color) Lighten(amount float64) Color {
 	l, ch, h := c.OKLCH()
 	return FromOKLCH(l+amount, ch, h)
 }
-
-func (c Color) Darken(amount float64) Color { return c.Lighten(-amount) }
 
 func (c Color) Mix(o Color, t float64) Color {
 	l1, a1, b1 := c.oklab()

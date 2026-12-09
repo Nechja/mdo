@@ -148,12 +148,26 @@ func (p *Plugin) cancel() {
 const (
 	saveCommitDelay = 3 * time.Second
 	quitDeadline    = 1800 * time.Millisecond
+	quitPoll        = 25 * time.Millisecond
 )
 
 func (p *Plugin) quitting(done func()) {
+	p.quitCommit(done, time.Now().Add(quitDeadline))
+}
+
+func (p *Plugin) quitCommit(done func(), until time.Time) {
 	r := p.vault
-	if !p.boolOption(optionAutoCommit, false) || r == nil || r.repo == nil || r.repo.Bare() || r.busy() {
+	if !p.boolOption(optionAutoCommit, false) || r == nil || r.repo == nil || r.repo.Bare() {
 		done()
+		return
+	}
+	left := time.Until(until)
+	if r.busy() {
+		if left <= 0 {
+			done()
+			return
+		}
+		p.h.After(quitPoll, func() { p.quitCommit(done, until) })
 		return
 	}
 	repo, now := p.automatic(r), p.now()
@@ -165,7 +179,7 @@ func (p *Plugin) quitting(done func()) {
 		}()
 		select {
 		case <-finished:
-		case <-time.After(quitDeadline):
+		case <-time.After(max(left, 0)):
 		}
 		return nil
 	}, func(any) { done() })

@@ -3,7 +3,8 @@ package imagecell
 import (
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/layout"
 )
 
 type frame struct{ tl, tr, bl, br, h, v, ellipsis string }
@@ -35,7 +36,7 @@ func Placeholder(alt, path string, cols, rows int, ascii bool) [][]Cell {
 	}
 	inner := 0
 	for _, l := range lines {
-		inner = max(inner, uniseg.StringWidth(l))
+		inner = max(inner, layout.TextWidth(l))
 	}
 	if rows < 3 || cols < 5 {
 		return [][]Cell{textCells(fitText(strings.Join(lines, " "), cols, f.ellipsis), cols)}
@@ -61,46 +62,36 @@ func border(left, fill, right string, inner int) []Cell {
 }
 
 func fitText(s string, width int, ellipsis string) string {
-	if uniseg.StringWidth(s) <= width {
+	if layout.TextWidth(s) <= width {
 		return s
 	}
-	ew := uniseg.StringWidth(ellipsis)
+	ew := layout.TextWidth(ellipsis)
 	if width <= ew {
 		return strings.Repeat(".", max(0, width))
 	}
-	var b strings.Builder
-	used := 0
-	state := -1
-	rest := s
-	for len(rest) > 0 {
-		var cluster string
-		var w int
-		cluster, rest, w, state = uniseg.FirstGraphemeClusterInString(rest, state)
+	used, cut := 0, 0
+	buffer.EachCluster(s, func(_, end, w int) bool {
 		if used+w > width-ew {
-			break
+			return false
 		}
-		b.WriteString(cluster)
-		used += w
-	}
-	return b.String() + ellipsis
+		used, cut = used+w, end
+		return true
+	})
+	return s[:cut] + ellipsis
 }
 
 func textCells(s string, width int) []Cell {
 	out := make([]Cell, 0, width)
-	state := -1
-	rest := s
-	for len(rest) > 0 && len(out) < width {
-		var cluster string
-		var w int
-		cluster, rest, w, state = uniseg.FirstGraphemeClusterInString(rest, state)
+	buffer.EachCluster(s, func(start, end, w int) bool {
 		if len(out)+w > width {
-			break
+			return false
 		}
-		out = append(out, Cell{Text: cluster})
+		out = append(out, Cell{Text: s[start:end]})
 		for range w - 1 {
 			out = append(out, Cell{})
 		}
-	}
+		return true
+	})
 	for len(out) < width {
 		out = append(out, Cell{Text: " "})
 	}

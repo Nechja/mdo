@@ -311,14 +311,6 @@ func (p *Plugin) flagChoices() []paletteChoice {
 	return choices
 }
 
-func hexList(colours []px.RGB) string {
-	parts := make([]string, len(colours))
-	for i, colour := range colours {
-		parts[i] = px.Hex(colour)
-	}
-	return strings.Join(parts, " ")
-}
-
 func (v *canvasView) popoverCorner(width, height int) (x, y int) {
 	strip := v.layout.palette
 	return v.screen.X + strip.W - width - 3, v.screen.Y + strip.Y - height - 2

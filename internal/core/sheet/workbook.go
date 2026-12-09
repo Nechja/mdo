@@ -3,6 +3,8 @@ package sheet
 import (
 	"sort"
 	"strings"
+
+	"mdoffice/internal/core/fence"
 )
 
 type TableSpan struct {
@@ -24,32 +26,14 @@ func sheetNameComment(line string) (string, bool) {
 	return name, name != ""
 }
 
-func fenceMarker(line string) string {
-	trimmed := strings.TrimLeft(line, " ")
-	for _, marker := range []string{"```", "~~~"} {
-		if strings.HasPrefix(trimmed, marker) {
-			return marker
-		}
-	}
-	return ""
-}
-
 func FindTables(lines []string) []TableSpan {
 	var spans []TableSpan
-	fence := ""
+	fenced := fence.Mask(lines)
 	pendingName := ""
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
-		if marker := fenceMarker(line); marker != "" && (fence == "" || fence == marker) {
-			if fence == "" {
-				fence = marker
-			} else {
-				fence = ""
-			}
+		if fenced[i] {
 			pendingName = ""
-			continue
-		}
-		if fence != "" {
 			continue
 		}
 		if name, ok := sheetNameComment(line); ok {

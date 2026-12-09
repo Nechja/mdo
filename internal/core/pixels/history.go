@@ -140,8 +140,6 @@ func (e *Editor) HistoryBytes() int { return e.historyBytes }
 
 func (e *Editor) UndoDepth() int { return len(e.undo) }
 
-func (e *Editor) RedoDepth() int { return len(e.redo) }
-
 func (e *Editor) CanUndo() bool { return len(e.undo) > 0 || e.depth > 0 }
 
 func (e *Editor) CanRedo() bool { return len(e.redo) > 0 && e.depth == 0 }

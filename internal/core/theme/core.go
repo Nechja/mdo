@@ -234,8 +234,6 @@ func (l look) spec(dark bool) Spec {
 	}
 }
 
-func Collections() []string { return append([]string(nil), collectionOrder...) }
-
 func CollectionOf(t *Theme) string {
 	if t.Collection == "" {
 		return CollectionMine
