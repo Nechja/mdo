@@ -88,19 +88,21 @@ func (p *slideParser) finish() {
 }
 
 func kindTitle(b Block) string {
-	switch b.Kind {
-	case BlockCode:
+	switch {
+	case Diagram(b):
+		return "Diagram"
+	case b.Kind == BlockCode:
 		if b.Lang != "" {
 			return "Code (" + b.Lang + ")"
 		}
 		return "Code"
-	case BlockTable:
+	case b.Kind == BlockTable:
 		return "Table"
-	case BlockImage:
+	case b.Kind == BlockImage:
 		return "Image"
-	case BlockPixels:
+	case b.Kind == BlockPixels:
 		return "Drawing"
-	case BlockMath:
+	case b.Kind == BlockMath:
 		return "Formula"
 	}
 	return ""

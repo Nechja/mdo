@@ -181,15 +181,19 @@ func (p *Plugin) fetchBase(ds *docState) {
 			p.h.Redraw()
 			return
 		}
-		ds.base = gitstate.SplitText(data)
-		ds.tracked = !ds.base.Binary
-		ds.baseLines = comparable(ds.base.Lines, ds.base.FinalNewline)
-		ds.version = 0
-		p.diff(ds)
+		p.setBase(ds, data)
 		if gen != r.baseGen {
 			p.fetchBase(ds)
 		}
 	})
+}
+
+func (p *Plugin) setBase(ds *docState, data []byte) {
+	ds.base = gitstate.SplitText(data)
+	ds.tracked = !ds.base.Binary
+	ds.baseLines = comparable(ds.base.Lines, ds.base.FinalNewline)
+	ds.version = 0
+	p.diff(ds)
 }
 
 func snapshot(b *buffer.Buffer) []string {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"mdoffice/internal/core/trust"
 	"path"
+	"strings"
 	"time"
 
 	"mdoffice/internal/core/gitstate"
@@ -170,12 +171,12 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 		p.h.After(quitPoll, func() { p.quitCommit(done, until) })
 		return
 	}
-	repo, now := p.automatic(r), p.now()
+	repo, now, scope := p.automatic(r), p.now(), p.vaultScope(r)
 	p.h.Go(func() any {
 		finished := make(chan struct{})
 		go func() {
 			defer close(finished)
-			_ = commitVault(context.Background(), repo, now)
+			_ = commitVault(context.Background(), repo, now, scope)
 		}()
 		select {
 		case <-finished:
@@ -185,22 +186,48 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 	}, func(any) { done() })
 }
 
-func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time) error {
+func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope string) error {
 	s, err := repo.Status(ctx)
 	if err != nil {
 		return err
 	}
-	if s.Dirty() == 0 {
+	changed := inScope(s.Entries, scope)
+	if len(changed) == 0 {
 		return errNothing
 	}
 	if len(s.Conflicts()) > 0 || repo.OperationInProgress() {
 		return errUnfinished
 	}
-	if err := repo.StageAll(ctx); err != nil {
+	if s.Branch.Detached {
+		return errDetached
+	}
+	if scope == "" {
+		if err := repo.StageAll(ctx); err != nil {
+			return err
+		}
+		_, err = repo.Commit(ctx, gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, changed)})
 		return err
 	}
-	_, err = repo.Commit(ctx, gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, s.Entries)})
+	if err := repo.Stage(ctx, scope); err != nil {
+		return err
+	}
+	_, err = repo.Commit(ctx, gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, changed), Paths: []string{scope}})
 	return err
+}
+
+func inScope(entries []gitstate.Entry, scope string) []gitstate.Entry {
+	var out []gitstate.Entry
+	for _, e := range entries {
+		if e.Kind != gitstate.Ignored && (scope == "" || strings.HasPrefix(e.Path, scope+"/")) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (p *Plugin) vaultScope(r *repoState) string {
+	rel, _ := r.repo.Rel(p.h.VaultRoot())
+	return rel
 }
 
 type autoCommit struct {
@@ -249,14 +276,14 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		p.auto.noteSave(p)
 		return
 	}
-	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
+	repo, now, push, scope := r.repo, p.now(), p.boolOption(optionPushAfter, false), p.vaultScope(r)
 	if quiet {
 		repo = p.automatic(r)
 	} else {
 		p.saveRepoDocs(r)
 	}
 	r.run("Committing vault…", localTimeout, func(ctx context.Context) error {
-		return commitVault(ctx, repo, now)
+		return commitVault(ctx, repo, now, scope)
 	}, func(err error) {
 		switch {
 		case err == errNothing:
@@ -265,6 +292,8 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 			}
 		case err == errUnfinished:
 			p.h.Toast(plugin.ToastWarn, "Vault not committed: finish or abort the merge, rebase or cherry-pick first.")
+		case err == errDetached:
+			p.h.Toast(plugin.ToastWarn, "Vault not committed: HEAD is detached. Switch to a branch first.")
 		case err != nil:
 			p.fail(r, "commit", err)
 		default:
@@ -283,6 +312,7 @@ func (s sentinel) Error() string { return string(s) }
 const (
 	errNothing    = sentinel("nothing to commit")
 	errUnfinished = sentinel("a merge, rebase or cherry-pick is in progress")
+	errDetached   = sentinel("HEAD is detached")
 )
 
 func (p *Plugin) automatic(r *repoState) gitstate.Repo {

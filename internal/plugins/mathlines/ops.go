@@ -351,7 +351,7 @@ func (g *gridView) insertRow(below bool) {
 		return
 	}
 	insert := g.set.book.InsertRow
-	if aggregatesRowsAbove(g.sh, at) && !aggregatesRowsAbove(g.sh, at-1) {
+	if g.sh.AggregatesRowsAbove(at) && !g.sh.AggregatesRowsAbove(at-1) {
 		insert = g.set.book.ExtendRows
 	}
 	var err error
@@ -472,7 +472,7 @@ func (g *gridView) moveColumn(delta int) {
 }
 
 func (g *gridView) sortBy(descending bool) {
-	first, last := sortableRows(g.sh)
+	first, last := g.sh.SortableRows()
 	if last <= first {
 		g.p.h.SetStatusMessage("Nothing to sort")
 		return

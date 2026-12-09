@@ -484,11 +484,17 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 	if err != nil || info.IsDir() || d.disk.sameStat(info) {
 		return false
 	}
-	data, info, err := w.readDocumentFile(d.path)
-	if err != nil {
+	data, read, err := w.readDocumentFile(d.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		w.noteDeletedOnDisk(d)
 		return false
 	}
-	seen := snapshotOf(data, info)
+	if err != nil {
+		d.disk = diskSnapshot{exists: true, size: info.Size(), modTime: info.ModTime()}
+		d.externallyChanged, d.autosaveHeld, d.divergedFromDisk = true, true, true
+		return true
+	}
+	seen := snapshotOf(data, read)
 	if d.disk.exists && seen.hash == d.disk.hash {
 		d.disk = seen
 		return false
@@ -500,7 +506,7 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 	}
 	if !d.Modified() && !held {
 		d.load(data)
-		w.indexNote(d.path, data, info)
+		w.indexNote(d.path, data, read)
 		return false
 	}
 	d.externallyChanged = true

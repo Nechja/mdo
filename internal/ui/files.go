@@ -723,7 +723,10 @@ func (m *Model) promptExternalChange(d *app.Document) {
 }
 
 func (m *Model) externalChangeMessage(d *app.Document) string {
-	if !d.Buffer().Modified() && m.viewHoldsAnEdit(d) {
+	if !d.Buffer().Modified() && !m.viewHoldsAnEdit(d) {
+		return d.Name() + " was changed by another program and can no longer be opened here."
+	}
+	if !d.Buffer().Modified() {
 		return d.Name() + " was changed by another program while you were in the middle of an edit here that is not in the document yet."
 	}
 	return d.Name() + " was changed by another program, and you have unsaved changes here."
@@ -919,12 +922,13 @@ func (m *Model) columnToByte(doc *app.Document, line, column int) int {
 	return buffer.GraphemeToCol(doc.Buffer().Line(line), column-1)
 }
 
+func (m *Model) isFile(path string) bool {
+	info, err := m.opts.FS.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
 func (m *Model) restoreSession() {
-	exists := func(path string) bool {
-		info, err := m.opts.FS.Stat(path)
-		return err == nil && !info.IsDir()
-	}
-	tabs, active := app.RestoreTabs(m.session, m.sessionKey(), exists)
+	tabs, active := app.RestoreTabs(m.session, m.sessionKey(), m.isFile)
 	for _, snap := range tabs {
 		doc, err := m.workspace.Open(snap.Path)
 		if err != nil {
@@ -1031,8 +1035,9 @@ func (m *Model) restoreRecoveries(offers []recoveryOffer) {
 
 func (m *Model) restoreUntitledRecoveries() {
 	restored := 0
+	var vanished []string
 	for _, r := range m.workspace.Recoveries() {
-		if r.OriginalPath != "" || r.Vault != "" && r.Vault != m.workspace.Root() {
+		if r.Vault != "" && r.Vault != m.workspace.Root() || r.OriginalPath != "" && (m.isFile(r.OriginalPath) || m.workspace.Find(r.OriginalPath) != nil) {
 			continue
 		}
 		doc := m.workspace.New("")
@@ -1042,8 +1047,15 @@ func (m *Model) restoreUntitledRecoveries() {
 		}
 		m.addDocTab(doc)
 		restored++
+		if r.OriginalPath != "" {
+			vanished = append(vanished, m.workspace.Rel(r.OriginalPath))
+		}
 	}
-	if restored > 0 {
+	switch {
+	case len(vanished) > 0:
+		m.activateTab(len(m.tabs) - 1)
+		m.toast(plugin.ToastWarn, "Restored unsaved changes to "+strings.Join(vanished, ", ")+" as untitled: the file is no longer on disk")
+	case restored > 0:
 		m.activateTab(len(m.tabs) - 1)
 		m.toast(plugin.ToastInfo, "Restored unsaved documents from the last session")
 	}

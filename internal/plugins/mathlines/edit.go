@@ -145,10 +145,10 @@ func (g *gridView) rowBlank(row int) bool {
 func (g *gridView) growBelow(row int) bool {
 	next := row + 1
 	switch {
-	case g.rowBlank(row), aggregatesRowsAbove(g.sh, row):
+	case g.rowBlank(row), g.sh.AggregatesRowsAbove(row):
 		return false
 	case next == g.sh.Rows():
-	case aggregatesRowsAbove(g.sh, next) && row >= 1:
+	case g.sh.AggregatesRowsAbove(next) && row >= 1:
 	default:
 		return false
 	}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
@@ -78,7 +79,7 @@ func (p *Plugin) snapshot(doc plugin.Document, f format) job {
 	linkExt := p.linkExtension()
 	j.opts = Options{
 		Name: j.name, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64),
-		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc), Picture: p.pictureCheck(doc, j.notes), WebPicture: func() { j.notes.web = true },
+		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc), Picture: p.pictureCheck(doc, j.notes), Locate: p.locator(doc), WebPicture: func() { j.notes.web = true },
 	}
 	return j
 }
@@ -172,6 +173,37 @@ func (p *Plugin) pictureCheck(doc plugin.Document, notes *pictureNotes) func(hre
 			return false
 		}
 		return true
+	}
+}
+
+func (p *Plugin) locator(doc plugin.Document) func(href string, wiki bool) string {
+	dir, root, fsys := filepath.FromSlash(p.documentDir(doc)), p.h.VaultRoot(), p.h.FS()
+	return func(href string, wiki bool) string {
+		if urlScheme(href) != "" || strings.HasPrefix(href, "#") || strings.HasPrefix(href, "//") {
+			return href
+		}
+		cut := strings.IndexAny(href, "?#")
+		if cut < 0 {
+			cut = len(href)
+		}
+		file, suffix := href[:cut], href[cut:]
+		if decoded, err := url.PathUnescape(file); err == nil {
+			file = decoded
+		}
+		if file == "" {
+			return href
+		}
+		for i, candidate := range mdlink.PictureCandidates(dir, root, filepath.FromSlash(file), wiki) {
+			if _, err := fsys.Stat(candidate); err != nil {
+				continue
+			}
+			rel, err := filepath.Rel(dir, candidate)
+			if i == 0 || err != nil {
+				return href
+			}
+			return escapePath(filepath.ToSlash(rel)) + suffix
+		}
+		return href
 	}
 }
 

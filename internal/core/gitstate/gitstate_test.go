@@ -323,3 +323,30 @@ func TestAgo(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitTextRoundTripsAnyMixOfLineEndings(t *testing.T) {
+	rng := rand.New(rand.NewSource(6))
+	for range 3000 {
+		var b strings.Builder
+		for range rng.Intn(6) {
+			b.WriteString([]string{"a", "b", ""}[rng.Intn(3)])
+			b.WriteString([]string{"\n", "\r\n"}[rng.Intn(2)])
+		}
+		if rng.Intn(2) == 0 {
+			b.WriteString("tail")
+		}
+		in := b.String()
+		if got := string(SplitText([]byte(in)).Bytes()); got != in {
+			t.Fatalf("round trip of %q gave %q", in, got)
+		}
+	}
+}
+
+func TestStagingAHunkKeepsUntouchedLineEndings(t *testing.T) {
+	base := SplitText([]byte("one\r\ntwo\nthree\r\nfour"))
+	h := DiffLines(base.Lines, []string{"one", "TWO", "three", "four"})[0]
+	staged := Text{Lines: StageHunk(base.Lines, []string{"one", "TWO", "three", "four"}, h), CRLF: base.CRLF, CRs: StageHunk(base.CRs, []bool{true, true, true, true}, h)}
+	if got := string(staged.Bytes()); got != "one\r\nTWO\r\nthree\r\nfour" {
+		t.Fatalf("got %q", got)
+	}
+}

@@ -1,6 +1,7 @@
 package code
 
 import (
+	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -56,7 +57,7 @@ func (ix *index) with(fn func(files []string)) {
 	root := ix.p.h.VaultRoot()
 	fsys := ix.p.h.FS()
 	ceilings := ignore.Ceilings(ix.p.h.Getenv("HOME"), ix.p.h.Getenv("GIT_CEILING_DIRECTORIES"))
-	src := cc.WalkSource{ReadDir: fsys.ReadDir, ReadFile: fsys.ReadFile, Stop: ix.stop.Load, Ceilings: ceilings}
+	src := cc.WalkSource{ReadDir: fsys.ReadDir, ReadFile: fsys.ReadFile, Stop: ix.stop.Load, Real: filepath.EvalSymlinks, Ceilings: ceilings}
 	plugin.Async(ix.p.h, func() (cc.WalkResult, error) {
 		return cc.WalkProject(root, src, cc.WalkLimits{}), nil
 	}, func(r cc.WalkResult, _ error) {

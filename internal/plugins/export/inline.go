@@ -1,6 +1,7 @@
 package export
 
 import (
+	"path"
 	"regexp"
 	"strings"
 	"unicode"
@@ -82,7 +83,7 @@ func (p *parser) inlineAt(s string, i int, b *spanBuilder) int {
 		return p.paired(rest, "==", spanMark, b)
 	case '!':
 		if strings.HasPrefix(rest, "![[") {
-			if n := p.wikilink(rest[1:], b); n > 0 {
+			if n := p.wikilink(rest[1:], true, b); n > 0 {
 				return n + 1
 			}
 		}
@@ -91,7 +92,7 @@ func (p *parser) inlineAt(s string, i int, b *spanBuilder) int {
 		}
 	case '[':
 		if strings.HasPrefix(rest, "[[") {
-			return p.wikilink(rest, b)
+			return p.wikilink(rest, false, b)
 		}
 		if strings.HasPrefix(rest, "[^") {
 			if n := p.footnoteRef(rest, b); n > 0 {
@@ -288,7 +289,7 @@ func (p *parser) paired(rest, marker string, kind spanKind, b *spanBuilder) int 
 	return end + 2*len(marker)
 }
 
-func (p *parser) wikilink(rest string, b *spanBuilder) int {
+func (p *parser) wikilink(rest string, embed bool, b *spanBuilder) int {
 	end := strings.Index(rest, "]]")
 	if end < 0 || strings.Contains(rest[:end], "\n") {
 		return 0
@@ -305,6 +306,10 @@ func (p *parser) wikilink(rest string, b *spanBuilder) int {
 		} else if heading != "" {
 			label = heading
 		}
+	}
+	if embed && heading == "" && isPictureFile(target) {
+		p.picture(label, escapePath(target), "", true, b)
+		return end + 2
 	}
 	out := span{kind: spanWiki, text: label, broken: true}
 	if target == "" && heading != "" {
@@ -385,11 +390,7 @@ func (p *parser) link(rest string, image bool, b *spanBuilder) int {
 	label := rest[1:labelEnd]
 	consumed := labelEnd + 1 + destEnd + 1
 	if image {
-		refused := p.opts.Picture != nil && urlScheme(href) == "" && !strings.HasPrefix(href, "#") && !p.opts.Picture(href)
-		if p.opts.WebPicture != nil && safeurl.Remote(href) {
-			p.opts.WebPicture()
-		}
-		b.add(span{kind: spanImage, text: plainText(p.inline(label)), href: p.rebased(href, true), title: title, broken: refused})
+		p.picture(plainText(p.inline(label)), href, title, false, b)
 		return consumed + 1
 	}
 	local, missing := p.localHref(href)
@@ -398,6 +399,17 @@ func (p *parser) link(rest string, image bool, b *spanBuilder) int {
 	}
 	b.add(span{kind: spanLink, href: local, title: title, children: p.inline(label), broken: missing})
 	return consumed
+}
+
+func (p *parser) picture(alt, href, title string, wiki bool, b *spanBuilder) {
+	if p.opts.Locate != nil {
+		href = p.opts.Locate(href, wiki)
+	}
+	refused := p.opts.Picture != nil && urlScheme(href) == "" && !strings.HasPrefix(href, "#") && !p.opts.Picture(href)
+	if p.opts.WebPicture != nil && safeurl.Remote(href) {
+		p.opts.WebPicture()
+	}
+	b.add(span{kind: spanImage, text: alt, href: p.rebased(href, true), title: title, broken: refused})
 }
 
 func (p *parser) localHref(href string) (local string, missing bool) {
@@ -425,6 +437,14 @@ func (p *parser) rebased(href string, image bool) string {
 		return href
 	}
 	return p.opts.Rebase(href, image)
+}
+
+func isPictureFile(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".png", ".jpg", ".jpeg", ".gif":
+		return true
+	}
+	return false
 }
 
 func isRelativeFile(href string) bool {

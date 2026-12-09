@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/imagecell"
+	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
 )
@@ -40,14 +41,21 @@ func (p *Plugin) picturePath(dir, source string) string {
 	if u, err := url.PathUnescape(source); err == nil {
 		source = u
 	}
-	source = strings.TrimPrefix(source, "file://")
-	if filepath.IsAbs(source) {
-		return filepath.Clean(source)
-	}
+	source = filepath.FromSlash(strings.TrimPrefix(source, "file://"))
+	root := p.h.VaultRoot()
 	if dir == "" {
-		dir = p.h.VaultRoot()
+		dir = root
 	}
-	return filepath.Join(dir, filepath.FromSlash(source))
+	return p.firstExisting(mdlink.PictureCandidates(dir, root, source, false))
+}
+
+func (p *Plugin) firstExisting(paths []string) string {
+	for _, path := range paths {
+		if _, err := p.h.FS().Stat(path); err == nil {
+			return path
+		}
+	}
+	return paths[0]
 }
 
 type pictureState struct {

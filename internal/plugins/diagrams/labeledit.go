@@ -70,7 +70,9 @@ func (v *diagramView) commitEditor() {
 		return
 	}
 	if e.recreate != nil && label != "" && v.doc.Buffer().Undo() {
-		v.change("Added "+label, e.recreate(label))
+		if v.change("Added "+label, e.recreate(label)) {
+			v.selectOnly(e.target)
+		}
 		return
 	}
 	switch e.target.kind {

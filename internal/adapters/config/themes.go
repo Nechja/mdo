@@ -207,7 +207,37 @@ func (s *Store) SaveTheme(def theme.Definition) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return unwritable(filepath.Join(s.paths.ThemesDir(), id+".toml"), writeAtomic(filepath.Join(s.paths.ThemesDir(), id+".toml"), buf.Bytes(), 0o644))
+	target := filepath.Join(s.paths.ThemesDir(), id+".toml")
+	if err := writeAtomic(target, buf.Bytes(), 0o644); err != nil {
+		return unwritable(target, err)
+	}
+	s.removeOtherThemeFiles(id, target)
+	return nil
+}
+
+func (s *Store) removeOtherThemeFiles(id, keep string) error {
+	kept, keptErr := os.Stat(keep)
+	files, _ := filepath.Glob(filepath.Join(s.paths.ThemesDir(), "*.toml"))
+	for _, path := range files {
+		if info, err := os.Stat(path); path == keep || keptErr == nil && err == nil && os.SameFile(info, kept) {
+			continue
+		}
+		tree, _, err := readTree(path)
+		if err != nil {
+			continue
+		}
+		declared, _ := tree["id"].(string)
+		if strings.TrimSpace(declared) == "" {
+			declared = strings.TrimSuffix(filepath.Base(path), ".toml")
+		}
+		if theme.NormalizeID(declared) != id {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) DeleteTheme(id string) error {
@@ -217,9 +247,9 @@ func (s *Store) DeleteTheme(id string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err := os.Remove(filepath.Join(s.paths.ThemesDir(), id+".toml"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+	target := filepath.Join(s.paths.ThemesDir(), id+".toml")
+	if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	return err
+	return s.removeOtherThemeFiles(id, target)
 }

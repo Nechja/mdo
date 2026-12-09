@@ -76,6 +76,8 @@ func mentionsNewline(pattern string) bool {
 
 func (q *Query) Multiline() bool { return q.multiline }
 
+func (q *Query) Groups() int { return q.re.NumSubexp() }
+
 func hasUpper(pattern string, isRegex bool) bool {
 	escaped := false
 	for _, r := range pattern {

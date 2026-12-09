@@ -205,9 +205,7 @@ func (p *Plugin) showReferences(q symbolQuery) {
 			return
 		}
 		r.running = false
-		for _, g := range groups {
-			r.list.add(g)
-		}
+		r.list.add(groups...)
 		r.list.selected = r.list.firstHit()
 		r.list.reveal = true
 		r.status = plural(r.list.total, "reference") + " in " + plural(len(r.list.groups), "file") + " (" + how + ")"

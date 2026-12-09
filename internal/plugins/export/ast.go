@@ -116,5 +116,6 @@ type Options struct {
 	Missing    func(file string) bool
 	Rebase     func(href string, image bool) string
 	Picture    func(href string) bool
+	Locate     func(href string, wiki bool) string
 	WebPicture func()
 }

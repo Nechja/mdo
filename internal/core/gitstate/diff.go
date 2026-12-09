@@ -236,8 +236,8 @@ func NextHunk(hunks []Hunk, line int, forward bool) (int, bool) {
 	return len(hunks) - 1, true
 }
 
-func StageHunk(index, current []string, h Hunk) []string {
-	out := make([]string, 0, len(index)-h.OldCount+h.NewCount)
+func StageHunk[T any](index, current []T, h Hunk) []T {
+	out := make([]T, 0, len(index)-h.OldCount+h.NewCount)
 	out = append(out, index[:h.OldStart]...)
 	out = append(out, current[h.NewStart:h.NewStart+h.NewCount]...)
 	return append(out, index[h.OldStart+h.OldCount:]...)

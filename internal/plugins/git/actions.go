@@ -121,9 +121,11 @@ func (p *Plugin) discardAll() {
 }
 
 func (p *Plugin) discardEntries(r *repoState, entries []gitstate.Entry) {
-	var tracked, untracked []string
+	var tracked, untracked, nested []string
 	for _, e := range entries {
 		switch {
+		case e.Untracked() && strings.HasSuffix(e.Path, "/"):
+			nested = append(nested, e.Path)
 		case e.Untracked():
 			untracked = append(untracked, e.Path)
 		case e.Unstaged():
@@ -131,14 +133,18 @@ func (p *Plugin) discardEntries(r *repoState, entries []gitstate.Entry) {
 		}
 	}
 	if len(tracked)+len(untracked) == 0 {
+		if len(nested) > 0 {
+			p.h.Toast(plugin.ToastInfo, nested[0]+" is a separate git repository, so it is never deleted from here.")
+			return
+		}
 		p.h.Toast(plugin.ToastInfo, "Only staged changes here: unstage them first to discard.")
 		return
 	}
 	title, message := "Discard Changes", ""
 	switch {
-	case len(entries) == 1 && len(untracked) == 1:
+	case len(tracked)+len(untracked) == 1 && len(untracked) == 1:
 		message = "Delete the untracked file " + untracked[0] + "? This cannot be undone."
-	case len(entries) == 1:
+	case len(tracked)+len(untracked) == 1:
 		message = "Discard your changes to " + tracked[0] + "? This cannot be undone."
 	default:
 		message = "Discard changes in " + plural(len(tracked)+len(untracked), "file") + "? Untracked files are deleted. This cannot be undone."
@@ -402,27 +408,52 @@ func revertEdit(b *buffer.Buffer, base gitstate.Text, h gitstate.Hunk) buffer.Ed
 	return buffer.Edit{Range: buffer.Range{Start: buffer.Pos{Line: prev, Col: len(b.Line(prev))}, End: b.End()}, Text: text}
 }
 
-func stagedContent(base gitstate.Text, b *buffer.Buffer, h gitstate.Hunk) []byte {
-	lines, final := plainLines(gitstate.StageHunk(comparable(base.Lines, base.FinalNewline), contentLines(b), h))
-	return gitstate.Text{Lines: lines, CRLF: base.CRLF, FinalNewline: final}.Bytes()
+func stagedContent(base gitstate.Text, cur []string, h gitstate.Hunk) []byte {
+	lines, final := plainLines(gitstate.StageHunk(comparable(base.Lines, base.FinalNewline), cur, h))
+	staged := gitstate.Text{Lines: lines, CRLF: base.CRLF, FinalNewline: final}
+	if base.CRs != nil {
+		added := make([]bool, len(cur))
+		for i := range added {
+			added[i] = base.CRLF
+		}
+		staged.CRs = gitstate.StageHunk(base.CRs, added, h)
+	}
+	return staged.Bytes()
 }
 
+const errAlreadyStaged = sentinel("already staged")
+
 func (p *Plugin) stageAt(d plugin.Document, line int) {
-	ds, h, ok := p.hunkFor(d, line)
+	ds, _, ok := p.hunkFor(d, line)
 	if !ok {
 		return
 	}
-	content := stagedContent(ds.base, d.Buffer(), h)
+	cur := contentLines(d.Buffer())
 	repo, rel, r := ds.repo.repo, ds.rel, ds.repo
+	var staged []byte
 	r.run("Staging change…", localTimeout, func(ctx context.Context) error {
-		return repo.WriteIndex(ctx, rel, content)
-	}, func(err error) {
+		data, err := repo.Show(ctx, "", rel)
 		if err != nil {
-			p.fail(r, "update-index", err)
-			return
+			return err
 		}
-		r.stamp = ""
-		p.h.SetStatusMessage("Staged the change")
+		base := gitstate.SplitText(data)
+		h, ok := hunkAtLine(gitstate.DiffLines(comparable(base.Lines, base.FinalNewline), cur), line)
+		if !ok {
+			return errAlreadyStaged
+		}
+		staged = stagedContent(base, cur, h)
+		return repo.WriteIndex(ctx, rel, staged)
+	}, func(err error) {
+		switch {
+		case err == errAlreadyStaged:
+			p.h.SetStatusMessage("This change is already staged")
+		case err != nil:
+			p.fail(r, "update-index", err)
+		default:
+			r.stamp = ""
+			p.setBase(ds, staged)
+			p.h.SetStatusMessage("Staged the change")
+		}
 	})
 }
 

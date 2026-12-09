@@ -310,15 +310,9 @@ func (l library) planImport(path string) (importPlan, error) {
 	if err != nil {
 		return importPlan{}, fileProblem(err, filepath.Base(path), "read")
 	}
-	var head struct {
-		ID string `toml:"id"`
-	}
-	if err := toml.Unmarshal(data, &head); err != nil {
+	id, err := declaredID(data, path)
+	if err != nil {
 		return importPlan{}, fmt.Errorf("%s is not valid TOML: %s", filepath.Base(path), firstLine(err.Error()))
-	}
-	id := theme.NormalizeID(head.ID)
-	if id == "" {
-		id = theme.NormalizeID(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
 	}
 	switch {
 	case id == "":
@@ -327,6 +321,44 @@ func (l library) planImport(path string) (importPlan, error) {
 		return importPlan{}, fmt.Errorf("%s is a built-in theme; change the id in the file", id)
 	}
 	return importPlan{id: id, data: data, replaces: l.exists(id)}, nil
+}
+
+func declaredID(data []byte, path string) (string, error) {
+	var head struct {
+		ID string `toml:"id"`
+	}
+	if err := toml.Unmarshal(data, &head); err != nil {
+		return "", err
+	}
+	if id := theme.NormalizeID(head.ID); id != "" {
+		return id, nil
+	}
+	return theme.NormalizeID(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))), nil
+}
+
+func (l library) removeOtherFilesDefining(id, keep string) {
+	fs := l.h.FS()
+	entries, err := fs.ReadDir(l.themesDir())
+	if err != nil {
+		return
+	}
+	kept, keptErr := fs.Stat(keep)
+	for _, e := range entries {
+		file := l.themesDir() + "/" + e.Name()
+		if file == keep || e.IsDir() || filepath.Ext(e.Name()) != ".toml" {
+			continue
+		}
+		if info, err := fs.Stat(file); err == nil && keptErr == nil && os.SameFile(info, kept) {
+			continue
+		}
+		data, err := fs.ReadFile(file)
+		if err != nil {
+			continue
+		}
+		if other, err := declaredID(data, file); err == nil && other == id {
+			fs.Remove(file)
+		}
+	}
 }
 
 func (l library) runImport(plan importPlan) (*theme.Theme, []string, error) {
@@ -362,6 +394,7 @@ func (l library) runImport(plan importPlan) (*theme.Theme, []string, error) {
 			restore()
 			return nil, nil, err
 		}
+		l.removeOtherFilesDefining(plan.id, target)
 		return t, notes, nil
 	}
 	restore()

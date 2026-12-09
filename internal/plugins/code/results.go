@@ -62,9 +62,11 @@ func (l *resultList) reset() {
 	*l = resultList{selected: -1}
 }
 
-func (l *resultList) add(g fileGroup) {
-	l.groups = append(l.groups, g)
-	l.total += len(g.matches)
+func (l *resultList) add(groups ...fileGroup) {
+	for _, g := range groups {
+		l.groups = append(l.groups, g)
+		l.total += len(g.matches)
+	}
 	l.rebuild()
 }
 
@@ -87,18 +89,15 @@ func (l *resultList) rebuild() {
 		}
 		emitted := map[int]bool{}
 		for mi, m := range g.matches {
-			for _, ln := range sortedKeys(g.before, m.line) {
-				if !shown[ln] && !emitted[ln] {
+			for _, ln := range keysBefore(g.before, m.line, shown) {
+				if !emitted[ln] {
 					emitted[ln] = true
 					l.rows = append(l.rows, listRow{kind: rowContext, group: gi, match: -1, line: ln, text: g.before[ln]})
 				}
 			}
 			emitted[m.line] = true
 			l.rows = append(l.rows, listRow{kind: rowHit, group: gi, match: mi, line: m.line, text: m.text})
-			for _, ln := range afterKeys(g.after, m.line) {
-				if shown[ln] {
-					break
-				}
+			for _, ln := range keysAfter(g.after, m.line, shown) {
 				if !emitted[ln] {
 					emitted[ln] = true
 					l.rows = append(l.rows, listRow{kind: rowContext, group: gi, match: -1, line: ln, text: g.after[ln]})
@@ -118,25 +117,30 @@ func (l *resultList) rebuild() {
 	}
 }
 
-func sortedKeys(m map[int]string, below int) []int {
-	var out []int
-	for ln := below - 1; ln >= 0; ln-- {
-		if _, ok := m[ln]; !ok {
+func keysBefore(m map[int]string, below int, stop map[int]bool) []int {
+	from := below
+	for from > 0 && !stop[from-1] {
+		if _, ok := m[from-1]; !ok {
 			break
 		}
-		out = append([]int{ln}, out...)
+		from--
+	}
+	out := make([]int, 0, below-from)
+	for ln := from; ln < below; ln++ {
+		out = append(out, ln)
 	}
 	return out
 }
 
-func afterKeys(m map[int]string, above int) []int {
+func keysAfter(m map[int]string, above int, stop map[int]bool) []int {
 	var out []int
-	for ln := above + 1; ; ln++ {
+	for ln := above + 1; !stop[ln]; ln++ {
 		if _, ok := m[ln]; !ok {
-			return out
+			break
 		}
 		out = append(out, ln)
 	}
+	return out
 }
 
 func (l *resultList) firstHit() int {

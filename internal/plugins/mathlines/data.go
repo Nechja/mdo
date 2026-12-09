@@ -141,33 +141,6 @@ func tsvField(cell string) string {
 	return `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
 }
 
-func aggregatesRowsAbove(sh *sheet.Sheet, row int) bool {
-	for col := 0; col < sh.Columns(); col++ {
-		ref := sheet.Ref{Col: col, Row: row}
-		if !sh.IsFormula(ref) {
-			continue
-		}
-		rows := map[int]struct{}{}
-		for _, precedent := range sh.Precedents(ref) {
-			if precedent.Row != row && precedent.Row > 0 {
-				rows[precedent.Row] = struct{}{}
-			}
-		}
-		if len(rows) >= 2 {
-			return true
-		}
-	}
-	return false
-}
-
-func sortableRows(sh *sheet.Sheet) (first, last int) {
-	last = sh.Rows() - 1
-	for last > 1 && aggregatesRowsAbove(sh, last) {
-		last--
-	}
-	return 1, last
-}
-
 type selectionStats struct {
 	count   int
 	numbers int

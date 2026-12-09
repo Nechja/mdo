@@ -59,7 +59,7 @@ func TestStagingEveryHunkReproducesTheBuffer(t *testing.T) {
 			if len(hunks) == 0 {
 				break
 			}
-			base = gitstate.SplitText(stagedContent(base, b, hunks[rng.Intn(len(hunks))]))
+			base = gitstate.SplitText(stagedContent(base, contentLines(b), hunks[rng.Intn(len(hunks))]))
 		}
 		if got := string(base.Bytes()); got != cur {
 			t.Fatalf("base %q cur %q: index became %q", old, cur, got)
@@ -70,7 +70,7 @@ func TestStagingEveryHunkReproducesTheBuffer(t *testing.T) {
 func TestStagingKeepsCRLFIndex(t *testing.T) {
 	base := gitstate.SplitText([]byte("a\r\nb\r\nc\r\n"))
 	b := buffer.NewFromBytes([]byte("a\r\nB\r\nc\r\n"), buffer.Options{})
-	got := string(stagedContent(base, b, hunksOf(base, b)[0]))
+	got := string(stagedContent(base, contentLines(b), hunksOf(base, b)[0]))
 	if got != "a\r\nB\r\nc\r\n" {
 		t.Fatalf("%q", got)
 	}

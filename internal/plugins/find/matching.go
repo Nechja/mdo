@@ -3,6 +3,7 @@ package find
 import (
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -168,7 +169,7 @@ func containsRange(matches []buffer.Range, r buffer.Range) bool {
 
 var groupReference = regexp.MustCompile(`\$\$|\$(\d+)`)
 
-func replacementTemplate(text string, regex bool) string {
+func replacementTemplate(text string, regex bool, groups int) string {
 	if !regex {
 		return text
 	}
@@ -176,9 +177,19 @@ func replacementTemplate(text string, regex bool) string {
 		if ref == "$$" {
 			return ref
 		}
-		return "${" + ref[1:] + "}"
+		digits := ref[1:]
+		group := len(digits)
+		for group > 1 && !existingGroup(digits[:group], groups) {
+			group--
+		}
+		return "${" + digits[:group] + "}" + digits[group:]
 	})
 	return unescapeReplacement(text)
+}
+
+func existingGroup(digits string, groups int) bool {
+	n, err := strconv.Atoi(digits)
+	return err == nil && n <= groups
 }
 
 func unescapeReplacement(text string) string {

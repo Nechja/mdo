@@ -12,6 +12,7 @@ type WalkSource struct {
 	ReadDir  func(dir string) ([]fs.FileInfo, error)
 	ReadFile func(path string) ([]byte, error)
 	Stop     func() bool
+	Real     func(dir string) (string, error)
 	Ceilings []string
 }
 
@@ -41,7 +42,7 @@ func WalkProject(root string, src WalkSource, limits WalkLimits) WalkResult {
 	}
 	root = strings.TrimRight(root, "/")
 	top := ignore.RepoTop(root, src.ReadFile, src.Ceilings)
-	w := walker{root: root, src: src, limits: limits, ignore: ignore.NewTree(root, top, src.ReadFile)}
+	w := walker{root: root, src: src, limits: limits, ignore: ignore.NewTree(root, top, src.ReadFile), seen: map[string]bool{}}
 	w.dir("", 0)
 	slices.Sort(w.out.Files)
 	return w.out
@@ -52,6 +53,7 @@ type walker struct {
 	src    WalkSource
 	limits WalkLimits
 	ignore *ignore.Tree
+	seen   map[string]bool
 	out    WalkResult
 }
 
@@ -72,8 +74,23 @@ func (w *walker) stopped() bool {
 	return w.out.Stopped
 }
 
+func (w *walker) visited(rel string) bool {
+	if w.src.Real == nil {
+		return false
+	}
+	real, err := w.src.Real(w.abs(rel))
+	if err != nil {
+		return false
+	}
+	if w.seen[real] {
+		return true
+	}
+	w.seen[real] = true
+	return false
+}
+
 func (w *walker) dir(rel string, depth int) {
-	if depth > w.limits.Depth || w.stopped() {
+	if depth > w.limits.Depth || w.stopped() || w.visited(rel) {
 		return
 	}
 	entries, err := w.src.ReadDir(w.abs(rel))

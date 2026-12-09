@@ -39,6 +39,11 @@ func pipesIn(s string) []int {
 	}
 }
 
+func InterruptsTable(line string) bool {
+	at := bodyStart(line)
+	return at < len(line) && breaksTable(line, at)
+}
+
 func bodyStart(line string) int {
 	return skipBlanks(line, splitLine(line).quoteEnd)
 }
@@ -67,7 +72,10 @@ func TableAt(src Source, line int) (*Table, bool) {
 	if line < 0 || line >= n {
 		return nil, false
 	}
-	isRow := func(i int) bool { return len(pipesIn(src.Line(i))) > 0 }
+	isRow := func(i int) bool {
+		l := src.Line(i)
+		return len(pipesIn(l)) > 0 && !InterruptsTable(l)
+	}
 	if !isRow(line) {
 		return nil, false
 	}

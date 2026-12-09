@@ -382,10 +382,7 @@ func (s *Sheet) SortRows(column int, descending bool) error {
 	return s.SortRowRange(column, descending, 1, len(s.cells)-1)
 }
 
-func (s *Sheet) SortRowRange(column int, descending bool, first, last int) error {
-	if column < 0 || column >= s.columns || first < 1 || last >= len(s.cells) || first > last {
-		return ErrOutOfRange
-	}
+func (s *Sheet) SortOrder(column int, descending bool, first, last int) []int {
 	order := make([]int, 0, last-first+1)
 	for row := first; row <= last; row++ {
 		order = append(order, row)
@@ -393,6 +390,41 @@ func (s *Sheet) SortRowRange(column int, descending bool, first, last int) error
 	sort.SliceStable(order, func(i, j int) bool {
 		return sortsBefore(s.values[order[i]*s.columns+column], s.values[order[j]*s.columns+column], descending)
 	})
+	return order
+}
+
+func (s *Sheet) AggregatesRowsAbove(row int) bool {
+	for col := 0; col < s.columns; col++ {
+		ref := Ref{Col: col, Row: row}
+		if !s.IsFormula(ref) {
+			continue
+		}
+		rows := map[int]struct{}{}
+		for _, precedent := range s.Precedents(ref) {
+			if precedent.Row != row && precedent.Row > 0 {
+				rows[precedent.Row] = struct{}{}
+			}
+		}
+		if len(rows) >= 2 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Sheet) SortableRows() (first, last int) {
+	last = len(s.cells) - 1
+	for last > 1 && s.AggregatesRowsAbove(last) {
+		last--
+	}
+	return 1, last
+}
+
+func (s *Sheet) SortRowRange(column int, descending bool, first, last int) error {
+	if column < 0 || column >= s.columns || first < 1 || last >= len(s.cells) || first > last {
+		return ErrOutOfRange
+	}
+	order := s.SortOrder(column, descending, first, last)
 	if sort.IntsAreSorted(order) {
 		return nil
 	}

@@ -356,6 +356,11 @@ func (f *FS) Walk(root string, fn func(path string, info fs.FileInfo) error) err
 			}
 		}
 		err = w.dir(start, top, name, 0)
+		for err == nil && len(w.linked) > 0 {
+			next := w.linked[0]
+			w.linked = w.linked[1:]
+			err = w.dir(next.full, "", next.name, next.depth)
+		}
 	}
 	if err == fs.SkipAll || err == fs.SkipDir {
 		return nil
@@ -375,7 +380,13 @@ type walker struct {
 	follow  bool
 	seen    map[string]struct{}
 	outside int
+	linked  []linkedDir
 	fn      func(string, fs.FileInfo) error
+}
+
+type linkedDir struct {
+	full, name string
+	depth      int
 }
 
 func (w *walker) admit(real, dir string) bool {
@@ -433,11 +444,11 @@ func (w *walker) dir(dir, real, name string, depth int) error {
 			if strings.HasPrefix(nm, ".") {
 				continue
 			}
-			childReal := ""
-			if !linked {
-				childReal = filepath.Join(real, nm)
+			if linked {
+				w.linked = append(w.linked, linkedDir{full: full, name: child, depth: depth + 1})
+				continue
 			}
-			if err := w.dir(full, childReal, child, depth+1); err != nil {
+			if err := w.dir(full, filepath.Join(real, nm), child, depth+1); err != nil {
 				return err
 			}
 		case regular(info):

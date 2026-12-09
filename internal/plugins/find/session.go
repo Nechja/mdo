@@ -334,7 +334,11 @@ func (p *Plugin) replacement() string {
 	text := p.bar.replace.Value()
 	p.lastReplace = text
 	p.replaceHistory.add(text)
-	return replacementTemplate(text, p.flags.regex)
+	groups := 0
+	if p.s.query != nil {
+		groups = p.s.query.Groups()
+	}
+	return replacementTemplate(text, p.flags.regex, groups)
 }
 
 func (p *Plugin) replaceCurrent() {

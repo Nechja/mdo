@@ -49,7 +49,7 @@ func FindTables(lines []string) []TableSpan {
 		}
 		end := i + 2
 		marker := headerPrefix(line, lines[i+1])
-		for end < len(lines) && continuesTable(line, marker, lines[end]) && strings.Contains(lines[end], "|") {
+		for end < len(lines) && continuesTable(line, marker, lines[end]) && strings.Contains(lines[end], "|") && !markdown.InterruptsTable(lines[end]) {
 			end++
 		}
 		spans = append(spans, TableSpan{Name: pendingName, First: i, End: end})

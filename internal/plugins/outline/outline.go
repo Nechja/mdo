@@ -135,6 +135,10 @@ func (p *Plugin) jump(index int) {
 	if d == nil || index < 0 || index >= len(p.headings) {
 		return
 	}
+	shown := len(p.headings)
+	if len(p.freshHeadings(d)) != shown {
+		return
+	}
 	if p.h.ActiveViewID(d) != "" {
 		p.h.CloseView(d)
 	}

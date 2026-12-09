@@ -104,15 +104,5 @@ func (p *Plugin) absolute(path string) string {
 }
 
 func candidates(noteDir, vaultRoot string, r ref) []string {
-	target := filepath.FromSlash(mdlink.DecodeDest(r.target))
-	if filepath.IsAbs(target) {
-		return []string{target, filepath.Join(vaultRoot, target)}
-	}
-	out := []string{filepath.Join(noteDir, target), filepath.Join(vaultRoot, target)}
-	if r.wiki {
-		for _, dir := range []string{"assets", "attachments", "images"} {
-			out = append(out, filepath.Join(noteDir, dir, target), filepath.Join(vaultRoot, dir, target))
-		}
-	}
-	return out
+	return mdlink.PictureCandidates(noteDir, vaultRoot, filepath.FromSlash(mdlink.DecodeDest(r.target)), r.wiki)
 }

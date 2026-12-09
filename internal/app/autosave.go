@@ -98,7 +98,7 @@ func (w *Workspace) changedSince(p string, expected diskSnapshot) bool {
 	}
 	data, info, err := w.readDocumentFile(p)
 	if err != nil {
-		return false
+		return true
 	}
 	return snapshotOf(data, info).hash != expected.hash
 }

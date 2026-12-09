@@ -137,13 +137,13 @@ func TestReplacementTemplateDelimitsNumberedGroups(t *testing.T) {
 		{"$1x", false, "$1x"},
 	}
 	for _, c := range cases {
-		if got := replacementTemplate(c.text, c.regex); got != c.want {
+		if got := replacementTemplate(c.text, c.regex, 99); got != c.want {
 			t.Errorf("replacementTemplate(%q, %v) = %q, want %q", c.text, c.regex, got, c.want)
 		}
 	}
 	b := bufferOf("john smith")
 	q := compiled(t, `(\w+) (\w+)`, buffer.FindOptions{Regex: true})
-	b.ReplaceAll(q, replacementTemplate("$2x $1", true))
+	b.ReplaceAll(q, replacementTemplate("$2x $1", true, 2))
 	if b.Text() != "smithx john" {
 		t.Fatalf("replaced to %q", b.Text())
 	}
@@ -223,6 +223,25 @@ func TestCounterText(t *testing.T) {
 	for _, c := range cases {
 		if got, failed := c.s.counter(); got != c.want || failed != c.failed {
 			t.Errorf("counter = %q (failed %v), want %q (failed %v)", got, failed, c.want, c.failed)
+		}
+	}
+}
+
+func TestQC6ReplacementGroupsFollowedByDigitsUseTheLongestExistingGroup(t *testing.T) {
+	cases := []struct {
+		text   string
+		groups int
+		want   string
+	}{
+		{"$10", 1, "${1}0"},
+		{"$10", 10, "${10}"},
+		{"$123", 12, "${12}3"},
+		{"$3", 1, "${3}"},
+		{"$$10", 1, "$$10"},
+	}
+	for _, c := range cases {
+		if got := replacementTemplate(c.text, true, c.groups); got != c.want {
+			t.Errorf("replacementTemplate(%q, groups=%d) = %q, want %q", c.text, c.groups, got, c.want)
 		}
 	}
 }

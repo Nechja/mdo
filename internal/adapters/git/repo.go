@@ -199,7 +199,7 @@ func (r *Repo) WriteIndex(ctx context.Context, path string, content []byte) erro
 type CommitOptions = gitstate.CommitOptions
 
 func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
-	args := []string{"commit", "--cleanup=strip", "-F", "-"}
+	args := []string{"commit", "--cleanup=whitespace", "-F", "-"}
 	if o.Amend {
 		args = append(args, "--amend")
 	}
@@ -208,6 +208,9 @@ func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
 	}
 	if r.untrusted {
 		args = append(args, "--no-gpg-sign", "--no-verify")
+	}
+	if len(o.Paths) > 0 {
+		args = pathArgs(args, o.Paths)
 	}
 	out, err := r.write(ctx, call{dir: r.Root, args: args, stdin: []byte(o.Message), retry: true})
 	if err != nil {

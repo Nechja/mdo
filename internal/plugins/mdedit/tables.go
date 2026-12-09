@@ -8,6 +8,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/sheet"
 	"mdoffice/internal/plugin"
 )
 
@@ -325,10 +326,14 @@ func (p *Plugin) tableCommand(id, title string, action tableAction) {
 		cur := b.Cursor()
 		row, col := t.Locate(cur.Line, cur.Col)
 		offset := cellOffset(b.Line(cur.Line), col, cur.Col)
+		before := cloneRows(t.Rows)
 		newRow, newCol, ok := action(t, row, col)
 		if !ok {
 			p.h.Toast(plugin.ToastWarn, title+" is not possible here")
 			return
+		}
+		if edit := tableSheetEdits[id]; edit != nil {
+			keepFormulas(t, before, decimalComma(b), func(sh *sheet.Sheet) error { return edit(sh, row, col, newRow, newCol) })
 		}
 		p.commitTable(d, t, newRow, newCol, false)
 		if newRow == row && newCol == col {
@@ -445,6 +450,9 @@ func cellLess(a, b string) bool {
 func sortRows(t *markdown.Table, row, col int, descending bool) int {
 	if len(t.Rows) < 3 {
 		return row
+	}
+	if moved, ok := sortSheetRows(t, row, col, descending); ok {
+		return moved
 	}
 	body := t.Rows[1:]
 	var current []string

@@ -235,9 +235,9 @@ func TestSortableRowsKeepTotalsInPlace(t *testing.T) {
 		{[]string{"| a | =B2 |"}, 1, 1},
 	}
 	for _, c := range cases {
-		first, last := sortableRows(sheetOf(t, append(append([]string{}, head...), c.rows...)...))
+		first, last := sheetOf(t, append(append([]string{}, head...), c.rows...)...).SortableRows()
 		if first != c.first || last != c.last {
-			t.Errorf("sortableRows(%q) = %d, %d; want %d, %d", c.rows, first, last, c.first, c.last)
+			t.Errorf("SortableRows(%q) = %d, %d; want %d, %d", c.rows, first, last, c.first, c.last)
 		}
 	}
 }

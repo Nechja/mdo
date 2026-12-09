@@ -209,9 +209,7 @@ func (p *Plugin) acceptSearch(job *searchJob, b searchBatch) {
 		return
 	}
 	for _, ready := range job.arrive(b) {
-		for _, g := range ready.groups {
-			r.list.add(g)
-		}
+		r.list.add(ready.groups...)
 	}
 	if r.list.selected < 0 && r.list.total > 0 {
 		r.list.selected = r.list.firstHit()

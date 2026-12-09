@@ -190,6 +190,9 @@ func (p *Plugin) recentFilesMenu() []plugin.MenuItem {
 		if len(items) == 10 {
 			break
 		}
+		if info, err := p.h.FS().Stat(file); err != nil || info.IsDir() {
+			continue
+		}
 		target := file
 		items = append(items, plugin.ActionItem(p.h.RelPath(file), func() {
 			_, err := p.h.OpenDocument(target)

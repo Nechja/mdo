@@ -460,7 +460,11 @@ func modulo(_ Environment, args []Argument) Value {
 	if divisor == 0 {
 		return Failure(ErrorDivisionByZero)
 	}
-	return Number(roundSignificant(dividend - divisor*math.Floor(dividend/divisor)))
+	remainder := math.Mod(dividend, divisor)
+	if remainder != 0 && (remainder < 0) != (divisor < 0) {
+		remainder += divisor
+	}
+	return Number(roundSignificant(remainder))
 }
 
 func choose(_ Environment, args []Argument) Value {

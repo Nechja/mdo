@@ -12,6 +12,7 @@ type Text struct {
 	CRLF         bool
 	FinalNewline bool
 	Binary       bool
+	CRs          []bool
 }
 
 const binarySniff = 8000
@@ -33,14 +34,19 @@ func SplitText(data []byte) Text {
 		s = s[:len(s)-1]
 	}
 	t.Lines = strings.Split(s, "\n")
+	crs := make([]bool, len(t.Lines))
 	crlf := 0
 	for i, l := range t.Lines {
 		if strings.HasSuffix(l, "\r") {
 			t.Lines[i] = l[:len(l)-1]
+			crs[i] = true
 			crlf++
 		}
 	}
 	t.CRLF = crlf > 0 && crlf*2 >= len(t.Lines)
+	if crlf > 0 && crlf < len(t.Lines) {
+		t.CRs = crs
+	}
 	return t
 }
 
@@ -52,7 +58,13 @@ func (t Text) Bytes() []byte {
 	var b strings.Builder
 	for i, l := range t.Lines {
 		b.WriteString(l)
-		if i < len(t.Lines)-1 || t.FinalNewline {
+		switch {
+		case i == len(t.Lines)-1 && !t.FinalNewline:
+		case i < len(t.CRs) && t.CRs[i]:
+			b.WriteString("\r\n")
+		case i < len(t.CRs):
+			b.WriteString("\n")
+		default:
 			b.WriteString(eol)
 		}
 	}

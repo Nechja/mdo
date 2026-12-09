@@ -191,6 +191,11 @@ func (w *Workspace) rebindDocuments(oldPath, newPath string) {
 			continue
 		}
 		d.path = newPath + d.path[len(oldPath):]
+		if stale := d.recoveryFile; stale != "" {
+			if file, ok := w.writeRecoveryFor(d); ok && file != stale {
+				w.discardRecoveryFile(stale)
+			}
+		}
 		d.detectLanguage()
 		w.emitDoc(DocRenamed, d)
 	}

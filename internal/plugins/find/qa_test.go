@@ -20,7 +20,7 @@ func TestReplacementEscapesOnlyApplyInRegexMode(t *testing.T) {
 		{`a\nb`, false, `a\nb`},
 	}
 	for _, c := range cases {
-		if got := replacementTemplate(c.text, c.regex); got != c.want {
+		if got := replacementTemplate(c.text, c.regex, 99); got != c.want {
 			t.Errorf("replacementTemplate(%q, regex=%v) = %q, want %q", c.text, c.regex, got, c.want)
 		}
 	}
@@ -48,7 +48,7 @@ func TestPreserveCaseFollowsTheMatchedText(t *testing.T) {
 
 func TestExpanderExpandsGroupsPerMatchAndKeepsCase(t *testing.T) {
 	b := bufferOf("Color colors COLOR\ncolor")
-	x, err := newExpander(`col(o)r`, flags{regex: true}, replacementTemplate(`col$1ur`, true), true)
+	x, err := newExpander(`col(o)r`, flags{regex: true}, replacementTemplate(`col$1ur`, true, 1), true)
 	if err != nil {
 		t.Fatal(err)
 	}
