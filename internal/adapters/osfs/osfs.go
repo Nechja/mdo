@@ -328,12 +328,14 @@ type walker struct {
 	fn      func(string, fs.FileInfo) error
 }
 
-func (w *walker) admit(real, name string) bool {
+func (w *walker) admit(real, dir string) bool {
 	if within(real, w.top) {
 		return true
 	}
 	if !w.follow {
-		w.fs.noteOutside(name)
+		if rel, err := filepath.Rel(w.fs.root, dir); err == nil && within(dir, w.fs.root) {
+			w.fs.noteOutside(filepath.ToSlash(rel))
+		}
 		return false
 	}
 	root := filepath.VolumeName(real) + string(filepath.Separator)
@@ -345,7 +347,7 @@ func (w *walker) dir(dir, name string, depth int) error {
 		return nil
 	}
 	real, err := filepath.EvalSymlinks(dir)
-	if err != nil || !w.admit(real, name) {
+	if err != nil || !w.admit(real, dir) {
 		return nil
 	}
 	if _, dup := w.seen[real]; dup {
