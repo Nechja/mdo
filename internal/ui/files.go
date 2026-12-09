@@ -606,6 +606,25 @@ func (m *Model) applySettings() {
 	m.docks[plugin.DockLeft].visible = m.settings.Sidebar.Visible
 	m.docks[plugin.DockLeft].size = m.settings.Sidebar.Width
 	m.applyKeybindings()
+	if f, ok := m.opts.FS.(outsideLinkFollower); ok && f.FollowOutsideLinks(m.settings.Vault.FollowOutsideSymlinks) {
+		m.queue(m.scanVaultCmd())
+	}
+}
+
+type outsideLinkFollower interface {
+	FollowOutsideLinks(on bool) bool
+	OutsideLinks() []string
+}
+
+func (m *Model) hintOutsideLinks() {
+	f, ok := m.opts.FS.(outsideLinkFollower)
+	if !ok || m.outsideHinted || m.settings.Vault.FollowOutsideSymlinks {
+		return
+	}
+	if links := f.OutsideLinks(); len(links) > 0 {
+		m.outsideHinted = true
+		m.setStatus("Linked folder " + terminalSafe(links[0]) + " is outside the vault and isn't indexed (Preferences ▸ Vault)")
+	}
 }
 
 func (m *Model) setTheme(id string, persist bool) error {

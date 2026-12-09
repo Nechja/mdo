@@ -342,9 +342,9 @@ func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, 
 	if _, _, _, err := imagecell.DecodeConfig(bytes.NewReader(data)); err != nil {
 		return "", false, errNotPicture
 	}
-	root := vaultfile.Root(p.h.VaultRoot(), d.Path())
+	vault := p.h.VaultRoot()
 	dir := filepath.Join(p.noteDir(d), assetsFolder)
-	if err := vaultfile.Target(root, filepath.Join(dir, filepath.Base(from))); errors.Is(err, vaultfile.ErrOutside) {
+	if err := vaultfile.Check(p.h.CheckDerivedWrite, vault, filepath.Join(dir, filepath.Base(from))); err != nil {
 		return "", false, errAssetsOutside
 	}
 	if err := src.MkdirAll(dir); err != nil {
@@ -359,11 +359,8 @@ func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, 
 			candidate = stem + "-" + strconv.Itoa(i) + ext
 		}
 		target = filepath.Join(dir, candidate)
-		if err := vaultfile.Target(root, target); err != nil {
-			if errors.Is(err, vaultfile.ErrOutside) {
-				return "", false, errAssetsOutside
-			}
-			continue
+		if err := vaultfile.Check(p.h.CheckDerivedWrite, vault, target); err != nil {
+			return "", false, errAssetsOutside
 		}
 		existing, err := src.ReadFile(target)
 		switch {

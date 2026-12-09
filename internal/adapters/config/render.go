@@ -67,6 +67,7 @@ var layout = []section{
 	{"vault", "", []entry{
 		{"root", "Folder of notes opened when mdo starts without a path."},
 		{"ignore", "Glob patterns (relative to the vault) left out of the note index."},
+		{"follow_outside_symlinks", "Index folders linked from outside the vault. Writes stay inside the vault."},
 	}},
 	{"notes", "", []entry{
 		{"folder", "Where new notes are created, relative to the vault. Empty = vault root."},

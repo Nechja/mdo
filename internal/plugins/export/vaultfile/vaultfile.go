@@ -108,6 +108,25 @@ func Target(root, path string) error {
 	return nil
 }
 
+func Lexical(root, path string) bool {
+	if root == "" {
+		return false
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	base, err := filepath.Abs(root)
+	return err == nil && inside(base, abs)
+}
+
+func Check(check func(string) error, vault, path string) error {
+	if Lexical(vault, path) {
+		return check(path)
+	}
+	return Target(filepath.Dir(path), path)
+}
+
 func IsLink(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode()&fs.ModeSymlink != 0

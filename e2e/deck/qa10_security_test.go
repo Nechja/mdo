@@ -49,7 +49,7 @@ func TestQA10ExportRefusesALinkedTargetAndAsksBeforeReplacingAForeignFile(t *tes
 	}
 	tm.WaitFor("## Hello")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Not exporting to talk.html: it is a symbolic")
+	tm.WaitFor("Not exporting to talk.html: that path leads")
 	if got := harness.ReadFile(t, filepath.Join(outside, "bashrc")); got != "export PATH=keep-me\n" {
 		t.Fatalf("the export wrote through the link: %q", got)
 	}

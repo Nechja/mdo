@@ -268,7 +268,7 @@ func (p *Plugin) problem(value string, j job) string {
 	if info, err := p.h.FS().Stat(target); err == nil && info.IsDir() {
 		return "That is a folder; add a file name"
 	}
-	if vaultfile.IsLink(target) {
+	if vaultfile.IsLink(target) || vaultfile.Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
 		return "That file is a link to somewhere else; pick another name"
 	}
 	if info, err := p.h.FS().Stat(filepath.Dir(target)); err != nil || !info.IsDir() {
@@ -373,6 +373,10 @@ func rebaser(fromDir, toDir string, absoluteImages bool) func(string, bool) stri
 }
 
 func (p *Plugin) write(j job, target string) {
+	if vaultfile.IsLink(target) || vaultfile.Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
+		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.display(target)+": that path leads outside the vault")
+		return
+	}
 	j = j.placedAt(target)
 	fsys := p.h.FS()
 	done := p.h.Busy("Exporting " + filepath.Base(target))

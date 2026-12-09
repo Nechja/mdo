@@ -70,8 +70,8 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
 	target := exportPath(d.Path(), ext)
 	root := vaultfile.Root(p.h.VaultRoot(), d.Path())
-	if err := vaultfile.Target(root, target); err != nil {
-		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": it is "+err.Error())
+	if err := p.checkWrite(target); err != nil {
+		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": "+reason(err))
 		return
 	}
 	write := func() { p.writeSlides(lines, th, name, target, root, st.dir, format, encode) }
@@ -88,6 +88,18 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 		return
 	}
 	write()
+}
+
+func (p *Plugin) checkWrite(target string) error {
+	return vaultfile.Check(p.h.CheckDerivedWrite, p.h.VaultRoot(), target)
+}
+
+func reason(err error) string {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		err = pathErr.Err
+	}
+	return err.Error()
 }
 
 func (p *Plugin) ownExport(target string) bool {
@@ -107,7 +119,7 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 	refused := 0
 	embed := p.embedder(root, dir, &refused)
 	plugin.Async(p.h, func() (int, error) {
-		if err := vaultfile.Target(root, target); err != nil {
+		if err := p.checkWrite(target); err != nil {
 			return 0, err
 		}
 		deck := slide.Parse(lines)

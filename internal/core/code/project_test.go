@@ -246,3 +246,41 @@ func paths(cs []Candidate) []string {
 	}
 	return out
 }
+
+func TestManyDoubleStarsMatchInLinearTime(t *testing.T) {
+	pattern := strings.Split(strings.Repeat("**/", 24)+"nomatch", "/")
+	segments := strings.Split("a/b/c/d/e/f/g/h/i", "/")
+	began := time.Now()
+	if globSegments(pattern, segments) {
+		t.Fatal("nomatch matched")
+	}
+	if took := time.Since(began); took > time.Millisecond {
+		t.Fatalf("24 double stars against 9 segments took %v", took)
+	}
+	ig := NewIgnore()
+	ig.Add("", strings.Repeat("**/", 24)+"nomatch\n")
+	began = time.Now()
+	if ig.Ignored("a/b/c/d/e/f/g/h/i", false) {
+		t.Fatal("ignored a path the pattern does not name")
+	}
+	if took := time.Since(began); took > time.Millisecond {
+		t.Fatalf("a crafted .gitignore took %v to check one path", took)
+	}
+	cases := []struct {
+		pattern, path string
+		want          bool
+	}{
+		{"**/x", "x", true}, {"**/x", "a/b/x", true}, {"a/**/x", "a/x", true}, {"a/**/x", "a/b/c/x", true},
+		{"a/**", "a/b/c", true}, {"a/**/x", "b/x", false}, {"**/**/x", "x", true}, {"a/*/x", "a/b/c/x", false},
+		{"**", "", true}, {"a", "", false},
+	}
+	for _, c := range cases {
+		var segs []string
+		if c.path != "" {
+			segs = strings.Split(c.path, "/")
+		}
+		if got := globSegments(strings.Split(c.pattern, "/"), segs); got != c.want {
+			t.Errorf("globSegments(%q, %q) = %v, want %v", c.pattern, c.path, got, c.want)
+		}
+	}
+}

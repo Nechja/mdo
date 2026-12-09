@@ -105,6 +105,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.opts.Logf("vault scan: %v", msg.err)
 		}
 		m.registry.NotifyVault()
+		m.hintOutsideLinks()
 	case postMsg:
 		for _, fn := range msg.fns {
 			fn()

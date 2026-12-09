@@ -129,6 +129,8 @@ type Vault struct {
 	Root string `toml:"root"`
 
 	Ignore []string `toml:"ignore"`
+
+	FollowOutsideSymlinks bool `toml:"follow_outside_symlinks"`
 }
 
 type Notes struct {

@@ -110,6 +110,7 @@ type Model struct {
 	autosaveErrors  map[int]string
 	hotExitArmed    bool
 	recoveryWarned  bool
+	outsideHinted   bool
 	sessionSaved    string
 	sessionWriter   backgroundWriter
 	ticking         bool
@@ -182,6 +183,9 @@ func New(o Options) *Model {
 		hosts:     map[string]*host{},
 		active:    -1,
 		gfx:       newGraphics(),
+	}
+	if f, ok := o.FS.(outsideLinkFollower); ok {
+		f.FollowOutsideLinks(m.settings.Vault.FollowOutsideSymlinks)
 	}
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, o.Getenv))
 	m.theme = m.resolveInitialTheme()

@@ -6,12 +6,42 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
 type FS struct {
-	root string
+	root          string
+	followOutside atomic.Bool
+	mu            sync.Mutex
+	outside       map[string]bool
+}
+
+func (f *FS) FollowOutsideLinks(on bool) (changed bool) {
+	return f.followOutside.Swap(on) != on
+}
+
+func (f *FS) OutsideLinks() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, 0, len(f.outside))
+	for name := range f.outside {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (f *FS) noteOutside(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.outside == nil {
+		f.outside = map[string]bool{}
+	}
+	f.outside[name] = true
 }
 
 func New(root string) *FS {
@@ -269,7 +299,13 @@ func (f *FS) Walk(root string, fn func(path string, info fs.FileInfo) error) err
 		if rerr != nil {
 			return rerr
 		}
-		err = walkDir(top, start, name, map[string]struct{}{}, fn)
+		w := &walker{fs: f, top: top, follow: f.followOutside.Load(), seen: map[string]struct{}{}, fn: fn}
+		if home, herr := os.UserHomeDir(); herr == nil {
+			if real, rerr := filepath.EvalSymlinks(home); rerr == nil {
+				w.home = real
+			}
+		}
+		err = w.dir(start, name, 0)
 	}
 	if err == fs.SkipAll || err == fs.SkipDir {
 		return nil
@@ -277,20 +313,56 @@ func (f *FS) Walk(root string, fn func(path string, info fs.FileInfo) error) err
 	return err
 }
 
-func walkDir(top, dir, name string, seen map[string]struct{}, fn func(string, fs.FileInfo) error) error {
+const (
+	walkDepthLimit    = 64
+	outsideEntryLimit = 100000
+)
+
+type walker struct {
+	fs      *FS
+	top     string
+	home    string
+	follow  bool
+	seen    map[string]struct{}
+	outside int
+	fn      func(string, fs.FileInfo) error
+}
+
+func (w *walker) admit(real, name string) bool {
+	if within(real, w.top) {
+		return true
+	}
+	if !w.follow {
+		w.fs.noteOutside(name)
+		return false
+	}
+	root := filepath.VolumeName(real) + string(filepath.Separator)
+	return real != root && real != w.home && !within(w.top, real) && (w.home == "" || !within(w.home, real))
+}
+
+func (w *walker) dir(dir, name string, depth int) error {
+	if depth > walkDepthLimit {
+		return nil
+	}
 	real, err := filepath.EvalSymlinks(dir)
-	if err != nil || !within(real, top) {
+	if err != nil || !w.admit(real, name) {
 		return nil
 	}
-	if _, dup := seen[real]; dup {
+	if _, dup := w.seen[real]; dup {
 		return nil
 	}
-	seen[real] = struct{}{}
+	w.seen[real] = struct{}{}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
+	outside := !within(real, w.top)
 	for _, e := range entries {
+		if outside {
+			if w.outside++; w.outside > outsideEntryLimit {
+				return nil
+			}
+		}
 		nm := e.Name()
 		full := filepath.Join(dir, nm)
 		var info fs.FileInfo
@@ -311,11 +383,11 @@ func walkDir(top, dir, name string, seen map[string]struct{}, fn func(string, fs
 			if strings.HasPrefix(nm, ".") {
 				continue
 			}
-			if err := walkDir(top, full, child, seen, fn); err != nil {
+			if err := w.dir(full, child, depth+1); err != nil {
 				return err
 			}
 		case info.Mode().IsRegular():
-			if err := fn(child, info); err != nil {
+			if err := w.fn(child, info); err != nil {
 				if err == fs.SkipDir {
 					return nil
 				}

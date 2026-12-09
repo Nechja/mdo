@@ -131,24 +131,39 @@ func below(rel, base string) (string, bool) {
 }
 
 func globSegments(pattern, segments []string) bool {
-	if len(pattern) == 0 {
-		return len(segments) == 0
-	}
-	if pattern[0] == "**" {
-		for skip := 0; skip <= len(segments); skip++ {
-			if globSegments(pattern[1:], segments[skip:]) {
-				return true
+	reach := make([]bool, len(segments)+1)
+	next := make([]bool, len(segments)+1)
+	reach[0] = true
+	for i, part := range pattern {
+		if part == "**" && i > 0 && pattern[i-1] == "**" {
+			continue
+		}
+		clear(next)
+		alive := false
+		if part == "**" {
+			on := false
+			for j := range reach {
+				on = on || reach[j]
+				next[j] = on
+				alive = alive || on
+			}
+		} else {
+			for j := 0; j < len(segments); j++ {
+				if !reach[j] {
+					continue
+				}
+				if ok, err := path.Match(part, segments[j]); err == nil && ok {
+					next[j+1] = true
+					alive = true
+				}
 			}
 		}
-		return false
+		if !alive {
+			return false
+		}
+		reach, next = next, reach
 	}
-	if len(segments) == 0 {
-		return false
-	}
-	if ok, err := path.Match(pattern[0], segments[0]); err != nil || !ok {
-		return false
-	}
-	return globSegments(pattern[1:], segments[1:])
+	return reach[len(segments)]
 }
 
 var projectMarkers = []string{
