@@ -535,13 +535,14 @@ func (t *fileTree) Draw(c draw.Canvas, focused bool) {
 	if d := t.p.h.ActiveDocument(); d != nil {
 		active = d.Path()
 	}
+	badges := t.p.h.TreeBadges()
 	for y := 0; y < t.height && t.top+y < len(t.rows); y++ {
-		t.drawRow(c, y, width, t.top+y, focused, active)
+		t.drawRow(c, y, width, t.top+y, focused, active, badges)
 	}
 	c.OnMouse(draw.Rect{W: width, H: t.height}, t.mouse)
 }
 
-func (t *fileTree) drawRow(c draw.Canvas, y, width, index int, focused bool, active string) {
+func (t *fileTree) drawRow(c draw.Canvas, y, width, index int, focused bool, active string, badges map[string]plugin.TreeBadge) {
 	row := t.rows[index]
 	ic := c.Icons()
 	st := c.StyleOn(theme.SidebarItem, theme.Sidebar)
@@ -564,7 +565,16 @@ func (t *fileTree) drawRow(c draw.Canvas, y, width, index int, focused bool, act
 		}
 	}
 	x += c.TextMax(x, y, max(0, width-x), glyph, st) + 1
-	c.TextTruncated(x, y, max(0, width-x-1), row.Name, st)
+	badge, marked := badges[row.Path]
+	nameW := max(0, width-x-1)
+	if marked {
+		nameW = max(0, nameW-draw.TextWidth(badge.Letter)-1)
+		mark := c.Style(badge.Role)
+		mark.BG = st.BG
+		c.TextMax(width-1-draw.TextWidth(badge.Letter), y, draw.TextWidth(badge.Letter), badge.Letter, mark)
+		st.FG = mark.FG
+	}
+	c.TextTruncated(x, y, nameW, row.Name, st)
 }
 
 func (t *fileTree) mouse(e draw.MouseEvent) {

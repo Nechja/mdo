@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/diagram"
-	diagramrender "mdoffice/internal/core/diagram/render"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/ui/draw"
 )
@@ -25,24 +24,13 @@ func codeLines(b Block) []string {
 	return out
 }
 
-var diagramInks = map[diagramrender.Ink]struct {
-	role theme.Role
-	attr draw.Attr
-}{
-	diagramrender.InkBorder:     {theme.MDHeading2, 0},
-	diagramrender.InkText:       {theme.Text, 0},
-	diagramrender.InkEdge:       {theme.TextMuted, 0},
-	diagramrender.InkArrow:      {theme.MDHeading1, draw.Bold},
-	diagramrender.InkEdgeText:   {theme.MDHeading3, 0},
-	diagramrender.InkFrame:      {theme.TextMuted, 0},
-	diagramrender.InkFrameTitle: {theme.MDHeading3, draw.Bold},
-	diagramrender.InkNoteBorder: {theme.MDCallout, 0},
-	diagramrender.InkNoteText:   {theme.MDCallout, 0},
-	diagramrender.InkLifeline:   {theme.TextMuted, 0},
-	diagramrender.InkActivation: {theme.MDHeading2, 0},
-	diagramrender.InkTitle:      {theme.MDHeading1, draw.Bold},
-	diagramrender.InkMuted:      {theme.TextMuted, 0},
-	diagramrender.InkWedge:      {theme.Text, 0},
+func (c *composer) diagramColours() diagram.Colours {
+	hex := func(r theme.Role) string { return hexOf(c.k.on(r).FG) }
+	return diagram.Colours{
+		Text: hexOf(c.k.text.FG), Muted: hex(theme.TextMuted), Border: hex(theme.MDHeading2), Edge: hex(theme.TextMuted),
+		Label: hex(theme.MDHeading3), Frame: hex(theme.TextMuted), Title: hex(theme.MDHeading1), Note: hex(theme.MDCallout),
+		Accents: []string{hex(theme.MDHeading1), hex(theme.MDHeading2), hex(theme.MDHeading3), hex(theme.MDCallout)},
+	}
 }
 
 func (c *composer) diagram(b Block, width int) ([]Row, bool) {
@@ -51,34 +39,33 @@ func (c *composer) diagram(b Block, width int) ([]Row, bool) {
 	if c.opts.Thumbnail {
 		room = c.opts.Height
 	}
-	for _, compact := range []bool{false, true} {
-		d, scene := diagram.Draw(body, diagram.Options{Compact: compact})
-		if d == nil || scene == nil || len(d.Problems) > 0 && len(d.Nodes) == 0 && d.Sequence == nil && d.Pie == nil {
-			return nil, false
-		}
-		cells := diagramrender.Cells(scene, diagramrender.Options{ASCII: !c.k.g.Blocks})
-		w := 0
-		for _, row := range cells {
-			n := 0
-			for _, cell := range row {
-				n += max(cell.Width, 0)
-			}
-			w = max(w, n)
-		}
-		if w == 0 || w > width || len(cells) > room && room > 0 {
-			continue
-		}
-		return c.diagramRows(b, cells, w, width), true
+	d, scene := diagram.Fit(body, width, room)
+	if d == nil || scene == nil || len(d.Problems) > 0 && len(d.Nodes) == 0 && d.Sequence == nil && d.Pie == nil {
+		return nil, false
 	}
-	return nil, false
+	if scene.W == 0 || scene.W > width || room > 0 && scene.H > room {
+		return nil, false
+	}
+	cells := diagram.Cells(body, width, room, diagram.CellOptions{ASCII: !c.k.g.Blocks, Colours: c.diagramColours()})
+	w := 0
+	for _, row := range cells {
+		n := 0
+		for _, cell := range row {
+			n += max(cell.Width, 0)
+		}
+		w = max(w, n)
+	}
+	if w == 0 {
+		return nil, false
+	}
+	return c.diagramRows(b, cells, w, width), true
 }
 
-func (c *composer) diagramRows(b Block, cells [][]diagramrender.Cell, w, width int) []Row {
+func (c *composer) diagramRows(b Block, cells [][]diagram.Cell, w, width int) []Row {
 	x0 := alignOffset(width, w, AlignCenter)
 	if b.Align == AlignLeft {
 		x0 = 0
 	}
-	fill := draw.Style{FG: c.k.text.FG, BG: c.k.codeBG}.BG.Mix(c.k.bg, 0.5)
 	var rows []Row
 	for _, line := range cells {
 		row := blankRow(width, b.Step)
@@ -90,14 +77,18 @@ func (c *composer) diagramRows(b Block, cells [][]diagramrender.Cell, w, width i
 			if cell.Width <= 0 {
 				continue
 			}
-			ink, known := diagramInks[cell.Ink]
-			st := c.k.text
-			if known && cell.Ink != diagramrender.InkNone {
-				st = draw.Style{FG: c.k.on(ink.role).FG, BG: c.k.bg}.With(ink.attr)
+			st := draw.Style{FG: c.k.text.FG, BG: c.k.bg}
+			if fg, err := theme.Hex(cell.FG); cell.FG != "" && err == nil {
+				st.FG = draw.RGB(fg.RGB8())
 			}
-			st.BG = c.k.bg
-			if cell.Filled {
-				st.BG = fill
+			if bg, err := theme.Hex(cell.BG); cell.BG != "" && err == nil {
+				st.BG = draw.RGB(bg.RGB8())
+			}
+			if cell.Bold {
+				st = st.With(draw.Bold)
+			}
+			if cell.Italic {
+				st = st.With(draw.Italic)
 			}
 			row.Cells[x] = draw.Cell{Text: cell.Text, Width: uint8(cell.Width), Style: st}
 			for k := 1; k < cell.Width && x+k < width; k++ {
@@ -108,4 +99,11 @@ func (c *composer) diagramRows(b Block, cells [][]diagramrender.Cell, w, width i
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+func hexOf(c draw.Color) string {
+	if !c.Set {
+		return ""
+	}
+	return theme.RGB(c.R, c.G, c.B).Hex()
 }

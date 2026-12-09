@@ -290,6 +290,8 @@ func (h *host) Views() []plugin.ViewSpec { return h.Registry.Views() }
 
 func (h *host) RunCommand(id string) bool { return h.m.runCommand(id) }
 
+func (h *host) TreeBadges() map[string]plugin.TreeBadge { return h.Registry.TreeBadges() }
+
 func (h *host) Commands() []plugin.Command { return h.Registry.Commands() }
 
 func (h *host) CommandEnabled(id string) bool { return h.m.commandActive(id) }

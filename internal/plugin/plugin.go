@@ -82,6 +82,7 @@ type Documents interface {
 }
 
 type Workbench interface {
+	TreeBadges() map[string]TreeBadge
 	RunCommand(id string) bool
 	Commands() []Command
 	CommandEnabled(id string) bool
