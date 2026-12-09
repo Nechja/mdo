@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -174,10 +175,13 @@ func TestPluginVirtualDocumentsAreReadOnlyViewsThatNeverAskToSave(t *testing.T) 
 	tm.Press("ctrl+s")
 	tm.WaitFor("Notes.md @ r1 is a read-only view and has nothing to save")
 	pluginRun(tm, "testplugin.apply-edit")
-	tm.WaitFor("Apply: the document is read-only")
+	s := tm.WaitFor("Apply refused as read-only: true")
+	if !s.Contains("is read-only, so it cannot be changed") || s.Contains("Apply: the document is read-only") {
+		t.Fatalf("a refused plugin edit should give the friendly status, not a raw error toast:\n%s", s.Text())
+	}
 	pluginRun(tm, "testplugin.open-revision")
 	tm.WaitFor("# Revision 2")
-	s := tm.WaitFor("Notes.md @ r2")
+	s = tm.WaitFor("Notes.md @ r2")
 	if strings.Count(s.Line(1), "Notes.md @") != 1 {
 		t.Fatalf("reopening the same key opened a second tab: %q", s.Line(1))
 	}
@@ -186,6 +190,27 @@ func TestPluginVirtualDocumentsAreReadOnlyViewsThatNeverAskToSave(t *testing.T) 
 	tm.ExpectNoText("Save changes")
 	pluginRun(tm, "testplugin.open-revision")
 	tm.WaitFor("# Revision 3")
+	tm.Press("f12")
+	tm.WaitFor("Save As")
+	tm.Press("ctrl+a")
+	tm.Type("kept/Rev3.md")
+	tm.Press("enter")
+	tm.WaitFor("Saved a copy of Notes.md @ r3 as kept/Rev3.md")
+	expectFile(t, filepath.Join(tm.Dir(), "kept", "Rev3.md"), "# Revision 3\nold body\n")
+	s = tm.WaitFor("Rev3.md")
+	if !strings.Contains(s.Line(1), "Notes.md @ r3") {
+		t.Fatalf("the revision tab should stay open beside the copy: %q", s.Line(1))
+	}
+	tm.Type("Z")
+	tm.WaitFor("Z# Revision 3")
+	tm.Press("ctrl+s")
+	tm.WaitFor("Saved Rev3.md")
+	expectFile(t, filepath.Join(tm.Dir(), "kept", "Rev3.md"), "Z# Revision 3\nold body\n")
+	pluginRun(tm, "testplugin.open-revision")
+	s = tm.WaitFor("Notes.md @ r4")
+	if s.Contains("Z# Revision") {
+		t.Fatalf("the revision view picked up the copy's edit:\n%s", s.Text())
+	}
 	quit(t, tm)
 }
 
@@ -206,6 +231,66 @@ func TestPluginsCanMakeADocumentReadOnly(t *testing.T) {
 	tm.WaitFor("Z# Decorations")
 	tm.Press("ctrl+z")
 	tm.WaitGone("Z# Decorations")
+	quit(t, tm)
+}
+
+func TestReadOnlyHoldsAgainstListEditingReplaceAllAndSpellingFixes(t *testing.T) {
+	t.Parallel()
+	tm := pluginDecorated(t, launch{config: "[plugins.mdedit]\nenabled = true\n[plugins.find]\nenabled = true\n[plugins.spell]\nenabled = true\n"})
+	pluginRun(tm, "testplugin.toggle-read-only")
+	refused := "Deco.md is read-only, so it cannot be changed"
+	refusedOnly := func(what string) {
+		t.Helper()
+		s := tm.WaitFor(refused)
+		for _, wrong := range []string{"Replaced", "the document is read-only", "Nothing to replace"} {
+			if s.Contains(wrong) {
+				t.Fatalf("%s on a read-only document reported %q:\n%s", what, wrong, s.Text())
+			}
+		}
+	}
+	clearStatus := func() {
+		t.Helper()
+		tm.Press("ctrl+s")
+		tm.WaitFor("Saved Deco.md")
+	}
+	tm.Press("ctrl+end", "up", "end", "enter")
+	refusedOnly("Enter on a list item")
+	clearStatus()
+	tm.Press("alt+up")
+	refusedOnly("Moving a line")
+	clearStatus()
+	tm.Press("up", "up", "up", "up")
+	tm.WaitFor("Ln 7,")
+	tm.Press("tab")
+	refusedOnly("Tab")
+	tm.Press("ctrl+f")
+	tm.WaitFor("Aa")
+	tm.Type("teh")
+	tm.WaitFor("1 of 2")
+	tm.Press("ctrl+r")
+	tm.WaitFor("Replace")
+	tm.Type("the")
+	clearStatus()
+	tm.Press("alt+a")
+	refusedOnly("Replace All")
+	tm.Press("esc")
+	tm.WaitGone("1 of 2")
+	s := tm.ExpectText("teh first")
+	x, y, _ := s.Find("teh first")
+	tm.Click(x+1, y)
+	tm.WaitFor("Col 10")
+	clearStatus()
+	tm.Press("alt+j")
+	tm.WaitFor("Add to Dictionary")
+	tm.Press("enter")
+	tm.WaitGone("Add to Dictionary")
+	refusedOnly("A spelling fix")
+	s = tm.ExpectText("This is teh first line with teh typo.")
+	if strings.Count(s.Text(), "- item one") != 1 || s.Contains("  - item one") {
+		t.Fatalf("the list item moved, indented or was duplicated:\n%s", s.Text())
+	}
+	clearStatus()
+	expectFile(t, filepath.Join(tm.Dir(), "Deco.md"), decoratedNote)
 	quit(t, tm)
 }
 
@@ -260,10 +345,14 @@ func TestPluginBreadcrumbsAppearOnlyWhenProvidedAndJumpWhenClicked(t *testing.T)
 	if _, first, _ := s.Find("1 outer:"); first != crumbY+1 {
 		t.Fatalf("the breadcrumb row is not above the text:\n%s", s.Text())
 	}
+	_, textY, _ := s.Find("1 outer:")
 	x, _, _ := s.Find("› outer:")
 	tm.Click(x+2, crumbY)
 	tm.WaitFor("Ln 1, Col 1")
-	tm.WaitGone("› outer:")
+	s = tm.WaitGone("› outer:")
+	if _, y, _ := s.Find("1 outer:"); y != textY {
+		t.Fatalf("the text moved when the provider stopped returning crumbs:\n%s", s.Text())
+	}
 	tm.Press("alt+1")
 	s = tm.WaitFor("# Prose")
 	if _, y, _ := s.Find("# Prose"); y != crumbY {

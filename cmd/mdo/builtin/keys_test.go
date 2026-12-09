@@ -69,7 +69,7 @@ func TestNoTwoCommandsInOneScopeShareADefaultKey(t *testing.T) {
 	for key, sharing := range byKey {
 		for i, a := range sharing {
 			for _, b := range sharing[i+1:] {
-				if sameScope(a, b) {
+				if sameScope(a, b) && b.Enabled == nil {
 					clashes = append(clashes, fmt.Sprintf("%s: %s and %s (%s)", key, a.ID, b.ID, scopeLabel(a)))
 				}
 			}

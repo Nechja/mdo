@@ -26,6 +26,7 @@ func TestQA6NextProblemWithASingleProblemDoesNotClaimToWrap(t *testing.T) {
 	t.Parallel()
 	tm := session{files: map[string]string{"One.md": "# One\n\nA wrod here.\n"}, open: "One.md"}.start(t)
 	tm.WaitFor("# One")
+	waitStatus(tm, "Spelling: 1")
 	tm.Press("f7")
 	waitStatus(tm, "Problem 1 of 1")
 	tm.Press("f7")

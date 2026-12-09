@@ -188,7 +188,7 @@ func (e *Editor) decorate(line int) plugin.LineDecorations {
 func (e *Editor) blockRows(line int) int {
 	rows := 0
 	for _, b := range e.decorate(line).Blocks {
-		rows += max(b.Height, 0)
+		rows += e.blockHeight(b)
 	}
 	return rows
 }
@@ -247,4 +247,11 @@ func (s displaySource) Line(i int) string {
 		return s.e.buf.Line(i)
 	}
 	return s.e.view(i).display
+}
+
+func (e *Editor) blockHeight(b plugin.Block) int {
+	if b.Rows != nil {
+		return max(b.Rows(e.metrics().textW), 0)
+	}
+	return max(b.Height, 0)
 }

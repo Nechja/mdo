@@ -144,7 +144,7 @@ func (p *painter) drawLine(y, line, firstRow int) (rows int) {
 
 func (p *painter) drawBlocks(y, skip int, blocks []plugin.Block) (rows int) {
 	for _, b := range blocks {
-		h := max(b.Height, 0)
+		h := p.e.blockHeight(b)
 		if skip >= h {
 			skip -= h
 			continue

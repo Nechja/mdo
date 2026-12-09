@@ -201,3 +201,41 @@ func TestFocusListenersHearTerminalFocusAndBlur(t *testing.T) {
 		t.Fatalf("focus events %v", q.focus)
 	}
 }
+
+type guardedRival struct {
+	enabled bool
+	ran     []string
+}
+
+func (*guardedRival) Manifest() plugin.Manifest {
+	return plugin.Manifest{ID: "guarded", Name: "Guarded"}
+}
+
+func (g *guardedRival) Activate(h plugin.Host) {
+	h.AddCommand(plugin.Command{
+		ID: "guarded.back", Title: "Back", Category: "Go", Keys: []string{"alt+left"}, Scope: plugin.ScopeEditor,
+		Enabled: func() bool { return g.enabled }, Run: func() { g.ran = append(g.ran, "back") },
+	})
+}
+
+func TestASameScopeKeyFallsThroughToTheNextBindingWhenTheWinnerIsDisabled(t *testing.T) {
+	g := &guardedRival{}
+	h := newHarness(t, map[string]string{"note.md": "alpha beta\n"}, g)
+	if _, err := h.m.openPath(filepath.Join(h.root, "note.md")); err != nil {
+		t.Fatal(err)
+	}
+	h.m.View()
+	h.key(tea.KeyRight, tea.ModAlt, "")
+	if len(g.ran) != 0 || h.m.activeDoc().Buffer().Cursor().Col != 5 {
+		t.Fatalf("a disabled Back took alt+right's neighbour or alt+right did not move a word: ran %v cursor %+v", g.ran, h.m.activeDoc().Buffer().Cursor())
+	}
+	h.key(tea.KeyLeft, tea.ModAlt, "")
+	if len(g.ran) != 0 || h.m.activeDoc().Buffer().Cursor().Col != 0 {
+		t.Fatalf("with Back disabled alt+left should move a word left: ran %v cursor %+v", g.ran, h.m.activeDoc().Buffer().Cursor())
+	}
+	g.enabled = true
+	h.key(tea.KeyLeft, tea.ModAlt, "")
+	if len(g.ran) != 1 {
+		t.Fatalf("an enabled Back did not win alt+left: ran %v", g.ran)
+	}
+}

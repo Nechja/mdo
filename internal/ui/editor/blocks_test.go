@@ -169,3 +169,26 @@ func TestClickingTheChevronTogglesAFold(t *testing.T) {
 		t.Fatal("a second chevron click did not unfold")
 	}
 }
+
+func TestBlocksCanSizeThemselvesToTheTextWidth(t *testing.T) {
+	r := newRig(t, numbered(20), 30, 12, plain)
+	r.e.SetHooks(Hooks{Decorate: func(line int) plugin.LineDecorations {
+		if line != 1 {
+			return plugin.LineDecorations{}
+		}
+		return plugin.LineDecorations{Blocks: []plugin.Block{{Rows: func(width int) int { return width / 10 }}}}
+	}})
+	r.draw()
+	if got := r.text(4); got != "line 2" {
+		t.Fatalf("at width 30 the block should take 2 rows:\n%s", r.frame.PlainText())
+	}
+	r.w = 50
+	r.draw()
+	if got := r.text(6); got != "line 2" {
+		t.Fatalf("at width 50 the block should take 4 rows:\n%s", r.frame.PlainText())
+	}
+	r.buf.MoveTo(at(1, 0), false)
+	r.exec(CursorDown)
+	r.wantCursor(2, 0)
+	r.wantScreenCursor(r.e.metrics().textX, 6)
+}

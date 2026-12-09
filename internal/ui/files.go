@@ -102,6 +102,9 @@ func (m *Model) saveTab(t *tab, then func()) error {
 }
 
 func (m *Model) saveTabAs(t *tab, path string) error {
+	if t.doc.Virtual() != "" {
+		return m.saveVirtualCopy(t, path)
+	}
 	if err := m.workspace.SaveAs(t.doc, path); err != nil {
 		m.toast(plugin.ToastError, "Could not save "+m.workspace.Rel(path)+": "+m.pathProblem(err, m.workspace.Rel(path)))
 		return err
@@ -109,6 +112,20 @@ func (m *Model) saveTabAs(t *tab, path string) error {
 	m.setStatus("Saved " + t.doc.Name())
 	m.rememberRecent(t.doc.Path())
 	m.noteOutsideVault(t.doc.Path(), "Saved")
+	return nil
+}
+
+func (m *Model) saveVirtualCopy(t *tab, path string) error {
+	if err := m.workspace.SaveCopy(t.doc, path); err != nil {
+		m.toast(plugin.ToastError, "Could not save "+m.workspace.Rel(path)+": "+m.pathProblem(err, m.workspace.Rel(path)))
+		return err
+	}
+	if _, err := m.openPath(path); err != nil {
+		m.toast(plugin.ToastError, "Saved "+m.workspace.Rel(path)+" but could not open it: "+m.pathProblem(err, m.workspace.Rel(path)))
+		return err
+	}
+	m.setStatus("Saved a copy of " + t.doc.Name() + " as " + m.workspace.Rel(path))
+	m.noteOutsideVault(path, "Saved")
 	return nil
 }
 
@@ -155,7 +172,9 @@ func (m *Model) saveElsewhereHint() string {
 
 func (m *Model) promptSaveAs(t *tab, then func()) {
 	initial := suggestedFileName(t.doc.Buffer(), t.doc.Name()) + ".md"
-	if !t.doc.Untitled() {
+	if t.doc.Virtual() != "" {
+		initial = suggestedFileName(t.doc.Buffer(), "copy") + ".md"
+	} else if !t.doc.Untitled() {
 		initial = m.workspace.Rel(t.doc.Path())
 	}
 	m.prompt(shellOwner, plugin.PromptOptions{

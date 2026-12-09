@@ -1,8 +1,10 @@
 package testplugin
 
 import (
+	"errors"
 	"strconv"
 
+	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/plugin"
 )
 
@@ -20,6 +22,8 @@ func (p *Plugin) registerVirtual() {
 		d.Buffer().SetReadOnly(!d.Buffer().ReadOnly())
 	})
 	p.documentCommand("apply-edit", "Apply an Edit Through the Plugin API", func(d plugin.Document) {
-		p.report("Apply", d.ReplaceLines(0, 0, []string{"# Replaced by the plugin"}))
+		err := d.ReplaceLines(0, 0, []string{"# Replaced by the plugin"})
+		p.h.Toast(plugin.ToastInfo, "Apply refused as read-only: "+strconv.FormatBool(errors.Is(err, buffer.ErrReadOnly)))
+		p.report("Apply", err)
 	})
 }

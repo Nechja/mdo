@@ -20,7 +20,7 @@ func (p *Plugin) registerDocumentOptions() {
 		return plugin.DocumentOptions{NoWrap: true, IndentGuides: true, StickyScroll: true}, true
 	})
 	p.h.AddBreadcrumbProvider(func(d plugin.Document, pos buffer.Pos) []plugin.Crumb {
-		if !codeLike(d) {
+		if !codeLike(d) || pos.Line == 0 {
 			return nil
 		}
 		crumbs := []plugin.Crumb{{Text: d.Name()}}

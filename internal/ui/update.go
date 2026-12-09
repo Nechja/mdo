@@ -151,6 +151,11 @@ func (m *Model) afterUpdate() {
 	}
 }
 
+func (m *Model) refusalPending() bool {
+	t := m.currentTab()
+	return t != nil && !t.welcome && t.doc.Buffer().Refused() != t.refused
+}
+
 func (m *Model) noteRefusedEdits() {
 	t := m.currentTab()
 	if t == nil || t.welcome {

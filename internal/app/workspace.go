@@ -33,6 +33,7 @@ var (
 	ErrExists        = errors.New("path already exists")
 	ErrChangedOnDisk = errors.New("the file was changed by another program")
 	ErrForeignDoc    = errors.New("document does not belong to this workspace")
+	ErrVirtual       = errors.New("document is a read-only view with no file of its own")
 )
 
 type EventKind int
@@ -289,6 +290,9 @@ func (w *Workspace) save(d *Document, automatic bool) error {
 	if !w.owns(d) {
 		return ErrForeignDoc
 	}
+	if d.virtualKey != "" {
+		return ErrVirtual
+	}
 	if d.Untitled() {
 		return ErrUntitled
 	}
@@ -355,6 +359,9 @@ func (w *Workspace) SaveAs(d *Document, p string) error {
 	if !w.owns(d) {
 		return ErrForeignDoc
 	}
+	if d.virtualKey != "" {
+		return ErrVirtual
+	}
 	if p == "" {
 		return ErrUntitled
 	}
@@ -381,6 +388,35 @@ func (w *Workspace) SaveAs(d *Document, p string) error {
 	d.detectLanguage()
 	w.emitDoc(DocRenamed, d)
 	w.emitDoc(DocSaved, d)
+	return nil
+}
+
+func (w *Workspace) SaveCopy(d *Document, p string) error {
+	if !w.owns(d) {
+		return ErrForeignDoc
+	}
+	if p == "" {
+		return ErrUntitled
+	}
+	p = w.absolute(p)
+	if w.Find(p) != nil {
+		return fmt.Errorf("save a copy as %s: %w", p, ErrAlreadyOpen)
+	}
+	if info, err := w.fs.Stat(p); err == nil && info.IsDir() {
+		return fmt.Errorf("save a copy as %s: %w", p, ErrIsDirectory)
+	}
+	data := d.buf.Bytes()
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		data = append(data, d.buf.LineEnding().String()...)
+	}
+	if err := w.fs.MkdirAll(path.Dir(p)); err != nil {
+		return err
+	}
+	if err := w.fs.WriteFile(p, data); err != nil {
+		return err
+	}
+	info, _ := w.fs.Stat(p)
+	w.indexNote(p, data, info)
 	return nil
 }
 
@@ -462,6 +498,9 @@ func (w *Workspace) adoptMatchingDisk(d *Document) {
 func (w *Workspace) Reload(d *Document) error {
 	if !w.owns(d) {
 		return ErrForeignDoc
+	}
+	if d.virtualKey != "" {
+		return ErrVirtual
 	}
 	if d.Untitled() {
 		return ErrUntitled

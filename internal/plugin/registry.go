@@ -405,6 +405,13 @@ func (r *Registry) Decorate(d Document, line int) LineDecorations {
 }
 
 func (r *Registry) guardBlock(owner string, b Block) Block {
+	if rows := b.Rows; rows != nil {
+		b.Rows = func(width int) int {
+			n := b.Height
+			r.Guard(owner, func() { n = rows(width) })
+			return n
+		}
+	}
 	if paint := b.Draw; paint != nil {
 		b.Draw = func(c draw.Canvas, firstRow int) { r.Guard(owner, func() { paint(c, firstRow) }) }
 	}

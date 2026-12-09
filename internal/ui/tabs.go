@@ -24,6 +24,7 @@ type tab struct {
 	welcome     bool
 	restoreView func()
 	refused     uint64
+	crumbs      bool
 }
 
 func (t *tab) restoreViewAfterCancel() {

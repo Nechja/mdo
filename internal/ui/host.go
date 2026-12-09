@@ -439,7 +439,12 @@ func (h *host) PopupMenu(x, y int, items []plugin.MenuItem) { h.m.popupMenu(x, y
 
 func (h *host) ShowContextMenu(ctx plugin.ContextInfo, x, y int) { h.m.openContextMenu(ctx, x, y) }
 
-func (h *host) Toast(level plugin.ToastLevel, text string) { h.m.toast(level, text) }
+func (h *host) Toast(level plugin.ToastLevel, text string) {
+	if level == plugin.ToastError && h.m.refusalPending() {
+		return
+	}
+	h.m.toast(level, text)
+}
 
 func (h *host) ToastWithAction(level plugin.ToastLevel, text string, action plugin.ToastAction) {
 	if action.Label == "" || action.Run == nil {

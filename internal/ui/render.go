@@ -434,7 +434,9 @@ func (m *Model) drawDocumentArea(c draw.Canvas) {
 		if cfg := m.editorConfigFor(t.doc); cfg != t.ed.Config() {
 			t.ed.SetConfig(cfg)
 		}
-		if crumbs := m.registry.Breadcrumbs(t.doc, t.doc.Buffer().Cursor()); len(crumbs) > 0 && c.Height() > 3 {
+		crumbs := m.registry.Breadcrumbs(t.doc, t.doc.Buffer().Cursor())
+		t.crumbs = t.crumbs || len(crumbs) > 0
+		if t.crumbs && c.Height() > 3 {
 			m.drawBreadcrumbs(c.Sub(draw.Rect{W: c.Width(), H: 1}), crumbs)
 			c = c.Sub(draw.Rect{Y: 1, W: c.Width(), H: c.Height() - 1})
 		}

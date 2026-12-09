@@ -139,6 +139,7 @@ type LineDecorations struct {
 
 type Block struct {
 	Height int
+	Rows   func(width int) int
 	Draw   func(c draw.Canvas, firstRow int)
 	Mouse  func(e MouseEvent, row int) bool
 }

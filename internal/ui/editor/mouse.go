@@ -312,7 +312,7 @@ func (e *Editor) blockMouse(ev draw.MouseEvent) bool {
 	}
 	row := ref.row - text
 	for _, b := range e.decorate(ref.line).Blocks {
-		h := max(b.Height, 0)
+		h := e.blockHeight(b)
 		if row >= h {
 			row -= h
 			continue
