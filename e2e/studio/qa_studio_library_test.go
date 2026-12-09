@@ -193,7 +193,8 @@ func TestQAStudioExportedTomlRoundTripsByteForByte(t *testing.T) {
 	tm.WaitFor("Export: Ember")
 	tm.Press("c")
 	tm.WaitFor("Copied to the clipboard")
-	first := tm.Screen().Clipboard[len(tm.Screen().Clipboard)-1].Text
+	copied := tm.WaitForFunc("the copy", func(s *rig.Screen) bool { return len(s.Clipboard) >= 1 })
+	first := copied.Clipboard[len(copied.Clipboard)-1].Text
 	if first != original {
 		t.Fatalf("the export differs from the stored file:\n%q\nwant\n%q", first, original)
 	}
