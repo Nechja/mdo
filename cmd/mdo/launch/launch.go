@@ -1,0 +1,296 @@
+package launch
+
+import (
+	"fmt"
+	"github.com/charmbracelet/colorprofile"
+	"io"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/term"
+
+	"mdoffice/internal/adapters/clipboard"
+	"mdoffice/internal/adapters/config"
+	"mdoffice/internal/adapters/osfs"
+	"mdoffice/internal/app"
+	"mdoffice/internal/core/settings"
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui"
+)
+
+var Version = "0.1.0"
+
+func Main(args []string, plugins []plugin.Plugin) int {
+	return run(args, plugins, os.Stdout, os.Stderr)
+}
+
+func interactive() bool {
+	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
+}
+
+func programOptions() []tea.ProgramOption {
+	options := []tea.ProgramOption{tea.WithoutSignalHandler()}
+	if colorprofile.Detect(os.Stdout, os.Environ()) == colorprofile.NoTTY {
+		options = append(options, tea.WithColorProfile(colorprofile.ASCII))
+	}
+	return options
+}
+
+const noTerminal = "mdo needs an interactive terminal; run it in a terminal window, not with its input or output redirected"
+
+func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
+	parsed, err := parseArguments(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "mdo: %v\n\n%s", err, usage)
+		return 2
+	}
+	home, _ := os.UserHomeDir()
+	configDir := parsed.configDir
+	if configDir == "" {
+		configDir = os.Getenv(config.EnvConfigDir)
+	}
+	paths := config.ResolvePaths(configDir, os.Getenv, home)
+	if parsed.help {
+		fmt.Fprint(stdout, usage)
+		fmt.Fprintf(stdout, helpFooter, paths.ConfigFile(), paths.StateDir)
+		return 0
+	}
+	if parsed.version {
+		fmt.Fprintln(stdout, "mdo "+Version)
+		return 0
+	}
+	store := config.New(paths)
+	themes := theme.NewRegistry()
+	warnings := warningTexts(store.LoadThemesInto(themes))
+	if parsed.listThemes {
+		if !printThemes(stdout, themes, parsed.collection) {
+			fmt.Fprintf(stderr, "mdo: no theme collection %q (collections: %s)\n", parsed.collection, strings.Join(collectionNames(themes), ", "))
+			return 2
+		}
+		return 0
+	}
+	if parsed.theme != "" {
+		if _, ok := themes.Get(theme.NormalizeID(parsed.theme)); !ok {
+			fmt.Fprintf(stderr, "mdo: unknown theme %q (see mdo --list-themes)\n", parsed.theme)
+			return 2
+		}
+	}
+	if !interactive() {
+		fmt.Fprintln(stderr, noTerminal)
+		return 1
+	}
+	if _, err := store.EnsureDefaultConfig(); err != nil {
+		warnings = append(warnings, "Could not write the default settings: "+err.Error())
+	}
+	cfg, loadWarnings := store.LoadSettings()
+	warnings = append(warnings, warningTexts(loadWarnings)...)
+
+	root, targets, err := resolveTargets(parsed.targets, cfg)
+	if err != nil {
+		fmt.Fprintf(stderr, "mdo: %v\n", err)
+		return 1
+	}
+	logger, closeLog := openLog(paths.StateDir)
+	defer closeLog()
+
+	lock := acquireInstance(paths.StateDir, filepath.ToSlash(filepath.Clean(root)))
+	defer lock.release()
+	sharing := lock.sameVault(filepath.ToSlash(filepath.Clean(root)))
+	if warning := sharedVaultWarning(sharing); warning != "" {
+		warnings = append(warnings, warning)
+	}
+
+	fsys := osfs.New(root)
+	var model *ui.Model
+	workspace := app.NewWorkspace(app.Options{
+		FS: fsys, Root: root, StateDir: paths.StateDir, PID: os.Getpid(), Alive: processAlive,
+		Settings: func() settings.Settings { return currentSettings(model, cfg) },
+	})
+	workspace.RecoveryInBackground()
+	model = ui.New(ui.Options{
+		Workspace: workspace, Store: store, Settings: cfg, Themes: themes, ThemeOverride: parsed.theme,
+		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv,
+		Version: Version, StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
+		Logf: logger.Printf, Warnings: warnings, SessionKey: sessionKeyFor(workspace.Root(), len(sharing)),
+		DebugCommands: os.Getenv("MDO_DEBUG_COMMANDS") != "",
+		DebugFaultIn:  os.Getenv("MDO_DEBUG_PANIC_PLUGIN"),
+	})
+	program := tea.NewProgram(model, programOptions()...)
+	model.SetProgram(program)
+	stopSignals := forwardSignals(program)
+	defer stopSignals()
+	defer startProfile(os.Getenv("MDO_PPROF"))()
+	if _, err := program.Run(); err != nil {
+		model.KeepUnsaved()
+		reportCrash(stderr, model, err)
+		return 1
+	}
+	if model.Terminated() {
+		reportKept(stderr, "mdo: stopped by a signal.", model)
+		return 1
+	}
+	return 0
+}
+
+func forwardSignals(program *tea.Program) (stop func()) {
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-signals:
+				program.Send(ui.TerminateMsg{})
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() {
+		signal.Stop(signals)
+		close(done)
+	}
+}
+
+func currentSettings(model *ui.Model, initial settings.Settings) settings.Settings {
+	if model == nil {
+		return initial
+	}
+	return model.Settings()
+}
+
+func reportCrash(stderr io.Writer, model *ui.Model, err error) {
+	reportKept(stderr, fmt.Sprintf("mdo: %v", err), model)
+}
+
+func reportKept(stderr io.Writer, headline string, model *ui.Model) {
+	fmt.Fprintln(stderr, headline)
+	files := model.RecoveryFiles()
+	if len(files) == 0 {
+		return
+	}
+	fmt.Fprintln(stderr, "Unsaved changes were kept and will be offered the next time you open these files:")
+	for _, f := range files {
+		fmt.Fprintln(stderr, "  "+f)
+	}
+}
+
+func warningTexts[T fmt.Stringer](warnings []T) []string {
+	out := make([]string, len(warnings))
+	for i, w := range warnings {
+		out[i] = w.String()
+	}
+	return out
+}
+
+func collectionNames(themes *theme.Registry) []string {
+	var names []string
+	for _, g := range theme.Grouped(themes.List()) {
+		names = append(names, g.Collection)
+	}
+	return names
+}
+
+func printThemes(w io.Writer, themes *theme.Registry, collection string) bool {
+	want := theme.NormalizeID(collection)
+	found := false
+	for _, g := range theme.Grouped(themes.List()) {
+		if want != "" && theme.NormalizeID(g.Collection) != want {
+			continue
+		}
+		if found {
+			fmt.Fprintln(w)
+		}
+		found = true
+		fmt.Fprintf(w, "%s\n", g.Collection)
+		for _, t := range g.Themes {
+			kind := "light"
+			if t.Dark {
+				kind = "dark"
+			}
+			fmt.Fprintf(w, "  %-24s %-6s %s\n", t.ID, kind, t.Name)
+		}
+	}
+	return found
+}
+
+func openLog(stateDir string) (*log.Logger, func()) {
+	if stateDir == "" || os.MkdirAll(stateDir, 0o700) != nil {
+		return log.New(io.Discard, "", 0), func() {}
+	}
+	f, err := os.OpenFile(filepath.Join(stateDir, "mdo.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return log.New(io.Discard, "", 0), func() {}
+	}
+	return log.New(f, "", log.LstdFlags), func() { f.Close() }
+}
+
+func absolute(path string) (string, error) {
+	if strings.HasPrefix(path, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			path = filepath.Join(home, path[2:])
+		}
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.ToSlash(abs), nil
+}
+
+func vaultOf(file, configured string) string {
+	dir := filepath.Dir(file)
+	if configured != "" {
+		if root, err := absolute(configured); err == nil && strings.HasPrefix(filepath.ToSlash(file), strings.TrimSuffix(root, "/")+"/") {
+			return root
+		}
+	}
+	for at := dir; ; at = filepath.Dir(at) {
+		if info, err := os.Stat(filepath.Join(at, ".obsidian")); err == nil && info.IsDir() {
+			return filepath.ToSlash(at)
+		}
+		if filepath.Dir(at) == at {
+			return filepath.ToSlash(dir)
+		}
+	}
+}
+
+func resolveTargets(targets []target, cfg settings.Settings) (root string, open []ui.OpenTarget, err error) {
+	for _, t := range targets {
+		abs, err := absolute(t.path)
+		if err != nil {
+			return "", nil, err
+		}
+		info, statErr := os.Stat(abs)
+		switch {
+		case statErr == nil && info.IsDir():
+			if root == "" {
+				root = abs
+			}
+		default:
+			if root == "" {
+				root = vaultOf(abs, cfg.Vault.Root)
+			}
+			open = append(open, ui.OpenTarget{Path: abs, Line: t.line, Col: t.col})
+		}
+	}
+	if root == "" {
+		root = cfg.Vault.Root
+		if root == "" {
+			root = "."
+		}
+		if root, err = absolute(root); err != nil {
+			return "", nil, err
+		}
+	}
+	if info, statErr := os.Stat(root); statErr != nil || !info.IsDir() {
+		return "", nil, fmt.Errorf("%s is not a folder", root)
+	}
+	return root, open, nil
+}

@@ -1,0 +1,441 @@
+package vault
+
+import (
+	"context"
+	"io/fs"
+	"path"
+	"runtime"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"mdoffice/internal/core/mdlink"
+	"mdoffice/internal/ports"
+)
+
+type NoteInfo struct {
+	Path string
+
+	Title   string
+	Aliases []string
+
+	Tags []string
+
+	ModTime time.Time
+}
+
+type note struct {
+	path    string
+	relPath string
+	relFold string
+	rel     string
+	relDir  string
+	base    string
+	depth   int
+
+	content   string
+	lower     string
+	lineOff   []int32
+	doc       *mdlink.Doc
+	title     string
+	titleFold string
+	aliases   []string
+	tags      []string
+	tagsFold  []string
+	modTime   time.Time
+
+	out []*note
+}
+
+type Vault struct {
+	fs   ports.FS
+	root string
+
+	mu      sync.RWMutex
+	notes   map[string]*note
+	byPath  map[string]*note
+	byName  map[string][]*note
+	byAlias map[string][]*note
+
+	back map[*note]map[*note]struct{}
+}
+
+func New(fsys ports.FS, root string) *Vault {
+	root = path.Clean(root)
+	if root == "." {
+		root = ""
+	}
+	return &Vault{
+		fs:      fsys,
+		root:    root,
+		notes:   map[string]*note{},
+		byPath:  map[string]*note{},
+		byName:  map[string][]*note{},
+		byAlias: map[string][]*note{},
+		back:    map[*note]map[*note]struct{}{},
+	}
+}
+
+func IsNote(p string) bool {
+	return len(p) > 3 && strings.EqualFold(p[len(p)-3:], ".md")
+}
+
+func trimMD(p string) string {
+	if IsNote(p) {
+		return p[:len(p)-3]
+	}
+	return p
+}
+
+func fold(s string) string {
+	i := 0
+	for ; i < len(s); i++ {
+		if c := s[i]; c >= utf8.RuneSelf || (c >= 'A' && c <= 'Z') {
+			break
+		}
+	}
+	if i == len(s) {
+		return s
+	}
+	b := make([]byte, i, len(s))
+	copy(b, s)
+	for i < len(s) {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			b = append(b, c)
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		lr := unicode.ToLower(r)
+		if lr == r || utf8.RuneLen(lr) != size {
+			b = append(b, s[i:i+size]...)
+		} else {
+			b = utf8.AppendRune(b, lr)
+		}
+		i += size
+	}
+	return string(b)
+}
+
+func cleanPath(p string) string {
+	return path.Clean(p)
+}
+
+func (v *Vault) relOf(p string) string {
+	if v.root != "" && strings.HasPrefix(p, v.root+"/") {
+		return p[len(v.root)+1:]
+	}
+	return strings.TrimPrefix(p, "/")
+}
+
+func (v *Vault) fullPath(rel string) string {
+	if v.root == "" {
+		return rel
+	}
+	return v.root + "/" + rel
+}
+
+func dirOf(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[:i]
+	}
+	return ""
+}
+
+func (n *note) setPath(v *Vault, p string) {
+	n.path = p
+	n.relPath = v.relOf(p)
+	n.relFold = fold(n.relPath)
+	n.rel = trimMD(n.relFold)
+	n.relDir = dirOf(n.rel)
+	n.base = path.Base(n.rel)
+	n.depth = strings.Count(n.rel, "/")
+}
+
+func (n *note) setContent(content string) {
+	n.content = content
+	n.lower = fold(content)
+	n.doc = mdlink.Parse(content)
+	n.lineOff = n.lineOff[:0]
+	n.lineOff = append(n.lineOff, 0)
+	for i := 0; i < len(content); i++ {
+		if content[i] == '\n' {
+			n.lineOff = append(n.lineOff, int32(i+1))
+		}
+	}
+	n.aliases = nil
+	for _, a := range n.doc.FrontMatter.Aliases {
+		n.aliases = append(n.aliases, fold(a))
+	}
+	n.tags = n.doc.AllTags()
+	n.tagsFold = nil
+	for _, t := range n.tags {
+		n.tagsFold = append(n.tagsFold, fold(t))
+	}
+	n.out = nil
+}
+
+func (n *note) setTitle() {
+	n.title = n.doc.FrontMatter.Title
+	if n.title == "" {
+		for _, h := range n.doc.Headings {
+			if h.Level == 1 && h.Text != "" {
+				n.title = h.Text
+				break
+			}
+		}
+	}
+	if n.title == "" {
+		n.title = path.Base(trimMD(n.relPath))
+	}
+	n.titleFold = fold(n.title)
+}
+
+func (v *Vault) newNote(p, content string) *note {
+	n := &note{}
+	n.setPath(v, p)
+	n.setContent(content)
+	n.setTitle()
+	return n
+}
+
+func (n *note) lineCount() int { return len(n.lineOff) }
+
+func (n *note) line(i int) string {
+	if i < 0 || i >= len(n.lineOff) {
+		return ""
+	}
+	start, end := int(n.lineOff[i]), len(n.content)
+	if i+1 < len(n.lineOff) {
+		end = int(n.lineOff[i+1]) - 1
+	}
+	if end > start && n.content[end-1] == '\r' {
+		end--
+	}
+	return n.content[start:end]
+}
+
+func (n *note) lineAt(off int) int {
+	return sort.Search(len(n.lineOff), func(i int) bool { return int(n.lineOff[i]) > off }) - 1
+}
+
+func (n *note) info() NoteInfo {
+	return NoteInfo{Path: n.path, Title: n.title, Aliases: n.doc.FrontMatter.Aliases, Tags: n.tags, ModTime: n.modTime}
+}
+
+func (v *Vault) Scan(ctx context.Context) error {
+	type file struct {
+		path string
+		mod  time.Time
+	}
+	var files []file
+	walkRoot := v.root
+	if walkRoot == "" {
+		walkRoot = "."
+	}
+	err := v.fs.Walk(walkRoot, func(p string, info fs.FileInfo) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if IsNote(p) {
+			files = append(files, file{cleanPath(p), info.ModTime()})
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	built := make([]*note, len(files))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), max(len(files), 1)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(files) || ctx.Err() != nil {
+					return
+				}
+				data, err := v.fs.ReadFile(files[i].path)
+				if err != nil {
+					continue
+				}
+				n := v.newNote(files[i].path, string(data))
+				n.modTime = files[i].mod
+				built[i] = n
+			}
+		}()
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	notes := make(map[string]*note, len(built))
+	for _, n := range built {
+		if n != nil {
+			notes[n.path] = n
+		}
+	}
+	v.mu.Lock()
+	v.notes = notes
+	v.relinkAll()
+	v.mu.Unlock()
+	return nil
+}
+
+func (v *Vault) Update(p, content string) {
+	if !IsNote(p) {
+		return
+	}
+	p = cleanPath(p)
+	v.mu.RLock()
+	old := v.notes[p]
+	same := old != nil && old.content == content
+	v.mu.RUnlock()
+	if same {
+		return
+	}
+
+	fresh := v.newNote(p, content)
+
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	old = v.notes[p]
+	if old == nil {
+		v.notes[p] = fresh
+		v.relinkAll()
+		return
+	}
+	namesChanged := !slices.Equal(old.aliases, fresh.aliases)
+	v.unlink(old)
+
+	old.content, old.lower, old.lineOff, old.doc = fresh.content, fresh.lower, fresh.lineOff, fresh.doc
+	old.title, old.titleFold = fresh.title, fresh.titleFold
+	old.aliases, old.tags, old.tagsFold = fresh.aliases, fresh.tags, fresh.tagsFold
+	old.out = nil
+	if namesChanged {
+		v.relinkAll()
+	} else {
+		v.link(old)
+	}
+}
+
+func (v *Vault) SetModTime(p string, t time.Time) {
+	v.mu.Lock()
+	if n := v.notes[cleanPath(p)]; n != nil {
+		n.modTime = t
+	}
+	v.mu.Unlock()
+}
+
+func (v *Vault) Remove(p string) {
+	p = cleanPath(p)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if _, ok := v.notes[p]; !ok {
+		return
+	}
+	delete(v.notes, p)
+	v.relinkAll()
+}
+
+func (v *Vault) Rename(oldPath, newPath string) bool {
+	oldPath, newPath = cleanPath(oldPath), cleanPath(newPath)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	n := v.notes[oldPath]
+	if n == nil || !IsNote(newPath) {
+		return false
+	}
+	delete(v.notes, oldPath)
+	n.setPath(v, newPath)
+	n.setTitle()
+	v.notes[newPath] = n
+	v.relinkAll()
+	return true
+}
+
+func (v *Vault) Len() int {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return len(v.notes)
+}
+
+func (v *Vault) Root() string { return v.root }
+
+func (v *Vault) unlink(n *note) {
+	for _, t := range n.out {
+		if t != nil && t != n {
+			delete(v.back[t], n)
+		}
+	}
+}
+
+func (v *Vault) link(n *note) {
+	links := n.doc.Links
+	n.out = make([]*note, len(links))
+	for i := range links {
+		t, _ := v.resolve(n, &links[i])
+		n.out[i] = t
+		if t != nil && t != n {
+			set := v.back[t]
+			if set == nil {
+				set = map[*note]struct{}{}
+				v.back[t] = set
+			}
+			set[n] = struct{}{}
+		}
+	}
+}
+
+func (v *Vault) relinkAll() {
+	v.byPath = make(map[string]*note, len(v.notes))
+	v.byName = make(map[string][]*note, len(v.notes))
+	v.byAlias = map[string][]*note{}
+	for _, n := range v.notes {
+
+		if cur := v.byPath[n.rel]; cur == nil || n.path < cur.path {
+			v.byPath[n.rel] = n
+		}
+		v.byName[n.base] = append(v.byName[n.base], n)
+		for _, a := range n.aliases {
+			if !slices.Contains(v.byAlias[a], n) {
+				v.byAlias[a] = append(v.byAlias[a], n)
+			}
+		}
+	}
+	v.back = make(map[*note]map[*note]struct{}, len(v.notes))
+	for _, n := range v.notes {
+		v.link(n)
+	}
+}
+
+func (v *Vault) sortedNotes() []*note {
+	out := make([]*note, 0, len(v.notes))
+	for _, n := range v.notes {
+		out = append(out, n)
+	}
+	slices.SortFunc(out, func(a, b *note) int { return strings.Compare(a.path, b.path) })
+	return out
+}
+
+func sortedSet(set map[*note]struct{}) []*note {
+	out := make([]*note, 0, len(set))
+	for n := range set {
+		out = append(out, n)
+	}
+	slices.SortFunc(out, func(a, b *note) int { return strings.Compare(a.path, b.path) })
+	return out
+}

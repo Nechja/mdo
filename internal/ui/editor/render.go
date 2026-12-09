@@ -1,0 +1,368 @@
+package editor
+
+import (
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/layout"
+	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
+)
+
+const (
+	replacement     = "�"
+	annotationGap   = 2
+	gutterMarkWidth = 1
+)
+
+func (e *Editor) Draw(c draw.Canvas, focused bool) {
+	e.attach(c)
+	p := e.newPainter(c)
+	c.Fill(c.Bounds(), p.base)
+	if e.width == 0 || e.height == 0 {
+		return
+	}
+	shown := p.drawLines()
+	p.drawScrollbar(shown)
+	p.registerZones()
+	x, y, ok := e.cellOf(e.buf.Cursor())
+	e.cursorInView = ok
+	if ok && focused {
+		c.ShowCursor(p.m.textX+x, y, e.cfg.CursorShape)
+	}
+}
+
+func (e *Editor) attach(c draw.Canvas) {
+	w, h := c.Size()
+	resized := e.width != w || e.height != h
+	origin := c.ScreenRect()
+	e.originX, e.originY, e.width, e.height = origin.X, origin.Y, w, h
+	if !e.sized() {
+		return
+	}
+	switch {
+	case e.pending.active:
+		e.resolvePendingReveal()
+	case resized && e.cursorInView:
+		e.reveal(e.buf.Cursor(), false)
+	}
+	e.clampScroll()
+}
+
+type painter struct {
+	e       *Editor
+	c       draw.Canvas
+	text    draw.Canvas
+	m       metrics
+	pal     palette
+	base    draw.Style
+	current draw.Color
+	selBG   draw.Color
+	blank   draw.Color
+	sel     buffer.Range
+	cursor  buffer.Pos
+}
+
+func (e *Editor) newPainter(c draw.Canvas) *painter {
+	m := e.metrics()
+	pal := palette{c.Theme()}
+	return &painter{
+		e:       e,
+		c:       c,
+		text:    c.Sub(draw.Rect{X: m.textX, W: m.textW, H: m.h}),
+		m:       m,
+		pal:     pal,
+		base:    draw.FromTheme(c.Theme().On(theme.Text, theme.EditorBG)),
+		current: pal.role(theme.CurrentLine).BG,
+		selBG:   pal.role(theme.Selection).BG,
+		blank:   pal.role(theme.Whitespace).FG,
+		sel:     e.buf.Selection().Range(),
+		cursor:  e.buf.Cursor(),
+	}
+}
+
+func (p *painter) drawLines() (shownLines int) {
+	y := 0
+	row := p.e.topRow
+	for line := p.e.top; line < p.e.buf.LineCount() && y < p.m.h; line++ {
+		y += p.drawLine(y, line, row)
+		row = 0
+		shownLines++
+	}
+	return shownLines
+}
+
+func (p *painter) drawLine(y, line, firstRow int) (rows int) {
+	dec := p.e.decorate(line)
+	lp := p.linePaint(line, dec)
+	if firstRow == 0 {
+		p.drawGutter(y, line, dec.Gutter)
+	}
+	count := lp.view.layout.RowCount()
+	for row := firstRow; row < count && y+rows < p.m.h; row++ {
+		endX := p.drawRow(y+rows, lp, row)
+		if row == count-1 {
+			p.drawLineEnd(endX-p.e.left, y+rows, lp, dec.EndOfLine)
+		}
+		rows++
+	}
+	return max(rows, 1)
+}
+
+type linePaint struct {
+	p        *painter
+	view     *lineView
+	spans    []markdown.Span
+	info     markdown.Info
+	gap      draw.Style
+	ambient  draw.Style
+	current  bool
+	deco     []plugin.SpanDecoration
+	selFrom  int
+	selTo    int
+	lastSpan int
+	lastSt   draw.Style
+}
+
+func (p *painter) linePaint(line int, dec plugin.LineDecorations) *linePaint {
+	lp := &linePaint{p: p, view: p.e.viewWith(line, dec.Inline), deco: byPriority(dec.Spans), lastSpan: -1}
+	if p.e.md != nil {
+		lp.spans, lp.info = p.e.md.Line(line), p.e.md.Info(line)
+	}
+	lp.gap = SpanStyle(p.pal.th, markdown.Span{}, lp.info, p.base)
+	lp.ambient = lp.gap
+	if p.e.cfg.HighlightCurrentLine && p.sel.Empty() && line == p.cursor.Line && p.current.Set {
+		lp.current = true
+		lp.ambient.BG = p.current
+	}
+	lp.selFrom, lp.selTo = p.selectedColumns(line, len(lp.view.text))
+	return lp
+}
+
+func byPriority(spans []plugin.SpanDecoration) []plugin.SpanDecoration {
+	byRank := func(a, b plugin.SpanDecoration) int { return a.Priority - b.Priority }
+	if slices.IsSortedFunc(spans, byRank) {
+		return spans
+	}
+	sorted := slices.Clone(spans)
+	slices.SortStableFunc(sorted, byRank)
+	return sorted
+}
+
+func (p *painter) selectedColumns(line, length int) (from, to int) {
+	if p.sel.Empty() || line < p.sel.Start.Line || line > p.sel.End.Line {
+		return 0, 0
+	}
+	from, to = 0, length+1
+	if line == p.sel.Start.Line {
+		from = p.sel.Start.Col
+	}
+	if line == p.sel.End.Line {
+		to = p.sel.End.Col
+	}
+	return from, to
+}
+
+func (lp *linePaint) selected(col int) bool { return col >= lp.selFrom && col < lp.selTo }
+
+func (lp *linePaint) syntax(col int) draw.Style {
+	i := sort.Search(len(lp.spans), func(i int) bool { return lp.spans[i].End > col })
+	if i == len(lp.spans) || lp.spans[i].Start > col {
+		return lp.gap
+	}
+	if i != lp.lastSpan {
+		lp.lastSpan = i
+		lp.lastSt = SpanStyle(lp.p.pal.th, lp.spans[i], lp.info, lp.p.base)
+	}
+	return lp.lastSt
+}
+
+func (lp *linePaint) decorated(col int, st draw.Style) draw.Style {
+	for i := range lp.deco {
+		d := &lp.deco[i]
+		if col < d.Start || col >= d.End {
+			continue
+		}
+		layer := lp.p.pal.role(d.Role)
+		if d.Style != nil {
+			layer = *d.Style
+		}
+		if d.KeepForeground && layer.BG.Set && readableOn(st.FG, layer.BG) {
+			layer.FG = draw.Color{}
+		}
+		st = layer.Over(st)
+	}
+	return st
+}
+
+const readableContrast = 4.5
+
+func readableOn(fg, bg draw.Color) bool {
+	return fg.Set && theme.Contrast(theme.RGB(fg.R, fg.G, fg.B), theme.RGB(bg.R, bg.G, bg.B)) >= readableContrast
+}
+
+func (lp *linePaint) cellStyle(col int, virtual *insert) draw.Style {
+	var st draw.Style
+	if virtual != nil {
+		st = lp.p.pal.over(virtual.role, lp.gap)
+	} else {
+		st = lp.decorated(col, lp.syntax(col))
+	}
+	return lp.overlay(st, lp.selected(col))
+}
+
+func (lp *linePaint) overlay(st draw.Style, selected bool) draw.Style {
+	if lp.current && st.BG == lp.gap.BG {
+		st.BG = lp.p.current
+	}
+	if selected && lp.p.selBG.Set {
+		st.BG = lp.p.selBG
+	}
+	return st
+}
+
+func (p *painter) drawRow(y int, lp *linePaint, row int) (endX int) {
+	p.text.Fill(draw.Rect{Y: y, W: p.m.textW, H: 1}, lp.ambient)
+	endX = lp.view.layout.Row(row).Indent
+	for _, cell := range lp.view.layout.Cells(row) {
+		endX = cell.X + cell.Width
+		x := cell.X - p.e.left
+		if x >= p.m.textW {
+			continue
+		}
+		if x+cell.Width > 0 {
+			p.drawCell(x, y, lp, cell)
+		}
+	}
+	return endX
+}
+
+func (p *painter) drawCell(x, y int, lp *linePaint, cell layout.Cell) {
+	col, virtual := lp.view.bufferCol(cell.Col)
+	st := lp.cellStyle(col, virtual)
+	source := lp.view.display[cell.Col:cell.End]
+	switch {
+	case source == "\t":
+		p.drawTab(x, y, cell.Width, st)
+	case source == " " && virtual == nil && p.e.cfg.ShowWhitespace:
+		p.text.Set(x, y, p.text.Icon(icons.MiddleDot), 1, p.faded(st))
+	case cell.Width > 2 || strings.HasPrefix(cell.Text, replacement):
+		for i := 0; i < cell.Width; i++ {
+			p.text.Set(x+i, y, replacement, 1, st)
+		}
+	case x < 0:
+		p.text.Fill(draw.Rect{Y: y, W: x + cell.Width, H: 1}, st)
+	default:
+		p.text.Set(x, y, cell.Text, cell.Width, st)
+	}
+}
+
+func (p *painter) faded(st draw.Style) draw.Style {
+	if p.blank.Set {
+		st.FG = p.blank
+	}
+	return st
+}
+
+func (p *painter) drawTab(x, y, width int, st draw.Style) {
+	p.text.Fill(draw.Rect{X: x, Y: y, W: width, H: 1}, st)
+	if p.e.cfg.ShowWhitespace {
+		p.text.Set(x, y, p.text.Icon(icons.VisibleTab), 1, p.faded(st))
+	}
+}
+
+func (p *painter) drawLineEnd(x, y int, lp *linePaint, notes []plugin.Annotation) {
+	if lp.selected(len(lp.view.text)) {
+		p.text.Set(x, y, " ", 1, lp.overlay(lp.gap, true))
+	}
+	for _, note := range notes {
+		if !note.Joined {
+			x += annotationGap
+		}
+		st := p.pal.over(note.Role, lp.ambient)
+		if note.Style != nil {
+			st = note.Style.Over(lp.ambient)
+		}
+		x += p.text.Text(x, y, virtualText(note.Text), st)
+	}
+}
+
+func (p *painter) drawGutter(y, line int, marks []plugin.GutterMark) {
+	if p.m.gutterW == 0 {
+		return
+	}
+	gutter := p.c.Sub(draw.Rect{W: p.m.gutterW, H: p.m.h})
+	if glyph, st, ok := p.gutterMark(marks); ok {
+		gutter.TextMax(0, y, gutterMarkWidth, glyph, st)
+	}
+	role := theme.LineNumber
+	if line == p.cursor.Line {
+		role = theme.LineNumberActive
+	}
+	gutter.TextRight(gutterMarkWidth+p.m.digits, y, strconv.Itoa(line+1), p.pal.over(role, p.base))
+}
+
+var gutterSeverity = map[theme.Role]int{
+	theme.GutterError: 5, theme.DiagError: 5,
+	theme.GutterWarning: 4, theme.DiagWarning: 4,
+	theme.FindMatchActive: 3, theme.FindMatch: 2,
+	theme.GutterInfo: 1, theme.DiagInfo: 1,
+}
+
+func blankGlyph(glyph string) bool { return strings.TrimSpace(glyph) == "" }
+
+func (p *painter) gutterMark(marks []plugin.GutterMark) (glyph string, st draw.Style, ok bool) {
+	if len(marks) == 0 {
+		return "", draw.Style{}, false
+	}
+	symbol, band := -1, -1
+	for i, mark := range marks {
+		pick := &symbol
+		if blankGlyph(mark.Glyph) {
+			pick = &band
+		}
+		if *pick < 0 || gutterSeverity[mark.Role] > gutterSeverity[marks[*pick].Role] {
+			*pick = i
+		}
+	}
+	st = p.base
+	if band >= 0 {
+		glyph, st = marks[band].Glyph, p.pal.over(marks[band].Role, p.base)
+	}
+	if symbol >= 0 {
+		glyph = marks[symbol].Glyph
+		mark := p.pal.role(marks[symbol].Role)
+		if band >= 0 {
+			mark.BG = draw.Color{}
+			if !readableOn(mark.FG, st.BG) {
+				mark.FG = draw.Color{}
+			}
+		}
+		st = mark.Over(st)
+	}
+	return glyph, st, true
+}
+
+func (p *painter) drawScrollbar(shownLines int) {
+	if !p.m.hasBar {
+		return
+	}
+	bar := draw.Scrollbar{Total: p.e.buf.LineCount(), Visible: max(shownLines, 1), Offset: p.e.top, WheelStep: p.e.cfg.ScrollSpeed}
+	if !p.e.wrapping() {
+		bar.Visible = p.m.h
+	}
+	bar.Draw(p.c, draw.Rect{X: p.m.barX, W: 1, H: p.m.h}, p.e.SetScrollTop)
+}
+
+func (p *painter) registerZones() {
+	if p.m.gutterW > 0 {
+		p.c.OnMouse(draw.Rect{W: p.m.gutterW, H: p.m.h}, p.e.gutterMouse)
+	}
+	p.c.OnMouse(draw.Rect{X: p.m.textX, W: p.m.textW, H: p.m.h}, p.e.textMouse)
+}

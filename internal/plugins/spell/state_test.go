@@ -1,0 +1,102 @@
+package spell
+
+import (
+	"testing"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/markdown"
+	corespell "mdoffice/internal/core/spell"
+)
+
+func checked(text string, words ...string) lineEntry {
+	e := lineEntry{text: text, checked: true}
+	for _, w := range words {
+		e.issues = append(e.issues, corespell.Misspelling{Word: w})
+	}
+	return e
+}
+
+func stateWith(entries ...lineEntry) *docState {
+	st := &docState{entries: entries, pending: map[int]bool{}}
+	for _, e := range entries {
+		if e.checked {
+			st.count += len(e.issues)
+		}
+	}
+	return st
+}
+
+func texts(st *docState) []string {
+	var out []string
+	for _, e := range st.entries {
+		out = append(out, e.text)
+	}
+	return out
+}
+
+func equal(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestSpliceKeepsCountsAndEntriesAlignedWithTheBuffer(t *testing.T) {
+	st := stateWith(checked("a", "x"), checked("b", "y", "z"), checked("c"), checked("d", "w"))
+	st.pending[3] = true
+	st.splice(buffer.Change{FirstLine: 1, OldLastLine: 1, NewLastLine: 1})
+	if st.count != 2 || st.entries[1].checked || st.entries[1].text != "b" || len(st.entries) != 4 {
+		t.Fatalf("single-line edit: count %d entries %+v", st.count, st.entries)
+	}
+	st.splice(buffer.Change{FirstLine: 1, OldLastLine: 1, NewLastLine: 3})
+	if got := texts(st); !equal(got, []string{"a", "", "", "", "c", "d"}) || st.count != 2 {
+		t.Fatalf("insert: %q count %d", got, st.count)
+	}
+	if !st.pending[5] || st.pending[3] {
+		t.Fatalf("pending lines did not move with the text: %v", st.pending)
+	}
+	st.splice(buffer.Change{FirstLine: 3, OldLastLine: 5, NewLastLine: 3})
+	if got := texts(st); !equal(got, []string{"a", "", "", ""}) || st.count != 1 || len(st.pending) != 0 {
+		t.Fatalf("delete: %q count %d pending %v", got, st.count, st.pending)
+	}
+	st.splice(buffer.Change{FirstLine: 2, OldLastLine: 9, NewLastLine: 2})
+	if st.entries != nil || st.count != 0 {
+		t.Fatalf("an impossible change must reset the state: %+v", st)
+	}
+}
+
+func TestSurvivingKeepsOnlyUntouchedWholeWords(t *testing.T) {
+	e := &lineEntry{issues: []corespell.Misspelling{{Start: 0, End: 3, Word: "teh"}, {Start: 8, End: 12, Word: "wrod"}}}
+	cases := map[string]int{
+		"teh big wrod":   2,
+		"teh big wrods":  1,
+		"teh big wrod.":  2,
+		"the big wrod":   1,
+		"tehx big wrod":  0,
+		"teh":            1,
+		"":               0,
+		"teh big 'wrod'": 1,
+	}
+	for text, want := range cases {
+		if got := len(surviving(e, text)); got != want {
+			t.Errorf("surviving(%q) = %d, want %d", text, got, want)
+		}
+	}
+}
+
+func TestSkipRangesMergesAdjacentNonProseSpans(t *testing.T) {
+	got := skipRanges([]markdown.Span{
+		{Start: 0, End: 4, Kind: markdown.KindText}, {Start: 4, End: 5, Kind: markdown.KindCodeMarker},
+		{Start: 5, End: 8, Kind: markdown.KindCode}, {Start: 8, End: 9, Kind: markdown.KindCodeMarker},
+		{Start: 9, End: 14, Kind: markdown.KindText}, {Start: 14, End: 30, Kind: markdown.KindLinkURL},
+	})
+	want := []corespell.Range{{Start: 4, End: 9}, {Start: 14, End: 30}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("skipRanges = %+v, want %+v", got, want)
+	}
+}

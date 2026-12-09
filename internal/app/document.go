@@ -1,0 +1,194 @@
+package app
+
+import (
+	"crypto/sha256"
+	"io/fs"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/markdown"
+)
+
+type diskSnapshot struct {
+	exists  bool
+	modTime time.Time
+	size    int64
+	hash    [sha256.Size]byte
+}
+
+func snapshotOf(data []byte, info fs.FileInfo) diskSnapshot {
+	s := diskSnapshot{exists: true, size: int64(len(data)), hash: sha256.Sum256(data)}
+	if info != nil {
+		s.modTime = info.ModTime()
+	}
+	return s
+}
+
+func (s diskSnapshot) same(o diskSnapshot) bool {
+	return s.exists == o.exists && s.size == o.size && s.hash == o.hash && s.modTime.Equal(o.modTime)
+}
+
+func (s diskSnapshot) sameStat(info fs.FileInfo) bool {
+	return s.exists && s.size == info.Size() && s.modTime.Equal(info.ModTime())
+}
+
+type bufferLines struct{ b *buffer.Buffer }
+
+func (s bufferLines) Len() int          { return s.b.LineCount() }
+func (s bufferLines) Line(i int) string { return s.b.Line(i) }
+
+type Document struct {
+	id             int
+	path           string
+	untitledNumber int
+
+	buf *buffer.Buffer
+	md  *markdown.Cache
+
+	finalNewline      bool
+	disk              diskSnapshot
+	externallyChanged bool
+	divergedFromDisk  bool
+	deletedOnDisk     bool
+	recoveryFile      string
+	recoveryVersion   uint64
+	autosaving        bool
+	autosaveHeld      bool
+
+	unsubscribe func()
+}
+
+func newDocument(id int, data []byte, opts buffer.Options, notify func(*Document, buffer.Change)) *Document {
+	d := &Document{id: id, buf: buffer.NewFromBytes(data, opts), finalNewline: true}
+	d.md = markdown.NewCache(bufferLines{d.buf})
+	d.unsubscribe = d.buf.OnChange(func(c buffer.Change) {
+		d.md.Invalidate(c.FirstLine, c.OldLastLine, c.NewLastLine)
+		notify(d, c)
+	})
+	return d
+}
+
+func (d *Document) ID() int { return d.id }
+
+func (d *Document) Path() string { return d.path }
+
+func (d *Document) Name() string {
+	if d.Untitled() {
+		return "Untitled-" + strconv.Itoa(d.untitledNumber)
+	}
+	return path.Base(d.path)
+}
+
+func (d *Document) Untitled() bool { return d.path == "" }
+
+func (d *Document) Modified() bool {
+	if d.buf.Modified() || d.divergedFromDisk {
+		return true
+	}
+	return d.Untitled() && !d.empty()
+}
+
+func (d *Document) empty() bool {
+	return d.buf.LineCount() == 1 && d.buf.Line(0) == ""
+}
+
+func (d *Document) Buffer() *buffer.Buffer { return d.buf }
+
+func (d *Document) Markdown() *markdown.Cache { return d.md }
+
+func (d *Document) detectLanguage() {
+	d.SetLanguage(markdown.DetectLanguage(d.path, d.buf.Line(0)))
+}
+
+func (d *Document) SetLanguage(lang string) {
+	d.md.SetLanguage(lang)
+	if markdown.WantsHardTabs(lang) {
+		opts := d.buf.Options()
+		opts.UseTabs = true
+		d.buf.SetOptions(opts)
+	}
+}
+
+func (d *Document) ExternallyChanged() bool { return d.externallyChanged }
+
+func (d *Document) DeletedOnDisk() bool { return d.deletedOnDisk }
+
+func (d *Document) AutosaveHeld() bool { return d.autosaveHeld }
+
+func (d *Document) Apply(edits []buffer.Edit) error {
+	d.buf.BreakUndo()
+	err := d.buf.ApplyEdits(edits)
+	d.buf.BreakUndo()
+	return err
+}
+
+func (d *Document) ReplaceLines(first, last int, lines []string) error {
+	if first < 0 || last < first || last >= d.buf.LineCount() {
+		return buffer.ErrBadRange
+	}
+	cursor := d.buf.Cursor()
+	if err := d.Apply([]buffer.Edit{d.lineReplacement(first, last, lines)}); err != nil {
+		return err
+	}
+	if cursor.Line >= first && cursor.Line <= last {
+		d.buf.MoveTo(buffer.Pos{Line: replacedCursorLine(cursor.Line, first, len(lines)), Col: cursor.Col}, false)
+	}
+	return nil
+}
+
+func replacedCursorLine(line, first, replacementCount int) int {
+	if replacementCount == 0 {
+		return first
+	}
+	return min(line, first+replacementCount-1)
+}
+
+func (d *Document) lineReplacement(first, last int, lines []string) buffer.Edit {
+	start := buffer.Pos{Line: first}
+	end := buffer.Pos{Line: last, Col: len(d.buf.Line(last))}
+	if len(lines) > 0 {
+		return buffer.Edit{Range: buffer.Range{Start: start, End: end}, Text: strings.Join(lines, "\n")}
+	}
+	switch {
+	case last < d.buf.LineCount()-1:
+		end = buffer.Pos{Line: last + 1}
+	case first > 0:
+		start = buffer.Pos{Line: first - 1, Col: len(d.buf.Line(first - 1))}
+	}
+	return buffer.Edit{Range: buffer.Range{Start: start, End: end}}
+}
+
+func (d *Document) replaceAll(text string) error {
+	return d.Apply([]buffer.Edit{{Range: buffer.Range{End: d.buf.End()}, Text: text}})
+}
+
+func (d *Document) load(data []byte) {
+	cursor := d.buf.Cursor()
+	d.buf.Load(data)
+	d.buf.MoveTo(cursor, false)
+	d.buf.BreakUndo()
+	d.finalNewline = endsWithNewline(data)
+	d.markInSyncWithDisk()
+}
+
+func (d *Document) markInSyncWithDisk() {
+	d.autosaveHeld = false
+	d.externallyChanged = false
+	d.divergedFromDisk = false
+	d.deletedOnDisk = false
+}
+
+func (d *Document) diskBytes() []byte {
+	data := d.buf.Bytes()
+	if d.finalNewline && len(data) > 0 && data[len(data)-1] != '\n' {
+		data = append(data, d.buf.LineEnding().String()...)
+	}
+	return data
+}
+
+func endsWithNewline(data []byte) bool {
+	return len(data) == 0 || data[len(data)-1] == '\n'
+}

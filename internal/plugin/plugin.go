@@ -1,0 +1,233 @@
+package plugin
+
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/settings"
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/core/vault"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/ports"
+	"mdoffice/internal/ui/draw"
+)
+
+type Manifest struct {
+	ID                string
+	Name              string
+	Description       string
+	DisabledByDefault bool
+}
+
+type Plugin interface {
+	Manifest() Manifest
+	Activate(h Host)
+}
+
+type Host interface {
+	Registrar
+	Documents
+	Workbench
+	Dialogs
+	Environment
+	Scheduler
+}
+
+type Registrar interface {
+	AddCommand(c Command)
+	AddMenuItems(menu string, group int, items ...MenuItem)
+	AddContextMenu(target ContextTarget, provider ContextMenuProvider)
+	AddDecorator(d Decorator)
+	AddKeyInterceptor(priority int, k KeyInterceptor)
+	AddTextInputObserver(o TextInputObserver)
+	AddHoverProvider(p HoverProvider)
+	AddClickHandler(c ClickHandler)
+	AddDocumentListener(l DocumentListener)
+	AddCursorListener(l CursorListener)
+	AddThemeListener(l func(t *theme.Theme))
+	AddSettingsListener(l func(s settings.Settings))
+	AddPanel(p Panel)
+	AddView(v ViewSpec)
+	AddStatusSegment(s StatusSegment)
+	AddIdleListener(delay time.Duration, l func())
+	AddVaultListener(l func())
+}
+
+type Documents interface {
+	Documents() []Document
+	ActiveDocument() Document
+	OpenDocument(path string) (Document, error)
+	OpenDocumentAt(path string, pos buffer.Pos) (Document, error)
+	NewDocument(content string) Document
+	ActivateDocument(d Document)
+	SaveDocument(d Document) error
+	SaveDocumentAs(d Document, path string) error
+	PromptSaveAs(d Document)
+	ReloadDocument(d Document) error
+	CloseDocument(d Document)
+	RevealPosition(d Document, pos buffer.Pos)
+	RevealRange(d Document, r buffer.Range)
+	CursorScreenPosition() (x, y int, ok bool)
+	OpenView(d Document, viewID string, line int) error
+	CloseView(d Document)
+	ActiveViewID(d Document) string
+	Views() []ViewSpec
+}
+
+type Workbench interface {
+	RunCommand(id string) bool
+	Commands() []Command
+	CommandEnabled(id string) bool
+	CommandKeys(id string) string
+	AllCommandKeys(id string) []string
+	SendableCommandKeys(id string) []string
+	Quit()
+	ZenMode() bool
+	SetZenMode(on bool)
+	OpenMenu(title string)
+	TabCount() int
+	ActiveTab() int
+	ActivateTab(index int)
+	CloseTab(index int)
+	CloseTabs(indices []int)
+	ShowWelcome()
+	SetStatusMessage(text string)
+	EditorAction(name string) bool
+	ShowPanel(id string)
+	HidePanel(id string)
+	TogglePanel(id string)
+	PanelVisible(id string) bool
+	FocusPanel(id string)
+	FocusEditor()
+	ShowCompletion(c Completion)
+	RefreshCompletion()
+	HideCompletion()
+	CompletionVisible() bool
+	ShowHover(d Document, pos buffer.Pos, h Hover)
+	Redraw()
+	ScreenSize() (width, height int)
+}
+
+type Dialogs interface {
+	OpenOverlay(o Overlay) OverlayHandle
+	Pick(o PickOptions) Picker
+	Prompt(o PromptOptions)
+	Confirm(o ConfirmOptions)
+	PopupMenu(x, y int, items []MenuItem)
+	ShowContextMenu(ctx ContextInfo, x, y int)
+	Toast(level ToastLevel, text string)
+	ToastWithAction(level ToastLevel, text string, action ToastAction)
+	Busy(label string) (done func())
+}
+
+type Environment interface {
+	Vault() *vault.Vault
+	VaultRoot() string
+	Settings() settings.Settings
+	UpdateSettings(change func(s *settings.Settings)) error
+	Option(key string) (value any, ok bool)
+	SetOption(key string, value any) error
+	Theme() *theme.Theme
+	Themes() *theme.Registry
+	SetTheme(id string, persist bool) error
+	PreviewTheme(t *theme.Theme)
+	Style(role theme.Role) draw.Style
+	Icons() icons.Set
+	FS() ports.FS
+	Files() []string
+	ListDir(dir string) ([]FileEntry, error)
+	CreateFile(path string) error
+	CreateFolder(path string) error
+	RenamePath(oldPath, newPath string) (updatedLinks int, err error)
+	DeletePath(path string) error
+	RelPath(path string) string
+	RecentFiles() []string
+	Version() string
+	Config() ports.ConfigStore
+	CopyText(text string)
+	ClipboardText() string
+	StateDir() string
+	SettingsPath() string
+	Logf(format string, args ...any)
+}
+
+type Scheduler interface {
+	Go(work func() any, done func(result any))
+	Post(fn func())
+	After(d time.Duration, fn func()) (cancel func())
+	Debounce(d time.Duration, fn func()) (trigger func())
+	Command(cmd tea.Cmd, done func(msg tea.Msg))
+}
+
+func Async[T any](h Scheduler, work func() (T, error), done func(T, error)) {
+	type outcome struct {
+		value T
+		err   error
+	}
+	h.Go(func() any {
+		v, err := work()
+		return outcome{v, err}
+	}, func(result any) {
+		o := result.(outcome)
+		done(o.value, o.err)
+	})
+}
+
+type FileEntry struct {
+	Name  string
+	Path  string
+	IsDir bool
+}
+
+type Document interface {
+	ID() int
+	Path() string
+	Name() string
+	Untitled() bool
+	Modified() bool
+	Buffer() *buffer.Buffer
+	Markdown() *markdown.Cache
+	Apply(edits []buffer.Edit) error
+	ReplaceLines(first, last int, lines []string) error
+}
+
+type KeyEvent struct {
+	Key   string
+	Text  string
+	Press tea.KeyPressMsg
+}
+
+type MouseEvent = draw.MouseEvent
+
+type Component interface {
+	Draw(c draw.Canvas, focused bool)
+	HandleKey(e KeyEvent) bool
+	HandleMouse(e MouseEvent) bool
+}
+
+type Paster interface {
+	HandlePaste(text string) bool
+}
+
+type Copier interface {
+	CopyText(cut bool) (text string, ok bool)
+}
+
+type FocusAware interface {
+	FocusChanged(focused bool)
+}
+
+type Closer interface {
+	Close()
+}
+
+type FullScreen interface {
+	FullScreen() bool
+}
+
+type Canceller interface {
+	Cancel()
+}

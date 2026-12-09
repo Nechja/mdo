@@ -1,0 +1,14 @@
+RIG DEMO
+size: 72x14
+key: n text="n" ▒▒▒
+mouse:  ▒▒▒
+paste: "" ▒▒▒
+FGFG BGBG BOTH BOLD ITAL UNDR STRK REVR FAIN CURL RED1 IDX8 ALLA
+wide: 日本語|😀|é|x
+input: golden
+focus: unknown clip: ""
+modes: mouse=cell paste=on focus=off
+trail:
+env: TERM=xterm-256color COLORTERM=truecolor NO_COLOR=unset LANG=C.UTF-8
+▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒
+▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒

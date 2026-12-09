@@ -1,0 +1,458 @@
+package ui
+
+import (
+	"fmt"
+	"image/color"
+	"slices"
+	"strconv"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	"mdoffice/internal/core/settings"
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
+)
+
+type frameLayout struct {
+	screen    draw.Rect
+	menuBar   draw.Rect
+	tabBar    draw.Rect
+	body      draw.Rect
+	left      draw.Rect
+	right     draw.Rect
+	bottom    draw.Rect
+	editor    draw.Rect
+	document  draw.Rect
+	statusBar draw.Rect
+	tooSmall  bool
+}
+
+const (
+	minWidth          = 24
+	minHeight         = 6
+	minEditorWidth    = 24
+	minEditorHeight   = 3
+	zenAutoMin        = 80
+	zenAutoMax        = 140
+	zenStep           = 8
+	sideDockMinScreen = 64
+)
+
+func (m *Model) computeLayout() frameLayout {
+	l := frameLayout{screen: draw.Rect{W: m.width, H: m.height}}
+	if m.width < minWidth || m.height < minHeight {
+		l.tooSmall = true
+		return l
+	}
+	rest := l.screen
+	if m.viewFullScreen() {
+		l.editor, l.document, l.body = rest, rest, rest
+		return l
+	}
+	if m.zen {
+		l.editor = rest
+		if w := m.zenWidth(rest.W); w < rest.W {
+			l.editor = draw.Rect{X: (rest.W - w) / 2, Y: 0, W: w, H: rest.H}
+		}
+		l.body, l.document = rest, l.editor
+		return l
+	}
+	l.menuBar, rest = rest.SplitTop(1)
+	l.tabBar, rest = rest.SplitTop(1)
+	rest, l.statusBar = rest.SplitBottom(1)
+	l.body = rest
+	rest, l.bottom = rest.SplitBottom(m.bottomDockHeight(rest.H))
+	l.left, rest = rest.SplitLeft(m.sideDockWidth(plugin.DockLeft, rest.W))
+	rest, l.right = rest.SplitRight(m.sideDockWidth(plugin.DockRight, rest.W))
+	l.editor, l.document = rest, rest
+	m.layoutDrawer(&l)
+	return l
+}
+
+func (m *Model) View() (view tea.View) {
+	defer func() {
+		if r := recover(); r != nil {
+			m.crashed(r)
+		}
+	}()
+	frame := m.render()
+	m.raiseShellFailure()
+	frame.CommitZones(&m.zones)
+	view = tea.NewView(frame.String())
+	view.AltScreen = true
+	view.ReportFocus = true
+	if m.settings.Editor.Mouse {
+		view.MouseMode = tea.MouseModeAllMotion
+	}
+	view.WindowTitle = m.windowTitle()
+	th := m.activeTheme()
+	view.BackgroundColor = themeColor(th.Style(theme.AppBG).BG)
+	if cur := frame.Cursor(); cur.Visible {
+		c := tea.NewCursor(cur.X, cur.Y)
+		c.Shape = teaCursorShape(cur.Shape)
+		c.Blink = m.settings.UI.CursorBlink
+		c.Color = themeColor(th.Style(theme.Cursor).BG)
+		view.Cursor = c
+	}
+	return view
+}
+
+func themeColor(c theme.Color) color.Color {
+	if !c.IsSet() {
+		return nil
+	}
+	r, g, b := c.RGB8()
+	return color.RGBA{R: r, G: g, B: b, A: 255}
+}
+
+func teaCursorShape(s draw.CursorShape) tea.CursorShape {
+	switch s {
+	case draw.CursorBlock:
+		return tea.CursorBlock
+	case draw.CursorUnderline:
+		return tea.CursorUnderline
+	}
+	return tea.CursorBar
+}
+
+func (m *Model) windowTitle() string {
+	t := m.currentTab()
+	if t == nil || t.welcome {
+		return "MDO"
+	}
+	title := m.distinctName(t)
+	if t.doc.Modified() {
+		title = m.icons.Glyph(icons.Dirty) + " " + title
+	}
+	return title + " " + m.icons.Glyph(icons.Dash) + " MDO"
+}
+
+func (m *Model) zenWidth(screen int) int {
+	w := m.settings.UI.ZenWidth
+	if w == 0 {
+		w = min(max(screen*3/4, zenAutoMin), zenAutoMax)
+	}
+	if w+8 >= screen {
+		return screen
+	}
+	return w
+}
+
+func (m *Model) resizeZen(delta int) {
+	current := m.zenWidth(m.width)
+	next := min(max(current+delta, settings.ZenWidthMin), min(settings.ZenWidthMax, max(settings.ZenWidthMin, m.width-8)))
+	if next == current && m.settings.UI.ZenWidth != 0 {
+		return
+	}
+	m.storeLayout(func(s *settings.Settings) { s.UI.ZenWidth = next })
+	m.setStatus("Zen width: " + strconv.Itoa(next) + " columns")
+}
+
+func (m *Model) render() *draw.Frame {
+	th := m.activeTheme()
+	frame := draw.NewFrame(m.width, m.height, th, m.icons)
+	frame.SetOutput(m.frameOutput(th))
+	c := frame.Canvas()
+	m.layout = m.computeLayout()
+	m.toastAvoid = draw.Rect{}
+	l := m.layout
+	c.Clear(c.Style(theme.AppBG))
+	if l.tooSmall {
+		m.drawTooSmall(c)
+		return frame
+	}
+	if !m.chromeHidden() {
+		m.drawMenuBar(c.Sub(l.menuBar))
+		m.drawTabBar(c.Sub(l.tabBar))
+		m.drawStripe(c.Sub(l.tabBar))
+		m.drawStatusBar(c.Sub(l.statusBar))
+	} else {
+		c.Fill(l.screen, c.Style(theme.EditorBG))
+	}
+	m.drawDocumentArea(c.Sub(l.document))
+	if !m.chromeHidden() {
+		m.drawDock(c, plugin.DockLeft, l.left)
+		m.drawDock(c, plugin.DockRight, l.right)
+		m.drawDock(c, plugin.DockBottom, l.bottom)
+	}
+	m.drawDockedOverlays(c, frame)
+	m.drawCompletion(c)
+	m.drawHover(c)
+	m.drawMenus(c)
+	m.drawOverlays(c, frame)
+	m.caretRow = draw.Rect{}
+	if cur := frame.Cursor(); cur.Visible {
+		m.caretRow = draw.Rect{X: 0, Y: cur.Y, W: m.width, H: 1}
+	}
+	m.drawToasts(c)
+	return frame
+}
+
+func (m *Model) monochrome() bool { return m.colorless || m.opts.Getenv("NO_COLOR") != "" }
+
+type outputCache struct {
+	theme       *theme.Theme
+	depth       draw.Depth
+	monochrome  bool
+	transparent bool
+	output      *draw.Output
+}
+
+func depthOf(p colorprofile.Profile) draw.Depth {
+	switch p {
+	case colorprofile.ANSI256:
+		return draw.Depth256
+	case colorprofile.ANSI:
+		return draw.Depth16
+	}
+	return draw.DepthTrue
+}
+
+func (m *Model) frameOutput(th *theme.Theme) *draw.Output {
+	mono := m.monochrome()
+	depth := m.colorDepth
+	if mono {
+		depth = draw.DepthTrue
+	}
+	clear := m.settings.UI.TransparentBackground && !mono
+	if depth == draw.DepthTrue && !mono && !clear {
+		return nil
+	}
+	if c := m.output; c.output != nil && c.theme == th && c.depth == depth && c.monochrome == mono && c.transparent == clear {
+		return c.output
+	}
+	surfaces, highlights := highlightBackgrounds(th)
+	var marks map[draw.Color]draw.Mark
+	if mono {
+		marks = monochromeMarks(th, surfaces, highlights)
+	}
+	var cleared []draw.Color
+	if clear {
+		cleared = transparentSurfaces(th)
+	}
+	m.output = outputCache{theme: th, depth: depth, monochrome: mono, transparent: clear, output: draw.NewOutput(draw.OutputOptions{
+		Monochrome: mono, Depth: depth, Marks: marks, Surfaces: surfaces, Highlights: highlights, Dim: dimForegrounds(th), Clear: cleared,
+	})}
+	return m.output.output
+}
+
+var (
+	plainSurfaceRoles = []theme.Role{
+		theme.AppBG, theme.EditorBG, theme.MenuBar, theme.MenuItem, theme.TabBar, theme.TabInactive, theme.Sidebar, theme.SidebarItem,
+		theme.StatusBar, theme.Dialog, theme.PickerItem, theme.Input, theme.CurrentLine,
+	}
+	reversedHighlightRoles = []theme.Role{
+		theme.Selection, theme.MenuItemSelected, theme.PickerItemSelected, theme.SidebarItemSelected,
+		theme.ButtonFocused, theme.FindMatchActive, theme.StatusMode, theme.StatusAccent,
+		theme.ToastInfo, theme.ToastSuccess, theme.ToastWarn, theme.ToastError,
+	}
+	underlinedHighlightRoles = []theme.Role{theme.FindMatch}
+)
+
+var transparentRoles = []theme.Role{theme.AppBG, theme.EditorBG, theme.Sidebar, theme.SidebarItem, theme.TabBar, theme.MenuBar}
+
+func transparentSurfaces(th *theme.Theme) []draw.Color {
+	solid := map[draw.Color]bool{}
+	for _, r := range []theme.Role{
+		theme.Dialog, theme.MenuItem, theme.PickerItem, theme.Input, theme.Tooltip, theme.Button,
+		theme.CurrentLine, theme.Selection, theme.FindMatch, theme.FindMatchActive, theme.MDCodeBlock, theme.StatusBar,
+	} {
+		solid[draw.FromThemeColor(th.Style(r).BG)] = true
+	}
+	var out []draw.Color
+	for _, r := range transparentRoles {
+		if bg := draw.FromThemeColor(th.Style(r).BG); bg.Set && !solid[bg] {
+			out = append(out, bg)
+		}
+	}
+	return out
+}
+
+func highlightBackgrounds(th *theme.Theme) (surfaces, highlights []draw.Color) {
+	for _, role := range plainSurfaceRoles {
+		surfaces = append(surfaces, draw.FromThemeColor(th.Style(role).BG))
+	}
+	for _, role := range append(append([]theme.Role(nil), reversedHighlightRoles...), underlinedHighlightRoles...) {
+		if bg := draw.FromThemeColor(th.Style(role).BG); bg.Set && !slices.Contains(surfaces, bg) {
+			highlights = append(highlights, bg)
+		}
+	}
+	return surfaces, highlights
+}
+
+func dimForegrounds(th *theme.Theme) []draw.Color {
+	body := map[draw.Color]bool{}
+	var dim []draw.Color
+	for _, p := range theme.Pairings() {
+		fg := draw.FromThemeColor(th.Style(p.Role).FG)
+		switch {
+		case p.Underline || !fg.Set:
+		case p.Tier == theme.TierBody:
+			body[fg] = true
+		default:
+			dim = append(dim, fg)
+		}
+	}
+	return slices.DeleteFunc(dim, func(c draw.Color) bool { return body[c] })
+}
+
+func monochromeMarks(th *theme.Theme, surfaces, highlights []draw.Color) map[draw.Color]draw.Mark {
+	marks := map[draw.Color]draw.Mark{}
+	for _, role := range underlinedHighlightRoles {
+		if bg := draw.FromThemeColor(th.Style(role).BG); slices.Contains(highlights, bg) {
+			marks[bg] = draw.Mark{Underline: draw.UnderlineSingle}
+		}
+	}
+	for _, role := range reversedHighlightRoles {
+		if bg := draw.FromThemeColor(th.Style(role).BG); slices.Contains(highlights, bg) {
+			marks[bg] = draw.Mark{Attr: draw.Reverse}
+		}
+	}
+	return marks
+}
+
+func (m *Model) drawTooSmall(c draw.Canvas) {
+	st := c.StyleOn(theme.TextMuted, theme.AppBG)
+	lines := []string{"Terminal too small", fmt.Sprintf("MDO needs %d%s%d", minWidth, m.icons.Glyph(icons.Times), minHeight)}
+	y := max(0, (c.Height()-len(lines))/2)
+	for i, line := range lines {
+		if y+i < c.Height() {
+			c.TextCentered(draw.Rect{Y: y + i, W: c.Width(), H: 1}, line, st)
+		}
+	}
+}
+
+type stripeCache struct {
+	theme  *theme.Theme
+	colors []draw.Color
+}
+
+func (m *Model) stripeColors(width int) []draw.Color {
+	th := m.activeTheme()
+	if m.stripe.theme != th || len(m.stripe.colors) != width {
+		m.stripe = stripeCache{theme: th, colors: make([]draw.Color, 0, width)}
+		for _, color := range th.StripeGradient(width) {
+			m.stripe.colors = append(m.stripe.colors, draw.FromThemeColor(color))
+		}
+	}
+	return m.stripe.colors
+}
+
+func (m *Model) drawStripe(c draw.Canvas) {
+	span := m.activeTabSpan()
+	colors := m.stripeColors(c.Width())
+	for x := span.X; x < span.X+span.W && x < c.Width() && x < len(colors); x++ {
+		accent := colors[x]
+		c.Restyle(draw.Rect{X: x, W: 1, H: 1}, func(st draw.Style) draw.Style {
+			st.Underline, st.UL = draw.UnderlineSingle, accent
+			return st
+		})
+	}
+}
+
+func menuBarStyle(c draw.Canvas) draw.Style {
+	return c.Style(theme.MenuBar)
+}
+
+func (m *Model) drawMenuBar(c draw.Canvas) {
+	bar := menuBarStyle(c)
+	c.Clear(bar)
+	m.menuBar.Surface = &bar
+	m.syncMenuBar()
+	mark := m.titleMark(c.Width() - m.menuBar.TitlesWidth())
+	m.menuBar.DrawTitles(c.Sub(draw.Rect{W: c.Width() - mark.width(), H: 1}), 0)
+	m.drawTitleMark(c, mark)
+}
+
+type titleMark struct {
+	stripes int
+	name    string
+}
+
+func (t titleMark) width() int {
+	if t.stripes == 0 {
+		return 0
+	}
+	w := t.stripes + 2
+	if t.name != "" {
+		w += draw.TextWidth(t.name) + 1
+	}
+	return w
+}
+
+func (m *Model) titleMark(room int) titleMark {
+	stripes := min(len(m.activeTheme().Stripes()), 6)
+	for _, mark := range []titleMark{{stripes, "MDO"}, {stripes, ""}, {3, ""}} {
+		if mark.stripes > 0 && mark.width() <= room {
+			return mark
+		}
+	}
+	return titleMark{}
+}
+
+func (m *Model) drawTitleMark(c draw.Canvas, mark titleMark) {
+	if mark.width() == 0 {
+		return
+	}
+	bar := menuBarStyle(c)
+	left := c.Width() - mark.width()
+	x := left + 1
+	for _, col := range m.activeTheme().StripeBar(mark.stripes) {
+		c.Set(x, 0, m.icons.Glyph(icons.Stripe), 1, draw.Style{FG: draw.FromThemeColor(col), BG: bar.BG})
+		x++
+	}
+	if mark.name != "" {
+		c.Text(x+1, 0, mark.name, bar.With(draw.Bold))
+	}
+	c.OnMouse(draw.Rect{X: left, W: mark.width(), H: 1}, func(e draw.MouseEvent) {
+		if e.Action == draw.MousePress {
+			m.closeMenus()
+			m.showWelcome()
+		}
+	})
+}
+
+func (m *Model) drawDocumentArea(c draw.Canvas) {
+	t := m.currentTab()
+	focused := m.focus.kind == focusEditor && !m.modalOpen() && !m.menuBar.IsOpen() && m.context == nil
+	switch {
+	case t == nil || t.welcome:
+		m.drawWelcome(c)
+	case t.view != nil:
+		c.Clear(c.Style(theme.EditorBG))
+		view, owner := t.view, t.viewOwner
+		c.OnMouse(c.Bounds(), func(e draw.MouseEvent) {
+			m.registry.Guard(owner, func() { view.HandleMouse(e) })
+		})
+		m.registry.Guard(owner, func() { view.Draw(c, focused) })
+	default:
+		t.ed.Draw(c, focused)
+	}
+}
+
+func (m *Model) drawToasts(c draw.Canvas) {
+	area := m.layout.screen
+	if !m.chromeHidden() && !m.layout.tooSmall {
+		area.H = max(0, area.H-1)
+	}
+	m.toasts.Draw(c.Sub(area), m.now(), m.settings.UI.ReducedMotion, m.toastAvoid.Intersect(area), m.caretRow.Intersect(area))
+}
+
+func (m *Model) chromeHidden() bool { return m.zen || m.viewFullScreen() }
+
+func (m *Model) viewFullScreen() bool {
+	t := m.currentTab()
+	if t == nil || t.view == nil {
+		return false
+	}
+	full, ok := t.view.(plugin.FullScreen)
+	if !ok {
+		return false
+	}
+	on := false
+	m.registry.Guard(t.viewOwner, func() { on = full.FullScreen() })
+	return on
+}

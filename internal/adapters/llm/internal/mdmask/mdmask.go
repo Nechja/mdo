@@ -1,0 +1,406 @@
+package mdmask
+
+import (
+	"regexp"
+	"strings"
+)
+
+var (
+	reHeading = regexp.MustCompile(`^#{1,6}(?:[ \t]+|$)`)
+	reList    = regexp.MustCompile(`^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?(?:[ \t]+|$)`)
+	reRefDef  = regexp.MustCompile(`^[ \t]{0,3}\[([^\]]+)\]:(?:[ \t]|$)`)
+	reCallout = regexp.MustCompile(`^\[![A-Za-z]+\][+-]?[ \t]*`)
+	reTag     = regexp.MustCompile(`^<(?:/?[A-Za-z][^<>]*|[A-Za-z][A-Za-z0-9+.-]*:[^<>\s]*|[^<>\s@]+@[^<>\s]+)>`)
+
+	reGlobal = regexp.MustCompile(`(?s)<!--.*?-->|%%.*?%%` +
+		`|(?:https?://|ftp://|file://|mailto:|www\.)[^\s<>]+` +
+		`|[\w.+-]+@[\w-]+(?:\.[\w-]+)+` +
+		`|(?:^|[\s(])#[\pL\d_/-]+`)
+)
+
+type line struct{ start, end int }
+
+func Mask(text string) []bool {
+	m := make([]bool, len(text))
+	var lines []line
+	for pos := 0; pos <= len(text); {
+		nl := strings.IndexByte(text[pos:], '\n')
+		if nl < 0 {
+			if pos < len(text) {
+				lines = append(lines, line{pos, len(text)})
+			}
+			break
+		}
+		lines = append(lines, line{pos, pos + nl})
+		pos += nl + 1
+	}
+	fill := func(a, b int) {
+		for ; a < b && a < len(m); a++ {
+			m[a] = true
+		}
+	}
+	whole := func(l line) { fill(l.start, l.end+1) }
+	trimmedAt := func(i int) string { return strings.TrimSpace(text[lines[i].start:lines[i].end]) }
+
+	i := 0
+	if len(lines) > 0 && strings.TrimRight(text[:lines[0].end], " \t\r") == "---" {
+		for j := 1; j < len(lines); j++ {
+			if s := strings.TrimRight(text[lines[j].start:lines[j].end], " \t\r"); s == "---" || s == "..." {
+				fill(0, lines[j].end+1)
+				i = j + 1
+				break
+			}
+		}
+	}
+
+	var (
+		fence     string
+		inMath    bool
+		inList    bool
+		inTable   bool
+		prevBlank = true
+		prevCode  bool
+	)
+	for ; i < len(lines); i++ {
+		l := lines[i]
+		body := skipQuote(text, l, m)
+		content := text[body:l.end]
+		trimmed := strings.TrimSpace(content)
+		indent := indentWidth(content)
+
+		if fence != "" {
+			whole(l)
+			if indent < 4 && closesFence(trimmed, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if inMath {
+			whole(l)
+			if strings.HasSuffix(trimmed, "$$") {
+				inMath = false
+			}
+			continue
+		}
+		if f := fenceOpen(trimmed); f != "" && indent < 4 {
+			fence = f
+			whole(l)
+			prevBlank, prevCode = false, false
+			continue
+		}
+		if strings.HasPrefix(trimmed, "$$") {
+			whole(l)
+			inMath = len(trimmed) == 2 || !strings.HasSuffix(trimmed, "$$")
+			prevBlank = false
+			continue
+		}
+		if trimmed == "" {
+			prevBlank, inTable = true, false
+			continue
+		}
+
+		if indent >= 4 && !inList && (prevBlank || prevCode) {
+			whole(l)
+			prevCode = true
+			continue
+		}
+		prevBlank, prevCode = false, false
+
+		if isRule(trimmed) {
+			whole(l)
+
+			if i > 0 {
+				fill(lines[i-1].end, lines[i-1].end+1)
+			}
+			inTable = false
+			continue
+		}
+		if strings.Contains(trimmed, "|") &&
+			(inTable || strings.HasPrefix(trimmed, "|") || isDelimRow(trimmed) ||
+				(i+1 < len(lines) && isDelimRow(trimmedAt(i+1)))) {
+			whole(l)
+			inTable = true
+			continue
+		}
+		inTable = false
+
+		if loc := reHeading.FindStringIndex(content); loc != nil && indent < 4 {
+			fill(body, body+loc[1])
+			end := l.end
+			for end > body && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r') {
+				end--
+			}
+			closing := end
+			for closing > body && text[closing-1] == '#' {
+				closing--
+			}
+			if closing < end && closing > body && (text[closing-1] == ' ' || text[closing-1] == '\t') {
+				fill(closing, end)
+			}
+			fill(l.end, l.end+1)
+			inList = false
+			inline(text, body+loc[1], l.end, m)
+			continue
+		}
+		if loc := reList.FindStringIndex(content); loc != nil {
+			fill(body, body+loc[1])
+			inList = true
+			inline(text, body+loc[1], l.end, m)
+			continue
+		}
+		if indent < 2 {
+			inList = false
+		}
+		if loc := reRefDef.FindStringSubmatchIndex(content); loc != nil {
+			if strings.HasPrefix(content[loc[2]:loc[3]], "^") {
+				fill(body, body+loc[1])
+				inline(text, body+loc[1], l.end, m)
+			} else {
+				whole(l)
+			}
+			continue
+		}
+		inline(text, body, l.end, m)
+	}
+
+	for _, loc := range reGlobal.FindAllStringIndex(text, -1) {
+		end := loc[1]
+
+		for end > loc[0] && strings.IndexByte(".,;:!?)\"'", text[end-1]) >= 0 {
+			end--
+		}
+		fill(loc[0], end)
+	}
+	return m
+}
+
+func skipQuote(text string, l line, m []bool) int {
+	p := l.start
+	quoted := false
+	for {
+		q := p
+		for q < l.end && q-p < 3 && text[q] == ' ' {
+			q++
+		}
+		if q >= l.end || text[q] != '>' {
+			break
+		}
+		quoted = true
+		q++
+		if q < l.end && text[q] == ' ' {
+			q++
+		}
+		for k := p; k < q; k++ {
+			m[k] = true
+		}
+		p = q
+	}
+	if quoted {
+		if loc := reCallout.FindStringIndex(text[p:l.end]); loc != nil {
+			for k := p; k < p+loc[1]; k++ {
+				m[k] = true
+			}
+			p += loc[1]
+		}
+	}
+	return p
+}
+
+func indentWidth(s string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case ' ':
+			n++
+		case '\t':
+			n += 4
+		default:
+			return n
+		}
+	}
+	return n
+}
+
+func fenceOpen(trimmed string) string {
+	if len(trimmed) < 3 || (trimmed[0] != '`' && trimmed[0] != '~') {
+		return ""
+	}
+	n := 0
+	for n < len(trimmed) && trimmed[n] == trimmed[0] {
+		n++
+	}
+	if n < 3 {
+		return ""
+	}
+
+	if trimmed[0] == '`' && strings.IndexByte(trimmed[n:], '`') >= 0 {
+		return ""
+	}
+	return trimmed[:n]
+}
+
+func closesFence(trimmed, fence string) bool {
+	if len(trimmed) < len(fence) {
+		return false
+	}
+	for i := 0; i < len(trimmed); i++ {
+		if trimmed[i] != fence[0] {
+			return false
+		}
+	}
+	return true
+}
+
+func isRule(trimmed string) bool {
+	var c byte
+	n := 0
+	for i := 0; i < len(trimmed); i++ {
+		b := trimmed[i]
+		if b == ' ' || b == '\t' {
+			continue
+		}
+		if b != '-' && b != '*' && b != '_' && b != '=' {
+			return false
+		}
+		if c != 0 && b != c {
+			return false
+		}
+		c = b
+		n++
+	}
+	if c == '=' {
+		return n >= 1 && !strings.ContainsAny(trimmed, " \t")
+	}
+	return n >= 3
+}
+
+func isDelimRow(trimmed string) bool {
+	if !strings.Contains(trimmed, "-") || !strings.Contains(trimmed, "|") {
+		return false
+	}
+	return strings.Trim(trimmed, "|:- \t") == ""
+}
+
+func inline(text string, from, end int, m []bool) {
+	fill := func(a, b int) {
+		for ; a < b; a++ {
+			m[a] = true
+		}
+	}
+	for p := from; p < end; {
+		switch c := text[p]; {
+		case c == '\\' && p+1 < end && text[p+1] < 0x80:
+			fill(p, p+2)
+			p += 2
+		case c == '`':
+			n := 1
+			for p+n < end && text[p+n] == '`' {
+				n++
+			}
+			closeAt := -1
+			for q := p + n; q < end; {
+				if text[q] != '`' {
+					q++
+					continue
+				}
+				k := 1
+				for q+k < end && text[q+k] == '`' {
+					k++
+				}
+				if k == n {
+					closeAt = q
+					break
+				}
+				q += k
+			}
+			if closeAt < 0 {
+				p += n
+				continue
+			}
+			fill(p, closeAt+n)
+			p = closeAt + n
+		case c == '$' && p+1 < end && text[p+1] != ' ' && text[p+1] != '$':
+			closeAt := -1
+			for q := p + 2; q < end; q++ {
+				if text[q] == '$' && text[q-1] != ' ' && text[q-1] != '\\' &&
+					(q+1 >= end || text[q+1] < '0' || text[q+1] > '9') {
+					closeAt = q
+					break
+				}
+			}
+			if closeAt < 0 {
+				p++
+				continue
+			}
+			fill(p, closeAt+1)
+			p = closeAt + 1
+		case c == '[':
+			image := p > from && text[p-1] == '!'
+			start := p
+			if image {
+				start = p - 1
+			}
+			if p+1 < end && text[p+1] == '[' {
+				if j := strings.Index(text[p+2:end], "]]"); j >= 0 {
+					fill(start, p+2+j+2)
+					p += 2 + j + 2
+					continue
+				}
+			}
+			closeAt := matching(text, p, end, '[', ']')
+			if closeAt < 0 {
+				p++
+				continue
+			}
+			switch {
+			case p+1 < end && text[p+1] == '^':
+				fill(p, closeAt+1)
+				p = closeAt + 1
+				continue
+			case closeAt+1 < end && text[closeAt+1] == '(':
+				if pe := matching(text, closeAt+1, end, '(', ')'); pe >= 0 {
+					if image {
+						fill(start, pe+1)
+						p = pe + 1
+						continue
+					}
+					fill(p, p+1)
+					fill(closeAt, pe+1)
+				}
+			case closeAt+1 < end && text[closeAt+1] == '[':
+				if j := strings.IndexByte(text[closeAt+1:end], ']'); j >= 0 {
+					fill(p, p+1)
+					fill(closeAt, closeAt+1+j+1)
+				}
+			}
+			p++
+		case c == '<':
+			if loc := reTag.FindStringIndex(text[p:end]); loc != nil {
+				fill(p, p+loc[1])
+				p += loc[1]
+				continue
+			}
+			p++
+		default:
+			p++
+		}
+	}
+}
+
+func matching(text string, open, end int, o, c byte) int {
+	depth := 0
+	for q := open; q < end; q++ {
+		switch text[q] {
+		case '\\':
+			q++
+		case o:
+			depth++
+		case c:
+			depth--
+			if depth == 0 {
+				return q
+			}
+		}
+	}
+	return -1
+}

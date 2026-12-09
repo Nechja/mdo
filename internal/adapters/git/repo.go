@@ -1,0 +1,301 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"mdoffice/internal/core/gitstate"
+)
+
+var ErrNotRepo = errors.New("not a git repository")
+
+type Repo struct {
+	c         *Client
+	Root      string
+	GitDir    string
+	CommonDir string
+	Bare      bool
+}
+
+func (r *Repo) Worktree() bool { return r.GitDir != r.CommonDir }
+
+func (c *Client) Open(ctx context.Context, dir string) (*Repo, error) {
+	out, err := c.run(ctx, call{dir: dir, readOnly: true, args: []string{"rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--absolute-git-dir", "--git-common-dir"}})
+	if err != nil {
+		if KindOf(err) == gitstate.FailNotRepo {
+			return nil, ErrNotRepo
+		}
+		return nil, err
+	}
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	if len(lines) < 4 {
+		return nil, ErrNotRepo
+	}
+	r := &Repo{c: c, Bare: lines[0] == "true" || lines[1] != "true", GitDir: filepath.Clean(lines[2]), CommonDir: lines[3]}
+	if !filepath.IsAbs(r.CommonDir) {
+		r.CommonDir = filepath.Join(dir, r.CommonDir)
+	}
+	r.CommonDir = filepath.Clean(r.CommonDir)
+	if r.Bare {
+		r.Root = r.GitDir
+		return r, nil
+	}
+	top, err := c.run(ctx, call{dir: dir, readOnly: true, args: []string{"rev-parse", "--show-toplevel"}})
+	if err != nil {
+		return nil, err
+	}
+	r.Root = filepath.Clean(strings.TrimRight(string(top), "\n"))
+	return r, nil
+}
+
+func (r *Repo) run(ctx context.Context, args ...string) ([]byte, error) {
+	return r.c.run(ctx, call{dir: r.Root, args: args, retry: true})
+}
+
+func (r *Repo) read(ctx context.Context, args ...string) ([]byte, error) {
+	return r.c.run(ctx, call{dir: r.Root, args: args, readOnly: true})
+}
+
+func (r *Repo) Rel(path string) (string, bool) {
+	rel, err := filepath.Rel(r.Root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		resolved, rerr := filepath.EvalSymlinks(path)
+		if rerr != nil {
+			return "", false
+		}
+		root, rerr := filepath.EvalSymlinks(r.Root)
+		if rerr != nil {
+			return "", false
+		}
+		if rel, err = filepath.Rel(root, resolved); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return "", false
+		}
+	}
+	if rel == "." {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+func (r *Repo) Abs(rel string) string { return filepath.Join(r.Root, filepath.FromSlash(rel)) }
+
+func (r *Repo) Status(ctx context.Context) (gitstate.Status, error) {
+	out, err := r.read(ctx, "status", "--porcelain=v2", "-z", "--branch", "--show-stash", "--untracked-files=all", "--ignore-submodules=dirty")
+	if err != nil {
+		return gitstate.Status{}, err
+	}
+	return gitstate.ParseStatus(out)
+}
+
+func spec(rev, path string) string {
+	if rev == "" {
+		return ":" + path
+	}
+	return rev + ":" + path
+}
+
+func (r *Repo) Show(ctx context.Context, rev, path string) ([]byte, error) {
+	return r.read(ctx, "cat-file", "blob", spec(rev, path))
+}
+
+func (r *Repo) Exists(ctx context.Context, rev, path string) bool {
+	_, err := r.read(ctx, "cat-file", "-e", spec(rev, path))
+	return err == nil
+}
+
+func pathArgs(args []string, paths []string) []string {
+	return append(append(args, "--"), paths...)
+}
+
+func (r *Repo) Stage(ctx context.Context, paths ...string) error {
+	_, err := r.run(ctx, pathArgs([]string{"add", "-A"}, paths)...)
+	return err
+}
+
+func (r *Repo) StageAll(ctx context.Context) error {
+	_, err := r.run(ctx, "add", "-A")
+	return err
+}
+
+func (r *Repo) Unstage(ctx context.Context, paths ...string) error {
+	if !r.HasHead(ctx) {
+		_, err := r.run(ctx, pathArgs([]string{"rm", "--cached", "-r", "-q"}, paths)...)
+		return err
+	}
+	_, err := r.run(ctx, pathArgs([]string{"reset", "-q", "HEAD"}, paths)...)
+	return err
+}
+
+func (r *Repo) HasHead(ctx context.Context) bool {
+	_, err := r.read(ctx, "rev-parse", "-q", "--verify", "HEAD")
+	return err == nil
+}
+
+func (r *Repo) Discard(ctx context.Context, tracked, untracked []string) error {
+	if len(tracked) > 0 {
+		if _, err := r.run(ctx, pathArgs([]string{"checkout", "-q"}, tracked)...); err != nil {
+			return err
+		}
+	}
+	for _, p := range untracked {
+		if err := os.RemoveAll(r.Abs(p)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Repo) RestoreFromHead(ctx context.Context, paths ...string) error {
+	_, err := r.run(ctx, pathArgs([]string{"checkout", "-q", "HEAD"}, paths)...)
+	return err
+}
+
+func (r *Repo) WriteIndex(ctx context.Context, path string, content []byte) error {
+	mode := "100644"
+	if out, err := r.read(ctx, "ls-files", "-s", "-z", "--", path); err == nil && len(out) > 6 {
+		mode = string(out[:6])
+	}
+	sha, err := r.c.run(ctx, call{dir: r.Root, args: []string{"hash-object", "-w", "--stdin", "--path", path}, stdin: content, retry: true})
+	if err != nil {
+		return err
+	}
+	_, err = r.run(ctx, "update-index", "--add", "--cacheinfo", mode+","+strings.TrimSpace(string(sha))+","+path)
+	return err
+}
+
+type CommitOptions struct {
+	Message string
+	Amend   bool
+	All     bool
+}
+
+func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
+	args := []string{"commit", "--cleanup=strip", "-F", "-"}
+	if o.Amend {
+		args = append(args, "--amend")
+	}
+	if o.All {
+		args = append(args, "-a")
+	}
+	out, err := r.c.run(ctx, call{dir: r.Root, args: args, stdin: []byte(o.Message), retry: true})
+	if err != nil {
+		var e *Error
+		if errors.As(err, &e) && e.Kind == gitstate.FailUnknown && hookRan(e) {
+			e.Kind = gitstate.FailHook
+		}
+	}
+	return string(out), err
+}
+
+func hookRan(e *Error) bool {
+	return strings.TrimSpace(e.Stderr) != "" || strings.TrimSpace(e.Stdout) != ""
+}
+
+func (r *Repo) LastMessage(ctx context.Context) string {
+	out, err := r.read(ctx, "log", "-1", "--format=%B")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimRight(string(out), "\n")
+}
+
+func (r *Repo) Refs(ctx context.Context) ([]gitstate.Ref, error) {
+	out, err := r.read(ctx, "for-each-ref", "--sort=-committerdate", "--format="+gitstate.RefFormat, "refs/heads", "refs/remotes")
+	if err != nil {
+		return nil, err
+	}
+	return gitstate.ParseRefs(out), nil
+}
+
+func (r *Repo) Switch(ctx context.Context, ref gitstate.Ref) error {
+	args := []string{"switch", ref.Name}
+	if ref.Remote {
+		args = []string{"switch", "--track", ref.Name}
+	}
+	_, err := r.run(ctx, args...)
+	return err
+}
+
+func (r *Repo) CreateBranch(ctx context.Context, name string) error {
+	_, err := r.run(ctx, "switch", "-c", name)
+	return err
+}
+
+func (r *Repo) DeleteBranch(ctx context.Context, name string, unmerged bool) error {
+	flag := "-d"
+	if unmerged {
+		flag = "-D"
+	}
+	_, err := r.run(ctx, "branch", flag, "--", name)
+	return err
+}
+
+func (r *Repo) Log(ctx context.Context, path string, limit int) ([]gitstate.Commit, error) {
+	args := []string{"log", "-z", "--format=" + gitstate.LogFormat, "-n", strconv.Itoa(limit)}
+	if path != "" {
+		args = append(args, "--follow", "--", path)
+	}
+	out, err := r.read(ctx, args...)
+	if err != nil {
+		return nil, err
+	}
+	return gitstate.ParseLog(out), nil
+}
+
+func (r *Repo) Blame(ctx context.Context, path string, contents []byte) ([]gitstate.BlameLine, error) {
+	args := []string{"blame", "--porcelain"}
+	if contents != nil {
+		args = append(args, "--contents", "-")
+	}
+	args = append(args, "--", path)
+	out, err := r.c.run(ctx, call{dir: r.Root, args: args, stdin: contents, readOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	return gitstate.ParseBlame(out), nil
+}
+
+func (r *Repo) Remotes(ctx context.Context) []string {
+	out, err := r.read(ctx, "remote")
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(string(out))
+}
+
+func (r *Repo) Fetch(ctx context.Context) error {
+	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"fetch", "--prune", "--quiet"}, retry: true})
+	return err
+}
+
+func (r *Repo) Pull(ctx context.Context) error {
+	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"pull", "--ff-only", "--quiet", "--no-rebase"}, retry: true})
+	return err
+}
+
+func (r *Repo) Push(ctx context.Context) error {
+	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"push", "--quiet"}, retry: true})
+	return err
+}
+
+func (r *Repo) Publish(ctx context.Context, remote, branch string) error {
+	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"push", "--quiet", "--set-upstream", remote, branch}, retry: true})
+	return err
+}
+
+func (r *Repo) MergeInProgress() bool {
+	_, err := os.Stat(filepath.Join(r.GitDir, "MERGE_HEAD"))
+	return err == nil
+}
+
+func (r *Repo) WatchPaths() []string {
+	paths := []string{r.GitDir, filepath.Join(r.CommonDir, "refs", "heads")}
+	if r.CommonDir != r.GitDir {
+		paths = append(paths, r.CommonDir)
+	}
+	return paths
+}

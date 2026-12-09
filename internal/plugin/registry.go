@@ -1,0 +1,554 @@
+package plugin
+
+import (
+	"fmt"
+	"runtime/debug"
+	"slices"
+	"sort"
+	"time"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/settings"
+	"mdoffice/internal/core/theme"
+)
+
+type owned[T any] struct {
+	owner string
+	order int
+	value T
+}
+
+type MenuGroup struct {
+	Menu  string
+	Group int
+	Items []MenuItem
+}
+
+type IdleListener struct {
+	Delay time.Duration
+	Run   func()
+}
+
+type Failure struct {
+	Plugin string
+	Value  any
+	Stack  string
+}
+
+func (f Failure) Error() string { return fmt.Sprintf("plugin %s panicked: %v", f.Plugin, f.Value) }
+
+type Registry struct {
+	plugins  []Plugin
+	disabled map[string]bool
+	failed   map[string]bool
+	faults   map[string]bool
+	sequence int
+	onFail   func(Failure)
+
+	commands     []owned[Command]
+	commandIndex map[string]int
+	menus        []owned[MenuGroup]
+	contextMenus []owned[contextMenu]
+	decorators   []owned[Decorator]
+	interceptors []owned[KeyInterceptor]
+	pastes       []owned[PasteInterceptor]
+	textInputs   []owned[TextInputObserver]
+	hovers       []owned[HoverProvider]
+	clicks       []owned[ClickHandler]
+	documents    []owned[DocumentListener]
+	cursors      []owned[CursorListener]
+	themes       []owned[func(*theme.Theme)]
+	settings     []owned[func(settings.Settings)]
+	panels       []owned[Panel]
+	views        []owned[ViewSpec]
+	segments     []owned[StatusSegment]
+	idles        []owned[IdleListener]
+	vaults       []owned[func()]
+	options      []PluginOptions
+}
+
+type contextMenu struct {
+	target   ContextTarget
+	provider ContextMenuProvider
+}
+
+func NewRegistry() *Registry {
+	return &Registry{disabled: map[string]bool{}, failed: map[string]bool{}, faults: map[string]bool{}, commandIndex: map[string]int{}}
+}
+
+func (r *Registry) OnFailure(fn func(Failure)) { r.onFail = fn }
+
+func (r *Registry) Guard(owner string, fn func()) (ok bool) {
+	if r.disabled[owner] {
+		return false
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			ok = false
+			r.fail(Failure{Plugin: owner, Value: v, Stack: string(debug.Stack())})
+		}
+	}()
+	if r.faults[owner] {
+		delete(r.faults, owner)
+		panic(InjectedFault)
+	}
+	fn()
+	return true
+}
+
+const InjectedFault = "injected fault"
+
+func (r *Registry) InjectFault(owner string) bool {
+	if r.disabled[owner] || !r.Active(owner) {
+		return false
+	}
+	r.faults[owner] = true
+	return true
+}
+
+func (r *Registry) Active(owner string) bool {
+	for _, p := range r.plugins {
+		if p.Manifest().ID == owner {
+			return !r.disabled[owner]
+		}
+	}
+	return false
+}
+
+func (r *Registry) fail(f Failure) {
+	if r.failed[f.Plugin] {
+		return
+	}
+	r.failed[f.Plugin] = true
+	r.Disable(f.Plugin)
+	if r.onFail != nil {
+		r.onFail(f)
+	}
+}
+
+func (r *Registry) Disable(owner string) {
+	r.disabled[owner] = true
+	r.commands = slices.DeleteFunc(r.commands, func(c owned[Command]) bool { return c.owner == owner })
+	r.reindexCommands()
+	r.menus = withoutOwner(r.menus, owner)
+	r.contextMenus = withoutOwner(r.contextMenus, owner)
+	r.decorators = withoutOwner(r.decorators, owner)
+	r.interceptors = withoutOwner(r.interceptors, owner)
+	r.pastes = withoutOwner(r.pastes, owner)
+	r.textInputs = withoutOwner(r.textInputs, owner)
+	r.hovers = withoutOwner(r.hovers, owner)
+	r.clicks = withoutOwner(r.clicks, owner)
+	r.documents = withoutOwner(r.documents, owner)
+	r.cursors = withoutOwner(r.cursors, owner)
+	r.themes = withoutOwner(r.themes, owner)
+	r.settings = withoutOwner(r.settings, owner)
+	r.panels = withoutOwner(r.panels, owner)
+	r.views = withoutOwner(r.views, owner)
+	r.segments = withoutOwner(r.segments, owner)
+	r.idles = withoutOwner(r.idles, owner)
+	r.vaults = withoutOwner(r.vaults, owner)
+}
+
+func withoutOwner[T any](list []owned[T], owner string) []owned[T] {
+	return slices.DeleteFunc(list, func(o owned[T]) bool { return o.owner == owner })
+}
+
+func (r *Registry) Disabled(owner string) bool { return r.disabled[owner] }
+
+func (r *Registry) Failed(owner string) bool { return r.failed[owner] }
+
+func (r *Registry) Plugins() []Plugin { return slices.Clone(r.plugins) }
+
+func (r *Registry) Activate(p Plugin, host Host) bool {
+	id := p.Manifest().ID
+	r.plugins = append(r.plugins, p)
+	delete(r.disabled, id)
+	return r.Guard(id, func() { p.Activate(host) })
+}
+
+func (r *Registry) next() int {
+	r.sequence++
+	return r.sequence
+}
+
+func add[T any](r *Registry, list *[]owned[T], owner string, order int, value T) {
+	*list = append(*list, owned[T]{owner: owner, order: order, value: value})
+	_ = r.next()
+}
+
+func (r *Registry) reindexCommands() {
+	r.commandIndex = map[string]int{}
+	for i, c := range r.commands {
+		r.commandIndex[c.value.ID] = i
+	}
+}
+
+func (r *Registry) AddCommand(owner string, c Command) {
+	if i, exists := r.commandIndex[c.ID]; exists {
+		r.commands[i] = owned[Command]{owner: owner, value: c}
+		return
+	}
+	r.commandIndex[c.ID] = len(r.commands)
+	r.commands = append(r.commands, owned[Command]{owner: owner, value: c})
+}
+
+func (r *Registry) Command(id string) (Command, bool) {
+	i, ok := r.commandIndex[id]
+	if !ok {
+		return Command{}, false
+	}
+	return r.commands[i].value, true
+}
+
+func (r *Registry) Commands() []Command {
+	out := make([]Command, len(r.commands))
+	for i, c := range r.commands {
+		out[i] = c.value
+	}
+	return out
+}
+
+func (r *Registry) CommandEnabled(id string) bool {
+	i, ok := r.commandIndex[id]
+	if !ok {
+		return false
+	}
+	c := r.commands[i]
+	if c.value.Enabled == nil {
+		return true
+	}
+	enabled := false
+	r.Guard(c.owner, func() { enabled = c.value.Enabled() })
+	return enabled
+}
+
+func (r *Registry) CommandChecked(id string) bool {
+	i, ok := r.commandIndex[id]
+	if !ok || r.commands[i].value.Checked == nil {
+		return false
+	}
+	c := r.commands[i]
+	checked := false
+	r.Guard(c.owner, func() { checked = c.value.Checked() })
+	return checked
+}
+
+func (r *Registry) RunCommand(id string) bool {
+	i, ok := r.commandIndex[id]
+	if !ok {
+		return false
+	}
+	c := r.commands[i]
+	if c.value.Run == nil || !r.CommandEnabled(id) {
+		return false
+	}
+	return r.Guard(c.owner, c.value.Run)
+}
+
+func (r *Registry) AddMenuItems(owner, menu string, group int, items ...MenuItem) {
+	r.menus = append(r.menus, owned[MenuGroup]{owner: owner, order: r.next(), value: MenuGroup{Menu: menu, Group: group, Items: items}})
+}
+
+func (r *Registry) MenuTitles() []string {
+	titles := slices.Clone(StandardMenus)
+	help := titles[len(titles)-1]
+	titles = titles[:len(titles)-1]
+	for _, m := range r.menus {
+		if !slices.Contains(titles, m.value.Menu) && m.value.Menu != help {
+			titles = append(titles, m.value.Menu)
+		}
+	}
+	titles = append(titles, help)
+	return slices.DeleteFunc(titles, func(t string) bool { return len(r.MenuGroups(t)) == 0 })
+}
+
+func (r *Registry) MenuGroups(menu string) []MenuGroup {
+	var groups []owned[MenuGroup]
+	for _, m := range r.menus {
+		if m.value.Menu == menu && len(m.value.Items) > 0 {
+			groups = append(groups, m)
+		}
+	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		if groups[i].value.Group != groups[j].value.Group {
+			return groups[i].value.Group < groups[j].value.Group
+		}
+		return groups[i].order < groups[j].order
+	})
+	out := make([]MenuGroup, len(groups))
+	for i, g := range groups {
+		out[i] = g.value
+	}
+	return out
+}
+
+func (r *Registry) MenuItems(menu string) []MenuItem {
+	var items []MenuItem
+	last, started := 0, false
+	for _, g := range r.MenuGroups(menu) {
+		if started && g.Group != last {
+			items = append(items, Separator())
+		}
+		items = append(items, g.Items...)
+		last, started = g.Group, true
+	}
+	return items
+}
+
+func (r *Registry) AddContextMenu(owner string, target ContextTarget, provider ContextMenuProvider) {
+	add(r, &r.contextMenus, owner, 0, contextMenu{target: target, provider: provider})
+}
+
+func (r *Registry) ContextMenu(ctx ContextInfo) []MenuItem {
+	var primary, regular [][]MenuItem
+	for _, c := range slices.Clone(r.contextMenus) {
+		if c.value.target != ctx.Target {
+			continue
+		}
+		var contributed []MenuItem
+		r.Guard(c.owner, func() { contributed = c.value.provider(ctx) })
+		if len(contributed) == 0 {
+			continue
+		}
+		if hasPrimaryItem(contributed) {
+			primary = append(primary, contributed)
+		} else {
+			regular = append(regular, contributed)
+		}
+	}
+	var items []MenuItem
+	for _, group := range append(primary, regular...) {
+		if len(items) > 0 {
+			items = append(items, Separator())
+		}
+		items = append(items, group...)
+	}
+	return items
+}
+
+func hasPrimaryItem(items []MenuItem) bool {
+	for _, item := range items {
+		if item.Primary {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Registry) AddDecorator(owner string, d Decorator) { add(r, &r.decorators, owner, 0, d) }
+
+func (r *Registry) Decorate(d Document, line int) LineDecorations {
+	var all LineDecorations
+	for _, dec := range slices.Clone(r.decorators) {
+		r.Guard(dec.owner, func() { all.Merge(dec.value(d, line)) })
+	}
+	return all
+}
+
+func (r *Registry) HasDecorators() bool { return len(r.decorators) > 0 }
+
+func (r *Registry) AddKeyInterceptor(owner string, priority int, k KeyInterceptor) {
+	r.interceptors = append(r.interceptors, owned[KeyInterceptor]{owner: owner, order: priority, value: k})
+	sort.SliceStable(r.interceptors, func(i, j int) bool { return r.interceptors[i].order > r.interceptors[j].order })
+}
+
+func (r *Registry) InterceptKey(d Document, e KeyEvent) bool {
+	for _, k := range slices.Clone(r.interceptors) {
+		consumed := false
+		r.Guard(k.owner, func() { consumed = k.value(d, e) })
+		if consumed {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Registry) AddTextInputObserver(owner string, o TextInputObserver) {
+	add(r, &r.textInputs, owner, 0, o)
+}
+
+func (r *Registry) NotifyTextInput(d Document, text string) {
+	for _, o := range slices.Clone(r.textInputs) {
+		r.Guard(o.owner, func() { o.value(d, text) })
+	}
+}
+
+func (r *Registry) AddHoverProvider(owner string, p HoverProvider) { add(r, &r.hovers, owner, 0, p) }
+
+func (r *Registry) Hover(d Document, pos buffer.Pos) (Hover, bool) {
+	for _, p := range slices.Clone(r.hovers) {
+		var hover Hover
+		found := false
+		r.Guard(p.owner, func() { hover, found = p.value(d, pos) })
+		if found {
+			return hover, true
+		}
+	}
+	return Hover{}, false
+}
+
+func (r *Registry) AddClickHandler(owner string, c ClickHandler) { add(r, &r.clicks, owner, 0, c) }
+
+func (r *Registry) HandleClick(e ClickEvent) bool {
+	for _, c := range slices.Clone(r.clicks) {
+		consumed := false
+		r.Guard(c.owner, func() { consumed = c.value(e) })
+		if consumed {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Registry) AddDocumentListener(owner string, l DocumentListener) {
+	add(r, &r.documents, owner, 0, l)
+}
+
+func (r *Registry) NotifyDocument(e DocumentEvent) {
+	for _, l := range slices.Clone(r.documents) {
+		r.Guard(l.owner, func() { l.value(e) })
+	}
+}
+
+func (r *Registry) AddCursorListener(owner string, l CursorListener) { add(r, &r.cursors, owner, 0, l) }
+
+func (r *Registry) NotifyCursor(d Document) {
+	for _, l := range slices.Clone(r.cursors) {
+		r.Guard(l.owner, func() { l.value(d) })
+	}
+}
+
+func (r *Registry) AddThemeListener(owner string, l func(*theme.Theme)) {
+	add(r, &r.themes, owner, 0, l)
+}
+
+func (r *Registry) NotifyTheme(t *theme.Theme) {
+	for _, l := range slices.Clone(r.themes) {
+		r.Guard(l.owner, func() { l.value(t) })
+	}
+}
+
+func (r *Registry) AddSettingsListener(owner string, l func(settings.Settings)) {
+	add(r, &r.settings, owner, 0, l)
+}
+
+func (r *Registry) NotifySettings(s settings.Settings) {
+	for _, l := range slices.Clone(r.settings) {
+		r.Guard(l.owner, func() { l.value(s) })
+	}
+}
+
+func (r *Registry) AddPanel(owner string, p Panel) {
+	r.panels = append(r.panels, owned[Panel]{owner: owner, order: r.next(), value: p})
+}
+
+func (r *Registry) Panels(dock Dock) []Panel {
+	var docked []owned[Panel]
+	for _, p := range r.panels {
+		if p.value.Dock == dock {
+			docked = append(docked, p)
+		}
+	}
+	sort.SliceStable(docked, func(i, j int) bool {
+		if docked[i].value.Order != docked[j].value.Order {
+			return docked[i].value.Order < docked[j].value.Order
+		}
+		return docked[i].order < docked[j].order
+	})
+	out := make([]Panel, len(docked))
+	for i, p := range docked {
+		out[i] = p.value
+	}
+	return out
+}
+
+func (r *Registry) Panel(id string) (Panel, bool) {
+	for _, p := range r.panels {
+		if p.value.ID == id {
+			return p.value, true
+		}
+	}
+	return Panel{}, false
+}
+
+func (r *Registry) PanelOwner(id string) string {
+	for _, p := range r.panels {
+		if p.value.ID == id {
+			return p.owner
+		}
+	}
+	return ""
+}
+
+func (r *Registry) AddView(owner string, v ViewSpec) { add(r, &r.views, owner, 0, v) }
+
+func (r *Registry) Views() []ViewSpec {
+	out := make([]ViewSpec, len(r.views))
+	for i, v := range r.views {
+		out[i] = v.value
+	}
+	return out
+}
+
+func (r *Registry) View(id string) (spec ViewSpec, owner string, ok bool) {
+	for _, v := range r.views {
+		if v.value.ID == id {
+			return v.value, v.owner, true
+		}
+	}
+	return ViewSpec{}, "", false
+}
+
+func (r *Registry) AddStatusSegment(owner string, s StatusSegment) {
+	r.segments = append(r.segments, owned[StatusSegment]{owner: owner, order: r.next(), value: s})
+}
+
+type OwnedSegment struct {
+	Owner   string
+	Segment StatusSegment
+}
+
+func (r *Registry) StatusSegments(side Side) []OwnedSegment {
+	var list []owned[StatusSegment]
+	for _, s := range r.segments {
+		if s.value.Side == side {
+			list = append(list, s)
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].value.Priority != list[j].value.Priority {
+			return list[i].value.Priority > list[j].value.Priority
+		}
+		return list[i].order < list[j].order
+	})
+	out := make([]OwnedSegment, len(list))
+	for i, s := range list {
+		out[i] = OwnedSegment{Owner: s.owner, Segment: s.value}
+	}
+	return out
+}
+
+func (r *Registry) AddIdleListener(owner string, delay time.Duration, l func()) {
+	add(r, &r.idles, owner, 0, IdleListener{Delay: delay, Run: l})
+}
+
+type OwnedIdle struct {
+	Owner    string
+	Listener IdleListener
+}
+
+func (r *Registry) IdleListeners() []OwnedIdle {
+	out := make([]OwnedIdle, len(r.idles))
+	for i, l := range r.idles {
+		out[i] = OwnedIdle{Owner: l.owner, Listener: l.value}
+	}
+	return out
+}
+
+func (r *Registry) AddVaultListener(owner string, l func()) { add(r, &r.vaults, owner, 0, l) }
+
+func (r *Registry) NotifyVault() {
+	for _, l := range slices.Clone(r.vaults) {
+		r.Guard(l.owner, l.value)
+	}
+}

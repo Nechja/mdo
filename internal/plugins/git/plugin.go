@@ -1,0 +1,285 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	gitcli "mdoffice/internal/adapters/git"
+	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/plugin"
+)
+
+const (
+	ID       = "git"
+	panelID  = "git.panel"
+	category = "Git"
+	menuGit  = "Git"
+
+	refreshDelay = 150 * time.Millisecond
+	diffDelay    = 120 * time.Millisecond
+	idleRefresh  = 3 * time.Second
+	statTick     = 2 * time.Second
+)
+
+type Plugin struct {
+	h          plugin.Host
+	client     *gitcli.Client
+	repos      map[string]*repoState
+	dirs       map[string]*repoState
+	docs       map[int]*docState
+	vault      *repoState
+	panel      *panel
+	registered bool
+	noGitNoted bool
+	blameOn    bool
+	sideBySide bool
+	now        func() time.Time
+	auto       autoCommit
+}
+
+func New() *Plugin { return NewWith(gitcli.New()) }
+
+func NewWith(c *gitcli.Client) *Plugin {
+	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, now: time.Now}
+}
+
+func (p *Plugin) Manifest() plugin.Manifest {
+	return plugin.Manifest{ID: ID, Name: "Git", Description: "Source control: status, gutter changes, staging, commits, branches, history, blame and sync"}
+}
+
+func (p *Plugin) Activate(h plugin.Host) {
+	p.h = h
+	p.panel = newPanel(p)
+	p.declareOptions()
+	p.registerCommands()
+	p.registerStatus()
+	h.AddDecorator(p.decorate)
+	h.AddDocumentListener(p.documentEvent)
+	h.AddCursorListener(p.cursorMoved)
+	h.AddHoverProvider(p.hover)
+	h.AddClickHandler(p.click)
+	h.AddContextMenu(plugin.ContextEditor, p.editorContextMenu)
+	h.AddIdleListener(idleRefresh, p.refreshAll)
+	h.AddVaultListener(p.refreshAll)
+	if root := h.VaultRoot(); root != "" {
+		p.vault = p.discover(root)
+	}
+}
+
+func dotGitAbove(dir string) bool {
+	ceilings := filepath.SplitList(os.Getenv("GIT_CEILING_DIRECTORIES"))
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		if isBareDir(dir) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		for _, c := range ceilings {
+			if c != "" && filepath.Clean(c) == parent {
+				return false
+			}
+		}
+		dir = parent
+	}
+}
+
+func isBareDir(dir string) bool {
+	for _, name := range []string{"HEAD", "objects", "refs"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Plugin) discover(dir string) *repoState {
+	dir = filepath.Clean(dir)
+	if r, ok := p.dirs[dir]; ok {
+		return r
+	}
+	p.dirs[dir] = nil
+	if !dotGitAbove(dir) {
+		return nil
+	}
+	if !p.client.Available() {
+		p.noteNoGit()
+		return nil
+	}
+	pending := &repoState{p: p, opening: true}
+	p.dirs[dir] = pending
+	plugin.Async(p.h, func() (*gitcli.Repo, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return p.client.Open(ctx, dir)
+	}, func(repo *gitcli.Repo, err error) { p.opened(dir, pending, repo, err) })
+	return pending
+}
+
+func (p *Plugin) opened(dir string, pending *repoState, repo *gitcli.Repo, err error) {
+	pending.opening = false
+	if err != nil {
+		p.dirs[dir] = nil
+		if !errors.Is(err, gitcli.ErrNotRepo) {
+			pending.failed = friendlyOpenError(err)
+			p.h.Logf("git: open %s: %v", dir, err)
+		}
+		if p.vault == pending {
+			p.vault = nil
+		}
+		p.forgetDocsOf(pending)
+		return
+	}
+	if existing, ok := p.repos[repo.Root]; ok {
+		p.dirs[dir] = existing
+		if p.vault == pending {
+			p.vault = existing
+		}
+		p.rebindDocs(pending, existing)
+		existing.scheduleRefresh()
+		return
+	}
+	pending.repo = repo
+	p.repos[repo.Root] = pending
+	pending.refresh = p.h.Debounce(refreshDelay, pending.load)
+	p.ensureRegistered()
+	pending.watch()
+	pending.load()
+	p.attachOpenDocuments()
+	if p.vault == pending {
+		p.vaultOpened(pending)
+	}
+}
+
+func friendlyOpenError(err error) string {
+	text := gitcli.Output(err)
+	if strings.Contains(text, "dubious ownership") {
+		return "git refuses this folder because another user owns it (safe.directory)."
+	}
+	return text
+}
+
+func (p *Plugin) noteNoGit() {
+	if p.noGitNoted {
+		return
+	}
+	p.noGitNoted = true
+	p.h.Toast(plugin.ToastInfo, "Git features are off: the git program was not found on PATH.")
+}
+
+func (p *Plugin) forgetDocsOf(r *repoState) {
+	for id, d := range p.docs {
+		if d.repo == r {
+			delete(p.docs, id)
+		}
+	}
+}
+
+func (p *Plugin) rebindDocs(from, to *repoState) {
+	for _, d := range p.docs {
+		if d.repo == from {
+			d.repo = to
+			d.rel = ""
+		}
+	}
+	p.attachOpenDocuments()
+}
+
+func (p *Plugin) ensureRegistered() {
+	if p.registered {
+		return
+	}
+	p.registered = true
+	p.registerPanel()
+	p.registerMenu()
+}
+
+func (p *Plugin) current() *repoState {
+	if d := p.h.ActiveDocument(); d != nil {
+		if ds, ok := p.docs[d.ID()]; ok && ds.repo != nil && ds.repo.repo != nil {
+			return ds.repo
+		}
+	}
+	if p.vault != nil && p.vault.repo != nil {
+		return p.vault
+	}
+	for _, r := range p.repos {
+		return r
+	}
+	return nil
+}
+
+func (p *Plugin) refreshAll() {
+	for _, r := range p.repos {
+		r.checkStat()
+	}
+}
+
+func (p *Plugin) requireRepo() (*repoState, bool) {
+	r := p.current()
+	if r == nil || r.repo == nil {
+		switch {
+		case !p.client.Available():
+			p.h.Toast(plugin.ToastInfo, "Git features are off: the git program was not found on PATH.")
+		default:
+			p.h.Toast(plugin.ToastInfo, "This folder is not a git repository.")
+		}
+		return nil, false
+	}
+	return r, true
+}
+
+func (p *Plugin) requireWorkTree() (*repoState, bool) {
+	r, ok := p.requireRepo()
+	if !ok {
+		return nil, false
+	}
+	if r.repo.Bare {
+		p.h.Toast(plugin.ToastInfo, "This is a bare repository: it has no working tree to change.")
+		return nil, false
+	}
+	return r, true
+}
+
+func (p *Plugin) fail(op string, err error) {
+	if err == nil {
+		return
+	}
+	kind := gitcli.KindOf(err)
+	switch {
+	case errors.Is(err, gitcli.ErrNoGit):
+		p.h.Toast(plugin.ToastError, "Git features are off: the git program was not found on PATH.")
+		return
+	case errors.Is(err, context.Canceled):
+		p.h.Toast(plugin.ToastInfo, "Cancelled.")
+		return
+	case errors.Is(err, context.DeadlineExceeded):
+		p.h.Toast(plugin.ToastError, "git "+op+" took too long and was stopped.")
+		return
+	}
+	message := gitstate.Friendly(kind, op)
+	if kind == gitstate.FailUnknown || kind == gitstate.FailHook {
+		if detail := lastLine(gitcli.Output(err)); detail != "" {
+			message += " " + detail
+		}
+	}
+	p.h.Toast(plugin.ToastError, message)
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(lines[i], "fatal: "), "error: ")); l != "" {
+			return l
+		}
+	}
+	return ""
+}

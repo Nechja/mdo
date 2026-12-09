@@ -1,0 +1,322 @@
+package spell
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/settings"
+	corespell "mdoffice/internal/core/spell"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/plugins/proofing"
+)
+
+const (
+	ID = "spell"
+
+	ToggleCommand     = "spell.toggle"
+	CheckCommand      = "spell.check"
+	LanguageCommand   = "spell.language"
+	DictionaryCommand = "spell.dictionary"
+
+	recheckDelay    = 150 * time.Millisecond
+	sweepDelay      = 700 * time.Millisecond
+	suggestionCount = 5
+)
+
+type Plugin struct {
+	h           plugin.Host
+	hub         *proofing.Hub
+	checker     *corespell.Checker
+	setting     string
+	enabled     bool
+	loaded      bool
+	loadError   string
+	docs        map[int]*docState
+	revision    uint64
+	typing      typingState
+	suggested   suggestionCache
+	recheckSoon func()
+	sweepSoon   func()
+}
+
+func New() *Plugin { return &Plugin{docs: map[int]*docState{}} }
+
+func (p *Plugin) Manifest() plugin.Manifest {
+	return plugin.Manifest{ID: ID, Name: "Spelling", Description: "Spellcheck as you type, quick fixes and a personal dictionary"}
+}
+
+func languageName(l corespell.Language) string { return corespell.LanguageName(l) }
+
+func resolveLanguage(setting string) corespell.Language {
+	if setting == "" || setting == settings.LanguageAuto {
+		return corespell.LocaleLanguage(os.Getenv)
+	}
+	return corespell.Language(setting)
+}
+
+func (p *Plugin) Activate(h plugin.Host) {
+	p.h = h
+	cfg := h.Settings().Spell
+	p.enabled = cfg.Enabled
+	p.setting = cfg.Language
+	checker, err := corespell.New(resolveLanguage(cfg.Language))
+	if err != nil {
+		checker, err = corespell.New(corespell.EnUS)
+	}
+	if err != nil {
+		h.Logf("spell: %v", err)
+		return
+	}
+	p.checker = checker
+	p.recheckSoon = h.Debounce(recheckDelay, p.recheckPending)
+	p.sweepSoon = h.Debounce(sweepDelay, p.sweepActive)
+	p.loadDictionaries()
+
+	h.AddDecorator(p.decorate)
+	h.AddDocumentListener(p.onDocument)
+	h.AddCursorListener(p.cursorMoved)
+	h.AddTextInputObserver(func(d plugin.Document, _ string) { p.noteTyping(d) })
+	h.AddKeyInterceptor(0, p.observeDeletion)
+	h.AddSettingsListener(p.settingsChanged)
+	h.AddHoverProvider(p.hover)
+	h.AddContextMenu(plugin.ContextEditor, p.contextMenu)
+	p.registerCommands()
+	p.registerStatus()
+	p.hub = proofing.Attach(h, ID, source{p})
+}
+
+func (p *Plugin) loadDictionaries() {
+	checker, store := p.checker, p.h.Config()
+	p.loaded = false
+	plugin.Async(p.h, func() ([]string, error) {
+		words, err := store.LoadDictionary()
+		if err != nil {
+			return nil, err
+		}
+		return words, checker.Wait()
+	}, func(words []string, err error) {
+		if err != nil {
+			p.loadError = err.Error()
+			p.h.Logf("spell: %v", err)
+		}
+		if words != nil {
+			checker.Load(words)
+		}
+		if waitErr := checker.Wait(); waitErr != nil {
+			p.loadError = waitErr.Error()
+			return
+		}
+		p.loaded = true
+		p.invalidateAll()
+	})
+}
+
+func (p *Plugin) observeDeletion(d plugin.Document, e plugin.KeyEvent) bool {
+	switch e.Key {
+	case "backspace", "shift+backspace", "delete", "ctrl+backspace", "ctrl+delete", "alt+backspace":
+		p.noteTyping(d)
+	}
+	return false
+}
+
+func (p *Plugin) onDocument(e plugin.DocumentEvent) {
+	switch e.Kind {
+	case plugin.DocumentChanged:
+		p.documentChanged(e.Doc, e.Change)
+	case plugin.DocumentOpened, plugin.DocumentActivated:
+		p.typing.active = false
+		p.sweep(e.Doc)
+	case plugin.DocumentClosed:
+		delete(p.docs, e.Doc.ID())
+		p.revision++
+	}
+}
+
+func (p *Plugin) settingsChanged(s settings.Settings) {
+	if s.Spell.Enabled != p.enabled {
+		p.enabled = s.Spell.Enabled
+		p.invalidateAll()
+	}
+	p.setting = s.Spell.Language
+	if lang := resolveLanguage(s.Spell.Language); lang != p.checker.Language() {
+		p.applyLanguage(lang)
+	}
+}
+
+func (p *Plugin) applyLanguage(lang corespell.Language) {
+	if err := p.checker.SetLanguage(lang); err != nil {
+		p.h.Toast(plugin.ToastError, "Spelling: "+err.Error())
+		return
+	}
+	checker := p.checker
+	p.loaded = false
+	p.revision++
+	plugin.Async(p.h, func() (struct{}, error) { return struct{}{}, checker.Wait() }, func(_ struct{}, err error) {
+		if err != nil {
+			p.loadError = err.Error()
+			p.h.Toast(plugin.ToastError, "Spelling: "+err.Error())
+			return
+		}
+		if checker.Language() != lang {
+			return
+		}
+		p.loaded = true
+		p.invalidateAll()
+	})
+}
+
+func (p *Plugin) setEnabled(on bool) {
+	p.report(p.h.UpdateSettings(func(s *settings.Settings) { s.Spell.Enabled = on }))
+}
+
+func (p *Plugin) setLanguage(setting string) {
+	p.report(p.h.UpdateSettings(func(s *settings.Settings) { s.Spell.Language = setting }))
+	p.h.SetStatusMessage("Spelling language: " + settingLabel(setting))
+}
+
+func settingLabel(setting string) string {
+	if setting == "" || setting == settings.LanguageAuto {
+		return "Automatic · " + languageName(resolveLanguage(setting))
+	}
+	return languageName(corespell.Language(setting))
+}
+
+func (p *Plugin) report(err error) {
+	if err != nil {
+		p.h.Toast(plugin.ToastError, "Spelling: "+err.Error())
+	}
+}
+
+func (p *Plugin) registerCommands() {
+	h := p.h
+	hasDocument := func() bool { return h.ActiveDocument() != nil }
+	h.AddCommand(plugin.Command{
+		ID: ToggleCommand, Title: "Check Spelling as You Type", Category: "Tools",
+		Checked: func() bool { return p.enabled },
+		Run:     func() { p.setEnabled(!p.enabled) },
+	})
+	h.AddCommand(plugin.Command{
+		ID: CheckCommand, Title: "Check Spelling…", Category: "Tools",
+		Enabled: func() bool { return hasDocument() && p.ready() },
+		Run:     p.openWalkthrough,
+	})
+	h.AddCommand(plugin.Command{ID: LanguageCommand, Title: "Spelling Language…", Category: "Tools", Run: p.pickLanguage})
+	h.AddCommand(plugin.Command{ID: DictionaryCommand, Title: "Manage Dictionary…", Category: "Tools", Run: p.manageDictionary})
+	h.AddMenuItems(plugin.MenuTools, 10,
+		plugin.CommandItem(CheckCommand), plugin.CommandItem(ToggleCommand),
+		plugin.CommandItem(LanguageCommand), plugin.CommandItem(DictionaryCommand))
+}
+
+func (p *Plugin) registerStatus() {
+	h := p.h
+	h.AddStatusSegment(plugin.StatusSegment{
+		ID: "spell.count", Side: plugin.SideRight, Priority: plugin.StatusPrioritySpelling, Reserve: "Spelling: OK",
+		Text:    p.countText,
+		OnClick: func() { h.RunCommand(CheckCommand) },
+	})
+	h.AddStatusSegment(plugin.StatusSegment{
+		ID: "spell.language", Side: plugin.SideRight, Priority: plugin.StatusPriorityProofingLanguage,
+		Text: func() string {
+			if d := h.ActiveDocument(); !p.enabled || d == nil || h.ActiveViewID(d) != "" {
+				return ""
+			}
+			return string(p.checker.Language())
+		},
+		OnClick: p.pickLanguage,
+	})
+}
+
+func (p *Plugin) countText() string {
+	p.hub.Adopt(p.h, ID)
+	d := p.h.ActiveDocument()
+	if !p.enabled || d == nil || p.h.ActiveViewID(d) != "" {
+		return ""
+	}
+	switch {
+	case p.loadError != "":
+		return "Spelling: unavailable"
+	case !p.ready():
+		return "Spelling: …"
+	}
+	if n := p.problemCount(d); n > 0 {
+		return fmt.Sprintf("Spelling: %d", n)
+	}
+	return "Spelling: OK"
+}
+
+func (p *Plugin) pickLanguage() {
+	current := p.setting
+	if current == "" {
+		current = settings.LanguageAuto
+	}
+	var items []plugin.PickItem
+	for _, setting := range settings.Languages {
+		detail := setting
+		if setting == settings.LanguageAuto {
+			detail = "from the system locale"
+		}
+		items = append(items, plugin.PickItem{Label: settingLabel(setting), Detail: detail, Current: setting == current, Data: setting})
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: "Spelling Language", Placeholder: "Choose the dictionary language", Items: items,
+		OnAccept: func(item plugin.PickItem) { p.setLanguage(item.Data.(string)) },
+	})
+}
+
+type misspelling struct {
+	line int
+	corespell.Misspelling
+}
+
+func (m misspelling) textRange() buffer.Range {
+	return buffer.Range{Start: buffer.Pos{Line: m.line, Col: m.Start}, End: buffer.Pos{Line: m.line, Col: m.End}}
+}
+
+func (p *Plugin) misspellingAt(d plugin.Document, pos buffer.Pos) (misspelling, bool) {
+	if !p.ready() {
+		return misspelling{}, false
+	}
+	st := p.state(d)
+	if pos.Line < 0 || pos.Line >= len(st.entries) {
+		return misspelling{}, false
+	}
+	for _, m := range p.ensureChecked(d, st, pos.Line) {
+		if m.Start <= pos.Col && pos.Col <= m.End && !p.hiddenWhileTyping(d, pos.Line, m) {
+			return misspelling{line: pos.Line, Misspelling: m}, true
+		}
+	}
+	return misspelling{}, false
+}
+
+func (p *Plugin) problem(m misspelling) proofing.Problem {
+	return proofing.Problem{
+		Kind: proofing.Spelling, Range: m.textRange(), Excerpt: m.Word,
+		Message: "Not in the dictionary", Suggestion: p.topSuggestion(m.Word), HasFix: true,
+	}
+}
+
+func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
+	m, ok := p.misspellingAt(d, pos)
+	if !ok {
+		return plugin.Hover{}, false
+	}
+	problem := p.problem(m)
+	problem.Message = "“" + m.Word + "” is not in the dictionary"
+	if suggestions := p.checker.Suggest(m.Word, 3); len(suggestions) > 0 {
+		problem.Suggestion = joinWords(suggestions)
+	}
+	return p.hub.Hover(problem), true
+}
+
+func joinWords(words []string) string {
+	out := ""
+	for i, w := range words {
+		if i > 0 {
+			out += ", "
+		}
+		out += w
+	}
+	return out
+}

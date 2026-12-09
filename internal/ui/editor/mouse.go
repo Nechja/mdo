@@ -1,0 +1,266 @@
+package editor
+
+import (
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
+)
+
+type dragMode uint8
+
+const (
+	dragNone dragMode = iota
+	dragChars
+	dragWords
+	dragLines
+)
+
+type dragState struct {
+	mode   dragMode
+	origin buffer.Range
+	x, y   int
+	gutter bool
+}
+
+func (e *Editor) textMouse(ev draw.MouseEvent) {
+	switch ev.Action {
+	case draw.MouseWheel:
+		e.wheel(ev)
+	case draw.MouseHover:
+		e.hover(ev, true)
+	case draw.MouseLeave:
+		e.hover(ev, false)
+	case draw.MousePress:
+		e.pressText(ev)
+	case draw.MouseDrag:
+		e.dragTo(ev.X, ev.Y)
+	case draw.MouseRelease:
+		e.drag = dragState{}
+	}
+}
+
+func (e *Editor) gutterMouse(ev draw.MouseEvent) {
+	switch ev.Action {
+	case draw.MouseWheel:
+		e.wheel(ev)
+	case draw.MousePress:
+		if ev.Button == draw.ButtonLeft {
+			e.pressGutter(ev)
+		}
+	case draw.MouseDrag:
+		e.dragTo(0, ev.Y)
+	case draw.MouseRelease:
+		e.drag = dragState{}
+	}
+}
+
+func (e *Editor) hover(ev draw.MouseEvent, inside bool) {
+	if e.hooks.Hover == nil {
+		return
+	}
+	pos, onText := e.hit(ev.X, ev.Y)
+	e.hooks.Hover(pos, onText && inside, ev)
+}
+
+func (e *Editor) wheel(ev draw.MouseEvent) {
+	speed := max(e.cfg.ScrollSpeed, 1)
+	cols, rows := ev.WheelX, ev.WheelY
+	if ev.Shift && !e.wrapping() {
+		cols, rows = cols+rows, 0
+	}
+	if rows != 0 {
+		e.ScrollBy(rows * speed)
+	}
+	e.scrollColumns(cols * speed)
+}
+
+func (e *Editor) pressText(ev draw.MouseEvent) {
+	e.releaseRowEnd()
+	pos, _ := e.hit(ev.X, ev.Y)
+	switch ev.Button {
+	case draw.ButtonLeft:
+		if e.clickConsumed(pos, ev) {
+			return
+		}
+		e.beginDrag(pos, ev)
+	case draw.ButtonRight:
+		e.openContextMenu(pos, ev)
+	case draw.ButtonMiddle:
+		if e.hooks.MiddleClick != nil {
+			e.hooks.MiddleClick(e.caretAt(ev.X, ev.Y))
+		}
+	}
+}
+
+func (e *Editor) clickConsumed(pos buffer.Pos, ev draw.MouseEvent) bool {
+	if e.hooks.Click == nil {
+		return false
+	}
+	tags := e.tagsAt(pos)
+	special := ev.Ctrl || ev.Alt || ev.Clicks >= 2 || (!ev.Shift && wantsPlainClick(tags))
+	return special && e.hooks.Click(pos, ev, tags)
+}
+
+func wantsPlainClick(tags []any) bool {
+	for _, tag := range tags {
+		if t, ok := tag.(plugin.PlainClickTag); ok && t.PlainClick() {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Editor) openContextMenu(pos buffer.Pos, ev draw.MouseEvent) {
+	if sel := e.buf.Selection(); sel.Empty() || !sel.Range().Contains(pos) {
+		e.buf.MoveTo(pos, false)
+	}
+	if e.hooks.ContextMenu != nil {
+		e.hooks.ContextMenu(pos, ev, e.tagsAt(pos))
+	}
+}
+
+func (e *Editor) tagsAt(pos buffer.Pos) []any {
+	var tags []any
+	for _, span := range e.decorate(pos.Line).Spans {
+		if span.Tag != nil && pos.Col >= span.Start && pos.Col < span.End {
+			tags = append(tags, span.Tag)
+		}
+	}
+	return tags
+}
+
+func (e *Editor) beginDrag(pos buffer.Pos, ev draw.MouseEvent) {
+	e.drag = dragState{x: ev.X, y: ev.Y}
+	switch {
+	case ev.Clicks >= 3:
+		e.drag.mode = dragLines
+		e.drag.origin = buffer.Range{Start: buffer.Pos{Line: pos.Line}, End: buffer.Pos{Line: pos.Line}}
+	case ev.Clicks == 2:
+		e.drag.mode = dragWords
+		e.drag.origin = e.buf.WordRangeAt(pos)
+	default:
+		e.drag.mode = dragChars
+		e.buf.MoveTo(e.caretAt(ev.X, ev.Y), ev.Shift)
+		return
+	}
+	e.extendDrag(pos)
+}
+
+func (e *Editor) pressGutter(ev draw.MouseEvent) {
+	e.releaseRowEnd()
+	pos, _ := e.hit(0, ev.Y)
+	origin := pos.Line
+	if ev.Shift {
+		origin = e.buf.Selection().Anchor.Line
+		if sel := e.buf.Selection(); sel.Head.Before(sel.Anchor) && sel.Anchor.Col == 0 && origin > 0 {
+			origin--
+		}
+	}
+	e.drag = dragState{
+		mode:   dragLines,
+		origin: buffer.Range{Start: buffer.Pos{Line: origin}, End: buffer.Pos{Line: origin}},
+		y:      ev.Y,
+		gutter: true,
+	}
+	e.extendDrag(pos)
+}
+
+func (e *Editor) dragTo(x, y int) {
+	if e.drag.mode == dragNone {
+		return
+	}
+	e.drag.x, e.drag.y = x, y
+	e.extendDrag(e.dragPos())
+}
+
+func (e *Editor) dragPos() buffer.Pos {
+	if e.drag.mode == dragChars {
+		return e.caretAt(e.drag.x, e.drag.y)
+	}
+	pos, _ := e.hit(e.drag.x, e.drag.y)
+	return pos
+}
+
+func (e *Editor) caretAt(x, y int) buffer.Pos {
+	pos, trailing := e.caretHit(x, y)
+	e.releaseRowEnd()
+	if trailing {
+		e.holdRowEnd(pos)
+	}
+	return pos
+}
+
+func (e *Editor) extendDrag(pos buffer.Pos) {
+	switch e.drag.mode {
+	case dragChars:
+		e.buf.MoveTo(pos, true)
+	case dragWords:
+		e.selectWordsTo(pos)
+	case dragLines:
+		e.selectLinesTo(pos.Line)
+	}
+}
+
+func (e *Editor) selectWordsTo(pos buffer.Pos) {
+	origin, word := e.drag.origin, e.buf.WordRangeAt(pos)
+	sel := buffer.Selection{Anchor: origin.Start, Head: origin.End}
+	switch {
+	case pos.Before(origin.Start):
+		sel = buffer.Selection{Anchor: origin.End, Head: word.Start}
+	case origin.End.Before(word.End):
+		sel.Head = word.End
+	}
+	e.buf.SetSelection(sel)
+}
+
+func (e *Editor) selectLinesTo(line int) {
+	origin := e.drag.origin.Start.Line
+	sel := buffer.Selection{Anchor: buffer.Pos{Line: origin}, Head: e.lineBreakAfter(line)}
+	if line < origin {
+		sel = buffer.Selection{Anchor: e.lineBreakAfter(origin), Head: buffer.Pos{Line: line}}
+	}
+	e.buf.SetSelection(sel)
+}
+
+func (e *Editor) dragOvershoot() (cols, rows int) {
+	if e.drag.mode == dragNone {
+		return 0, 0
+	}
+	m := e.metrics()
+	rows = overshoot(e.drag.y, m.h)
+	if !e.wrapping() && !e.drag.gutter {
+		cols = overshoot(e.drag.x, m.textW)
+	}
+	return cols, rows
+}
+
+func overshoot(v, size int) int {
+	switch {
+	case v < 0:
+		return v
+	case v >= size:
+		return v - size + 1
+	}
+	return 0
+}
+
+func autoScrollStep(overshoot int) int {
+	return min(max(overshoot, -maxAutoScrollStep), maxAutoScrollStep)
+}
+
+func (e *Editor) AutoScrolling() bool {
+	cols, rows := e.dragOvershoot()
+	return cols != 0 || rows != 0
+}
+
+func (e *Editor) AutoScrollTick() {
+	cols, rows := e.dragOvershoot()
+	if cols == 0 && rows == 0 {
+		return
+	}
+	if rows != 0 {
+		e.ScrollBy(autoScrollStep(rows))
+	}
+	e.scrollColumns(autoScrollStep(cols))
+	e.extendDrag(e.dragPos())
+}

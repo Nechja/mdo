@@ -1,0 +1,135 @@
+package mathlines
+
+import (
+	"mdoffice/internal/core/settings"
+	"mdoffice/internal/core/sheet"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
+)
+
+const (
+	ID     = "mathlines"
+	viewID = ID + ".grid"
+
+	optionInlineValues   = "inline_values"
+	optionMaxDecimals    = "max_decimals"
+	optionMaxColumnWidth = "max_column_width"
+	optionTrace          = "trace_references"
+)
+
+type Plugin struct {
+	h plugin.Host
+
+	states  map[int]*docState
+	dirty   map[int]plugin.Document
+	refresh func()
+	grids   map[int]*gridView
+
+	inline         bool
+	maxDecimals    int
+	maxColumnWidth int
+	traceByDefault bool
+
+	commands      []gridCommand
+	startAtData   bool
+	startAtHeader bool
+	introduced    bool
+}
+
+func New() *Plugin { return &Plugin{grids: map[int]*gridView{}} }
+
+func (p *Plugin) Manifest() plugin.Manifest {
+	return plugin.Manifest{ID: ID, Name: "Mathlines", Description: "Spreadsheets: markdown tables with formulas, inline results and a grid view"}
+}
+
+func (p *Plugin) Activate(h plugin.Host) {
+	p.h = h
+	p.declareOptions()
+	p.readOptions()
+	h.AddSettingsListener(func(settings.Settings) { p.optionsChanged() })
+	p.registerInline()
+	h.AddView(plugin.ViewSpec{
+		ID: viewID, Name: "Mathlines", Description: "Spreadsheets in markdown tables", Icon: icons.Sheet,
+		NewCommand: commandNewDocument,
+		Available:  p.viewAvailable,
+		Open:       p.openGrid,
+	})
+	p.registerCommands()
+	p.registerMenus()
+}
+
+func optionInt(value any, fallback int) int {
+	switch v := value.(type) {
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case float64:
+		return int(v)
+	}
+	return fallback
+}
+
+func (p *Plugin) readOptions() {
+	p.inline, p.maxDecimals, p.maxColumnWidth, p.traceByDefault = true, sheet.DefaultMaxDecimals, defaultMaxColumn, true
+	if v, ok := p.h.Option(optionInlineValues); ok {
+		if enabled, isBool := v.(bool); isBool {
+			p.inline = enabled
+		}
+	}
+	if v, ok := p.h.Option(optionTrace); ok {
+		if enabled, isBool := v.(bool); isBool {
+			p.traceByDefault = enabled
+		}
+	}
+	if v, ok := p.h.Option(optionMaxDecimals); ok {
+		p.maxDecimals = min(max(0, optionInt(v, p.maxDecimals)), 10)
+	}
+	if v, ok := p.h.Option(optionMaxColumnWidth); ok {
+		p.maxColumnWidth = min(max(minColumnWidth, optionInt(v, p.maxColumnWidth)), maxManualColumn)
+	}
+}
+
+func (p *Plugin) optionsChanged() {
+	inline, decimals, width := p.inline, p.maxDecimals, p.maxColumnWidth
+	p.readOptions()
+	if inline == p.inline && decimals == p.maxDecimals && width == p.maxColumnWidth {
+		return
+	}
+	for _, d := range p.h.Documents() {
+		p.recompute(d)
+	}
+	for _, g := range p.grids {
+		g.adopt(p.tables(g.doc), g.table)
+	}
+}
+
+func (p *Plugin) tables(d plugin.Document) *tableSet {
+	return parseTables(documentLines(d), p.maxDecimals)
+}
+
+func (p *Plugin) activeGrid() *gridView {
+	d := p.h.ActiveDocument()
+	if d == nil || p.h.ActiveViewID(d) != viewID {
+		return nil
+	}
+	return p.grids[d.ID()]
+}
+
+func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
+	if !d.Markdown().IsMarkdown() {
+		return false
+	}
+	if st := p.states[d.ID()]; st != nil && st.version == d.Buffer().Version() {
+		return st.set.count() > 0
+	}
+	return p.tables(d).count() > 0
+}
+
+func (p *Plugin) fail(action string, err error) bool {
+	if err != nil {
+		p.h.Toast(plugin.ToastError, action+": "+err.Error())
+		return false
+	}
+	return true
+}

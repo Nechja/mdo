@@ -1,0 +1,348 @@
+package ui
+
+import (
+	"strings"
+
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
+)
+
+type welcomeAction struct {
+	icon   string
+	label  string
+	detail string
+	hint   string
+	accent int
+	app    bool
+	run    func()
+}
+
+type welcomeState struct {
+	selected int
+}
+
+const welcomeRecentLimit = 6
+
+func (m *Model) welcomeActions() []welcomeAction {
+	command := func(icon icons.Name, id string) (welcomeAction, bool) {
+		cmd, ok := m.registry.Command(id)
+		if !ok {
+			return welcomeAction{}, false
+		}
+		return welcomeAction{
+			icon: m.icons.Glyph(icon), label: cmd.Title, hint: m.keymap.Shown(id, m.enhancedKeys),
+			run: func() { m.runCommand(id) },
+		}, true
+	}
+	var actions []welcomeAction
+	for _, entry := range []struct {
+		icon icons.Name
+		id   string
+	}{
+		{icons.FolderOpen, "file.open"}, {icons.Search, "file.quick-open"}, {icons.Clock, "daily.today"},
+		{icons.Keyboard, "view.command-palette"}, {icons.Palette, "view.theme-picker"},
+	} {
+		if a, ok := command(entry.icon, entry.id); ok {
+			actions = append(actions, a)
+		}
+	}
+	return actions
+}
+
+func (m *Model) welcomeRecents() []welcomeAction {
+	var out []welcomeAction
+	for _, path := range m.session.RecentFiles {
+		if len(out) == welcomeRecentLimit {
+			break
+		}
+		if info, err := m.opts.FS.Stat(path); err != nil || info.IsDir() {
+			continue
+		}
+		target := path
+		out = append(out, welcomeAction{
+			icon: m.icons.Glyph(m.icons.ForFile(path)), label: m.workspace.Rel(path),
+			run: func() {
+				if _, err := m.openPath(target); err != nil {
+					m.toast(plugin.ToastError, "Could not open "+m.workspace.Rel(target)+": "+m.pathProblem(err, m.workspace.Rel(target)))
+				}
+			},
+		})
+	}
+	return out
+}
+
+func (m *Model) welcomeApps() []welcomeAction {
+	app := func(icon icons.Name, name, description, create string, accent int) welcomeAction {
+		a := welcomeAction{icon: m.icons.Glyph(icon), label: name, detail: description, accent: accent, app: true}
+		cmd, ok := m.registry.Command(create)
+		if !ok {
+			return a
+		}
+		a.hint = cmd.Title
+		if keys := m.keymap.Shown(create, m.enhancedKeys); keys != "" {
+			a.hint += "  " + keys
+		}
+		a.run = func() { m.runCommand(create) }
+		return a
+	}
+	apps := []welcomeAction{app(icons.Write, "Write", "Markdown documents", "file.new", 0)}
+	for i, v := range m.registry.Views() {
+		apps = append(apps, app(v.Icon, v.Name, v.Description, v.NewCommand, i+1))
+	}
+	return apps
+}
+
+type welcomeLayout struct {
+	density                welcomeDensity
+	apps, actions, recents []welcomeAction
+}
+
+func (m *Model) welcomeLayout(height int) welcomeLayout {
+	l := welcomeLayout{apps: m.welcomeApps(), actions: m.welcomeActions(), recents: m.welcomeRecents()}
+	l.density = welcomeDensityFor(height, len(l.apps), len(l.actions), len(l.recents))
+	if !l.density.apps {
+		l.apps = nil
+	}
+	l.recents = l.recents[:l.density.recentRows(height-l.density.rows(len(l.apps), len(l.actions)), len(l.recents))]
+	return l
+}
+
+func (l welcomeLayout) items() []welcomeAction {
+	return append(append(append([]welcomeAction(nil), l.apps...), l.actions...), l.recents...)
+}
+
+func (l welcomeLayout) height() int {
+	rows := l.density.rows(len(l.apps), len(l.actions))
+	if len(l.recents) > 0 {
+		rows += len(l.recents) + l.density.recentOverhead()
+	}
+	return rows
+}
+
+func (m *Model) welcomeKey(e plugin.KeyEvent) bool {
+	items := m.welcomeLayout(m.layout.document.H).items()
+	if len(items) == 0 {
+		return false
+	}
+	selected := min(max(0, m.welcome.selected), len(items)-1)
+	switch e.Key {
+	case "down", "tab":
+		selected = (selected + 1) % len(items)
+	case "up", "shift+tab":
+		selected = (selected + len(items) - 1) % len(items)
+	case "home":
+		selected = 0
+	case "end":
+		selected = len(items) - 1
+	case "enter":
+		if run := items[selected].run; run != nil {
+			run()
+		}
+	default:
+		return false
+	}
+	m.welcome.selected = selected
+	return true
+}
+
+type welcomeDensity struct {
+	logoRows    int
+	apps        bool
+	headings    bool
+	sectionGaps bool
+}
+
+var welcomeDensities = []welcomeDensity{
+	{logoRows: 5, apps: true, headings: true, sectionGaps: true},
+	{logoRows: 2, apps: true, headings: true, sectionGaps: true},
+	{logoRows: 1, apps: true, headings: true},
+	{apps: true},
+	{},
+}
+
+var welcomeDensitiesWithRecents = []welcomeDensity{
+	{logoRows: 5, apps: true, headings: true, sectionGaps: true},
+	{logoRows: 2, apps: true, headings: true, sectionGaps: true},
+	{logoRows: 1, apps: true, headings: true},
+	{logoRows: 1, headings: true, sectionGaps: true},
+	{headings: true},
+	{},
+}
+
+const welcomeRecentsWanted = 3
+
+func (d welcomeDensity) rows(apps, actions int) int {
+	rows := d.logoRows + actions
+	if d.apps {
+		rows += apps
+	}
+	if d.headings {
+		rows++
+	}
+	if d.sectionGaps && d.apps {
+		rows++
+	}
+	return rows
+}
+
+func (d welcomeDensity) recentOverhead() int {
+	overhead := 0
+	if d.headings {
+		overhead++
+	}
+	if d.sectionGaps {
+		overhead++
+	}
+	return overhead
+}
+
+func (d welcomeDensity) recentRows(available, recents int) int {
+	return max(0, min(recents, available-d.recentOverhead()))
+}
+
+func welcomeDensityFor(height, apps, actions, recents int) welcomeDensity {
+	if wanted := min(recents, welcomeRecentsWanted); wanted > 0 {
+		for _, d := range welcomeDensitiesWithRecents {
+			if d.rows(apps, actions)+wanted+d.recentOverhead() <= height {
+				return d
+			}
+		}
+	}
+	for _, d := range welcomeDensities {
+		if d.rows(apps, actions) <= height {
+			return d
+		}
+	}
+	return welcomeDensities[len(welcomeDensities)-1]
+}
+
+const (
+	welcomeMaxWidth = 64
+	welcomeMinWidth = 20
+	welcomeMinRows  = 4
+)
+
+func (m *Model) drawWelcome(c draw.Canvas) {
+	bg := c.Style(theme.EditorBG)
+	text := c.StyleOn(theme.Text, theme.EditorBG)
+	heading := c.StyleOn(theme.MDHeading2, theme.EditorBG)
+	c.Clear(bg)
+	width := min(welcomeMaxWidth, c.Width()-4)
+	if width < welcomeMinWidth || c.Height() < welcomeMinRows {
+		c.TextCentered(c.Bounds(), "MDO", text.With(draw.Bold))
+		return
+	}
+	l := m.welcomeLayout(c.Height())
+	density := l.density
+	x := (c.Width() - width) / 2
+	y := max(0, (c.Height()-l.height())/2)
+	y = m.drawWelcomeLogo(c, x, y, width, density.logoRows)
+	index := 0
+	section := func(title string, rows []welcomeAction) {
+		if len(rows) == 0 {
+			return
+		}
+		if index > 0 && density.sectionGaps {
+			y++
+		}
+		if title != "" && density.headings {
+			c.Text(x, y, title, heading)
+			y++
+		}
+		columns := welcomeColumnsFor(m.icons, rows)
+		for _, a := range rows {
+			m.drawWelcomeRow(c, x, y, width, columns, a, index)
+			y, index = y+1, index+1
+		}
+	}
+	section("", l.apps)
+	section("Start", l.actions)
+	section("Recent", l.recents)
+}
+
+type welcomeColumns struct {
+	label, hint int
+}
+
+func welcomeColumnsFor(set icons.Set, rows []welcomeAction) welcomeColumns {
+	var columns welcomeColumns
+	for _, a := range rows {
+		if a.detail != "" {
+			columns.label = max(columns.label, draw.TextWidth(set.Label(a.label)))
+		}
+		columns.hint = max(columns.hint, draw.TextWidth(set.Label(a.hint)))
+	}
+	return columns
+}
+
+func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
+	th := m.activeTheme()
+	bg := c.Style(theme.EditorBG)
+	title := c.StyleOn(theme.MDHeading1, theme.EditorBG).With(draw.Bold)
+	muted := c.StyleOn(theme.TextMuted, theme.EditorBG)
+	switch {
+	case rows == 0:
+		return y
+	case rows < 5:
+		c.Text(x, y, "MDO", title)
+		return y + rows
+	}
+	stripes := th.StripeBar(len(th.Stripes()))
+	for i, col := range stripes {
+		if i >= 8 {
+			break
+		}
+		c.Text(x+i*2, y, strings.Repeat(m.icons.Glyph(icons.Block), 2), draw.Style{FG: draw.FromThemeColor(col), BG: bg.BG})
+	}
+	c.Text(x, y+1, "MDO", title)
+	c.TextTruncated(x, y+2, width, "A terminal office suite for plain Markdown files", muted)
+	gradient := th.StripeGradient(width)
+	for i := 0; i < width && i < len(gradient); i++ {
+		c.Set(x+i, y+3, m.icons.Glyph(icons.Overline), 1, draw.Style{FG: draw.FromThemeColor(gradient[i]), BG: bg.BG})
+	}
+	return y + rows
+}
+
+func (m *Model) drawWelcomeRow(c draw.Canvas, x, y, width int, columns welcomeColumns, a welcomeAction, index int) {
+	text := c.StyleOn(theme.Text, theme.EditorBG)
+	muted := c.StyleOn(theme.TextMuted, theme.EditorBG)
+	iconStyle := muted
+	if a.app {
+		text = text.With(draw.Bold)
+		iconStyle = draw.Style{FG: draw.FromThemeColor(m.activeTheme().Accent(a.accent)), BG: text.BG}
+	}
+	focused := m.focus.kind == focusEditor && len(m.overlays) == 0 && !m.menusOpen()
+	if index == m.welcome.selected && focused {
+		selected := c.Style(theme.PickerItemSelected)
+		c.Fill(draw.Rect{X: x - 1, Y: y, W: width + 2, H: 1}, selected)
+		muted = c.Style(theme.MenuShortcut).Over(selected).WithBG(selected.BG)
+		text, iconStyle = selected.With(text.Attr), muted
+	}
+	label := m.icons.Label(a.label)
+	hint := m.icons.Label(a.hint)
+	cx := x + c.Text(x, y, a.icon, iconStyle) + 1
+	right := x + width
+	if hint != "" && right-columns.hint-2 >= cx+max(columns.label, min(draw.TextWidth(label), welcomeMinLabel)) {
+		c.TextRight(right, y, hint, muted)
+		right -= columns.hint + 2
+	}
+	used := c.TextTruncated(cx, y, right-cx, label, text)
+	if a.detail != "" {
+		detailX := cx + max(used, columns.label) + 2
+		c.TextTruncated(detailX, y, right-detailX, m.icons.Label(a.detail), muted)
+	}
+	c.OnMouse(draw.Rect{X: x - 1, Y: y, W: width + 2, H: 1}, func(e draw.MouseEvent) {
+		switch e.Action {
+		case draw.MouseHover:
+			m.welcome.selected = index
+		case draw.MousePress:
+			if e.Button == draw.ButtonLeft && a.run != nil {
+				a.run()
+			}
+		}
+	})
+}
+
+const welcomeMinLabel = 12

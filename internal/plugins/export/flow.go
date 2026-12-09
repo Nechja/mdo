@@ -1,0 +1,369 @@
+package export
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/core/vault"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/plugins/export/printer"
+)
+
+type job struct {
+	format  format
+	lines   []string
+	name    string
+	docPath string
+	baseDir string
+	look    Look
+	opts    Options
+	wrap    int
+	browser string
+}
+
+type outcome struct {
+	data []byte
+	err  error
+}
+
+func (p *Plugin) start(f format) {
+	doc := p.h.ActiveDocument()
+	if doc == nil {
+		return
+	}
+	j := p.snapshot(doc, f)
+	if f.copies() {
+		p.copy(j)
+		return
+	}
+	if f.kind == formatPDF && j.browser == "" {
+		p.h.Toast(plugin.ToastWarn, "PDF export needs Chrome or Chromium on your PATH")
+		return
+	}
+	p.askPath(j, p.defaultTarget(doc, f))
+}
+
+func (p *Plugin) snapshot(doc plugin.Document, f format) job {
+	buf := doc.Buffer()
+	lines := make([]string, buf.LineCount())
+	for i := range lines {
+		lines[i] = buf.Line(i)
+	}
+	j := job{
+		format: f, lines: lines, name: strings.TrimSuffix(doc.Name(), filepath.Ext(doc.Name())),
+		docPath: doc.Path(), baseDir: p.documentDir(doc), wrap: p.wrapWidth(), browser: p.browser(),
+		look: Look{Theme: p.h.Theme()},
+	}
+	if f.kind == formatPrintHTML || f.kind == formatPDF {
+		j.look = Look{Theme: p.lightTheme(), PrintFriendly: true}
+	}
+	linkExt := p.linkExtension()
+	j.opts = Options{
+		Name: j.name, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64),
+		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc),
+	}
+	return j
+}
+
+func (p *Plugin) lightTheme() *theme.Theme {
+	current := p.h.Theme()
+	if !current.Dark {
+		return current
+	}
+	if light, ok := p.h.Themes().Counterpart(current.ID); ok {
+		return light
+	}
+	if light, ok := p.h.Themes().Get("rainbow-light"); ok {
+		return light
+	}
+	return current
+}
+
+func (p *Plugin) resolver(doc plugin.Document, linkExt string) Resolver {
+	v := p.h.Vault()
+	root := p.h.VaultRoot()
+	from := doc.Path()
+	dir := root
+	if from != "" {
+		dir = path.Dir(filepath.ToSlash(from))
+	}
+	return func(target, heading string) (string, bool) {
+		if v == nil {
+			return "", false
+		}
+		query := target
+		if heading != "" {
+			query += "#" + heading
+		}
+		resolved, ok := v.Resolve(from, query)
+		if !ok || resolved == "" {
+			return "", false
+		}
+		if !path.IsAbs(resolved) {
+			resolved = path.Join(filepath.ToSlash(root), resolved)
+		}
+		rel, err := filepath.Rel(dir, resolved)
+		if err != nil {
+			return "", false
+		}
+		rel = filepath.ToSlash(rel)
+		if vault.IsNote(resolved) && linkExt == "html" {
+			rel = strings.TrimSuffix(rel, path.Ext(rel)) + ".html"
+		}
+		href := escapePath(rel)
+		if heading != "" {
+			href += "#" + slug(heading)
+		}
+		return href, true
+	}
+}
+
+func (p *Plugin) documentDir(doc plugin.Document) string {
+	if from := doc.Path(); from != "" {
+		return path.Dir(filepath.ToSlash(from))
+	}
+	return filepath.ToSlash(p.h.VaultRoot())
+}
+
+func (p *Plugin) missing(doc plugin.Document) func(file string) bool {
+	fsys := p.h.FS()
+	dir := p.documentDir(doc)
+	return func(file string) bool {
+		if decoded, err := url.PathUnescape(file); err == nil {
+			file = decoded
+		}
+		target := filepath.ToSlash(file)
+		if !path.IsAbs(target) {
+			target = path.Join(dir, target)
+		}
+		_, err := fsys.Stat(target)
+		return errors.Is(err, fs.ErrNotExist)
+	}
+}
+
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.ToSlash(filepath.Clean(home))
+}
+
+func (p *Plugin) display(target string) string {
+	shown := p.h.RelPath(target)
+	home := homeDir()
+	if home == "" || home == "/" || !path.IsAbs(filepath.ToSlash(shown)) {
+		return shown
+	}
+	if rest, ok := strings.CutPrefix(filepath.ToSlash(shown), home+"/"); ok {
+		return "~/" + rest
+	}
+	return shown
+}
+
+func (p *Plugin) failure(err error, target string) string {
+	if errors.Is(err, fs.ErrPermission) {
+		return "Export failed: no permission to write to " + p.display(target)
+	}
+	return "Export failed: " + err.Error()
+}
+
+func escapePath(rel string) string {
+	parts := strings.Split(rel, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
+}
+
+func (p *Plugin) defaultTarget(doc plugin.Document, f format) string {
+	if doc.Untitled() || doc.Path() == "" {
+		return "Untitled" + f.ext
+	}
+	source := doc.Path()
+	return p.h.RelPath(strings.TrimSuffix(source, filepath.Ext(source)) + f.ext)
+}
+
+func (p *Plugin) absolute(value string) string {
+	value = strings.TrimSpace(value)
+	if home := homeDir(); home != "" && (value == "~" || strings.HasPrefix(value, "~/")) {
+		value = filepath.Join(home, strings.TrimPrefix(value[1:], "/"))
+	}
+	if !filepath.IsAbs(value) {
+		value = filepath.Join(p.h.VaultRoot(), value)
+	}
+	return filepath.ToSlash(filepath.Clean(value))
+}
+
+func (p *Plugin) target(value string, f format) string {
+	if strings.TrimSpace(value) == "" {
+		return ""
+	}
+	target := p.absolute(value)
+	if base := filepath.Base(target); filepath.Ext(strings.TrimLeft(base, ".")) == "" {
+		target += f.ext
+	}
+	return target
+}
+
+func (p *Plugin) problem(value string, j job) string {
+	if strings.TrimSpace(value) == "" {
+		return "Enter a file name"
+	}
+	if strings.HasSuffix(strings.TrimSpace(value), "/") {
+		return "That is a folder; add a file name"
+	}
+	if info, err := p.h.FS().Stat(p.absolute(value)); err == nil && info.IsDir() {
+		return "That is a folder; add a file name"
+	}
+	target := p.target(value, j.format)
+	if j.docPath != "" && target == filepath.ToSlash(filepath.Clean(j.docPath)) {
+		return "That would overwrite the document itself"
+	}
+	if info, err := p.h.FS().Stat(target); err == nil && info.IsDir() {
+		return "That is a folder; add a file name"
+	}
+	if info, err := p.h.FS().Stat(filepath.Dir(target)); err != nil || !info.IsDir() {
+		return "The folder " + p.h.RelPath(filepath.ToSlash(filepath.Dir(target))) + " does not exist"
+	}
+	return ""
+}
+
+func (p *Plugin) askPath(j job, initial string) {
+	p.h.Prompt(plugin.PromptOptions{
+		Title:    j.format.title,
+		Label:    "Save to (vault-relative or absolute path)",
+		Initial:  initial,
+		Validate: func(value string) string { return p.problem(value, j) },
+		OnAccept: func(value string) { p.confirmTarget(j, p.target(value, j.format)) },
+		OnCancel: func() { p.h.SetStatusMessage("Export cancelled") },
+	})
+}
+
+const replaceConfirm = 0
+
+func (p *Plugin) confirmTarget(j job, target string) {
+	if _, err := p.h.FS().Stat(target); err != nil {
+		p.write(j, target)
+		return
+	}
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Replace File?",
+		Message: p.display(target) + " already exists. Replace it with the new export?",
+		Buttons: []plugin.Button{{Label: "Replace", Danger: true}, {Label: "Cancel", Default: true}},
+		OnChoice: func(index int) {
+			if index != replaceConfirm {
+				p.h.SetStatusMessage("Export cancelled")
+				return
+			}
+			p.write(j, target)
+		},
+	})
+}
+
+func (j job) render() ([]byte, error) {
+	doc := Parse(j.lines, j.opts)
+	switch j.format.kind {
+	case formatText, formatCopyText:
+		return []byte(RenderText(doc, j.wrap)), nil
+	case formatCopyHTML:
+		return []byte(RenderFragment(doc)), nil
+	case formatPDF:
+		return printPDF(j.browser, RenderHTML(doc, j.look))
+	}
+	return []byte(RenderHTML(doc, j.look)), nil
+}
+
+func (p *Plugin) run(j job, label string, finish func(data []byte)) {
+	done := p.h.Busy(label)
+	p.h.Go(func() any {
+		data, err := j.render()
+		return outcome{data, err}
+	}, func(result any) {
+		done()
+		out := result.(outcome)
+		if out.err != nil {
+			p.h.Toast(plugin.ToastError, "Export failed: "+out.err.Error())
+			return
+		}
+		finish(out.data)
+	})
+}
+
+func (j job) placedAt(target string) job {
+	j.opts.Rebase = rebaser(j.baseDir, path.Dir(filepath.ToSlash(target)), j.format.kind == formatPDF)
+	return j
+}
+
+func rebaser(fromDir, toDir string, absoluteImages bool) func(string, bool) string {
+	fromDir, toDir = path.Clean(fromDir), path.Clean(toDir)
+	relDir := fromDir
+	if rel, err := filepath.Rel(filepath.FromSlash(toDir), filepath.FromSlash(fromDir)); err == nil {
+		relDir = filepath.ToSlash(rel)
+	}
+	return func(href string, image bool) string {
+		cut := strings.IndexAny(href, "?#")
+		if cut < 0 {
+			cut = len(href)
+		}
+		file, suffix := href[:cut], href[cut:]
+		base := relDir
+		switch {
+		case file == "":
+			return href
+		case image && absoluteImages:
+			base = fromDir
+		case relDir == ".":
+			return href
+		}
+		joined := path.Join(escapePath(base), file)
+		if strings.HasSuffix(file, "/") {
+			joined += "/"
+		}
+		return joined + suffix
+	}
+}
+
+func (p *Plugin) write(j job, target string) {
+	j = j.placedAt(target)
+	fsys := p.h.FS()
+	done := p.h.Busy("Exporting " + filepath.Base(target))
+	p.h.Go(func() any {
+		data, err := j.render()
+		if err == nil {
+			err = fsys.WriteFile(target, data)
+		}
+		return outcome{data, err}
+	}, func(result any) {
+		done()
+		if err := result.(outcome).err; err != nil {
+			p.h.Toast(plugin.ToastError, p.failure(err, target))
+			return
+		}
+		p.h.Toast(plugin.ToastSuccess, "Exported to "+p.display(target))
+	})
+}
+
+func (p *Plugin) copy(j job) {
+	p.run(j, "Copying", func(data []byte) {
+		if len(data) == 0 {
+			p.h.Toast(plugin.ToastInfo, "The document is empty; nothing was copied")
+			return
+		}
+		p.h.CopyText(string(data))
+		what := "HTML"
+		if j.format.kind == formatCopyText {
+			what = "plain text"
+		}
+		p.h.Toast(plugin.ToastSuccess, fmt.Sprintf("Copied %s as %s", j.name, what))
+	})
+}
+
+func printPDF(browser, page string) ([]byte, error) { return printer.PDF(browser, page) }

@@ -1,0 +1,6 @@
+/e2e/artifacts/
+*.test
+/mdo
+*.prof
+*.out
+.env*

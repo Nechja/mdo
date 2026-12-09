@@ -1,0 +1,21 @@
+Embedded word data
+==================
+
+en_common.txt.gz, en_US.txt.gz, en_GB.txt.gz
+    Derived by build.sh from the system word lists
+    /usr/share/dict/american-english and /usr/share/dict/british-english,
+    which are generated from SCOWL (Spell Checker Oriented Word Lists) by
+    Kevin Atkinson, http://wordlist.aspell.net/. SCOWL is distributed under
+    a permissive MIT-like licence; its component lists carry their own
+    notices (see the SCOWL README / Copyright file for the full text).
+    en_common holds the words shared by both variants; the other two hold
+    what is unique to each. Possessive "'s" forms are dropped when the stem
+    is present because the checker derives them by rule.
+
+en_freq.txt.gz
+    The "google-10000-english" list (no-swears variant) by Josh Kaufman,
+    https://github.com/first20hours/google-10000-english, itself derived
+    from Peter Norvig's unigram counts of the Google Web Trillion Word
+    Corpus (Brants & Franz, Linguistic Data Consortium, 2006). Filtered to
+    words present in the lists above; line order is frequency rank, most
+    frequent first. Used only to rank suggestions.

@@ -1,0 +1,472 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/settings"
+	"mdoffice/internal/core/vault"
+	"mdoffice/internal/ports"
+)
+
+const maxDocumentBytes = 64 << 20
+
+var (
+	ErrUntitled      = errors.New("document has no file path yet")
+	ErrIsDirectory   = errors.New("path is a directory")
+	ErrBinaryFile    = errors.New("file looks binary (contains NUL bytes)")
+	ErrNotRegular    = errors.New("not a regular file")
+	ErrFileTooBig    = errors.New("file is larger than 64 MiB")
+	ErrAlreadyOpen   = errors.New("another open document already uses that path")
+	ErrExists        = errors.New("path already exists")
+	ErrChangedOnDisk = errors.New("the file was changed by another program")
+	ErrForeignDoc    = errors.New("document does not belong to this workspace")
+)
+
+type EventKind int
+
+const (
+	DocOpened EventKind = iota
+	DocChanged
+	DocSaved
+	DocClosed
+	DocRenamed
+)
+
+type Event struct {
+	Kind      EventKind
+	Doc       *Document
+	Change    buffer.Change
+	Autosaved bool
+}
+
+type Options struct {
+	FS       ports.FS
+	Clock    ports.Clock
+	Root     string
+	Settings func() settings.Settings
+	StateDir string
+	PID      int
+	Alive    func(pid int) bool
+}
+
+type Workspace struct {
+	fs       ports.FS
+	clock    ports.Clock
+	root     string
+	settings func() settings.Settings
+	stateDir string
+	started  time.Time
+	pid      int
+	alive    func(pid int) bool
+	queue    *writeQueue
+
+	vault     *vault.Vault
+	docs      []*Document
+	nextID    int
+	listeners []func(Event)
+	folders   map[string]struct{}
+	autosaves sync.WaitGroup
+}
+
+func NewWorkspace(o Options) *Workspace {
+	w := &Workspace{
+		fs:       o.FS,
+		clock:    o.Clock,
+		root:     cleanPath(o.Root),
+		settings: o.Settings,
+		nextID:   1,
+		folders:  map[string]struct{}{},
+		pid:      o.PID,
+		alive:    o.Alive,
+	}
+	if w.settings == nil {
+		w.settings = settings.Default
+	}
+	if o.StateDir != "" {
+		w.stateDir = cleanPath(o.StateDir)
+	}
+	w.started = w.now()
+	w.vault = vault.New(w.fs, w.root)
+	return w
+}
+
+func cleanPath(p string) string {
+	return path.Clean(filepath.ToSlash(p))
+}
+
+func (w *Workspace) absolute(p string) string {
+	p = filepath.ToSlash(p)
+	if !path.IsAbs(p) && !filepath.IsAbs(p) {
+		p = path.Join(w.root, p)
+	}
+	return path.Clean(p)
+}
+
+func (w *Workspace) now() time.Time {
+	if w.clock == nil {
+		return time.Now()
+	}
+	return w.clock.Now()
+}
+
+func (w *Workspace) Root() string { return w.root }
+
+func (w *Workspace) Vault() *vault.Vault { return w.vault }
+
+func (w *Workspace) ScanVault(ctx context.Context) error { return w.vault.Scan(ctx) }
+
+func (w *Workspace) OnEvent(fn func(Event)) (cancel func()) {
+	w.listeners = append(w.listeners, fn)
+	i := len(w.listeners) - 1
+	return func() { w.listeners[i] = nil }
+}
+
+func (w *Workspace) emit(e Event) {
+	for i := 0; i < len(w.listeners); i++ {
+		if fn := w.listeners[i]; fn != nil {
+			fn(e)
+		}
+	}
+}
+
+func (w *Workspace) emitDoc(kind EventKind, d *Document) {
+	w.emit(Event{Kind: kind, Doc: d})
+}
+
+func (w *Workspace) Documents() []*Document { return slices.Clone(w.docs) }
+
+func (w *Workspace) Document(id int) *Document {
+	for _, d := range w.docs {
+		if d.id == id {
+			return d
+		}
+	}
+	return nil
+}
+
+func (w *Workspace) Find(p string) *Document {
+	if p == "" {
+		return nil
+	}
+	p = w.absolute(p)
+	for _, d := range w.docs {
+		if d.path == p {
+			return d
+		}
+	}
+	return nil
+}
+
+func (w *Workspace) owns(d *Document) bool {
+	return d != nil && slices.Contains(w.docs, d)
+}
+
+func (w *Workspace) bufferOptions() buffer.Options {
+	e := w.settings().Editor
+	return buffer.Options{TabWidth: e.TabWidth, IndentWidth: e.TabWidth, UseTabs: !e.SoftTabs}
+}
+
+func (w *Workspace) addDocument(data []byte) *Document {
+	d := newDocument(w.nextID, data, w.bufferOptions(), w.documentChanged)
+	w.nextID++
+	w.docs = append(w.docs, d)
+	return d
+}
+
+func (w *Workspace) documentChanged(d *Document, c buffer.Change) {
+	w.emit(Event{Kind: DocChanged, Doc: d, Change: c})
+}
+
+func (w *Workspace) Open(p string) (*Document, error) {
+	p = w.absolute(p)
+	if d := w.Find(p); d != nil {
+		return d, nil
+	}
+	data, info, err := w.readDocumentFile(p)
+	missing := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !missing {
+		return nil, err
+	}
+	d := w.addDocument(data)
+	d.path = p
+	d.detectLanguage()
+	if !missing {
+		d.finalNewline = endsWithNewline(data)
+		d.disk = snapshotOf(data, info)
+	}
+	w.emitDoc(DocOpened, d)
+	return d, nil
+}
+
+func (w *Workspace) readDocumentFile(p string) ([]byte, fs.FileInfo, error) {
+	info, err := w.fs.Stat(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	if info.IsDir() {
+		return nil, nil, &fs.PathError{Op: "open", Path: p, Err: ErrIsDirectory}
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, &fs.PathError{Op: "open", Path: p, Err: ErrNotRegular}
+	}
+	if info.Size() > maxDocumentBytes {
+		return nil, nil, &fs.PathError{Op: "open", Path: p, Err: ErrFileTooBig}
+	}
+	data, err := w.fs.ReadFile(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(data) > maxDocumentBytes {
+		return nil, nil, &fs.PathError{Op: "open", Path: p, Err: ErrFileTooBig}
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		return nil, nil, &fs.PathError{Op: "open", Path: p, Err: ErrBinaryFile}
+	}
+	return data, info, nil
+}
+
+func (w *Workspace) New(content string) *Document {
+	d := w.addDocument([]byte(content))
+	d.untitledNumber = w.lowestFreeUntitledNumber()
+	w.emitDoc(DocOpened, d)
+	return d
+}
+
+func (w *Workspace) lowestFreeUntitledNumber() int {
+	used := map[int]bool{}
+	for _, d := range w.docs {
+		if d.Untitled() {
+			used[d.untitledNumber] = true
+		}
+	}
+	n := 1
+	for used[n] {
+		n++
+	}
+	return n
+}
+
+func (w *Workspace) Save(d *Document) error { return w.save(d, false) }
+
+func (w *Workspace) SaveAutomatically(d *Document) error { return w.save(d, true) }
+
+func (w *Workspace) save(d *Document, automatic bool) error {
+	if !w.owns(d) {
+		return ErrForeignDoc
+	}
+	if d.Untitled() {
+		return ErrUntitled
+	}
+	w.WaitAutosaves()
+	if !d.autosaving && w.changedSince(d.path, d.disk) && w.absorbDiskState(d, false) {
+		return &fs.PathError{Op: "save", Path: d.path, Err: ErrChangedOnDisk}
+	}
+	if err := w.write(d); err != nil {
+		return err
+	}
+	w.emit(Event{Kind: DocSaved, Doc: d, Autosaved: automatic})
+	return nil
+}
+
+func (w *Workspace) write(d *Document) error {
+	w.WaitAutosaves()
+	data := d.diskBytes()
+	if err := w.fs.MkdirAll(path.Dir(d.path)); err != nil {
+		return err
+	}
+	if err := w.fs.WriteFile(d.path, data); err != nil {
+		return err
+	}
+	info, _ := w.fs.Stat(d.path)
+	d.buf.MarkSaved()
+	d.disk = snapshotOf(data, info)
+	d.finalNewline = endsWithNewline(data)
+	d.markInSyncWithDisk()
+	w.indexNote(d.path, data, info)
+	w.forgetRecovery(d)
+	return nil
+}
+
+func (w *Workspace) indexNote(p string, data []byte, info fs.FileInfo) {
+	if !w.indexable(p) {
+		return
+	}
+	w.vault.Update(p, string(data))
+	if info != nil {
+		w.vault.SetModTime(p, info.ModTime())
+	}
+}
+
+func (w *Workspace) indexable(p string) bool {
+	return vault.IsNote(p) && w.inRoot(p)
+}
+
+func (w *Workspace) inRoot(p string) bool {
+	return isBelow(p, w.root)
+}
+
+func isBelow(p, dir string) bool {
+	if dir == "/" {
+		return len(p) > 1 && strings.HasPrefix(p, "/")
+	}
+	return len(p) > len(dir)+1 && p[len(dir)] == '/' && strings.HasPrefix(p, dir)
+}
+
+func isAtOrBelow(p, dir string) bool {
+	return p == dir || isBelow(p, dir)
+}
+
+func (w *Workspace) SaveAs(d *Document, p string) error {
+	if !w.owns(d) {
+		return ErrForeignDoc
+	}
+	if p == "" {
+		return ErrUntitled
+	}
+	p = w.absolute(p)
+	if p == d.path {
+		return w.Save(d)
+	}
+	if other := w.Find(p); other != nil {
+		return fmt.Errorf("save as %s: %w", p, ErrAlreadyOpen)
+	}
+	if info, err := w.fs.Stat(p); err == nil && info.IsDir() {
+		return fmt.Errorf("save as %s: %w", p, ErrIsDirectory)
+	}
+	previous := *d
+	d.path, d.untitledNumber = p, 0
+	if previous.Untitled() {
+		d.finalNewline = true
+	}
+	if err := w.write(d); err != nil {
+		d.path, d.untitledNumber, d.finalNewline = previous.path, previous.untitledNumber, previous.finalNewline
+		return err
+	}
+	w.discardRecoveryFile(previous.recoveryFile)
+	d.detectLanguage()
+	w.emitDoc(DocRenamed, d)
+	w.emitDoc(DocSaved, d)
+	return nil
+}
+
+func (w *Workspace) Close(d *Document) {
+	i := slices.Index(w.docs, d)
+	if d == nil || i < 0 {
+		return
+	}
+	w.docs = slices.Delete(w.docs, i, i+1)
+	d.unsubscribe()
+	w.discardRecoveryFile(d.recoveryFile)
+	d.recoveryFile, d.recoveryVersion = "", 0
+	w.emitDoc(DocClosed, d)
+}
+
+func (w *Workspace) CheckExternalChanges() []*Document {
+	return w.CheckExternalChangesHolding(nil)
+}
+
+func (w *Workspace) CheckExternalChangesHolding(held func(*Document) bool) []*Document {
+	var conflicted []*Document
+	for _, d := range slices.Clone(w.docs) {
+		if !d.Untitled() && !d.autosaving && w.owns(d) && w.absorbDiskState(d, held != nil && held(d)) {
+			conflicted = append(conflicted, d)
+		}
+	}
+	return conflicted
+}
+
+func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
+	info, err := w.fs.Stat(d.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		w.noteDeletedOnDisk(d)
+		return false
+	}
+	if err != nil || info.IsDir() || d.disk.sameStat(info) {
+		return false
+	}
+	data, info, err := w.readDocumentFile(d.path)
+	if err != nil {
+		return false
+	}
+	seen := snapshotOf(data, info)
+	if d.disk.exists && seen.hash == d.disk.hash {
+		d.disk = seen
+		return false
+	}
+	d.disk = seen
+	if bytes.Equal(data, d.diskBytes()) {
+		w.adoptMatchingDisk(d)
+		return false
+	}
+	if !d.Modified() && !held {
+		d.load(data)
+		w.indexNote(d.path, data, info)
+		return false
+	}
+	d.externallyChanged = true
+	d.autosaveHeld = true
+	d.divergedFromDisk = true
+	return true
+}
+
+func (w *Workspace) noteDeletedOnDisk(d *Document) {
+	if !d.disk.exists {
+		return
+	}
+	d.disk = diskSnapshot{}
+	d.divergedFromDisk = true
+	d.deletedOnDisk = true
+	d.externallyChanged = false
+}
+
+func (w *Workspace) adoptMatchingDisk(d *Document) {
+	d.buf.MarkSaved()
+	d.markInSyncWithDisk()
+}
+
+func (w *Workspace) Reload(d *Document) error {
+	if !w.owns(d) {
+		return ErrForeignDoc
+	}
+	if d.Untitled() {
+		return ErrUntitled
+	}
+	data, info, err := w.readDocumentFile(d.path)
+	if err != nil {
+		return err
+	}
+	d.load(data)
+	d.disk = snapshotOf(data, info)
+	w.indexNote(d.path, data, info)
+	return nil
+}
+
+func (w *Workspace) KeepLocal(d *Document) {
+	if d != nil {
+		d.externallyChanged = false
+	}
+}
+
+func (w *Workspace) AutosaveCandidates() []*Document {
+	var out []*Document
+	for _, d := range w.docs {
+		if !d.Untitled() && d.Modified() && !d.externallyChanged && !d.deletedOnDisk && !d.autosaveHeld {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func pathHash(p string) [sha256.Size]byte { return sha256.Sum256([]byte(p)) }

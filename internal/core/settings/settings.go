@@ -1,0 +1,301 @@
+package settings
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"mdoffice/internal/core/theme"
+)
+
+const CurrentVersion = 2
+
+const (
+	AutosaveOff         = "off"
+	AutosaveAfterDelay  = "after-delay"
+	AutosaveFocusChange = "on-focus-change"
+
+	GrammarOff    = "off"
+	GrammarRules  = "rules"
+	GrammarOpenAI = "openai-compatible"
+
+	DefaultGrammarBaseURL = "http://localhost:11434/v1"
+	DefaultDateFormat     = "2006-01-02"
+
+	IconsNerd    = "nerd"
+	IconsUnicode = "unicode"
+	IconsASCII   = "ascii"
+
+	CursorBar       = "bar"
+	CursorBlock     = "block"
+	CursorUnderline = "underline"
+)
+
+const LanguageAuto = "auto"
+
+var Languages = []string{LanguageAuto, "en", "en_US", "en_GB"}
+
+type Settings struct {
+	Version int    `toml:"version"`
+	Theme   string `toml:"theme"`
+
+	DateFormat string `toml:"date_format"`
+
+	Editor   Editor   `toml:"editor"`
+	Autosave Autosave `toml:"autosave"`
+	Sidebar  Sidebar  `toml:"sidebar"`
+	UI       UI       `toml:"ui"`
+	Spell    Spell    `toml:"spell"`
+	Grammar  Grammar  `toml:"grammar"`
+	Vault    Vault    `toml:"vault"`
+	Notes    Notes    `toml:"notes"`
+
+	Keybindings map[string][]string `toml:"keybindings"`
+
+	Plugins map[string]Plugin `toml:"plugins"`
+}
+
+type Editor struct {
+	TabWidth int `toml:"tab_width"`
+
+	SoftTabs bool `toml:"soft_tabs"`
+	SoftWrap bool `toml:"soft_wrap"`
+
+	WrapColumn           int  `toml:"wrap_column"`
+	LineNumbers          bool `toml:"line_numbers"`
+	HighlightCurrentLine bool `toml:"highlight_current_line"`
+	ShowWhitespace       bool `toml:"show_whitespace"`
+	Mouse                bool `toml:"mouse"`
+
+	ScrollSpeed int `toml:"scroll_speed"`
+}
+
+type Autosave struct {
+	Mode    string `toml:"mode"`
+	DelayMS int    `toml:"delay_ms"`
+}
+
+func (a Autosave) Delay() time.Duration { return time.Duration(a.DelayMS) * time.Millisecond }
+
+type Sidebar struct {
+	Visible bool `toml:"visible"`
+	Width   int  `toml:"width"`
+}
+
+const (
+	ZenWidthMin = 40
+	ZenWidthMax = 400
+)
+
+type UI struct {
+	Icons string `toml:"icons"`
+
+	ReducedMotion bool `toml:"reduced_motion"`
+
+	CursorShape string `toml:"cursor_shape"`
+	CursorBlink bool   `toml:"cursor_blink"`
+
+	RightPanelWidth   int `toml:"right_panel_width"`
+	BottomPanelHeight int `toml:"bottom_panel_height"`
+
+	TransparentBackground bool `toml:"transparent_background"`
+
+	ZenWidth int `toml:"zen_width"`
+}
+
+type Spell struct {
+	Enabled bool `toml:"enabled"`
+
+	Language string `toml:"language"`
+}
+
+type Grammar struct {
+	Enabled bool `toml:"enabled"`
+
+	Provider       string `toml:"provider"`
+	BaseURL        string `toml:"base_url"`
+	Model          string `toml:"model"`
+	APIKey         string `toml:"api_key"`
+	TimeoutSeconds int    `toml:"timeout_seconds"`
+	CheckOnSave    bool   `toml:"check_on_save"`
+}
+
+func (g Grammar) Timeout() time.Duration { return time.Duration(g.TimeoutSeconds) * time.Second }
+
+func (g Grammar) Active() bool { return g.Enabled && g.Provider != GrammarOff }
+
+type Vault struct {
+	Root string `toml:"root"`
+
+	Ignore []string `toml:"ignore"`
+}
+
+type Notes struct {
+	Folder string `toml:"folder"`
+
+	Template string `toml:"template"`
+}
+
+type Plugin struct {
+	Enabled bool `toml:"enabled"`
+
+	Options map[string]any `toml:"-"`
+}
+
+func Default() Settings {
+	return Settings{
+		Version:    CurrentVersion,
+		Theme:      theme.DefaultID,
+		DateFormat: DefaultDateFormat,
+		Editor: Editor{
+			TabWidth: 4, SoftTabs: true, SoftWrap: true, WrapColumn: 0,
+			LineNumbers: true, HighlightCurrentLine: true, ShowWhitespace: false,
+			Mouse: true, ScrollSpeed: 3,
+		},
+		Autosave: Autosave{Mode: AutosaveAfterDelay, DelayMS: 1000},
+		Sidebar:  Sidebar{Visible: true, Width: 28},
+		UI: UI{
+			Icons: IconsUnicode, ReducedMotion: false, CursorShape: CursorBar, CursorBlink: true,
+			RightPanelWidth: 32, BottomPanelHeight: 10,
+		},
+		Spell: Spell{Enabled: true, Language: LanguageAuto},
+		Grammar: Grammar{
+			Enabled: false, Provider: GrammarRules, BaseURL: DefaultGrammarBaseURL,
+			Model: "llama3.2", TimeoutSeconds: 30, CheckOnSave: false,
+		},
+		Vault:       Vault{Ignore: []string{".git/**", "node_modules/**", ".obsidian/**", ".trash/**"}},
+		Notes:       Notes{},
+		Keybindings: map[string][]string{},
+		Plugins:     map[string]Plugin{},
+	}
+}
+
+func (s Settings) PluginEnabled(id string, def bool) bool {
+	if p, ok := s.Plugins[id]; ok {
+		return p.Enabled
+	}
+	return def
+}
+
+var letterLayouts = strings.NewReplacer(
+	"YYYY", "2006", "yyyy", "2006", "YY", "06", "yy", "06",
+	"MMMM", "January", "MMM", "Jan", "MM", "01",
+	"DD", "02", "dd", "02",
+	"HH", "15", "hh", "03", "mm", "04", "ss", "05", "SS", "05",
+)
+
+func layoutFromLetters(format string) string { return letterLayouts.Replace(format) }
+
+func (s *Settings) Validate() []string {
+	var notes []string
+	d := Default()
+	note := func(format string, args ...any) { notes = append(notes, fmt.Sprintf(format, args...)) }
+
+	clamp := func(key string, v *int, lo, hi int) {
+		if *v < lo || *v > hi {
+			fixed := min(hi, max(lo, *v))
+			note("%s = %d is out of range %d..%d; using %d", key, *v, lo, hi, fixed)
+			*v = fixed
+		}
+	}
+	oneOf := func(key string, v *string, def string, valid ...string) {
+		norm := strings.ToLower(strings.TrimSpace(*v))
+		norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
+		for _, ok := range valid {
+			if norm == strings.ToLower(strings.ReplaceAll(ok, "_", "-")) {
+				*v = ok
+				return
+			}
+		}
+		note("%s = %q is not one of %s; using %q", key, *v, strings.Join(valid, ", "), def)
+		*v = def
+	}
+
+	if s.Version <= 0 {
+		s.Version = CurrentVersion
+	}
+	if strings.TrimSpace(s.Theme) == "" {
+		note("theme is empty; using %q", d.Theme)
+		s.Theme = d.Theme
+	}
+
+	probe := time.Date(1999, time.November, 28, 23, 58, 59, 0, time.UTC)
+	if f := strings.TrimSpace(s.DateFormat); f == "" || probe.Format(f) == f || strings.Contains(strings.ToUpper(f), "YYYY") {
+		hint := fmt.Sprintf("write the reference date, e.g. %q", "2006-01-02")
+		if layout := layoutFromLetters(f); strings.Contains(strings.ToUpper(f), "YY") && probe.Format(layout) != layout {
+			hint = fmt.Sprintf("write the reference date instead of letters: %q", layout)
+		}
+		note("date_format = %q is not a Go time layout (%s); using %q", s.DateFormat, hint, d.DateFormat)
+		s.DateFormat = d.DateFormat
+	}
+
+	clamp("editor.tab_width", &s.Editor.TabWidth, 1, 16)
+	if s.Editor.WrapColumn != 0 {
+		clamp("editor.wrap_column", &s.Editor.WrapColumn, 20, 400)
+	}
+	clamp("editor.scroll_speed", &s.Editor.ScrollSpeed, 1, 20)
+	oneOf("autosave.mode", &s.Autosave.Mode, d.Autosave.Mode, AutosaveOff, AutosaveAfterDelay, AutosaveFocusChange)
+	clamp("autosave.delay_ms", &s.Autosave.DelayMS, 250, 600000)
+	clamp("sidebar.width", &s.Sidebar.Width, 12, 80)
+	oneOf("ui.icons", &s.UI.Icons, d.UI.Icons, IconsNerd, IconsUnicode, IconsASCII)
+	oneOf("ui.cursor_shape", &s.UI.CursorShape, d.UI.CursorShape, CursorBar, CursorBlock, CursorUnderline)
+	clamp("ui.right_panel_width", &s.UI.RightPanelWidth, 12, 120)
+	clamp("ui.bottom_panel_height", &s.UI.BottomPanelHeight, 3, 60)
+	if s.UI.ZenWidth != 0 {
+		clamp("ui.zen_width", &s.UI.ZenWidth, ZenWidthMin, ZenWidthMax)
+	}
+	oneOf("spell.language", &s.Spell.Language, d.Spell.Language, Languages...)
+	oneOf("grammar.provider", &s.Grammar.Provider, d.Grammar.Provider, GrammarOff, GrammarRules, GrammarOpenAI)
+	s.Grammar.BaseURL = strings.TrimRight(strings.TrimSpace(s.Grammar.BaseURL), "/")
+	if u := strings.ToLower(s.Grammar.BaseURL); !(strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")) ||
+		strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://") == "" {
+		note("grammar.base_url = %q is not an http(s) URL; using %q", s.Grammar.BaseURL, d.Grammar.BaseURL)
+		s.Grammar.BaseURL = d.Grammar.BaseURL
+	}
+	clamp("grammar.timeout_seconds", &s.Grammar.TimeoutSeconds, 1, 600)
+
+	s.Notes.Folder = strings.Trim(strings.ReplaceAll(strings.TrimSpace(s.Notes.Folder), "\\", "/"), "/")
+	for _, part := range strings.Split(s.Notes.Folder, "/") {
+		if part == ".." {
+			note("notes.folder = %q must stay inside the vault; using the vault root", s.Notes.Folder)
+			s.Notes.Folder = ""
+			break
+		}
+	}
+
+	var ignore []string
+	for _, g := range s.Vault.Ignore {
+		if g = strings.TrimSpace(g); g != "" {
+			ignore = append(ignore, g)
+		}
+	}
+	s.Vault.Ignore = ignore
+
+	if s.Keybindings == nil {
+		s.Keybindings = map[string][]string{}
+	}
+	ids := make([]string, 0, len(s.Keybindings))
+	for id := range s.Keybindings {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if strings.TrimSpace(id) == "" {
+			note("keybindings: ignoring a binding with an empty command id")
+			delete(s.Keybindings, id)
+			continue
+		}
+		keys := []string{}
+		for _, k := range s.Keybindings[id] {
+			if k = strings.ToLower(strings.TrimSpace(k)); k != "" {
+				keys = append(keys, k)
+			}
+		}
+		s.Keybindings[id] = keys
+	}
+	if s.Plugins == nil {
+		s.Plugins = map[string]Plugin{}
+	}
+	return notes
+}
