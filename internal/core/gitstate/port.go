@@ -61,6 +61,7 @@ type Repo interface {
 	Blame(ctx context.Context, path string, contents []byte) ([]BlameLine, error)
 	Remotes(ctx context.Context) []string
 	AddRemote(ctx context.Context, name, url string) error
+	EnsureIdentity(ctx context.Context, name, email string) error
 	Fetch(ctx context.Context) error
 	Pull(ctx context.Context) error
 	Push(ctx context.Context) error

@@ -109,7 +109,7 @@ func TestRegainingFocusRefreshesStatus(t *testing.T) {
 func TestAutoCommitAfterSaveWithZeroMinutes(t *testing.T) {
 	t.Parallel()
 	s := newRepo(t, map[string]string{"daily.md": "a\n"})
-	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n"})
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("more")
@@ -141,7 +141,7 @@ func TestQuitAutoCommitsTheVault(t *testing.T) {
 	t.Parallel()
 	s := newRepo(t, map[string]string{"daily.md": "a\n"})
 	s.write("daily.md", "changed before launch\n")
-	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n"})
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main ●1")
 	tm.Press("ctrl+q")
 	if code := tm.WaitExit(); code != 0 {
@@ -173,7 +173,7 @@ func TestQuitWithDontSaveNeverSavesOrCommitsTheEdit(t *testing.T) {
 	t.Parallel()
 	s := newRepo(t, map[string]string{"daily.md": "a\n"})
 	head := s.git("rev-parse", "HEAD")
-	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[autosave]\nmode = \"off\"\n[plugins.git]\nauto_commit = true\n"})
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[autosave]\nmode = \"off\"\n[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("unsaved words")

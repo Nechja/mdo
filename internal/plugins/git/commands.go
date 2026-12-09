@@ -9,31 +9,37 @@ import (
 )
 
 const (
-	optionAutoCommit   = "auto_commit"
-	optionAutoMinutes  = "auto_commit_minutes"
-	optionPullOnOpen   = "pull_on_open"
-	optionPushAfter    = "push_after_commit"
-	optionCommitAll    = "commit_when_nothing_staged"
-	optionSideBySide   = "diff_side_by_side"
-	optionAutoSkip     = "auto_commit_skip_new"
-	commitAllAsk       = "ask"
-	commitAllAlways    = "commit all"
-	commitAllNever     = "never"
-	defaultAutoMinutes = 10
+	optionAutoCommit     = "auto_commit"
+	optionAutoMinutes    = "auto_commit_minutes"
+	optionPullOnOpen     = "pull_on_open"
+	optionPushAfter      = "push_after_commit"
+	optionCommitAll      = "commit_when_nothing_staged"
+	optionSideBySide     = "diff_side_by_side"
+	optionAutoSkip       = "auto_commit_skip_new"
+	optionBackupFolders  = "backup_folders"
+	optionBackupMigrated = "backup_folders_migrated"
+	commitAllAsk         = "ask"
+	commitAllAlways      = "commit all"
+	commitAllNever       = "never"
+	defaultAutoMinutes   = 10
 )
+
+var defaultAutoSkip = []string{"*.pdf", "exports/"}
 
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
-		plugin.OptionSpec{Key: optionAutoCommit, Label: "Auto-commit notes", Kind: plugin.OptionBool, Default: false,
-			Description: "Commit every changed file in the vault repository on a timer, with a generated message. If the vault is not a repository yet, Git: Set Up Vault Backup… makes it one."},
-		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Auto-commit every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
-			Description: "How long after the first save the auto-commit runs. 0 commits a few seconds after each save. With auto-commit on, changes are also committed when mdo quits."},
-		plugin.OptionSpec{Key: optionAutoSkip, Label: "Keep new files out of auto-commit", Kind: plugin.OptionList, Default: []string{"*.pdf"},
-			Description: "New, untracked files matching these patterns are not auto-committed, so exported PDFs stay out of the history. Files already in git are still committed."},
+		plugin.OptionSpec{Key: optionAutoCommit, Label: "Keep earlier versions of my notes", Kind: plugin.OptionBool, Default: false,
+			Description: "Save a version of your changed notes and pictures every few minutes and when mdo quits, in the backed-up folders below. Git: Set Up Vault Backup… adds a folder; Git: Turn Off Vault Backup removes it."},
+		plugin.OptionSpec{Key: optionBackupFolders, Label: "Backed-up folders", Kind: plugin.OptionList, Default: []string{},
+			Description: "Only these folders get versions saved and copied. Other folders and repositories you open are left alone."},
+		plugin.OptionSpec{Key: optionPushAfter, Label: "Also copy them to the remote", Kind: plugin.OptionBool, Default: false,
+			Description: "After each saved version, push it to the remote of a backed-up folder. Never force-pushes."},
+		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Save a version every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
+			Description: "How long after the first save a version is kept. 0 saves one a few seconds after each save."},
+		plugin.OptionSpec{Key: optionAutoSkip, Label: "Leave these new files out", Kind: plugin.OptionList, Default: defaultAutoSkip,
+			Description: "New files matching these patterns are not backed up, e.g. *.pdf or exports/. Hidden folders and files that are not notes or pictures always stay out."},
 		plugin.OptionSpec{Key: optionPullOnOpen, Label: "Pull when the vault opens", Kind: plugin.OptionBool, Default: false,
 			Description: "Run a fast-forward-only pull when mdo opens a vault that is a git repository."},
-		plugin.OptionSpec{Key: optionPushAfter, Label: "Push after auto-commit", Kind: plugin.OptionBool, Default: false,
-			Description: "Push to the upstream after each auto-commit. Never force-pushes."},
 		plugin.OptionSpec{Key: optionCommitAll, Label: "Commit with nothing staged", Kind: plugin.OptionChoice, Default: commitAllAsk,
 			Choices:     []string{commitAllAsk, commitAllAlways, commitAllNever},
 			Description: "What Commit does when nothing is staged: ask, commit all changes, or refuse."},
@@ -108,9 +114,12 @@ func (p *Plugin) registerCommands() {
 	p.editorCommand("git.conflict-incoming", "Accept Incoming Change", func() { p.acceptAtCursor(1) })
 	p.editorCommand("git.conflict-both", "Accept Both Changes", func() { p.acceptAtCursor(2) })
 	p.command("git.mark-resolved", "Mark Resolved", p.markResolved)
-	h.AddCommand(plugin.Command{ID: "git.auto-commit-now", Title: "Commit Vault Now", Category: category, Keywords: []string{"backup", "back up now", "snapshot"}, Run: p.autoCommitNow})
+	h.AddCommand(plugin.Command{ID: "git.auto-commit-now", Title: "Commit Vault Now", Category: category, Keywords: []string{"backup", "back up now", "snapshot"}, Enabled: p.vaultIsRepo, Run: p.autoCommitNow})
 	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Vault Backup…", Category: category, Keywords: []string{"back up"}, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
+	h.AddCommand(plugin.Command{ID: "git.turn-off-backup", Title: "Turn Off Vault Backup", Category: category, Keywords: []string{"backup", "stop", "disable", "auto-commit"}, Enabled: p.backingUp, Run: p.turnOffBackup})
 }
+
+func (p *Plugin) vaultIsRepo() bool { return p.vault != nil && p.vault.repo != nil }
 
 func (p *Plugin) registerPanel() {
 	p.h.AddPanel(plugin.Panel{ID: panelID, Title: "Source Control", Icon: icons.GitBranch, Dock: plugin.DockLeft, Order: 15, Component: p.panel})
@@ -131,7 +140,7 @@ func (p *Plugin) registerMenu() {
 	p.h.AddMenuItems(menuGit, 40, items("git.branches", "git.create-branch", "git.delete-branch")...)
 	p.h.AddMenuItems(menuGit, 50, items("git.file-history", "git.log", "git.toggle-blame", "git.blame-show-commit")...)
 	p.h.AddMenuItems(menuGit, 60, items("git.fetch", "git.pull", "git.push", "git.cancel")...)
-	p.h.AddMenuItems(menuGit, 70, plugin.MenuItem{Command: "git.setup-backup", Visible: p.canSetUpBackup})
+	p.h.AddMenuItems(menuGit, 70, plugin.MenuItem{Command: "git.setup-backup", Visible: p.canSetUpBackup}, plugin.MenuItem{Command: "git.turn-off-backup", Visible: p.backingUp})
 }
 
 func (p *Plugin) registerStatus() {

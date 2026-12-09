@@ -112,6 +112,13 @@ func (d *dialog) buildPages() {
 
 var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageVault}
 
+const backupSection = "Backup"
+
+var optionKeyPages = map[string]string{
+	"git.auto_commit": backupSection, "git.backup_folders": backupSection, "git.push_after_commit": backupSection,
+	"git.auto_commit_minutes": backupSection, "git.auto_commit_skip_new": backupSection,
+}
+
 func (d *dialog) addOptionRows(add func(title string, r *row)) {
 	directory := d.h
 	statuses := map[string]plugin.PluginStatus{}
@@ -119,17 +126,26 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 		statuses[status.Manifest.ID] = status
 	}
 	headed := false
+	sections := map[string]bool{}
 	for _, declared := range directory.DeclaredOptions() {
 		status := statuses[declared.Plugin]
 		name := status.Manifest.Name
 		if name == "" {
 			name = declared.Plugin
 		}
-		page, own := optionPages[declared.Plugin]
-		if !own {
-			page = pagePlugins
+		pluginPage, pluginOwn := optionPages[declared.Plugin]
+		if !pluginOwn {
+			pluginPage = pagePlugins
 		}
 		for _, spec := range declared.Options {
+			page, own := pluginPage, pluginOwn
+			if section, moved := optionKeyPages[declared.Plugin+"."+spec.Key]; moved {
+				page, own = pageVault, true
+				if !sections[section] {
+					add(page, &row{kind: rowHeader, label: section})
+					sections[section] = true
+				}
+			}
 			f := optionField(declared.Plugin, !status.Manifest.DisabledByDefault, page, spec)
 			label := f.label
 			if !own {

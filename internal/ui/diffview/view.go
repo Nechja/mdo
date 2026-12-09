@@ -2,6 +2,7 @@ package diffview
 
 import (
 	"strconv"
+	"strings"
 
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/markdown"
@@ -70,6 +71,8 @@ type View struct {
 	reveal   bool
 	oldCode  [][]markdown.Span
 	curCode  [][]markdown.Span
+	notice   string
+	queued   []plugin.KeyEvent
 }
 
 func New(o Options) *View {
@@ -89,6 +92,49 @@ func New(o Options) *View {
 		v.pending = o.Line
 	}
 	return v
+}
+
+func (v *View) Replace(o Options) {
+	queued := v.queued
+	next := New(o)
+	next.width, next.height = v.width, v.height
+	*v = *next
+	if len(queued) > 0 {
+		v.rebuild()
+	}
+	for _, e := range queued {
+		v.HandleKey(e)
+	}
+}
+
+func (v *View) Placeholder(title, position, text string) {
+	v.o.Title, v.o.Position, v.notice, v.queued = title, position, text, nil
+	v.m, v.rows, v.firsts, v.built = nil, nil, nil, false
+	v.top, v.xoff, v.change, v.pending, v.reveal, v.moved = 0, 0, -1, -1, false, false
+}
+
+func (v *View) stepFile(e plugin.KeyEvent) bool {
+	if v.o.OnStep == nil {
+		return false
+	}
+	delta := 1
+	if e.Key == "[" {
+		delta = -1
+	}
+	v.o.OnStep(delta)
+	return true
+}
+
+func (v *View) holdKey(e plugin.KeyEvent) bool {
+	switch {
+	case e.Key == "]" || e.Key == "[":
+		return v.stepFile(e)
+	case e.Key == "esc" || strings.HasPrefix(e.Key, "ctrl+"):
+		return false
+	case len(v.queued) < 8:
+		v.queued = append(v.queued, e)
+	}
+	return true
 }
 
 func sourceLanguage(lang string) bool {
@@ -305,6 +351,41 @@ func (v *View) expandFold(index int) bool {
 	return true
 }
 
+func (v *View) changeRow() int {
+	if v.change >= 0 && v.change < len(v.firsts) {
+		return v.firsts[v.change]
+	}
+	return -1
+}
+
+func (v *View) expandNearest() {
+	anchor := v.changeRow()
+	if anchor < v.top || anchor >= v.top+v.height {
+		anchor = v.top
+	}
+	best := -1
+	for i := v.top; i < min(len(v.rows), v.top+v.height); i++ {
+		if v.rows[i].kind == fold && (best < 0 || abs(i-anchor) < abs(best-anchor)) {
+			best = i
+		}
+	}
+	before := v.changeRow()
+	visible := before >= v.top && before < v.top+v.height
+	if !v.expandFold(best) {
+		return
+	}
+	if after := v.changeRow(); visible && after >= 0 {
+		v.scrollTo(v.top + after - before)
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
 func (v *View) Current() Change {
 	if v.m == nil || v.change < 0 || v.change >= len(v.m.hunks) {
 		return Change{Index: -1}
@@ -314,6 +395,9 @@ func (v *View) Current() Change {
 }
 
 func (v *View) HandleKey(e plugin.KeyEvent) bool {
+	if v.notice != "" {
+		return v.holdKey(e)
+	}
 	for _, a := range v.o.Actions {
 		if a.Key == e.Key && a.Run != nil {
 			v.rebuild()
@@ -356,14 +440,7 @@ func (v *View) HandleKey(e plugin.KeyEvent) bool {
 	case "w":
 		v.toggleSpace()
 	case "]", "[":
-		if v.o.OnStep == nil {
-			return false
-		}
-		delta := 1
-		if e.Key == "[" {
-			delta = -1
-		}
-		v.o.OnStep(delta)
+		return v.stepFile(e)
 	case "g":
 		if v.o.OnOpenLine == nil || v.m == nil {
 			return false
@@ -371,11 +448,7 @@ func (v *View) HandleKey(e plugin.KeyEvent) bool {
 		v.rebuild()
 		v.o.OnOpenLine(v.currentLine())
 	case "enter":
-		for i := v.top; i < min(len(v.rows), v.top+v.height); i++ {
-			if v.expandFold(i) {
-				return true
-			}
-		}
+		v.expandNearest()
 	default:
 		return false
 	}
@@ -447,6 +520,9 @@ func (v *View) Draw(c draw.Canvas, focused bool) {
 	v.drawHeader(c.Sub(draw.Rect{W: w, H: 1}), pal)
 	body := c.Sub(draw.Rect{Y: 1, W: w, H: v.height})
 	switch {
+	case v.notice != "":
+		body.TextCentered(draw.Rect{W: w, H: v.height}, v.notice, pal.sign)
+		return
 	case v.o.Binary:
 		body.TextCentered(draw.Rect{W: w, H: v.height}, "Binary file "+c.Icon(icons.Dash)+" no text diff", pal.sign)
 		return
@@ -510,6 +586,9 @@ func (v *View) proseHints() []hint {
 }
 
 func (v *View) hints() []hint {
+	if v.notice != "" {
+		return []hint{{v.stepHint(), 0}, {"Esc close", 1}}
+	}
 	if v.o.Prose {
 		return v.proseHints()
 	}
@@ -524,11 +603,7 @@ func (v *View) hints() []hint {
 		out = append(out, hint{"no changes", 0})
 	}
 	if v.o.OnStep != nil {
-		text := "]/[ next/prev file"
-		if v.o.Position != "" {
-			text += " (" + v.o.Position + ")"
-		}
-		out = append(out, hint{text, 3})
+		out = append(out, hint{v.stepHint(), 3})
 	}
 	if !v.o.Plain && !v.o.Binary {
 		space := "w ignore whitespace"
@@ -556,6 +631,14 @@ func (v *View) hints() []hint {
 		}
 	}
 	return append(out, hint{"Esc close", 1})
+}
+
+func (v *View) stepHint() string {
+	text := "]/[ next/prev file"
+	if v.o.Position != "" {
+		text += " (" + v.o.Position + ")"
+	}
+	return text
 }
 
 func fitHints(hints []hint, budget int, sep string) string {

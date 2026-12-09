@@ -2,11 +2,14 @@ package git
 
 import (
 	"context"
+	"io/fs"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/ignore"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
@@ -16,19 +19,43 @@ import (
 const (
 	backupRemote  = "origin"
 	backupMessage = "Start vault backup"
+	backupName    = "MDO backup"
+	backupEmail   = "mdo@localhost"
+	stageChunk    = 200
 )
+
+var noteExts = map[string]bool{
+	".md": true, ".markdown": true, ".mdown": true, ".mkd": true, ".mkdn": true, ".mdwn": true, ".mdtxt": true, ".mdtext": true,
+}
+
+var pictureExts = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".svg": true, ".webp": true, ".bmp": true, ".avif": true,
+}
+
+var backupIgnore = []string{
+	".*",
+	"!.gitignore",
+	"exports/",
+	"mdo.log",
+	"session.toml",
+	"session.toml.bak",
+	"*.lock",
+	"Thumbs.db",
+	"desktop.ini",
+}
 
 func (p *Plugin) registerBackup() {
 	p.h.AddStatusSegment(plugin.StatusSegment{
 		ID: ID + ".backup", Side: plugin.SideLeft, Priority: 72, Role: theme.StatusMuted, HasRole: true,
 		Text: p.backupText, OnClick: p.autoCommitNow,
 	})
+	p.migrateBackup()
 	p.auto.on = p.boolOption(optionAutoCommit, false)
 	p.h.AddSettingsListener(func(settings.Settings) { p.autoCommitToggled() })
 }
 
 func (p *Plugin) backupText() string {
-	if p.auto.last.IsZero() || !p.boolOption(optionAutoCommit, false) || p.vault == nil || p.vault.repo == nil {
+	if p.auto.last.IsZero() || !p.backingUp() || p.vault == nil || p.vault.repo == nil {
 		return ""
 	}
 	now, when := p.now(), p.auto.last.Local()
@@ -40,6 +67,9 @@ func (p *Plugin) backupText() string {
 }
 
 func (p *Plugin) loadLastBackup(r *repoState) {
+	if !p.backingUp() {
+		return
+	}
 	repo := r.repo
 	plugin.Async(p.h, func() ([]gitstate.Commit, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -53,22 +83,163 @@ func (p *Plugin) loadLastBackup(r *repoState) {
 	})
 }
 
+func (p *Plugin) backupFolders() []string {
+	return p.h.Options().Strings(optionBackupFolders, nil)
+}
+
+func (p *Plugin) backingUp() bool {
+	return p.boolOption(optionAutoCommit, false) && p.listed(p.h.VaultRoot())
+}
+
+func (p *Plugin) listed(root string) bool {
+	if root == "" {
+		return false
+	}
+	for _, folder := range p.backupFolders() {
+		if samePath(p.expandHome(folder), root) {
+			return true
+		}
+	}
+	return false
+}
+
+func samePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
+}
+
+func (p *Plugin) expandHome(dir string) string {
+	if dir == "~" || strings.HasPrefix(dir, "~/") {
+		if home := p.home(); home != "" {
+			return filepath.Join(home, strings.TrimPrefix(dir, "~"))
+		}
+	}
+	return dir
+}
+
+func (p *Plugin) home() string {
+	if home := p.h.Getenv("HOME"); home != "" {
+		return home
+	}
+	return p.h.Getenv("USERPROFILE")
+}
+
+func (p *Plugin) shortPath(dir string) string {
+	home := p.home()
+	if home == "" {
+		return dir
+	}
+	if rel, ok := below(filepath.Clean(home), dir); ok {
+		if rel == "" {
+			return "~"
+		}
+		return "~/" + rel
+	}
+	return dir
+}
+
+func below(dir, target string) (string, bool) {
+	rel, err := filepath.Rel(dir, filepath.Clean(target))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	if rel == "." {
+		return "", true
+	}
+	return filepath.ToSlash(rel), true
+}
+
+func (p *Plugin) homeLike(root string) bool {
+	root = filepath.Clean(root)
+	if filepath.Dir(root) == root {
+		return true
+	}
+	candidates := []string{root}
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		candidates = append(candidates, real)
+	}
+	for _, key := range []string{"HOME", "USERPROFILE"} {
+		home := p.h.Getenv(key)
+		if home == "" {
+			continue
+		}
+		homes := []string{filepath.Clean(home)}
+		if real, err := filepath.EvalSymlinks(home); err == nil {
+			homes = append(homes, real)
+		}
+		for _, c := range candidates {
+			for _, h := range homes {
+				if _, inside := below(c, h); inside {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (p *Plugin) refuseHome(root string) bool {
+	if p.homeLike(root) {
+		p.h.Toast(plugin.ToastWarn, "Pick a notes folder, not your whole home folder. "+p.shortPath(root)+" holds settings and keys that must not be backed up: open the folder that has your notes and set up backup there.")
+		return true
+	}
+	if r := p.vault; r != nil && r.repo != nil && p.homeLike(r.repo.Root()) {
+		p.h.Toast(plugin.ToastWarn, "Pick a notes folder, not your whole home folder. "+p.shortPath(root)+" sits inside a git repository that covers "+p.shortPath(r.repo.Root())+", so backing it up could take your settings and keys too.")
+		return true
+	}
+	return false
+}
+
+func (p *Plugin) migrateBackup() {
+	if !p.boolOption(optionAutoCommit, false) || p.boolOption(optionBackupMigrated, false) {
+		return
+	}
+	_ = p.h.SetOption(optionBackupMigrated, true)
+	if _, set := p.h.Options().Value(optionBackupFolders); set {
+		return
+	}
+	if root := p.expandHome(p.h.Settings().Vault.Root); root != "" && filepath.IsAbs(root) {
+		_ = p.h.SetOption(optionBackupFolders, []string{filepath.Clean(root)})
+	}
+}
+
+func (p *Plugin) offerMigration(r *repoState) {
+	if p.auto.migrationOffered || !p.boolOption(optionAutoCommit, false) || len(p.backupFolders()) > 0 || r.repo.Bare() {
+		return
+	}
+	p.auto.migrationOffered = true
+	p.later(func() {
+		p.h.ToastWithAction(plugin.ToastInfo, "Vault backup now only saves versions in folders you set up, so this folder is not backed up.",
+			plugin.ToastAction{Label: "Back Up This Folder", Run: p.setUpBackup})
+	})
+}
+
 func (p *Plugin) autoCommitToggled() {
 	on := p.boolOption(optionAutoCommit, false)
 	turnedOn := on && !p.auto.on
 	p.auto.on = on
-	if turnedOn && p.canSetUpBackup() {
-		p.offerSetUp("Auto-commit needs the vault to be a git repository.")
+	if turnedOn && !p.listed(p.h.VaultRoot()) && p.canSetUpBackup() {
+		p.offerSetUp("Keeping earlier versions needs this folder to be set up for vault backup.")
 	}
 }
 
 func (p *Plugin) canSetUpBackup() bool {
 	root := p.h.VaultRoot()
-	if root == "" || p.vault != nil || !p.client.Available() {
+	if root == "" || !p.client.Available() || p.backingUp() {
 		return false
 	}
-	r, known := p.dirs[filepath.Clean(root)]
-	return !known || r == nil
+	if r := p.vault; r != nil && (r.opening || r.repo != nil && r.repo.Bare()) {
+		return false
+	}
+	return true
 }
 
 func (p *Plugin) offerSetUp(text string) {
@@ -79,16 +250,155 @@ func (p *Plugin) offerSetUp(text string) {
 	p.h.ToastWithAction(plugin.ToastInfo, text, plugin.ToastAction{Label: "Set Up Vault Backup", Run: p.setUpBackup})
 }
 
+type backupFilter struct {
+	skip    *ignore.Matcher
+	private []string
+}
+
+func (p *Plugin) backupFilter() backupFilter {
+	var skip []string
+	for _, pattern := range p.autoSkip() {
+		skip = append(skip, strings.ToLower(pattern))
+	}
+	f := backupFilter{skip: ignore.Globs(skip)}
+	root := filepath.Clean(p.h.VaultRoot())
+	for _, dir := range []string{p.h.StateDir(), filepath.Dir(filepath.FromSlash(p.h.SettingsPath()))} {
+		if dir == "" || dir == "." {
+			continue
+		}
+		if rel, ok := below(root, dir); ok && rel != "" {
+			f.private = append(f.private, rel)
+		}
+	}
+	return f
+}
+
+func (f backupFilter) leftOut(rel string, isDir bool) bool {
+	for _, segment := range strings.Split(rel, "/") {
+		if strings.HasPrefix(segment, ".") {
+			return true
+		}
+	}
+	for _, dir := range f.private {
+		if rel == dir || strings.HasPrefix(rel, dir+"/") {
+			return true
+		}
+	}
+	return f.skip.Covers(strings.ToLower(rel), isDir)
+}
+
+func (f backupFilter) kind(rel string) (note, picture bool) {
+	if f.leftOut(rel, false) {
+		return false, false
+	}
+	ext := strings.ToLower(path.Ext(rel))
+	return noteExts[ext], pictureExts[ext]
+}
+
+func (f backupFilter) keeps(rel string) bool {
+	note, picture := f.kind(rel)
+	return note || picture
+}
+
+type backupCount struct {
+	notes, pictures int
+	remotes         int
+}
+
+func countBackup(root string, f backupFilter) backupCount {
+	var c backupCount
+	_ = filepath.WalkDir(root, func(full string, d fs.DirEntry, err error) error {
+		rel, ok := below(root, full)
+		if !ok || rel == "" {
+			return nil
+		}
+		if d == nil {
+			return nil
+		}
+		if d.IsDir() {
+			if err != nil || f.leftOut(rel, true) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		note, picture := f.kind(rel)
+		if note {
+			c.notes++
+		}
+		if picture {
+			c.pictures++
+		}
+		return nil
+	})
+	return c
+}
+
 func (p *Plugin) setUpBackup() {
-	if !p.canSetUpBackup() {
-		p.h.Toast(plugin.ToastInfo, "The vault is already a git repository.")
+	root := filepath.Clean(p.h.VaultRoot())
+	if p.h.VaultRoot() == "" {
+		p.h.Toast(plugin.ToastInfo, "Open a notes folder first.")
 		return
 	}
-	p.h.Prompt(plugin.PromptOptions{
-		Title:       "Set Up Vault Backup",
-		Label:       "Remote URL to push to (optional). Leave empty to keep the history on this computer.",
-		Placeholder: "git@example.com:me/notes.git",
-		OnAccept:    func(url string) { p.initVault(strings.TrimSpace(url)) },
+	if p.refuseHome(root) {
+		return
+	}
+	if !p.canSetUpBackup() {
+		if p.backingUp() {
+			p.h.Toast(plugin.ToastInfo, "This folder is already backed up.")
+		} else {
+			p.h.Toast(plugin.ToastInfo, "Vault backup needs git, and git is not available here.")
+		}
+		return
+	}
+	var repo gitstate.Repo
+	if p.vault != nil && p.vault.repo != nil {
+		repo = p.vault.repo
+	}
+	filter := p.backupFilter()
+	plugin.Async(p.h, func() (backupCount, error) {
+		c := countBackup(root, filter)
+		if repo != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			c.remotes = len(repo.Remotes(ctx))
+		}
+		return c, nil
+	}, func(c backupCount, _ error) {
+		p.confirmBackup(root, repo != nil, c)
+	})
+}
+
+func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
+	where := p.shortPath(root)
+	what := plural(c.notes, "note") + ", " + plural(c.pictures, "picture") + " in " + where
+	message := what + " will be backed up. Hidden folders, exports and other files stay out."
+	if c.notes == 0 && c.pictures == 0 {
+		message = "There are no notes in " + where + " yet. Back up the notes you write here?"
+	}
+	if existing {
+		message += " This folder already uses git, so mdo will save versions of changed notes in it."
+		if c.remotes > 0 && p.boolOption(optionPushAfter, false) {
+			message += " Each version is also copied to its remote."
+		}
+	}
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title: "Set Up Vault Backup", Message: message,
+		Buttons: []plugin.Button{{Label: "Back Up", Default: true}, {Label: "Cancel"}},
+		OnChoice: func(i int) {
+			if i != 0 {
+				return
+			}
+			if c.remotes > 0 {
+				p.initVault("")
+				return
+			}
+			p.h.Prompt(plugin.PromptOptions{
+				Title:       "Set Up Vault Backup",
+				Label:       "Remote URL to also copy the backup to (optional). Leave empty to keep it on this computer.",
+				Placeholder: "git@example.com:me/notes.git",
+				OnAccept:    func(url string) { p.initVault(strings.TrimSpace(url)) },
+			})
+		},
 	})
 }
 
@@ -99,22 +409,41 @@ type backupResult struct {
 
 func (p *Plugin) initVault(url string) {
 	root := filepath.Clean(p.h.VaultRoot())
+	if p.refuseHome(root) {
+		return
+	}
+	var existing gitstate.Repo
+	if p.vault != nil && p.vault.repo != nil {
+		existing = p.vault.repo
+	}
 	p.saveAll()
-	client := p.client
+	client, filter, fsys := p.client, p.backupFilter(), p.h.FS()
+	ignoreFile := func(rel string) error { return writeBackupIgnore(fsys.ReadFile, fsys.WriteFile, rel) }
 	done := p.h.Busy("Setting up vault backup…")
 	plugin.Async(p.h, func() (backupResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
 		defer cancel()
-		return initBackup(ctx, client, root, url)
+		repo := existing
+		if repo == nil {
+			var err error
+			if repo, err = client.Init(ctx, root); err != nil {
+				return backupResult{}, err
+			}
+		}
+		return startBackup(ctx, repo, root, url, filter, ignoreFile)
 	}, func(res backupResult, err error) {
 		done()
 		if err != nil {
 			p.fail(nil, "init", err)
+			delete(p.dirs, root)
+			p.vault = p.discover(root)
 			return
 		}
 		delete(p.dirs, root)
 		p.vault = p.discover(root)
+		p.addBackupFolder(root)
 		_ = p.h.SetOption(optionAutoCommit, true)
+		p.auto.on = true
 		if url != "" {
 			_ = p.h.SetOption(optionPushAfter, true)
 		}
@@ -123,30 +452,86 @@ func (p *Plugin) initVault(url string) {
 		}
 		switch {
 		case res.pushErr != nil:
-			p.h.Toast(plugin.ToastWarn, "Vault backup is set up and auto-commit is on, but the first push failed: "+lastLine(gitstate.Output(res.pushErr)))
+			p.h.Toast(plugin.ToastWarn, "Vault backup is set up and keeps earlier versions, but the first copy to the remote failed: "+lastLine(gitstate.Output(res.pushErr)))
 		case url != "":
-			p.h.Toast(plugin.ToastSuccess, "Vault backup is set up: committed, pushed to "+backupRemote+", auto-commit is on.")
+			p.h.Toast(plugin.ToastSuccess, "Vault backup is set up: notes saved, copied to "+backupRemote+", earlier versions are kept from now on.")
 		default:
-			p.h.Toast(plugin.ToastSuccess, "Vault backup is set up: committed, auto-commit is on.")
+			p.h.Toast(plugin.ToastSuccess, "Vault backup is set up: notes saved, earlier versions are kept from now on.")
 		}
 	})
 }
 
-func initBackup(ctx context.Context, client gitstate.Git, root, url string) (backupResult, error) {
+func (p *Plugin) addBackupFolder(root string) {
+	folders := []string{}
+	for _, folder := range p.backupFolders() {
+		if !samePath(p.expandHome(folder), root) {
+			folders = append(folders, folder)
+		}
+	}
+	_ = p.h.SetOption(optionBackupFolders, append(folders, root))
+}
+
+func (p *Plugin) turnOffBackup() {
+	root := p.h.VaultRoot()
+	if !p.listed(root) {
+		p.h.Toast(plugin.ToastInfo, "This folder is not backed up.")
+		return
+	}
+	var folders []string
+	for _, folder := range p.backupFolders() {
+		if !samePath(p.expandHome(folder), root) {
+			folders = append(folders, folder)
+		}
+	}
+	if folders == nil {
+		folders = []string{}
+	}
+	_ = p.h.SetOption(optionBackupFolders, folders)
+	if len(folders) == 0 {
+		_ = p.h.SetOption(optionAutoCommit, false)
+		p.auto.on = false
+	}
+	if p.auto.timer != nil {
+		p.auto.timer()
+		p.auto.timer, p.auto.armed = nil, false
+	}
+	p.auto.last = time.Time{}
+	p.h.Toast(plugin.ToastSuccess, "Vault backup is off for "+p.shortPath(root)+". The versions saved so far stay in its history.")
+}
+
+func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []byte) error, rel string) error {
+	name := path.Join(rel, ".gitignore")
+	old, _ := read(name)
+	have := map[string]bool{}
+	for _, line := range strings.Split(string(old), "\n") {
+		have[strings.TrimSpace(line)] = true
+	}
+	var add []string
+	for _, rule := range backupIgnore {
+		if !have[rule] {
+			add = append(add, rule)
+		}
+	}
+	if len(add) == 0 {
+		return nil
+	}
+	text := string(old)
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return write(name, []byte(text+strings.Join(add, "\n")+"\n"))
+}
+
+func startBackup(ctx context.Context, repo gitstate.Repo, root, url string, filter backupFilter, ignoreFile func(rel string) error) (backupResult, error) {
 	var res backupResult
-	repo, err := client.Init(ctx, root)
-	if err != nil {
+	if err := repo.EnsureIdentity(ctx, backupName, backupEmail); err != nil {
 		return res, err
 	}
-	if err := repo.StageAll(ctx); err != nil {
-		return res, err
-	}
-	s, err := repo.Status(ctx)
-	if err != nil {
-		return res, err
-	}
-	if len(s.Staged()) > 0 {
-		if _, err := repo.Commit(ctx, gitstate.CommitOptions{Message: backupMessage}); err != nil {
+	if !repo.HasHead(ctx) {
+		if err := ignoreFile(""); err != nil {
+			return res, err
+		}
+		if err := firstCommit(ctx, repo, root, filter); err != nil {
 			return res, err
 		}
 		res.committed = true
@@ -157,11 +542,67 @@ func initBackup(ctx context.Context, client gitstate.Git, root, url string) (bac
 	if err := repo.AddRemote(ctx, backupRemote, url); err != nil {
 		return res, err
 	}
-	if res.committed {
-		s, _ = repo.Status(ctx)
+	if s, err := repo.Status(ctx); err == nil && !s.Branch.Detached && s.Branch.Head != "" {
 		res.pushErr = repo.Publish(ctx, backupRemote, s.Branch.Head)
 	}
 	return res, nil
+}
+
+func firstCommit(ctx context.Context, repo gitstate.Repo, root string, filter backupFilter) error {
+	scope, _ := repo.Rel(root)
+	s, err := repo.Status(ctx)
+	if err != nil {
+		return err
+	}
+	if len(s.Staged()) > 0 {
+		if err := repo.Unstage(ctx, nonEmpty(scope, ".")); err != nil {
+			return err
+		}
+		if s, err = repo.Status(ctx); err != nil {
+			return err
+		}
+	}
+	paths := []string{path.Join(scope, ".gitignore")}
+	for _, e := range backupEntries(s.Entries, scope, filter) {
+		paths = append(paths, e.Path)
+	}
+	if err := stageLiteral(ctx, repo, paths); err != nil {
+		return err
+	}
+	o := gitstate.CommitOptions{Message: backupMessage}
+	if scope != "" {
+		o.Paths = []string{scope}
+	}
+	_, err = repo.Commit(ctx, o)
+	return err
+}
+
+func stageLiteral(ctx context.Context, repo gitstate.Repo, paths []string) error {
+	for start := 0; start < len(paths); start += stageChunk {
+		chunk := paths[start:min(len(paths), start+stageChunk)]
+		specs := make([]string, len(chunk))
+		for i, p := range chunk {
+			specs[i] = ":(literal)" + p
+		}
+		if err := repo.Stage(ctx, specs...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func backupEntries(entries []gitstate.Entry, scope string, filter backupFilter) []gitstate.Entry {
+	var out []gitstate.Entry
+	for _, e := range entries {
+		if e.Kind == gitstate.Ignored || scope != "" && !strings.HasPrefix(e.Path, scope+"/") {
+			continue
+		}
+		if e.Untracked() && !filter.keeps(strings.TrimPrefix(e.Path, scope+"/")) {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func (p *Plugin) saveAll() {

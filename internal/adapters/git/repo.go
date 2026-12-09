@@ -334,6 +334,23 @@ func (r *Repo) AddRemote(ctx context.Context, name, url string) error {
 	return err
 }
 
+func (r *Repo) EnsureIdentity(ctx context.Context, name, email string) error {
+	_, authorErr := r.read(ctx, "var", "GIT_AUTHOR_IDENT")
+	_, committerErr := r.read(ctx, "var", "GIT_COMMITTER_IDENT")
+	if authorErr == nil && committerErr == nil {
+		return nil
+	}
+	for _, kv := range [][2]string{{"user.name", name}, {"user.email", email}} {
+		if out, err := r.read(ctx, "config", "--get", kv[0]); err == nil && strings.TrimSpace(string(out)) != "" {
+			continue
+		}
+		if _, err := r.run(ctx, "config", "--local", kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *Repo) Fetch(ctx context.Context) error {
 	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"fetch", "--prune", "--quiet"}, retry: true})
 	return err

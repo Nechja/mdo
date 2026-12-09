@@ -27,13 +27,11 @@ func TestUJPaletteFindsShortcutsAndBackupByOtherNames(t *testing.T) {
 		"keyboard shortcuts settings": "Help: Keyboard Shortcuts",
 		"keybindings":                 "Help: Keyboard Shortcuts",
 		"shortcuts":                   "Help: Keyboard Shortcuts",
-		"backup":                      "Git: Commit Vault Now",
-		"back up now":                 "Git: Commit Vault Now",
+		"backup":                      "Git: Set Up Vault Backup…",
 	} {
 		ujPaletteShows(t, tm, query, label)
 	}
 	ujPaletteShows(t, tm, "keybindings", "File: Customize Keyboard Shortcuts…")
-	ujPaletteShows(t, tm, "backup", "Git: Set Up Vault Backup…")
 	tm.Press("ctrl+a")
 	tm.Type("customize keyboard")
 	tm.WaitFor("Customize Keyboard Shortcuts…")

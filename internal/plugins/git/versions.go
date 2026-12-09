@@ -40,7 +40,11 @@ func (p *Plugin) comparePrevious() {
 		return repo.Log(ctx, rel, historyLimit)
 	}, func(commits []gitstate.Commit, err error) {
 		if err != nil || len(commits) == 0 {
-			p.h.Toast(plugin.ToastInfo, d.Name()+" has not been backed up yet, so there are no earlier versions. Commit it to keep a version.")
+			if !p.backingUp() {
+				p.offerSetUp(d.Name() + " has not been backed up yet, so there are no earlier versions.")
+				return
+			}
+			p.h.Toast(plugin.ToastInfo, d.Name()+" has not been backed up yet, so there are no earlier versions. Run Git: Commit Vault Now to keep a version.")
 			return
 		}
 		now := p.now()

@@ -1,0 +1,86 @@
+package git
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"mdoffice/internal/core/ignore"
+)
+
+func TestBackupFilterKeepsOnlyNotesAndPictures(t *testing.T) {
+	f := backupFilter{skip: ignore.Globs([]string{"*.pdf", "exports/", "archive/**"}), private: []string{"state/mdo"}}
+	for rel, want := range map[string]bool{
+		"a.md":                     true,
+		"Daily/2026-01-02.MD":      true,
+		"pics/cat.png":             true,
+		".ssh/id_ed25519":          false,
+		".config/mdo/config.toml":  false,
+		".bashrc":                  false,
+		"notes/.obsidian/x.md":     false,
+		"exports/a.md":             false,
+		"deep/exports/a.png":       false,
+		"archive/old.md":           false,
+		"report.pdf":               false,
+		"Downloads/setup.sh":       false,
+		"state/mdo/session.toml":   false,
+		"state/mdo/readme.md":      false,
+		"mdo.log":                  false,
+		"projects/exports-plan.md": true,
+	} {
+		if got := f.keeps(rel); got != want {
+			t.Errorf("keeps(%q) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
+func TestCountBackupSkipsHiddenAndSkippedFolders(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.md", "b.md", "pics/c.png", ".ssh/id_ed25519", ".notes/x.md", "exports/a.md", "doc.pdf", "tool.sh"} {
+		full := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := countBackup(root, backupFilter{skip: ignore.Globs(defaultAutoSkip)})
+	if c.notes != 2 || c.pictures != 1 {
+		t.Fatalf("counted %d notes, %d pictures; want 2, 1", c.notes, c.pictures)
+	}
+}
+
+func TestBackupIgnoreMergesWithAnExistingFile(t *testing.T) {
+	files := map[string]string{".gitignore": "build/\n.*"}
+	read := func(name string) ([]byte, error) { return []byte(files[name]), nil }
+	write := func(name string, data []byte) error { files[name] = string(data); return nil }
+	if err := writeBackupIgnore(read, write, ""); err != nil {
+		t.Fatal(err)
+	}
+	got := files[".gitignore"]
+	if !strings.HasPrefix(got, "build/\n.*\n") {
+		t.Fatalf("existing rules lost: %q", got)
+	}
+	for _, rule := range []string{"!.gitignore", "exports/", "mdo.log", "session.toml"} {
+		if !containsLine(got, rule) {
+			t.Fatalf("missing %q in %q", rule, got)
+		}
+	}
+	if countLine(got, ".*") != 1 {
+		t.Fatalf("duplicated rule: %q", got)
+	}
+}
+
+func containsLine(text, line string) bool { return countLine(text, line) > 0 }
+
+func countLine(text, line string) int {
+	n := 0
+	for _, l := range strings.Split(text, "\n") {
+		if l == line {
+			n++
+		}
+	}
+	return n
+}
