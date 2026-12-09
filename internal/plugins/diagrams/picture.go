@@ -8,7 +8,10 @@ import (
 	"mdoffice/internal/core/diagram/render"
 )
 
-const rememberedPictures = 64
+const (
+	rememberedPictures = 64
+	asyncLines         = 60
+)
 
 type picture struct {
 	diagram *graph.Diagram
@@ -42,15 +45,76 @@ func (c *pictureCache) get(body []string, ascii bool) *picture {
 	return c.fitted(body, ascii, 0, 0)
 }
 
+type staleKey struct {
+	doc, start    int
+	width, height int
+}
+
+type preview struct {
+	full, fitted *picture
+}
+
+func (p *Plugin) previewFor(doc, start int, body []string, width, height int) (preview, bool) {
+	ascii := p.ascii()
+	hash := bodyHash(body)
+	fullKey, fitKey := pictureKey{hash, ascii, 0, 0}, pictureKey{hash, ascii, width, height}
+	full, haveFull := p.pictures.lookup(fullKey)
+	fitted, haveFit := p.pictures.lookup(fitKey)
+	stale := staleKey{doc, start, width, height}
+	if haveFull && haveFit {
+		p.stale[stale] = preview{full, fitted}
+		return preview{full, fitted}, true
+	}
+	if len(body) < asyncLines {
+		full, fitted = p.pictures.get(body, ascii), p.pictures.fitted(body, ascii, width, height)
+		p.stale[stale] = preview{full, fitted}
+		return preview{full, fitted}, true
+	}
+	if !p.pending[fitKey] {
+		p.pending[fitKey] = true
+		lines := append([]string(nil), body...)
+		p.h.Go(func() any {
+			return preview{build(lines, ascii), buildFitted(lines, ascii, width, height)}
+		}, func(result any) {
+			delete(p.pending, fitKey)
+			done := result.(preview)
+			p.pictures.put(fullKey, done.full)
+			p.pictures.put(fitKey, done.fitted)
+			p.decor = map[int]*decorCache{}
+			p.h.Redraw()
+		})
+	}
+	last, ok := p.stale[stale]
+	return last, ok
+}
+
 func (c *pictureCache) fitted(body []string, ascii bool, width, height int) *picture {
 	key := pictureKey{bodyHash(body), ascii, width, height}
 	if pic, ok := c.entries[key]; ok {
 		return pic
 	}
-	pic := build(body, ascii)
-	if width > 0 || height > 0 {
-		d, scene := diagram.Fit(body, width, height)
-		pic = &picture{diagram: d, scene: scene, cells: render.Cells(scene, render.Options{ASCII: ascii})}
+	pic := buildFitted(body, ascii, width, height)
+	c.put(key, pic)
+	return pic
+}
+
+func (c *pictureCache) lookup(key pictureKey) (*picture, bool) {
+	pic, ok := c.entries[key]
+	return pic, ok
+}
+
+func buildFitted(body []string, ascii bool, width, height int) *picture {
+	if width <= 0 && height <= 0 {
+		return build(body, ascii)
+	}
+	d, scene := diagram.Fit(body, width, height)
+	return &picture{diagram: d, scene: scene, cells: render.Cells(scene, render.Options{ASCII: ascii})}
+}
+
+func (c *pictureCache) put(key pictureKey, pic *picture) {
+	if _, ok := c.entries[key]; ok {
+		c.entries[key] = pic
+		return
 	}
 	c.entries[key] = pic
 	c.order = append(c.order, key)
@@ -58,7 +122,6 @@ func (c *pictureCache) fitted(body []string, ascii bool, width, height int) *pic
 		delete(c.entries, c.order[0])
 		c.order = c.order[1:]
 	}
-	return pic
 }
 
 func build(body []string, ascii bool) *picture {

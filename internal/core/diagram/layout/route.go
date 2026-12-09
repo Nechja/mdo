@@ -32,7 +32,9 @@ const (
 	costCross  = 5
 	costNear   = 2
 	costFrame  = 2
-	costOffset = 1
+	costOffset = 2
+	costBeside = 2
+	costTitle  = 8
 )
 
 type router struct {
@@ -42,6 +44,7 @@ type router struct {
 	frameH       []bool
 	frameV       []bool
 	hard         []bool
+	soft         []bool
 	mask         []uint8
 	owner        []int32
 	states       []searchState
@@ -49,6 +52,7 @@ type router struct {
 	goalMark     []uint32
 	relaxed      bool
 	greed        int32
+	prefer       int
 	buckets      [][]heapItem
 	lowest       int
 	queued       int
@@ -70,9 +74,9 @@ func newRouter(bounds graph.Rect) *router {
 	return &router{
 		x0: bounds.X, y0: bounds.Y, w: bounds.W, h: bounds.H,
 		blocked: make([]bool, n), near: make([]bool, n), frameH: make([]bool, n), frameV: make([]bool, n),
-		hard: make([]bool, n), mask: make([]uint8, n), owner: make([]int32, n),
+		hard: make([]bool, n), soft: make([]bool, n), mask: make([]uint8, n), owner: make([]int32, n),
 		goalMark: make([]uint32, n*4),
-		states:   make([]searchState, n*4), greed: 1,
+		states:   make([]searchState, n*4), greed: 1, prefer: -1,
 	}
 }
 
@@ -114,8 +118,11 @@ func (r *router) addFrame(f graph.Rect, titleWidth int) {
 	for x := f.X; x < f.Right(); x++ {
 		if i := r.index(x, f.Y); i >= 0 {
 			r.frameH[i] = true
-			if x <= f.X+1 || x >= f.Right()-2 || x < f.X+titleWidth+6 {
+			switch {
+			case x <= f.X+1 || x >= f.Right()-2:
 				r.hard[i] = true
+			case x < f.X+titleWidth+6:
+				r.soft[i] = true
 			}
 		}
 		if i := r.index(x, f.Bottom()-1); i >= 0 {
@@ -138,6 +145,14 @@ func (r *router) addFrame(f graph.Rect, titleWidth int) {
 }
 
 func (r *router) passable(i, move int, owner int32) (int32, bool) {
+	if i < 0 {
+		return 0, false
+	}
+	x, y := r.cellXY(i)
+	return r.passableAt(i, x, y, move, owner)
+}
+
+func (r *router) passableAt(i, x, y, move int, owner int32) (int32, bool) {
 	if i < 0 || r.blocked[i] || r.hard[i] {
 		return 0, false
 	}
@@ -169,6 +184,21 @@ func (r *router) passable(i, move int, owner int32) (int32, bool) {
 	if r.near[i] {
 		cost += costNear
 	}
+	if r.soft[i] {
+		cost += costTitle
+	}
+	if r.greed > 1 {
+		return cost, true
+	}
+	var bits uint8 = 12
+	if vertical(move) {
+		bits = 3
+	}
+	for _, side := range turns(move) {
+		if j := r.index(x+stepX[side], y+stepY[side]); j >= 0 && r.mask[j]&bits != 0 && r.owner[j] != owner {
+			cost += costBeside
+		}
+	}
 	return cost, true
 }
 
@@ -193,15 +223,10 @@ type endpoint struct {
 func sidePorts(e endpoint, side int) []graph.Point {
 	r := e.rect
 	var out []graph.Point
-	lo, hi := 1, 1
-	if r.W <= 2 {
-		lo, hi = 0, 0
-	}
+	tip := false
 	switch e.shape {
-	case graph.ShapeDiamond:
-		lo, hi = 2, 2
-	case graph.ShapeHexagon, graph.ShapeParallelogram, graph.ShapeParallelogramAlt, graph.ShapeTrapezoid, graph.ShapeTrapezoidAlt:
-		lo, hi = 2, 2
+	case graph.ShapeDiamond, graph.ShapeHexagon, graph.ShapeCircle, graph.ShapeDoubleCircle:
+		tip = true
 	}
 	switch side {
 	case dirUp, dirDown:
@@ -209,8 +234,14 @@ func sidePorts(e endpoint, side int) []graph.Point {
 		if side == dirDown {
 			y = r.Bottom()
 		}
-		for x := r.X + lo; x <= r.Right()-1-hi; x++ {
-			out = append(out, graph.Point{X: x, Y: y})
+		inset := 2
+		if e.shape == graph.ShapeParallelogram || e.shape == graph.ShapeParallelogramAlt || e.shape == graph.ShapeTrapezoid || e.shape == graph.ShapeTrapezoidAlt {
+			inset = 3
+		}
+		if !tip && r.W > 2*inset {
+			for x := r.X + inset; x <= r.Right()-1-inset; x++ {
+				out = append(out, graph.Point{X: x, Y: y})
+			}
 		}
 		if len(out) == 0 {
 			out = append(out, graph.Point{X: r.X + r.W/2, Y: y})
@@ -225,7 +256,7 @@ func sidePorts(e endpoint, side int) []graph.Point {
 			ylo, yhi = r.Y, r.Bottom()-1
 		}
 		switch e.shape {
-		case graph.ShapeDiamond, graph.ShapeHexagon, graph.ShapeCircle, graph.ShapeDoubleCircle, graph.ShapeStadium:
+		case graph.ShapeDiamond, graph.ShapeHexagon, graph.ShapeCircle, graph.ShapeDoubleCircle, graph.ShapeStadium, graph.ShapeAsymmetric:
 			ylo = r.Y + (r.H-1)/2
 			yhi = ylo
 		}
@@ -278,6 +309,12 @@ func (r *router) starts(src endpoint, other graph.Rect, flow, run int, owner int
 	c := centerOf(src.rect, 0)
 	for side := 0; side < 4; side++ {
 		pen := sidePenalty(side, flow, src.rect, other)
+		switch {
+		case side == r.prefer:
+			pen = 0
+		case r.prefer >= 0:
+			pen += 8
+		}
 		for _, p := range sidePorts(src, side) {
 			var cells []int
 			ok := true
@@ -304,6 +341,12 @@ func (r *router) goals(dst endpoint, other graph.Rect, flow, approach int, owner
 	c := centerOf(dst.rect, 0)
 	for side := 0; side < 4; side++ {
 		pen := sidePenalty(side, opposite(flow), dst.rect, other)
+		switch {
+		case side == r.prefer:
+			pen = 0
+		case r.prefer >= 0:
+			pen += 8
+		}
 		inward := opposite(side)
 		for _, p := range sidePorts(dst, side) {
 			var cells []int
@@ -426,7 +469,7 @@ func (r *router) search(starts []port, goals map[int32]port, target graph.Rect, 
 			if ni < 0 {
 				continue
 			}
-			extra, ok := r.passable(ni, nd, owner)
+			extra, ok := r.passableAt(ni, nx, ny, nd, owner)
 			if !ok {
 				continue
 			}

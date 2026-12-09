@@ -201,7 +201,7 @@ func (c *composer) fontChoices(b Block) []fontChoice {
 	case b.Level == 1:
 		return []fontChoice{{largeFont, 30, 1}, {smallFont, 16, 2}}
 	case b.Level == 2 && b.lead && !c.titleMode:
-		return []fontChoice{{largeFont, 46, 1}, {smallFont, 22, 1}}
+		return []fontChoice{{largeFont, 46, 1}, {smallFont, 22, 1}, {smallFont, 30, 2}}
 	}
 	return nil
 }
@@ -211,8 +211,15 @@ func (c *composer) titleFont(plain string, width int, b Block) (*bigFont, []stri
 		return nil, nil
 	}
 	for _, ch := range c.fontChoices(b) {
-		if c.opts.Height < ch.minHeight || !ch.font.supports(plain) {
+		if c.opts.Height < ch.minHeight {
 			continue
+		}
+		if !ch.font.supports(plain) {
+			trimmed := strings.TrimRightFunc(plain, func(r rune) bool { return r > 0x2000 || unicode.IsSpace(r) })
+			if trimmed == "" || !ch.font.supports(trimmed) {
+				continue
+			}
+			plain = trimmed
 		}
 		if lines, ok := ch.font.wrap(plain, width); ok && len(lines) <= ch.maxLines {
 			return ch.font, lines

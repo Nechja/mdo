@@ -23,15 +23,18 @@ func Text(body []string, ascii bool) []string {
 }
 
 type SVGOptions struct {
-	Title string
-	Dark  bool
-	CSS   bool
+	Title   string
+	Dark    bool
+	CSS     bool
+	Palette *svg.Palette
 }
 
 func SVG(body []string, o SVGOptions) string {
 	d, scene := Draw(body, Options{})
 	palette := svg.LightPalette()
 	switch {
+	case o.Palette != nil:
+		palette = *o.Palette
 	case o.CSS:
 		palette = svg.CSSPalette()
 	case o.Dark:

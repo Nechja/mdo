@@ -58,7 +58,7 @@ func (g *graphLayout) route(pinned bool) ([]graph.Path, *router) {
 	}
 	r := newRouter(bounds)
 	if len(g.d.Edges) > 80 {
-		r.greed = 2
+		r.greed = 3
 	}
 	for i := range g.rects {
 		if g.nodeIndex[g.d.Nodes[i].ID] == i {
@@ -151,7 +151,28 @@ func groupTitle(gr *graph.Group) string {
 	return gr.ID
 }
 
+func backward(src, dst graph.Rect, flow int) bool {
+	c := dst.Center()
+	switch flow {
+	case dirDown:
+		return c.Y < src.Y
+	case dirUp:
+		return c.Y >= src.Bottom()
+	case dirRight:
+		return c.X < src.X
+	}
+	return c.X >= src.Right()
+}
+
 func (g *graphLayout) routeOne(r *router, src, dst endpoint, flow, run, approach int, owner int32) []int {
+	r.prefer = -1
+	if backward(src.rect, dst.rect, flow) {
+		r.prefer = dirRight
+		if !vertical(flow) {
+			r.prefer = dirDown
+		}
+	}
+	defer func() { r.prefer = -1 }()
 	starts := r.starts(src, dst.rect, flow, run, owner)
 	goals := r.goals(dst, src.rect, flow, approach, owner)
 	if len(starts) == 0 || len(goals) == 0 {

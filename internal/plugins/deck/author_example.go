@@ -359,13 +359,13 @@ const exampleDeck = "---\n" +
 	"<!-- _transition: glitch -->\n" +
 	"<!-- _bg: black -->\n" +
 	"<!-- _color: success -->\n" +
-	"Hack the planet.\n" +
+	"Plain text, root access.\n" +
 	"\n" +
 	"---\n" +
 	"<!-- _transition: matrix -->\n" +
 	"<!-- _bg: black -->\n" +
 	"<!-- _color: success -->\n" +
-	"## Follow the white rabbit\n" +
+	"## Jack in with one keystroke\n" +
 	"\n" +
 	"```sh {1|2}\n" +
 	"$ mdo talk.md\n" +

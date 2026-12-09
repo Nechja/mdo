@@ -47,6 +47,19 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerBreadcrumbs()
 	p.registerDiagnostics()
 	p.registerQuickOpen()
+	p.h.AddMenuItems(plugin.MenuGo, 10, plugin.Submenu("Code Navigation",
+		p.keyedItem("code.go-to-definition", "F12"),
+		plugin.CommandItem("code.peek-definition"),
+		plugin.CommandItem("code.find-references"),
+		plugin.Separator(),
+		p.keyedItem("code.back", "Alt+←"),
+		p.keyedItem("code.forward", "Alt+→"),
+		plugin.Separator(),
+		p.keyedItem("code.go-to-symbol", "Alt+M"),
+		p.keyedItem("code.go-to-project-symbol", "Ctrl+T"),
+		p.keyedItem("code.quick-open", "Ctrl+P"),
+		plugin.CommandItem("code.jump-to-bracket"),
+	))
 }
 
 func isCode(d plugin.Document) bool {

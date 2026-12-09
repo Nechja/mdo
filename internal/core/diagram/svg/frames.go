@@ -3,6 +3,7 @@ package svg
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"mdoffice/internal/core/diagram/graph"
 )
@@ -43,7 +44,10 @@ func (w *writer) frame(f graph.Frame) {
 			y := w.y(float64(d.Y) + 0.5)
 			fmt.Fprintf(&w.b, `<path d="M%s %sH%s"%s/>`, num(x0), num(y), num(x1), paint("none", stroke, 1.2, "stroke-dasharray:5 4"))
 			if d.Label != "" {
-				label := "[" + d.Label + "]"
+				label := d.Label
+				if !strings.HasPrefix(label, "[") {
+					label = "[" + label + "]"
+				}
 				cx := (x0 + x1) / 2
 				wide := w.x(float64(cells(label)))
 				w.labelPlate(cx-wide/2-3, y+2, wide+6, w.o.CellH-4, p.Background)
@@ -52,6 +56,9 @@ func (w *writer) frame(f graph.Frame) {
 		}
 	} else if f.Title != "" {
 		x := x0 + w.o.CellW
+		if f.TitleOffset > 2 {
+			x = w.x(float64(f.Rect.X + f.TitleOffset))
+		}
 		wide := w.x(float64(cells(f.Title)))
 		w.labelPlate(x-4, y0-w.o.CellH/2+2, wide+8, w.o.CellH-4, p.Background)
 		w.textAt(x, y0, f.Title, textStyle{fill: ink, bold: true, anchor: "start", size: round1(w.fontSize() * 0.9)})

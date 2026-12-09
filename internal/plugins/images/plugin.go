@@ -16,11 +16,12 @@ const (
 )
 
 type Plugin struct {
-	h       plugin.Host
-	getenv  func(string) string
-	loads   map[string]*load
-	epoch   uint64
-	preview map[int]*docPreview
+	h          plugin.Host
+	getenv     func(string) string
+	loads      map[string]*load
+	epoch      uint64
+	generation uint64
+	preview    map[int]*docPreview
 }
 
 func New() *Plugin {
@@ -44,7 +45,6 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Run:     p.viewImageUnderCursor,
 	})
 	h.AddMenuItems(plugin.MenuInsert, 20, plugin.CommandItem(insertCommand))
-	h.AddMenuItems(plugin.MenuView, 70, plugin.CommandItem(viewCommand))
 	h.AddContextMenu(plugin.ContextEditor, p.contextItems)
 	h.AddDecorator(p.decorate)
 	h.AddDocumentListener(p.documentEvent)
@@ -53,6 +53,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	if pastes, ok := h.(plugin.PasteRegistrar); ok {
 		pastes.AddPasteInterceptor(p.paste)
 	}
+	p.watch()
 }
 
 func (p *Plugin) documentEvent(e plugin.DocumentEvent) {

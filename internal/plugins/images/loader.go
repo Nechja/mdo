@@ -12,6 +12,8 @@ const recheckAfter = 2 * time.Second
 
 type load struct {
 	image   *imagecell.Image
+	paths   []string
+	seen    uint64
 	path    string
 	err     error
 	done    bool
@@ -40,13 +42,28 @@ func (p *Plugin) imageFor(noteDir string, r ref) *load {
 		l = &load{}
 		p.loads[key] = l
 	}
+	l.paths = candidates(noteDir, p.h.VaultRoot(), r)
+	l.seen = p.generation
 	if !l.pending && (!l.done || time.Since(l.checked) > recheckAfter) {
-		p.start(l, candidates(noteDir, p.h.VaultRoot(), r))
+		p.start(l)
 	}
 	return l
 }
 
-func (p *Plugin) start(l *load, paths []string) {
+func (p *Plugin) watch() {
+	p.h.After(recheckAfter, func() {
+		for _, l := range p.loads {
+			if l.seen+1 >= p.generation && !l.pending && len(l.paths) > 0 {
+				p.start(l)
+			}
+		}
+		p.generation++
+		p.watch()
+	})
+}
+
+func (p *Plugin) start(l *load) {
+	paths := l.paths
 	l.pending = true
 	src := p.h.FS()
 	p.h.Go(func() any {

@@ -21,9 +21,20 @@ func TestZZView(t *testing.T) {
 	tm.WaitFor("Ln 1")
 	tm.Press("f5")
 	for i := 1; i <= n; i++ {
+		tm.Type(fmt.Sprint(i))
+		tm.Press("enter")
+		tm.WaitFor(fmt.Sprintf("%d / %d", i, n))
+		if i < n {
+			tm.Press("right")
+			tm.WaitStable(200_000_000)
+			for k := 0; k < 12 && !tm.Screen().Contains(fmt.Sprintf("%d / %d", i+1, n)); k++ {
+				tm.Press("right")
+				tm.WaitStable(150_000_000)
+			}
+			tm.Press("left")
+		}
 		tm.WaitFor(fmt.Sprintf("%d / %d", i, n))
 		tm.WaitStable(300_000_000)
 		tm.SnapshotPNG(fmt.Sprintf("s%02d", i))
-		tm.Press("right")
 	}
 }

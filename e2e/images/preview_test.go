@@ -88,7 +88,6 @@ func TestAMissingPictureShowsAPlaceholderWithItsPath(t *testing.T) {
 	}
 	tm.SnapshotPNG("missing")
 	writeBytes(t, dir+"/pics/cat.png", flag(16, 8))
-	tm.Type("x")
 	waitForPicture(t, tm, rigColor(red), rigColor(red), 16*2)
 	tm.WaitGone("not found")
 	harness.Quit(t, tm)
@@ -148,5 +147,30 @@ func TestAPictureAtTheEndOfANoteNamesItselfAndViewImageShowsItWhole(t *testing.T
 	tm.SnapshotPNG("viewer")
 	tm.Press("esc")
 	tm.WaitForFunc("the viewer closed", func(s *rig.Screen) bool { return len(halfBlocks(s, rigColor(red), rigColor(red))) == 0 })
+	harness.Quit(t, tm)
+}
+
+func TestAProblemHidesWhileTheCaretIsOnItsLinkAndReturnsWhenItLeaves(t *testing.T) {
+	t.Parallel()
+	dir := vault(t, map[string]string{"Gone.md": "# Gone\n\n![x](gone.png)\n\nafter\n"}, nil)
+	tm := open(t, dir, "Gone.md", harness.Launch{})
+	tm.WaitFor("not found: gone.png")
+	tm.Press("down", "down")
+	tm.WaitFor("Ln 3, Col 1")
+	tm.WaitGone("not found: gone.png")
+	tm.Press("down")
+	tm.WaitFor("not found: gone.png")
+	harness.Quit(t, tm)
+}
+
+func TestAPictureStopsBeforeAFencedBlock(t *testing.T) {
+	t.Parallel()
+	note := "![red](red.png)\n\n```\ncode\n```\n\nmore\nlines\nhere\n"
+	dir := vault(t, map[string]string{"Fence.md": note}, map[string][]byte{"red.png": flag(16, 8)})
+	tm := open(t, dir, "Fence.md", harness.Launch{})
+	s := tm.WaitFor("red.png 16×8 png")
+	if len(halfBlocks(s, rigColor(red), rigColor(red))) > 0 {
+		t.Fatalf("the picture was drawn beside the fenced code:\n%s", s.Text())
+	}
 	harness.Quit(t, tm)
 }

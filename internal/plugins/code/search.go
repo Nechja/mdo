@@ -34,12 +34,12 @@ type navState struct {
 func (p *Plugin) registerSearch() {
 	p.nav.searchSoon = p.h.Debounce(searchDebounce, p.searchNow)
 	p.h.AddCommand(plugin.Command{
-		ID: "code.find-in-project", Title: "Find in Project…", Category: "Edit",
+		ID: "code.find-in-project", Title: "Find in Project…", Category: "Search",
 		Keys: []string{"alt+shift+f"}, Scope: plugin.ScopeEditor,
 		Enabled: p.projectSearchWanted, Run: p.openSearch,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "code.search-project", Title: "Search Project Files…", Category: "Edit", Run: p.openSearch,
+		ID: "code.search-project", Title: "Search Project Files…", Category: "Search", Run: p.openSearch,
 	})
 	p.h.AddMenuItems(plugin.MenuEdit, 40, plugin.CommandItem("code.search-project"))
 }

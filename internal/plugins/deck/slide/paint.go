@@ -280,7 +280,12 @@ func (p Palette) Role(r theme.Role) theme.Color {
 	}
 	target := 4.5
 	switch r {
-	case theme.MDHeading1, theme.MDHeading2, theme.MDHeading3, theme.MDHeadingMarker, theme.MDListMarker,
+	case theme.MDHeading1, theme.MDHeading2, theme.MDHeading3:
+		if p.Flipped() {
+			break
+		}
+		target = 3
+	case theme.MDHeadingMarker, theme.MDListMarker,
 		theme.MDOrderedMarker, theme.MDBlockquoteMarker, theme.MDHorizontalRule, theme.MDTablePipe:
 		target = 3
 	}
@@ -292,4 +297,8 @@ func (p Palette) BandColor(i int) theme.Color {
 		return p.Ink
 	}
 	return p.BandColors[((i%len(p.BandColors))+len(p.BandColors))%len(p.BandColors)]
+}
+
+func (p Palette) Flipped() bool {
+	return p.Custom && p.th != nil && theme.Contrast(p.Base(), paperOf(p.th)) > 4
 }

@@ -38,7 +38,7 @@ func newLook(th *theme.Theme, set icons.Set, pal Palette) *look {
 	k.text = k.on(theme.Text)
 	k.muted = k.on(theme.TextMuted)
 	k.codeBG = draw.FromThemeColor(th.Style(theme.MDCodeBlock).BG)
-	if !k.codeBG.Set || k.codeBG == k.bg {
+	if !k.codeBG.Set || k.codeBG == k.bg || pal.Flipped() {
 		k.codeBG = k.bg.Mix(k.text.FG, 0.08)
 	}
 	return k

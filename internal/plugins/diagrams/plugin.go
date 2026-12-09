@@ -28,11 +28,13 @@ type Plugin struct {
 	views    map[int]*diagramView
 	decor    map[int]*decorCache
 	pictures *pictureCache
+	pending  map[pictureKey]bool
+	stale    map[staleKey]preview
 	previews bool
 }
 
 func New() *Plugin {
-	return &Plugin{views: map[int]*diagramView{}, decor: map[int]*decorCache{}, pictures: newPictureCache(), previews: true}
+	return &Plugin{views: map[int]*diagramView{}, decor: map[int]*decorCache{}, pictures: newPictureCache(), pending: map[pictureKey]bool{}, stale: map[staleKey]preview{}, previews: true}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -62,7 +64,6 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddMenuItems(plugin.MenuInsert, 62, plugin.CommandItem(insertCommand))
 	h.AddMenuItems(plugin.MenuFile, 13, plugin.CommandItem(newDocument))
 	h.AddMenuItems(plugin.MenuTools, 31, plugin.CommandItem(editCommand))
-	h.AddMenuItems(plugin.MenuView, 61, plugin.CommandItem(previewCommand))
 	p.registerViewCommands()
 	h.AddDecorator(p.decorate)
 	h.AddHoverProvider(p.hover)
@@ -74,6 +75,11 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 	if e.Kind == plugin.DocumentClosed && e.Doc != nil {
 		delete(p.decor, e.Doc.ID())
 		delete(p.views, e.Doc.ID())
+		for key := range p.stale {
+			if key.doc == e.Doc.ID() {
+				delete(p.stale, key)
+			}
+		}
 	}
 }
 

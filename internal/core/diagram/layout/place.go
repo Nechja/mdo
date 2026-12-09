@@ -205,7 +205,7 @@ func (g *graphLayout) layoutLevel(level int) blockInfo {
 		if title == 0 {
 			title = Width(g.d.Groups[level].ID)
 		}
-		inner := max(w, title+6-2*g.sp.framePadX)
+		inner := max(w, g.frameWidthFor(title)-2*g.sp.framePadX)
 		b.contentX = g.sp.framePadX + (inner-w)/2
 		b.contentY = g.sp.framePadY
 		b.w = inner + 2*g.sp.framePadX
@@ -335,10 +335,17 @@ func (g *graphLayout) computeFrames() {
 		if title == 0 {
 			title = Width(g.d.Groups[gi].ID)
 		}
-		if need := title + 6; f.W < need {
+		if need := g.frameWidthFor(title); f.W < need {
 			f.X -= (need - f.W) / 2
 			f.W = need
 		}
 		g.frames[gi] = f
 	}
+}
+
+func (g *graphLayout) frameWidthFor(title int) int {
+	if g.dir.Horizontal() {
+		return title + 6
+	}
+	return 2*(title+4) + 1
 }

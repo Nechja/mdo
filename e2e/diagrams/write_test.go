@@ -1,6 +1,7 @@
 package diagrams
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -99,7 +100,7 @@ func TestHoverShowsMoreOfTheDiagramWhenThePreviewIsCropped(t *testing.T) {
 	harness.Quit(t, tm)
 }
 
-func TestPreviewsCanBeTurnedOffFromTheViewMenu(t *testing.T) {
+func TestPreviewsCanBeTurnedOffFromThePalette(t *testing.T) {
 	t.Parallel()
 	tm := open(t, note(tall), harness.Launch{Cols: 160, Rows: 30})
 	tm.WaitFor("│ Review ")
@@ -133,5 +134,28 @@ func TestAsciiIconsDrawDiagramsWithPlainCharacters(t *testing.T) {
 			}
 		}
 	}
+	harness.Quit(t, tm)
+}
+
+func TestALargeDiagramIsDrawnOffTheTypingPathAndCatchesUp(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString("```mermaid\nflowchart TD\n")
+	for i := range 90 {
+		fmt.Fprintf(&b, "    n%d[Step %d] --> n%d[Step %d]\n", i, i, (i*7+3)%90, (i*7+3)%90)
+	}
+	b.WriteString("```\n")
+	tm := open(t, note(b.String()), harness.Launch{Cols: 200, Rows: 60})
+	tm.WaitFor("flowchart · 90 nodes TD")
+	tm.Press("ctrl+g")
+	tm.WaitFor("Go to Line")
+	tm.Type("96")
+	tm.Press("enter")
+	tm.WaitFor("Ln 96, Col 1")
+	tm.Press("end")
+	tm.Type("\nn0 --> extra[Brand new]")
+	tm.Press("ctrl+home")
+	tm.WaitFor("flowchart · 91 nodes TD")
+	tm.WaitGone("drawing")
 	harness.Quit(t, tm)
 }

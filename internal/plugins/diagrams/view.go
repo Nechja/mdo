@@ -43,6 +43,7 @@ type diagramView struct {
 	outsideChange     bool
 
 	selection []item
+	marking   bool
 	focus     item
 	connect   *item
 	editor    *labelEditor

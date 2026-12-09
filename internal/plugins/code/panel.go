@@ -37,7 +37,7 @@ func (p *Plugin) registerResults() {
 	r.input.OnPress = r.openSelectedOrFirst
 	p.results = r
 	p.h.AddCommand(plugin.Command{
-		ID: "code.next-result", Title: "Next Search Result", Category: "Go", Keys: []string{"f4"},
+		ID: "code.next-result", Title: "Next Search Result", Category: "Go",
 		Enabled: func() bool { return r.list.total > 0 }, Run: func() { r.step(1) },
 	})
 	p.h.AddCommand(plugin.Command{
@@ -159,6 +159,14 @@ func (r *resultsPanel) summary() string {
 }
 
 func (r *resultsPanel) HandleKey(e plugin.KeyEvent) bool {
+	switch e.Key {
+	case "f4":
+		r.p.stepResults(1)
+		return true
+	case "shift+f4":
+		r.p.stepResults(-1)
+		return true
+	}
 	if r.mode == modeSearch {
 		switch e.Key {
 		case "alt+c":

@@ -231,7 +231,7 @@ figure.diagram svg{width:min(100%,48em);max-height:62vh;height:auto}
 @keyframes mdo-hack{0%{clip-path:inset(0 100% 0 0);filter:hue-rotate(120deg) saturate(3)}60%{filter:hue-rotate(60deg) saturate(2)}100%{clip-path:inset(0 0 0 0);filter:none}}
 @keyframes mdo-glitch{0%{opacity:0;transform:translate(-2%,0);filter:drop-shadow(4px 0 #ff2bd6) drop-shadow(-4px 0 #00e5ff)}20%{opacity:1;transform:translate(2%,1%);clip-path:inset(10% 0 60% 0)}40%{transform:translate(-1%,-1%);clip-path:inset(50% 0 20% 0)}60%{transform:translate(1%,0);clip-path:inset(0 0 0 0);filter:drop-shadow(2px 0 #ff2bd6) drop-shadow(-2px 0 #00e5ff)}100%{transform:none;filter:none}}
 @keyframes mdo-rise{from{opacity:0;transform:translateX(-1.2em)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.slide,.slide .rev{animation:none!important}pre .line,#progress{transition:none}}
+@media (prefers-reduced-motion:reduce){.slide{animation:none!important}.slide .rev{animation:none!important}pre .line,#progress{transition:none}}
 @page{size:13.333in 7.5in;margin:0}
 `
 

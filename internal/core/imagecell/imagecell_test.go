@@ -2,6 +2,9 @@ package imagecell
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
@@ -125,12 +128,26 @@ func TestHugeImagesAreShrunkOnDecodeKeepingAspect(t *testing.T) {
 	}
 }
 
-func TestDecodeRefusesTooManyPixelsBeforeDecoding(t *testing.T) {
+func pngHeader(w, h uint32) []byte {
 	var b bytes.Buffer
-	b.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\xff\xff\x00\x00\xff\xff\x08\x06\x00\x00\x00"))
-	b.Write([]byte{0, 0, 0, 0})
-	if _, err := Decode(&b); err == nil {
-		t.Fatal("a 65535x65535 header decoded")
+	b.WriteString("\x89PNG\r\n\x1a\n")
+	chunk := make([]byte, 0, 17)
+	chunk = append(chunk, "IHDR"...)
+	chunk = binary.BigEndian.AppendUint32(chunk, w)
+	chunk = binary.BigEndian.AppendUint32(chunk, h)
+	chunk = append(chunk, 8, 6, 0, 0, 0)
+	b.Write(binary.BigEndian.AppendUint32(nil, 13))
+	b.Write(chunk)
+	b.Write(binary.BigEndian.AppendUint32(nil, crc32.ChecksumIEEE(chunk)))
+	return b.Bytes()
+}
+
+func TestDecodeRefusesTooManyPixelsBeforeDecoding(t *testing.T) {
+	if w, h, _, err := DecodeConfig(bytes.NewReader(pngHeader(20000, 20000))); err != nil || w != 20000 || h != 20000 {
+		t.Fatalf("the crafted header does not read as 20000x20000: %d %d %v", w, h, err)
+	}
+	if _, err := Decode(bytes.NewReader(pngHeader(20000, 20000))); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a 400 megapixel header gave %v, want ErrTooLarge", err)
 	}
 }
 

@@ -48,9 +48,13 @@ var helpSyntax = []helpLine{
 	{"<!-- bg: gradient -->", "a colour, two colours, or flag", false},
 	{"<!-- band: top -->", "bottom, side, diagonal, banner", false},
 	{"<!-- _bg: flag -->", "_ means this slide only", false},
+	{"<!-- transition: zoom -->", "dissolve, hack… plus 800ms ease-in", false},
+	{"<!-- build: items fade -->", "list items one step each", false},
+	{":::", "on an empty line: slide elements", false},
 	{heading: true, text: "Front matter"},
 	{"deck:", "theme, align, footer, author,", false},
 	{"", "date, bg, band (indented keys)", false},
+	{"  style: zerocool", "the whole deck in hacker green", false},
 }
 
 func (v *presenter) openHelp() {

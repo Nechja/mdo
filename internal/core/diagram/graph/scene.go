@@ -48,13 +48,14 @@ const (
 )
 
 type Frame struct {
-	ID       string
-	Kind     FrameKind
-	Rect     Rect
-	Title    string
-	Dividers []Divider
-	Style    Style
-	Depth    int
+	ID          string
+	Kind        FrameKind
+	Rect        Rect
+	Title       string
+	TitleOffset int
+	Dividers    []Divider
+	Style       Style
+	Depth       int
 }
 
 type Segment struct {

@@ -79,8 +79,30 @@ func layoutGraph(d *graph.Diagram, o Options) *graph.Scene {
 		s.Boxes = append(s.Boxes, graph.Box{ID: n.ID, Role: graph.RoleNode, Rect: g.rects[i], Shape: n.Shape,
 			Label: g.labels[i], Sections: g.sections[i], Style: d.NodeStyle(n), Classes: n.Classes})
 	}
+	placeTitles(s, r)
 	normalize(s, !pinned)
 	return s
+}
+
+func placeTitles(s *graph.Scene, r *router) {
+	for i := range s.Frames {
+		f := &s.Frames[i]
+		need := Width(f.Title) + 2
+		used := func(x int) bool {
+			j := r.index(x, f.Rect.Y)
+			return j >= 0 && r.mask[j] != 0
+		}
+		for offset := 2; offset+need <= f.Rect.W-2; offset++ {
+			clear := true
+			for x := f.Rect.X + offset - 1; x <= f.Rect.X+offset+need && clear; x++ {
+				clear = !used(x)
+			}
+			if clear {
+				f.TitleOffset = offset
+				break
+			}
+		}
+	}
 }
 
 func sceneBounds(s *graph.Scene) (graph.Rect, bool) {

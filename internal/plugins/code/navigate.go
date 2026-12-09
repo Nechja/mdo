@@ -40,15 +40,6 @@ func (p *Plugin) registerNavigation() {
 		ID: "code.forward", Title: "Forward to Next Location", Category: "Go",
 		Enabled: p.history.CanForward, Run: p.goForward,
 	})
-	p.h.AddMenuItems(plugin.MenuGo, 5,
-		p.keyedItem("code.back", "Alt+←"),
-		p.keyedItem("code.forward", "Alt+→"),
-	)
-	p.h.AddMenuItems(plugin.MenuGo, 12,
-		p.keyedItem("code.go-to-definition", "F12"),
-		plugin.CommandItem("code.peek-definition"),
-		plugin.CommandItem("code.find-references"),
-	)
 	p.h.AddKeyInterceptor(interceptOrder, p.navigationKey)
 	p.h.AddClickHandler(p.ctrlClick)
 	p.h.AddCursorListener(func(d plugin.Document) { p.track(d) })
@@ -144,6 +135,16 @@ var codeKeys = map[string]func(p *Plugin){
 	"ctrl+t":       (*Plugin).goToProjectSymbol,
 	"ctrl+shift+f": (*Plugin).openSearch,
 	"ctrl+p":       (*Plugin).quickOpen,
+	"f4":           func(p *Plugin) { p.stepResults(1) },
+	"shift+f4":     func(p *Plugin) { p.stepResults(-1) },
+}
+
+func (p *Plugin) stepResults(delta int) {
+	if p.results.list.total == 0 {
+		p.h.SetStatusMessage("No search results")
+		return
+	}
+	p.results.step(delta)
 }
 
 func (p *Plugin) currentPlace() cc.Place {

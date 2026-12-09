@@ -29,7 +29,7 @@ func pluginVault(t testing.TB, files map[string]string) string {
 }
 
 var officePlugins = []string{
-	"find", "mdedit", "outline", "links", "spell", "grammar", "mathlines", "deck", "pixels", "themestudio", "settingsui", "export",
+	"find", "mdedit", "outline", "links", "spell", "grammar", "mathlines", "deck", "pixels", "diagrams", "themestudio", "settingsui", "export",
 }
 
 func withoutOfficePlugins(config string) string {

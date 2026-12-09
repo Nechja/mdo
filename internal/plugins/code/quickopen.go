@@ -11,7 +11,6 @@ func (p *Plugin) registerQuickOpen() {
 	p.h.AddCommand(plugin.Command{
 		ID: "code.quick-open", Title: "Go to File in Project…", Category: "Go", Run: p.quickOpen,
 	})
-	p.h.AddMenuItems(plugin.MenuGo, 11, p.keyedItem("code.quick-open", "Ctrl+P"))
 }
 
 const previewBytes = 16 << 10

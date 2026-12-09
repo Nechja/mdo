@@ -56,7 +56,23 @@ const stateMachine = `stateDiagram-v2
     Error --> Loading : retry
     Success --> [*]`
 
+const e2ePipeline = `flowchart TD
+    push([Push to main]) --> lint[Lint]
+    subgraph ci [Build and test]
+        lint --> test[Unit tests]
+        test --> image[Build image]
+    end
+    image --> staging[(Deploy to staging)]
+    staging --> smoke{Smoke tests pass?}
+    smoke -->|yes| prod([Deploy to production])
+    smoke -->|no| fix[Fix and retry]
+    fix -.-> lint
+    classDef danger fill:#fdd,stroke:#c00
+    class fix danger`
+
 var samples = []struct{ name, src string }{
+	{"e2e-td", e2ePipeline},
+	{"e2e-lr", strings.Replace(e2ePipeline, "flowchart TD", "flowchart LR", 1)},
 	{"ci-td", ciPipeline},
 	{"ci-lr", strings.Replace(ciPipeline, "flowchart TD", "flowchart LR", 1)},
 	{"login", loginSequence},

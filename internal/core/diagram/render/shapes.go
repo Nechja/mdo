@@ -143,14 +143,14 @@ func (g *grid) box(b graph.Box, index int) {
 		}
 		textLeft, textRight = left+2, right-1
 	case graph.ShapeDatabase:
-		lid := [4]string{"│", "╰", "─", "╯"}
+		lid := [3]string{"╞", "═", "╡"}
 		if g.ascii {
-			lid = [4]string{"|", "'", "-", "'"}
+			lid = [3]string{"|", "=", "|"}
 		}
-		put(left+1, top+1, lid[1], borderInk)
-		put(right-1, top+1, lid[3], borderInk)
-		for x := left + 2; x < right-1; x++ {
-			put(x, top+1, lid[2], borderInk)
+		put(left, top+1, lid[0], borderInk)
+		put(right, top+1, lid[2], borderInk)
+		for x := left + 1; x < right; x++ {
+			put(x, top+1, lid[1], borderInk)
 		}
 		textTop = top + 2
 	case graph.ShapeDiamond:
@@ -363,7 +363,11 @@ func (g *grid) frame(f graph.Frame, index int) {
 	put(right, bottom, set.br, InkFrame)
 	if f.Title != "" {
 		title := " " + f.Title + " "
-		g.text(left+2, top, right-1, title, InkFrameTitle, func(c *Cell) { c.Frame = index })
+		offset := f.TitleOffset
+		if offset <= 0 {
+			offset = 2
+		}
+		g.text(left+offset, top, right-1, title, InkFrameTitle, func(c *Cell) { c.Frame = index })
 	}
 	for _, d := range f.Dividers {
 		if d.Y <= top || d.Y >= bottom {
@@ -376,58 +380,6 @@ func (g *grid) frame(f graph.Frame, index int) {
 		}
 		if d.Label != "" {
 			g.text(left+2, d.Y, right-1, " "+d.Label+" ", InkFrameTitle, func(c *Cell) { c.Frame = index })
-		}
-	}
-}
-
-func (g *grid) joints(s *graph.Scene) {
-	if g.ascii || s.Kind == graph.Sequence {
-		return
-	}
-	for _, p := range s.Paths {
-		if p.Stroke == graph.StrokeInvisible || len(p.Points) == 0 {
-			continue
-		}
-		cells := cellsOf(p.Points)
-		ends := []graph.Point{cells[0]}
-		heads := []graph.Head{p.Tail}
-		if len(cells) > 1 {
-			ends = append(ends, cells[len(cells)-1])
-			heads = append(heads, p.Head)
-		}
-		for k, pt := range ends {
-			if heads[k] != graph.HeadNone {
-				continue
-			}
-			b, ok := boxSideBit(pt, s.Boxes)
-			if !ok {
-				continue
-			}
-			bx, by := pt.X, pt.Y
-			switch b {
-			case bitDown:
-				by++
-			case bitUp:
-				by--
-			case bitRight:
-				bx++
-			default:
-				bx--
-			}
-			c := g.at(bx, by)
-			if c == nil || c.Ink != InkBorder {
-				continue
-			}
-			switch {
-			case c.Text == "─" && b == bitDown:
-				c.Text = "┴"
-			case c.Text == "─" && b == bitUp:
-				c.Text = "┬"
-			case c.Text == "│" && b == bitRight:
-				c.Text = "┤"
-			case c.Text == "│" && b == bitLeft:
-				c.Text = "├"
-			}
 		}
 	}
 }

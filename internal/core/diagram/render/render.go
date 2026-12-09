@@ -143,7 +143,6 @@ func Cells(s *graph.Scene, o Options) [][]Cell {
 			g.box(b, i)
 		}
 	}
-	g.joints(s)
 	g.heads(s)
 	for i, p := range s.Paths {
 		g.pathLabels(p, i)

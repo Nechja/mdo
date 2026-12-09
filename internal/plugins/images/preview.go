@@ -47,6 +47,7 @@ type docPreview struct {
 type placement struct {
 	rows    [][]plugin.Annotation
 	problem bool
+	load    *load
 }
 
 func (p *Plugin) previewKey(d plugin.Document) previewKey {
@@ -92,6 +93,9 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 		if pl == nil {
 			pl = p.place(d, md, c, at, *r)
 			c.places[at] = pl
+		}
+		if pl.load != nil {
+			pl.load.seen = p.generation
 		}
 		if k < len(pl.rows) && !(pl.problem && d.Buffer().Cursor().Line == at) {
 			return plugin.LineDecorations{EndOfLine: pl.rows[k]}
@@ -154,7 +158,7 @@ func (p *Plugin) lineWidth(text string) int {
 func (p *Plugin) run(d plugin.Document, md *markdown.Cache, c *docPreview, at, limit, need int) (widths []int) {
 	b := d.Buffer()
 	for line := at; line < b.LineCount() && len(widths) < maxPreviewRows; line++ {
-		if line > at && c.refAt(d, md, line) != nil {
+		if line > at && (c.refAt(d, md, line) != nil || structural(md, line)) {
 			break
 		}
 		w := p.lineWidth(b.Line(line))
@@ -176,6 +180,12 @@ func column(widths []int) int {
 
 func (p *Plugin) place(d plugin.Document, md *markdown.Cache, c *docPreview, at int, r ref) *placement {
 	l := p.imageFor(p.noteDir(d), r)
+	pl := p.layout(d, md, c, at, r, l)
+	pl.load = l
+	return pl
+}
+
+func (p *Plugin) layout(d plugin.Document, md *markdown.Cache, c *docPreview, at int, r ref, l *load) *placement {
 	if !l.done {
 		return &placement{}
 	}

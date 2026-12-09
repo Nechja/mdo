@@ -103,12 +103,20 @@ func TestDraggingANodePinsItAndAutoLayoutForgetsThePin(t *testing.T) {
 	tm := openEditor(t, note(small), harness.Launch{Cols: 140, Rows: 40})
 	s := tm.WaitFor("Finish")
 	x, y := find(t, s, "Finish")
+	ax, ay := find(t, s, "Start")
+	bx, by := find(t, s, "Middle")
 	tm.Drag(x+2, y, x+22, y+3)
 	tm.WaitFor("Moved 1 node")
 	s = tm.WaitFor("Finish")
 	nx, ny := find(t, s, "Finish")
-	if nx < x+16 || ny < y+2 {
-		t.Fatalf("Finish moved from %d,%d only to %d,%d:\n%s", x, y, nx, ny, s.Text())
+	if nx < x+19 || nx > x+20 || ny != y+3 {
+		t.Fatalf("Finish moved from %d,%d to %d,%d, want 20 right (snapped to an even column) and 3 down:\n%s", x, y, nx, ny, s.Text())
+	}
+	if cx, cy := find(t, s, "Start"); cx != ax || cy != ay {
+		t.Fatalf("Start moved from %d,%d to %d,%d when only Finish was dragged", ax, ay, cx, cy)
+	}
+	if cx, cy := find(t, s, "Middle"); cx != bx || cy != by {
+		t.Fatalf("Middle moved from %d,%d to %d,%d when only Finish was dragged", bx, by, cx, cy)
 	}
 	tm.Press("esc", "esc")
 	saved := save(t, tm)
@@ -144,7 +152,7 @@ func TestDraggingFromANodeEdgeConnectsAndDoubleClickAddsANode(t *testing.T) {
 	tm.Press("enter")
 	s = tm.WaitFor("Elsewhere")
 	ex, ey := find(t, s, "Elsewhere")
-	if ex < fx+30 || ey < fy-2 || ey > fy+2 {
+	if ex < fx+40 || ex > fx+44 || ey != fy+1 {
 		t.Fatalf("the double-clicked node is at %d,%d, not where the click was (%d,%d):\n%s", ex, ey, fx+40, fy, s.Text())
 	}
 	tm.Press("esc", "esc")
@@ -184,5 +192,46 @@ func TestEscLeavesTheEditorAtTheBlockAndTheKeyTogglesBack(t *testing.T) {
 	tm.WaitFor("Auto-layout")
 	tm.Press(editKey)
 	tm.WaitGone("Auto-layout")
+	harness.Quit(t, tm)
+}
+
+func TestKeyboardMultiSelectGroupMoveAndUppercaseActions(t *testing.T) {
+	t.Parallel()
+	tm := openEditor(t, note(small), harness.Launch{Cols: 140, Rows: 40})
+	tm.WaitFor("Edit  Start")
+	tm.Press("space")
+	tm.WaitFor("1 item selected")
+	tm.Press("down")
+	tm.Press("space")
+	tm.WaitFor("2 items selected")
+	tm.Press("g")
+	tm.WaitFor("Name of the group")
+	tm.Press("ctrl+a")
+	tm.Type("Core")
+	tm.Press("enter")
+	tm.WaitFor("Grouped 2 nodes")
+	tm.WaitFor("Core")
+	tm.Press("esc")
+	tm.Press("down")
+	tm.WaitFor("Edit  Finish")
+	tm.Press("shift+right")
+	tm.WaitFor("Moved 1 node")
+	tm.Press("S")
+	tm.WaitFor("Which shape?")
+	tm.Type("decision")
+	tm.Press("enter")
+	tm.WaitFor("Shape: Decision")
+	tm.Press("L")
+	tm.WaitFor("every node is placed automatically")
+	tm.Press("esc", "esc")
+	saved := save(t, tm)
+	for _, want := range []string{"subgraph", "Core", "c{Finish}"} {
+		if !strings.Contains(saved, want) {
+			t.Fatalf("%q is missing from the saved diagram:\n%s", want, saved)
+		}
+	}
+	if strings.Contains(saved, "mdo: pos") {
+		t.Fatalf("Shift+L did not clear the pin from Shift+Right:\n%s", saved)
+	}
 	harness.Quit(t, tm)
 }

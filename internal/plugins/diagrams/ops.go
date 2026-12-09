@@ -68,6 +68,7 @@ func (v *diagramView) targets() []item {
 }
 
 func (v *diagramView) selectOnly(it item) {
+	v.marking = false
 	v.focus = it
 	v.selection = nil
 	if it.kind != itemNone {
@@ -404,7 +405,7 @@ func (v *diagramView) cycleFocus(step int) {
 }
 
 func (v *diagramView) moveFocus(it item) {
-	if v.connect != nil || len(v.selection) > 1 {
+	if v.connect != nil || v.marking || len(v.selection) > 1 {
 		v.focus = it
 		v.reveal(it)
 		return
@@ -471,6 +472,7 @@ func (v *diagramView) toggleMark() {
 		return
 	}
 	v.toggleSelected(v.focus)
+	v.marking = len(v.selection) > 0
 	v.say("%s selected", plural(len(v.selection), "item"))
 }
 
@@ -489,6 +491,7 @@ func (v *diagramView) escape() {
 		v.say("Cancelled connecting")
 	case len(v.selection) > 0:
 		v.selection = nil
+		v.marking = false
 	default:
 		v.backToWrite()
 	}

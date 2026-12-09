@@ -112,7 +112,7 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	if len(blocks) == 0 || blocks[0].Start != 0 {
 		return block
 	}
-	block.lines = p.blockDecorations(lines, blocks[0])
+	block.lines = p.blockDecorations(d.ID(), start, lines, blocks[0])
 	return block
 }
 
@@ -130,12 +130,15 @@ func screenWidth(h plugin.Host) int {
 	return width
 }
 
-func (p *Plugin) blockDecorations(lines []string, b diagram.Block) []plugin.LineDecorations {
+func (p *Plugin) blockDecorations(doc, start int, lines []string, b diagram.Block) []plugin.LineDecorations {
 	out := make([]plugin.LineDecorations, len(lines))
 	body := b.Body(lines)
-	pic := p.pictures.get(body, p.ascii())
-	found := problems(pic.diagram)
-	out[0].EndOfLine = []plugin.Annotation{p.fenceAnnotation(pic, len(found))}
+	rows := p.previewRows(lines, b)
+	column := previewColumn(lines, rows)
+	shown, current := p.previewFor(doc, start, body, p.previewWidth(column), rows)
+	if shown.full == nil {
+		out[0].EndOfLine = []plugin.Annotation{{Text: "drawing" + p.ellipsis(), Role: theme.TextMuted}}
+	}
 	for i, text := range body {
 		raw := lines[i+1]
 		strip := len(raw) - len(text)
@@ -145,13 +148,31 @@ func (p *Plugin) blockDecorations(lines []string, b diagram.Block) []plugin.Line
 			})
 		}
 	}
-	for _, problem := range found {
-		p.markProblem(out, lines, body, problem)
+	if shown.full == nil {
+		return out
+	}
+	found := problems(shown.full.diagram)
+	out[0].EndOfLine = []plugin.Annotation{p.fenceAnnotation(shown.full, len(found))}
+	if !current {
+		out[0].EndOfLine = append(out[0].EndOfLine, plugin.Annotation{Text: " " + p.dot() + " drawing" + p.ellipsis(), Role: theme.TextMuted, Joined: true})
+	}
+	if current {
+		for _, problem := range found {
+			p.markProblem(out, lines, body, problem)
+		}
 	}
 	if len(found) == 0 && p.previews {
-		p.addPreview(out, lines, b)
+		p.addPreview(out, lines, column, shown.fitted)
 	}
 	return out
+}
+
+func previewColumn(lines []string, rows int) int {
+	column := 0
+	for i := range min(rows, len(lines)-1) {
+		column = max(column, draw.TextWidth(lines[i+1]))
+	}
+	return column + previewGap
 }
 
 func (p *Plugin) editHint() string {
@@ -248,18 +269,18 @@ func trimRow(row []render.Cell, width int) []render.Cell {
 	return row[:end]
 }
 
-func (p *Plugin) addPreview(out []plugin.LineDecorations, lines []string, b diagram.Block) {
-	rows := p.previewRows(lines, b)
-	if rows < 1 {
+func (p *Plugin) addPreview(out []plugin.LineDecorations, lines []string, column int, pic *picture) {
+	rows := len(lines) - 1
+	for i := 1; i < len(lines); i++ {
+		if strings.ContainsRune(lines[i], '\t') {
+			rows = i - 1
+			break
+		}
+	}
+	if rows < 1 || pic == nil {
 		return
 	}
-	column := 0
-	for i := range rows {
-		column = max(column, draw.TextWidth(lines[i+1]))
-	}
-	column += previewGap
 	width := p.previewWidth(column)
-	pic := p.pictures.fitted(b.Body(lines), p.ascii(), width, rows)
 	cells := pic.cells
 	if len(cells) == 0 {
 		return

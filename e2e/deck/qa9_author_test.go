@@ -264,9 +264,8 @@ func TestQA9ColonsOfferSlideElementsAndTransitionTimingsComplete(t *testing.T) {
 	tm.Press("enter", "enter")
 	tm.WaitFor("Ln 10, Col 1")
 	tm.Type("<!-- _transition: fade ")
-	tm.WaitFor("cross-fades")
-	s := tm.WaitFor("800ms")
-	if !s.Contains("ease-in-out") {
+	s := tm.WaitFor("how long it takes")
+	if !s.Contains("800ms") || !s.Contains("ease-in-out") || s.Contains("cross-fades") {
 		t.Fatalf("durations and easings are not offered after a transition name:\n%s", s.Text())
 	}
 	tm.Type("800")

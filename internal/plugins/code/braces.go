@@ -25,7 +25,6 @@ func (p *Plugin) registerBraces() {
 		ID: "code.jump-to-bracket", Title: "Go to Matching Bracket", Category: "Go", Keys: []string{"ctrl+shift+\\", "alt+]"},
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.jumpToBracket,
 	})
-	p.h.AddMenuItems(plugin.MenuGo, 13, plugin.CommandItem("code.jump-to-bracket"))
 }
 
 func (p *Plugin) updateBraces(d plugin.Document) {

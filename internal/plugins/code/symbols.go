@@ -44,9 +44,6 @@ func (p *Plugin) registerSymbols() {
 		ID: "code.go-to-project-symbol", Title: "Go to Symbol in Project…", Category: "Go",
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goToProjectSymbol,
 	})
-	p.h.AddMenuItems(plugin.MenuGo, 11,
-		p.keyedItem("code.go-to-symbol", "Alt+M"),
-		p.keyedItem("code.go-to-project-symbol", "Ctrl+T"))
 }
 
 func (p *Plugin) symbolsOf(d plugin.Document) []cc.Symbol {
