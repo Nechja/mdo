@@ -28,6 +28,7 @@ type ignoredOnce struct {
 type docState struct {
 	entries []lineEntry
 	count   int
+	swept   bool
 	pending map[int]bool
 	sweepID int
 	ignored []ignoredOnce
@@ -386,6 +387,7 @@ func (p *Plugin) applySweep(docID, id int, rev uint64, lines []string, result sw
 		}
 		st.set(i, lineEntry{text: lines[i], state: result.states[i], rev: rev, checked: true, issues: st.visible(i, result.issues[i])})
 	}
+	st.swept = true
 	p.revision++
 	p.learnSuggestions()
 	p.h.Redraw()
@@ -443,6 +445,11 @@ func (p *Plugin) ensureChecked(d plugin.Document, st *docState, line int) []core
 		p.checkLine(d, st, line)
 	}
 	return st.entries[line].issues
+}
+
+func (p *Plugin) checked(d plugin.Document) bool {
+	st := p.docs[d.ID()]
+	return st != nil && st.swept
 }
 
 func (p *Plugin) problemCount(d plugin.Document) int {

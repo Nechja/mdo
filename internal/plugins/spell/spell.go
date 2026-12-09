@@ -241,6 +241,9 @@ func (p *Plugin) countText() string {
 	case !p.ready():
 		return "Spelling: …"
 	}
+	if n := p.problemCount(d); n == 0 && !p.checked(d) {
+		return "Spelling: …"
+	}
 	if n := p.problemCount(d); n > 0 {
 		return fmt.Sprintf("Spelling: %d", n)
 	}

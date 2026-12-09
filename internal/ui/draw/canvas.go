@@ -29,13 +29,15 @@ type Cursor struct {
 }
 
 type Frame struct {
-	w, h   int
-	cells  []Cell
-	zones  []zone
-	cursor Cursor
-	theme  *theme.Theme
-	icons  icons.Set
-	output *Output
+	w, h    int
+	cells   []Cell
+	zones   []zone
+	cursor  Cursor
+	theme   *theme.Theme
+	icons   icons.Set
+	output  *Output
+	images  []Graphic
+	settled bool
 }
 
 func (f *Frame) SetOutput(o *Output) { f.output = o }
@@ -71,6 +73,7 @@ func (f *Frame) CellAt(x, y int) Cell {
 }
 
 func (f *Frame) String() string {
+	f.Graphics()
 	var b strings.Builder
 	b.Grow(f.w * f.h * 4)
 	for y := 0; y < f.h; y++ {

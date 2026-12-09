@@ -45,8 +45,13 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			return m, m.flush()
 		}
 	}
+	if cmd, ok := m.graphicsMsg(msg); ok {
+		m.queue(cmd)
+		return m, m.flush()
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		m.graphicsResized()
 		m.hover = nil
 		m.width, m.height, m.ready = msg.Width, msg.Height, true
 		m.layout = m.computeLayout()

@@ -39,6 +39,7 @@ const (
 	Italic
 	Strike
 	Reverse
+	Conceal
 )
 
 type Underline uint8
@@ -124,6 +125,9 @@ func (s Style) writeSGR(b *strings.Builder) {
 	}
 	if s.Attr&Strike != 0 {
 		b.WriteString(";9")
+	}
+	if s.Attr&Conceal != 0 {
+		b.WriteString(";8")
 	}
 	if s.Underline != UnderlineNone {
 		b.WriteString(";4:")

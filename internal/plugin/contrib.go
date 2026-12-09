@@ -152,6 +152,11 @@ func (d *LineDecorations) Merge(o LineDecorations) {
 	d.Blocks = append(d.Blocks, o.Blocks...)
 }
 
+type GraphicsCaps struct {
+	Kitty, Sixel          bool
+	CellWidth, CellHeight int
+}
+
 type FoldRange struct {
 	Start, End int
 }

@@ -56,6 +56,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerListeners()
 	p.registerLifecycle()
 	p.registerBlocks()
+	p.registerGraphics()
 	p.registerDocumentOptions()
 	p.registerVirtual()
 	p.registerPanels()

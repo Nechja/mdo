@@ -165,6 +165,7 @@ type Screen struct {
 	KittyKeyboard int
 
 	Clipboard []ClipboardWrite
+	Graphics  []string
 
 	DefaultFg, DefaultBg Color
 
@@ -355,6 +356,7 @@ func (s *session) snapshotLocked() *Screen {
 		BracketedPaste: s.modes[ansi.ModeBracketedPaste.Mode()],
 		FocusEvents:    s.modes[ansi.ModeFocusEvent.Mode()],
 		Clipboard:      append([]ClipboardWrite(nil), s.clipboard...),
+		Graphics:       append([]string(nil), s.graphics...),
 		DefaultFg:      fromColor(em.ForegroundColor()),
 		DefaultBg:      fromColor(em.BackgroundColor()),
 		Exited:         s.exited,

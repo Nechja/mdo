@@ -81,6 +81,7 @@ func (m *Model) View() (view tea.View) {
 	frame := m.render()
 	m.raiseShellFailure()
 	frame.CommitZones(&m.zones)
+	m.planGraphics(frame)
 	view = tea.NewView(frame.String())
 	view.AltScreen = true
 	view.ReportFocus = true

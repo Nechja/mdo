@@ -54,6 +54,7 @@ type Model struct {
 	quitWaiting  int
 	frameSeq     uint64
 	colorless    bool
+	gfx          *graphics
 	opts         Options
 	workspace    *app.Workspace
 	registry     *plugin.Registry
@@ -178,6 +179,7 @@ func New(o Options) *Model {
 		focused:   true,
 		hosts:     map[string]*host{},
 		active:    -1,
+		gfx:       newGraphics(),
 	}
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, o.Getenv))
 	m.theme = m.resolveInitialTheme()
@@ -301,7 +303,7 @@ func (m *Model) applyKeybindings() {
 }
 
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.scanVaultCmd(), m.pollCmd())
+	return tea.Batch(m.scanVaultCmd(), m.pollCmd(), m.startGraphics())
 }
 
 func (m *Model) now() time.Time { return time.Now() }

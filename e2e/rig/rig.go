@@ -88,6 +88,7 @@ type session struct {
 	modes      map[int]bool
 	title      string
 	clipboard  []ClipboardWrite
+	graphics   []string
 	clipText   string
 	kitty      []int
 	cols, rows int
@@ -252,6 +253,17 @@ func newEmulator(s *session) *vt.Emulator {
 	})
 
 	_, _ = em.WriteString(ansi.ResetModeSynchronizedOutput + ansi.ResetModeUnicodeCore)
+
+	em.RegisterApcHandler(func(data []byte) bool {
+		control, _, _ := strings.Cut(string(data), ";")
+		s.graphics = append(s.graphics, control)
+		return true
+	})
+	em.RegisterDcsHandler('q', func(params ansi.Params, data []byte) bool {
+		raster, _, _ := strings.Cut(string(data), "#")
+		s.graphics = append(s.graphics, "sixel "+raster)
+		return true
+	})
 
 	em.RegisterOscHandler(52, func(data []byte) bool {
 		s.handleClipboard(data)
