@@ -28,7 +28,12 @@ type job struct {
 	browser string
 	printer ports.Printer
 	remote  bool
-	refused *int
+	notes   *pictureNotes
+}
+
+type pictureNotes struct {
+	refused map[string]bool
+	web     bool
 }
 
 const maxPictureBytes = 64 << 20
@@ -64,7 +69,7 @@ func (p *Plugin) snapshot(doc plugin.Document, f format) job {
 	j := job{
 		format: f, lines: lines, name: strings.TrimSuffix(doc.Name(), filepath.Ext(doc.Name())),
 		docPath: doc.Path(), baseDir: p.documentDir(doc), wrap: p.wrapWidth(), browser: p.browser(), printer: p.h.Printer(),
-		remote: p.boolOption("remote_images", false), refused: new(int),
+		remote: p.boolOption("remote_images", false), notes: &pictureNotes{refused: map[string]bool{}},
 		look: Look{Theme: p.h.Theme()},
 	}
 	if f.kind == formatPrintHTML || f.kind == formatPDF {
@@ -73,7 +78,7 @@ func (p *Plugin) snapshot(doc plugin.Document, f format) job {
 	linkExt := p.linkExtension()
 	j.opts = Options{
 		Name: j.name, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64),
-		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc), Picture: p.pictureCheck(doc, j.refused),
+		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc), Picture: p.pictureCheck(doc, j.notes), WebPicture: func() { j.notes.web = true },
 	}
 	return j
 }
@@ -138,7 +143,7 @@ func (p *Plugin) documentDir(doc plugin.Document) string {
 	return filepath.ToSlash(p.h.VaultRoot())
 }
 
-func (p *Plugin) pictureCheck(doc plugin.Document, refused *int) func(href string) bool {
+func (p *Plugin) pictureCheck(doc plugin.Document, notes *pictureNotes) func(href string) bool {
 	dir, fsys := p.documentDir(doc), p.h.FS()
 	root := p.h.VaultRoot()
 	if doc.Path() != "" {
@@ -163,7 +168,7 @@ func (p *Plugin) pictureCheck(doc plugin.Document, refused *int) func(href strin
 			return true
 		}
 		if _, _, err := p.h.VaultFiles().Picture(root, target, maxPictureBytes); err != nil {
-			*refused++
+			notes.refused[target] = true
 			return false
 		}
 		return true
@@ -392,11 +397,18 @@ func (p *Plugin) write(j job, target string) {
 			p.h.Toast(plugin.ToastError, p.failure(err, target))
 			return
 		}
-		if n := *j.refused; n > 0 {
-			p.h.Toast(plugin.ToastWarn, fmt.Sprintf("Exported to %s, %d %s left out: outside the vault or not a picture", p.display(target), n, plural(n, "picture")))
+		message, warn := "Exported to "+p.display(target), false
+		if n := len(j.notes.refused); n > 0 {
+			message, warn = fmt.Sprintf("%s, %d %s left out: outside the vault or not a picture", message, n, plural(n, "picture")), true
+		}
+		if j.format.kind == formatPDF && !j.remote && j.notes.web {
+			message, warn = message+", web pictures not loaded", true
+		}
+		if warn {
+			p.h.Toast(plugin.ToastWarn, message)
 			return
 		}
-		p.h.Toast(plugin.ToastSuccess, "Exported to "+p.display(target))
+		p.h.Toast(plugin.ToastSuccess, message)
 	})
 }
 

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"mdoffice/internal/core/safeurl"
 )
 
 type inlineParser struct {
@@ -384,6 +386,9 @@ func (p *parser) link(rest string, image bool, b *spanBuilder) int {
 	consumed := labelEnd + 1 + destEnd + 1
 	if image {
 		refused := p.opts.Picture != nil && urlScheme(href) == "" && !strings.HasPrefix(href, "#") && !p.opts.Picture(href)
+		if p.opts.WebPicture != nil && safeurl.Remote(href) {
+			p.opts.WebPicture()
+		}
 		b.add(span{kind: spanImage, text: plainText(p.inline(label)), href: p.rebased(href, true), title: title, broken: refused})
 		return consumed + 1
 	}

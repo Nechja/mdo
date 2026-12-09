@@ -3,6 +3,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -124,3 +125,5 @@ func TestLongLineEndCursorStaysOnTheText(t *testing.T) {
 		return last >= 0 && s.Cursor.X >= last-1 && s.Cursor.X <= last+2
 	})
 }
+
+var caretPosition = regexp.MustCompile(`Ln \d+, Col \d+`)

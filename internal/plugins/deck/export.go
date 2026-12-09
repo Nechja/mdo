@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/printpage"
+	"mdoffice/internal/core/safeurl"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
@@ -21,7 +22,7 @@ func exportPath(documentPath, ext string) string {
 }
 
 func (p *Plugin) exportHTML(d plugin.Document) {
-	p.exportSlides(d, ".html", "HTML", func(page string) ([]byte, error) { return []byte(page), nil })
+	p.exportSlides(d, slideExport{ext: ".html", format: "HTML", encode: func(page string) ([]byte, error) { return []byte(page), nil }})
 }
 
 func (p *Plugin) exportPDF(d plugin.Document) {
@@ -32,9 +33,9 @@ func (p *Plugin) exportPDF(d plugin.Document) {
 	}
 	dir := filepath.Dir(d.Path())
 	remote, _ := p.exportOption("remote_images").(bool)
-	p.exportSlides(d, ".pdf", "PDF", func(page string) ([]byte, error) {
+	p.exportSlides(d, slideExport{ext: ".pdf", format: "PDF", offline: !remote, encode: func(page string) ([]byte, error) {
 		return p.h.Printer().PDF(browser, printpage.WithBase(slide.Printing(page), dir), remote)
-	})
+	}})
 }
 
 func (p *Plugin) exportOption(key string) any {
@@ -47,7 +48,19 @@ func (p *Plugin) exportBrowser() string {
 	return chosen
 }
 
-func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func(page string) ([]byte, error)) {
+type slideExport struct {
+	ext, format string
+	offline     bool
+	encode      func(page string) ([]byte, error)
+}
+
+type pictureNotes struct {
+	refused map[string]bool
+	web     bool
+}
+
+func (p *Plugin) exportSlides(d plugin.Document, e slideExport) {
+	format := e.format
 	if d.Untitled() || d.Path() == "" {
 		p.h.Toast(plugin.ToastWarn, "Save the presentation first, the "+format+" file is written next to it")
 		p.h.PromptSaveAs(d)
@@ -63,13 +76,13 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 		th = zerocool()
 	}
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
-	target := exportPath(d.Path(), ext)
+	target := exportPath(d.Path(), e.ext)
 	root := p.h.VaultFiles().Root(p.h.VaultRoot(), d.Path())
 	if err := p.checkWrite(target); err != nil {
 		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": "+reason(err))
 		return
 	}
-	write := func() { p.writeSlides(lines, th, name, target, root, st.dir, format, encode) }
+	write := func() { p.writeSlides(lines, th, name, target, root, st.dir, e) }
 	if p.h.VaultFiles().Exists(target) && !p.ownExport(target) {
 		p.h.Confirm(plugin.ConfirmOptions{
 			Title: "Replace File?", Message: p.h.RelPath(target) + " already exists and was not exported from this presentation.",
@@ -110,17 +123,18 @@ func (p *Plugin) ownExport(target string) bool {
 	return err == nil && strings.Contains(string(data[:min(len(data), 1024)]), `<meta name="generator" content="MDO Deck">`)
 }
 
-func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root, dir, format string, encode func(page string) ([]byte, error)) {
+func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root, dir string, e slideExport) {
 	fs := p.h.FS()
+	format := e.format
 	done := p.h.Busy("Exporting slides to " + format)
-	refused := 0
-	embed := p.embedder(root, dir, &refused)
+	notes := &pictureNotes{refused: map[string]bool{}}
+	embed := p.embedder(root, dir, notes)
 	plugin.Async(p.h, func() (int, error) {
 		if err := p.checkWrite(target); err != nil {
 			return 0, err
 		}
 		deck := slide.Parse(lines)
-		data, err := encode(slide.ExportHTML(deck, th, name, embed))
+		data, err := e.encode(slide.ExportHTML(deck, th, name, embed))
 		if err != nil {
 			return 0, err
 		}
@@ -133,8 +147,15 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 		}
 		p.exported[target] = true
 		message := "Exported " + plural(count, "slide") + " to " + p.h.RelPath(target)
-		if refused > 0 {
-			p.h.Toast(plugin.ToastWarn, message+", "+plural(refused, "picture")+" left out: outside the vault or not a picture")
+		warn := false
+		if n := len(notes.refused); n > 0 {
+			message, warn = message+", "+plural(n, "picture")+" left out: outside the vault or not a picture", true
+		}
+		if e.offline && notes.web {
+			message, warn = message+", web pictures not loaded", true
+		}
+		if warn {
+			p.h.Toast(plugin.ToastWarn, message)
 			return
 		}
 		p.h.Toast(plugin.ToastSuccess, message)
@@ -145,12 +166,13 @@ const missingPicture = `<svg xmlns="http://www.w3.org/2000/svg" width="320" heig
 
 var missingPictureURI = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(missingPicture))
 
-func (p *Plugin) embedder(root, dir string, refused *int) func(string) (string, bool) {
+func (p *Plugin) embedder(root, dir string, notes *pictureNotes) func(string) (string, bool) {
 	if dir == "" {
 		dir = root
 	}
 	return func(src string) (string, bool) {
 		if remote(src) {
+			notes.web = notes.web || safeurl.Remote(src)
 			return "", false
 		}
 		target := p.picturePath(dir, src)
@@ -159,7 +181,7 @@ func (p *Plugin) embedder(root, dir string, refused *int) func(string) (string, 
 		}
 		data, mime, err := p.h.VaultFiles().Picture(root, target, maxPictureBytes)
 		if err != nil {
-			*refused++
+			notes.refused[target] = true
 			return missingPictureURI, true
 		}
 		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), true

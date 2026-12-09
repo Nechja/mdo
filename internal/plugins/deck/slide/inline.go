@@ -52,7 +52,7 @@ func inlineRuns(line string, spans []markdown.Span, from int) []Run {
 		case markdown.KindHardBreak:
 			runs = append(runs, Run{Break: true})
 		case markdown.KindLinkURL:
-			attachURL(runs, text)
+			attachURL(runs, destination(text))
 		case markdown.KindLinkTitle, markdown.KindLinkRef, markdown.KindHTMLComment,
 			markdown.KindTaskChecked, markdown.KindTaskUnchecked, markdown.KindCalloutMarker:
 		case markdown.KindHTMLTag:
@@ -92,6 +92,27 @@ func attachURL(runs []Run, url string) {
 		}
 	}
 }
+
+func destination(text string) string {
+	text = strings.TrimSpace(text)
+	if len(text) >= 2 && text[0] == '<' && text[len(text)-1] == '>' {
+		text = text[1 : len(text)-1]
+	}
+	var b strings.Builder
+	plain := 0
+	for i := 0; i+1 < len(text); i++ {
+		if text[i] == '\\' && strings.IndexByte(asciiPunctuation, text[i+1]) >= 0 {
+			b.WriteString(html.UnescapeString(text[plain:i]))
+			b.WriteByte(text[i+1])
+			i++
+			plain = i + 1
+		}
+	}
+	b.WriteString(html.UnescapeString(text[plain:]))
+	return b.String()
+}
+
+const asciiPunctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 
 func isLineBreakTag(tag string) bool {
 	t := strings.ToLower(strings.Join(strings.Fields(tag), ""))

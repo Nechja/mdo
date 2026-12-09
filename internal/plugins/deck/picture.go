@@ -34,6 +34,9 @@ func remote(source string) bool {
 }
 
 func (p *Plugin) picturePath(dir, source string) string {
+	if cut := strings.IndexAny(source, "?#"); cut >= 0 {
+		source = source[:cut]
+	}
 	if u, err := url.PathUnescape(source); err == nil {
 		source = u
 	}

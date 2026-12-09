@@ -19,10 +19,10 @@ func TestQARightClickElsewhereMovesAnOpenContextMenu(t *testing.T) {
 	tm.RightClick(60, 12)
 	tm.WaitFor("Select All")
 	tm.ExpectNoText("Rename…")
-	before := statusLine(tm.Screen())
+	before := caretPosition.FindString(statusLine(tm.Screen()))
 	tm.Click(50, 26)
 	tm.WaitGone("Select All")
-	if after := statusLine(tm.Screen()); after != before {
+	if after := caretPosition.FindString(statusLine(tm.Screen())); after != before || before == "" {
 		t.Fatalf("a click that only dismisses the menu must not move the cursor: %q then %q", before, after)
 	}
 }
