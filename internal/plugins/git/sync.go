@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	gitcli "mdoffice/internal/adapters/git"
@@ -33,11 +34,17 @@ func (p *Plugin) pull() {
 }
 
 func (p *Plugin) pullRepo(r *repoState, quiet bool) {
-	if !quiet {
+	repo := r.repo
+	if quiet {
+		repo = repo.Untrusted()
+	} else {
 		p.saveRepoDocs(r)
 	}
-	repo := r.repo
 	r.run("Pulling…", remoteTimeout, func(ctx context.Context) error { return repo.Pull(ctx) }, func(err error) {
+		if errors.Is(err, gitcli.ErrRepoRemoteCommands) {
+			p.h.Toast(plugin.ToastInfo, "Pull on open skipped: "+err.Error()+". Use Git: Pull to pull it yourself.")
+			return
+		}
 		if gitcli.KindOf(err) == gitstate.FailNoUpstream {
 			if !quiet {
 				p.h.Toast(plugin.ToastInfo, "This branch has no upstream to pull from. Push it first to publish it.")
@@ -73,7 +80,14 @@ func (p *Plugin) pushRepo(r *repoState, quiet bool) {
 		return
 	}
 	repo := r.repo
+	if quiet {
+		repo = repo.Untrusted()
+	}
 	r.run("Pushing…", remoteTimeout, func(ctx context.Context) error { return repo.Push(ctx) }, func(err error) {
+		if errors.Is(err, gitcli.ErrRepoRemoteCommands) {
+			p.h.Toast(plugin.ToastInfo, "Automatic push skipped: "+err.Error()+". Use Git: Push to push it yourself.")
+			return
+		}
 		if gitcli.KindOf(err) == gitstate.FailNoUpstream && !quiet {
 			p.publish(r, b.Head)
 			return
@@ -141,7 +155,7 @@ func (p *Plugin) quitting(done func()) {
 		done()
 		return
 	}
-	repo, now := r.repo, p.now()
+	repo, now := r.repo.Untrusted(), p.now()
 	p.h.Go(func() any {
 		finished := make(chan struct{})
 		go func() {
@@ -223,10 +237,12 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		}
 		return
 	}
-	if !quiet {
+	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
+	if quiet {
+		repo = repo.Untrusted()
+	} else {
 		p.saveRepoDocs(r)
 	}
-	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
 	r.run("Committing vault…", localTimeout, func(ctx context.Context) error {
 		return commitVault(ctx, repo, now)
 	}, func(err error) {

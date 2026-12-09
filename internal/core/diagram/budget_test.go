@@ -9,7 +9,7 @@ import (
 	"mdoffice/internal/core/diagram/graph"
 )
 
-const uiPathLimit = time.Second
+const uiPathLimit = 150 * time.Millisecond
 
 func fanOut(prefix string, from, n int) string {
 	parts := make([]string, n)
@@ -91,9 +91,15 @@ func FuzzTheWritePathStaysFastForShortSources(f *testing.F) {
 		if len(lines) > 50 || len(source) > 4000 {
 			return
 		}
-		start := time.Now()
-		uiPath(lines)
-		if took := time.Since(start); took > uiPathLimit {
+		took := time.Hour
+		for range 3 {
+			start := time.Now()
+			uiPath(lines)
+			if took = min(took, time.Since(start)); took <= uiPathLimit {
+				break
+			}
+		}
+		if took > uiPathLimit {
 			t.Fatalf("the Write path took %v for %d lines:\n%s", took, len(lines), source)
 		}
 	})

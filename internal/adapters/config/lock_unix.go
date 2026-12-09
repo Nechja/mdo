@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-var lockPatience = time.Second
-
 const lockRetry = 20 * time.Millisecond
 
 func lockFile(path string) (unlock func(), err error) {

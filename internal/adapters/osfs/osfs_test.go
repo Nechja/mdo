@@ -52,7 +52,7 @@ func TestWriteFileKeepsSymlink(t *testing.T) {
 	}
 }
 
-func TestWalkSurvivesSymlinkLoopsAndFollowsLinks(t *testing.T) {
+func TestWalkSurvivesSymlinkLoopsAndStaysInsideTheRoot(t *testing.T) {
 	dir := t.TempDir()
 	outside := t.TempDir()
 	os.WriteFile(filepath.Join(outside, "ext.md"), []byte("x"), 0o644)
@@ -76,7 +76,7 @@ func TestWalkSurvivesSymlinkLoopsAndFollowsLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"a/note.md", "linked/ext.md"}; !slices.Equal(got, want) {
+	if want := []string{"a/note.md"}; !slices.Equal(got, want) {
 		t.Errorf("got %v want %v", got, want)
 	}
 }

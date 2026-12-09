@@ -414,3 +414,12 @@ func TestPeekReturnsOnlyWhatTheCacheStillHolds(t *testing.T) {
 		t.Fatalf("peek read the file: %d reads", src.reads)
 	}
 }
+
+func TestAnEightThousandSquarePictureIsRefusedBeforeItIsDecoded(t *testing.T) {
+	if _, err := Decode(bytes.NewReader(pngHeader(8000, 8000))); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("an 8000×8000 header gave %v, want ErrTooLarge", err)
+	}
+	if peak := int64(DecodeSlots) * MaxSourcePixels * 4; peak > 300<<20 {
+		t.Fatalf("decoding at most %d pictures of %d pixels can need %d MB", DecodeSlots, MaxSourcePixels, peak>>20)
+	}
+}

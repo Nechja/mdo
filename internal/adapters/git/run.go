@@ -54,9 +54,12 @@ func Output(err error) string {
 }
 
 type Client struct {
-	once sync.Once
-	bin  string
-	look func(string) (string, error)
+	once     sync.Once
+	bin      string
+	look     func(string) (string, error)
+	verMu    sync.Mutex
+	verKnown bool
+	envOK    bool
 }
 
 func New() *Client { return &Client{look: exec.LookPath} }
@@ -90,7 +93,8 @@ type call struct {
 	stdin    []byte
 	limit    int
 	readOnly bool
-	extra    []string
+	guarded  bool
+	extra    []override
 	retry    bool
 }
 
@@ -146,12 +150,23 @@ func (c *Client) once1(parent context.Context, k call) ([]byte, error) {
 	defer cancel()
 	args := append([]string(nil), baseArgs...)
 	if k.readOnly {
-		args = append(append([]string{"--no-optional-locks"}, args...), readGuards...)
+		args = append([]string{"--no-optional-locks"}, args...)
 	}
-	args = append(append(args, k.extra...), k.args...)
+	if k.readOnly || k.guarded {
+		args = append(args, readGuards...)
+	}
+	env := append(os.Environ(), baseEnv...)
+	if len(k.extra) > 0 {
+		env = append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(len(k.extra)))
+		for i, o := range k.extra {
+			n := strconv.Itoa(i)
+			env = append(env, "GIT_CONFIG_KEY_"+n+"="+o.key, "GIT_CONFIG_VALUE_"+n+"="+o.value)
+		}
+	}
+	args = append(args, k.args...)
 	cmd := exec.CommandContext(ctx, c.bin, args...)
 	cmd.Dir = k.dir
-	cmd.Env = append(os.Environ(), baseEnv...)
+	cmd.Env = env
 	detach(cmd)
 	if k.stdin != nil {
 		cmd.Stdin = bytes.NewReader(k.stdin)

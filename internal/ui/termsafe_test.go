@@ -6,7 +6,7 @@ func TestTerminalSafeTextDropsControlsThatCouldEndATitle(t *testing.T) {
 	for in, want := range map[string]string{
 		"x\a\x1b]52;c;aGk=\ay.md — MDO": "x]52;c;aGk=y.md — MDO",
 		"a\u009d2;evil\u009cb":          "a2;evilb",
-		"left‮right⁦x⁩":  "leftrightx",
+		"left‮right⁦x⁩":                 "leftrightx",
 		"Notes ✎ 日本.md":                 "Notes ✎ 日本.md",
 		"bad\xffbyte":                   "badbyte",
 	} {

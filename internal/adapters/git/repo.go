@@ -20,6 +20,13 @@ type Repo struct {
 	CommonDir string
 	Bare      bool
 	guard     *guardCache
+	untrusted bool
+}
+
+func (r *Repo) Untrusted() *Repo {
+	c := *r
+	c.untrusted = true
+	return &c
 }
 
 func (r *Repo) Worktree() bool { return r.GitDir != r.CommonDir }
@@ -54,7 +61,19 @@ func (c *Client) Open(ctx context.Context, dir string) (*Repo, error) {
 }
 
 func (r *Repo) run(ctx context.Context, args ...string) ([]byte, error) {
-	return r.c.run(ctx, call{dir: r.Root, args: args, retry: true})
+	return r.write(ctx, call{dir: r.Root, args: args, retry: true})
+}
+
+func (r *Repo) write(ctx context.Context, k call) ([]byte, error) {
+	if !r.untrusted {
+		return r.c.run(ctx, k)
+	}
+	extra, err := r.guards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	k.extra, k.guarded = extra, true
+	return r.c.run(ctx, k)
 }
 
 func (r *Repo) read(ctx context.Context, args ...string) ([]byte, error) {
@@ -191,7 +210,10 @@ func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
 	if o.All {
 		args = append(args, "-a")
 	}
-	out, err := r.c.run(ctx, call{dir: r.Root, args: args, stdin: []byte(o.Message), retry: true})
+	if r.untrusted {
+		args = append(args, "--no-gpg-sign", "--no-verify")
+	}
+	out, err := r.write(ctx, call{dir: r.Root, args: args, stdin: []byte(o.Message), retry: true})
 	if err != nil {
 		var e *Error
 		if errors.As(err, &e) && e.Kind == gitstate.FailUnknown && hookRan(e) {
@@ -283,12 +305,22 @@ func (r *Repo) Fetch(ctx context.Context) error {
 }
 
 func (r *Repo) Pull(ctx context.Context) error {
-	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"pull", "--ff-only", "--quiet", "--no-rebase"}, retry: true})
+	if r.untrusted {
+		if err := r.refuseRemoteCommands(ctx); err != nil {
+			return err
+		}
+	}
+	_, err := r.write(ctx, call{dir: r.Root, args: []string{"pull", "--ff-only", "--quiet", "--no-rebase"}, retry: true})
 	return err
 }
 
 func (r *Repo) Push(ctx context.Context) error {
-	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"push", "--quiet"}, retry: true})
+	if r.untrusted {
+		if err := r.refuseRemoteCommands(ctx); err != nil {
+			return err
+		}
+	}
+	_, err := r.write(ctx, call{dir: r.Root, args: []string{"push", "--quiet"}, retry: true})
 	return err
 }
 

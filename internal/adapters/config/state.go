@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -53,6 +54,8 @@ func (s *Store) UpdateSession(change func(disk settings.Session) settings.Sessio
 	}
 	return s.SaveSession(change(disk))
 }
+
+var lockPatience = time.Second
 
 var (
 	ErrLocked            = errors.New("another mdo is holding the session file")

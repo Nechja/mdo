@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
@@ -107,6 +108,7 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	}
 
 	fsys := osfs.New(root)
+	go fsys.RemoveStaleTemps(time.Now())
 	var model *ui.Model
 	workspace := app.NewWorkspace(app.Options{
 		FS: fsys, Root: root, StateDir: paths.StateDir, PID: os.Getpid(), Alive: processAlive,

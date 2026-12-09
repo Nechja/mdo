@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type FS struct {
@@ -45,34 +46,48 @@ func (f *FS) Remove(p string) error { return os.Remove(f.abs(p)) }
 func (f *FS) RemoveAll(p string) error { return os.RemoveAll(f.abs(p)) }
 
 func (f *FS) WriteFile(p string, data []byte) error {
-	target := f.abs(p)
-	mode := fs.FileMode(0o644)
-	exists := false
-	if li, lerr := os.Lstat(target); lerr == nil {
-		if li.Mode()&fs.ModeSymlink != 0 {
-			if real, rerr := filepath.EvalSymlinks(target); rerr == nil {
-				target = real
-			}
-		}
-		if si, serr := os.Stat(target); serr == nil {
-			if si.IsDir() {
-				return &fs.PathError{Op: "write", Path: filepath.ToSlash(target), Err: errors.New("is a directory")}
-			}
-			mode, exists = si.Mode().Perm(), true
-		}
+	target, err := followLinks(f.abs(p))
+	if err != nil {
+		return writeError(target, err)
 	}
-	if exists {
-		probe, err := os.OpenFile(target, os.O_WRONLY, 0)
-		if err != nil {
-			return writeError(target, err)
-		}
-		probe.Close()
+	si, serr := os.Stat(target)
+	if serr != nil {
+		return writeError(target, writeAtomically(target, data, nil))
 	}
-	err := writeAtomically(target, data, mode)
-	if err != nil && exists && errors.Is(err, fs.ErrPermission) {
+	if si.IsDir() {
+		return &fs.PathError{Op: "write", Path: filepath.ToSlash(target), Err: errors.New("is a directory")}
+	}
+	probe, err := os.OpenFile(target, os.O_WRONLY, 0)
+	if err != nil {
+		return writeError(target, err)
+	}
+	probe.Close()
+	if sharedInode(si) {
+		return writeError(target, writeInPlace(target, data))
+	}
+	err = writeAtomically(target, data, si)
+	if err != nil && (errors.Is(err, fs.ErrPermission) || errors.Is(err, errOwnership)) {
 		err = writeInPlace(target, data)
 	}
 	return writeError(target, err)
+}
+
+func followLinks(target string) (string, error) {
+	for range 40 {
+		li, err := os.Lstat(target)
+		if err != nil || li.Mode()&fs.ModeSymlink == 0 {
+			return target, nil
+		}
+		link, err := os.Readlink(target)
+		if err != nil {
+			return target, err
+		}
+		if !filepath.IsAbs(link) {
+			link = filepath.Join(filepath.Dir(target), link)
+		}
+		target = filepath.Clean(link)
+	}
+	return target, errLinkLoop
 }
 
 func writeError(target string, err error) error {
@@ -91,7 +106,9 @@ func writeError(target string, err error) error {
 	return &fs.PathError{Op: "write", Path: filepath.ToSlash(target), Err: cause}
 }
 
-func writeAtomically(target string, data []byte, mode fs.FileMode) (err error) {
+var errOwnership = errors.New("cannot keep the file's owner")
+
+func writeAtomically(target string, data []byte, original fs.FileInfo) (err error) {
 	tmp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*.tmp")
 	if err != nil {
 		return err
@@ -106,6 +123,14 @@ func writeAtomically(target string, data []byte, mode fs.FileMode) (err error) {
 	if _, err = tmp.Write(data); err != nil {
 		return err
 	}
+	mode := fs.FileMode(0o644)
+	if original != nil {
+		mode = original.Mode() & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky)
+		if err = matchOwner(tmp, original); err != nil {
+			return err
+		}
+		copyXattrs(target, tmpName)
+	}
 	if err = tmp.Chmod(mode); err != nil {
 		return err
 	}
@@ -115,15 +140,23 @@ func writeAtomically(target string, data []byte, mode fs.FileMode) (err error) {
 	if err = tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmpName, target)
+	if err = os.Rename(tmpName, target); err != nil {
+		return err
+	}
+	syncDir(filepath.Dir(target))
+	return nil
 }
 
 func writeInPlace(target string, data []byte) error {
-	file, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
+	file, err := os.OpenFile(target, os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
-	if _, err = file.Write(data); err != nil {
+	if _, err = file.WriteAt(data, 0); err != nil {
+		file.Close()
+		return err
+	}
+	if err = file.Truncate(int64(len(data))); err != nil {
 		file.Close()
 		return err
 	}
@@ -132,6 +165,67 @@ func writeInPlace(target string, data []byte) error {
 		return err
 	}
 	return file.Close()
+}
+
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		d.Sync()
+		d.Close()
+	}
+}
+
+const staleTempAge = 10 * time.Minute
+
+const staleTempScanLimit = 200000
+
+func (f *FS) RemoveStaleTemps(now time.Time) (removed int) {
+	if f.root == string(filepath.Separator) {
+		return 0
+	}
+	seen := 0
+	filepath.WalkDir(f.root, func(p string, e fs.DirEntry, err error) error {
+		if seen++; seen > staleTempScanLimit {
+			return fs.SkipAll
+		}
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			if p != f.root && (strings.HasPrefix(e.Name(), ".") || e.Name() == "node_modules") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !e.Type().IsRegular() || !staleTempName(e.Name()) {
+			return nil
+		}
+		info, err := e.Info()
+		if err != nil || now.Sub(info.ModTime()) < staleTempAge {
+			return nil
+		}
+		if os.Remove(p) == nil {
+			removed++
+		}
+		return nil
+	})
+	return removed
+}
+
+func staleTempName(name string) bool {
+	if !strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".tmp") {
+		return false
+	}
+	core := strings.TrimSuffix(strings.TrimPrefix(name, "."), ".tmp")
+	dot := strings.LastIndexByte(core, '.')
+	if dot <= 0 || dot == len(core)-1 {
+		return false
+	}
+	for _, r := range core[dot+1:] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (f *FS) ReadDir(dir string) ([]fs.FileInfo, error) {

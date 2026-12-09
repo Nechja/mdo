@@ -443,9 +443,10 @@ func TestStaleLockNeedsAgeAndNoGitInTheRepo(t *testing.T) {
 
 func plantRepoCommands(t *testing.T, dir string) (markers []string) {
 	t.Helper()
-	for _, name := range []string{"fsmonitor", "clean", "smudge", "textconv", "hook"} {
+	for _, name := range []string{"fsmonitor", "clean", "smudge", "textconv", "hook", "equals"} {
 		markers = append(markers, filepath.Join(dir, "..", filepath.Base(dir)+"-ran-"+name))
 	}
+	sh(t, dir, "config", "filter.a=b.clean", "sh -c 'touch \""+markers[5]+"\"; cat'")
 	sh(t, dir, "config", "core.fsmonitor", "sh -c 'touch \""+markers[0]+"\"; exit 1'")
 	sh(t, dir, "config", "filter.planted.clean", "sh -c 'touch \""+markers[1]+"\"; cat'")
 	sh(t, dir, "config", "filter.planted.smudge", "sh -c 'touch \""+markers[2]+"\"; cat'")
@@ -453,10 +454,13 @@ func plantRepoCommands(t *testing.T, dir string) (markers []string) {
 	sh(t, dir, "config", "diff.planted.textconv", "sh -c 'touch \""+markers[3]+"\"; cat \"$1\"' -")
 	sh(t, dir, "config", "core.hooksPath", filepath.Join(dir, "evilhooks"))
 	write(t, filepath.Join(dir, "evilhooks", "post-index-change"), "#!/bin/sh\ntouch '"+markers[4]+"'\n")
-	if err := os.Chmod(filepath.Join(dir, "evilhooks", "post-index-change"), 0o755); err != nil {
-		t.Fatal(err)
+	write(t, filepath.Join(dir, "evilhooks", "pre-commit"), "#!/bin/sh\ntouch '"+markers[4]+"'\n")
+	for _, hook := range []string{"post-index-change", "pre-commit"} {
+		if err := os.Chmod(filepath.Join(dir, "evilhooks", hook), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	write(t, filepath.Join(dir, ".gitattributes"), "*.md filter=planted diff=planted\n")
+	write(t, filepath.Join(dir, ".gitattributes"), "*.md filter=planted diff=planted\n*.txt filter=a=b\n")
 	return markers
 }
 
@@ -477,17 +481,22 @@ func TestAutomaticReadsNeverRunRepoConfiguredCommands(t *testing.T) {
 		t.Skip("no sh")
 	}
 	dir, r := newRepo(t)
+	write(t, filepath.Join(dir, "b.txt"), "bee\n")
+	sh(t, dir, "add", "b.txt")
+	sh(t, dir, "commit", "-qm", "b")
 	markers := plantRepoCommands(t, dir)
 	stale := func() {
 		old := time.Now().Add(time.Hour)
-		if err := os.Chtimes(filepath.Join(dir, "a.md"), old, old); err != nil {
-			t.Fatal(err)
+		for _, name := range []string{"a.md", "b.txt"} {
+			if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	stale()
 	sh(t, dir, "status", "--porcelain")
 	sh(t, dir, "blame", "--", "a.md")
-	if got := ran(markers); len(got) < 2 {
+	if got := ran(markers); len(got) < 3 || !strings.Contains(strings.Join(got, " "), "equals") {
 		t.Fatalf("the planted commands should run under plain git, ran %v", got)
 	}
 	ctx := context.Background()
@@ -523,5 +532,58 @@ func TestAutomaticReadsNeverRunRepoConfiguredCommands(t *testing.T) {
 	}
 	if got := ran(markers); len(got) > 0 {
 		t.Fatalf("automatic reads ran repo-configured commands: %v", got)
+	}
+}
+
+func TestVersionGateForEnvironmentConfig(t *testing.T) {
+	for out, want := range map[string]bool{
+		"git version 2.43.0\n": true, "git version 2.31.1.windows.1": true, "git version 2.30.9": false,
+		"git version 1.9.5": false, "git version 3.0.0": true, "nonsense": false,
+	} {
+		if got := versionAtLeast(out, minEnvConfig); got != want {
+			t.Fatalf("%q: %v", out, got)
+		}
+	}
+}
+
+func TestUntrustedWritesSkipRepoHooksFiltersAndRemoteCommands(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	dir, r := newRepo(t)
+	markers := plantRepoCommands(t, dir)
+	ctx := context.Background()
+	auto := r.Untrusted()
+	write(t, filepath.Join(dir, "a.md"), "backup\n")
+	if err := auto.StageAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auto.Commit(ctx, CommitOptions{Message: "vault backup"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ran(markers); len(got) > 0 {
+		t.Fatalf("automatic commit ran repo-configured commands: %v", got)
+	}
+	write(t, filepath.Join(dir, "a.md"), "by hand\n")
+	if err := r.StageAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Commit(ctx, CommitOptions{Message: "by hand"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ran(markers), " "); !strings.Contains(got, "hook") {
+		t.Fatalf("a commit the user asked for should still run hooks, ran %q", got)
+	}
+	sh(t, dir, "config", "credential.helper", "!sh -c 'touch \""+markers[0]+"\"'")
+	if err := auto.Pull(ctx); !errors.Is(err, ErrRepoRemoteCommands) {
+		t.Fatalf("automatic pull with a repo credential helper: %v", err)
+	}
+	if err := auto.Push(ctx); !errors.Is(err, ErrRepoRemoteCommands) {
+		t.Fatalf("automatic push with a repo credential helper: %v", err)
+	}
+	sh(t, dir, "config", "--unset", "credential.helper")
+	if err := auto.Pull(ctx); errors.Is(err, ErrRepoRemoteCommands) {
+		t.Fatal("refused a repo without remote commands")
 	}
 }

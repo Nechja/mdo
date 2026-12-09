@@ -4,23 +4,26 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"mdoffice/e2e/rig"
 )
 
 func TestAFileNameCannotInjectEscapesThroughTheWindowTitle(t *testing.T) {
 	t.Parallel()
 	dir := sampleVault(t)
+	folder := "evil\x1b]2;pwned\a"
 	name := "x\a\x1b]52;c;aGFja2Vk\ay.md"
-	writeFile(t, filepath.Join(dir, "evil\x1b]2;pwned\a", name), "# Evil\n")
-	tm := start(t, launch{dir: dir, args: []string{filepath.Join("evil\x1b]2;pwned\a", name)}})
+	writeFile(t, filepath.Join(dir, folder, name), "# Evil\n")
+	writeFile(t, filepath.Join(dir, "other", name), "# Twin\n")
+	tm := start(t, launch{dir: dir, args: []string{filepath.Join(folder, name), filepath.Join("other", name)}})
+	tm.WaitFor("# Twin")
+	tm.Press("alt+1")
 	tm.WaitFor("# Evil")
-	s := tm.WaitForFunc("the window title to name the file", func(s *rig.Screen) bool { return strings.Contains(s.Title, "y.md") })
+	tm.Press("ctrl+n")
+	s := tm.WaitFor("Untitled-1")
 	if len(s.Clipboard) > 0 {
-		t.Fatalf("a file name wrote to the clipboard: %+v", s.Clipboard)
+		t.Fatalf("a file name wrote to the clipboard through the title: %+v", s.Clipboard)
 	}
-	if strings.ContainsAny(s.Title, "\a\x1b") || strings.Contains(s.Title, "pwned") && !strings.Contains(s.Title, "y.md") {
-		t.Fatalf("the title carries control characters or was replaced: %q", s.Title)
+	if strings.Contains(s.Title, "pwned") || strings.ContainsAny(s.Title, "\a\x1b") {
+		t.Fatalf("a folder name replaced the title: %q", s.Title)
 	}
 	quit(t, tm)
 }

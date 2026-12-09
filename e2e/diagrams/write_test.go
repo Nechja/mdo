@@ -173,3 +173,25 @@ func TestALargeDiagramIsDrawnOffTheTypingPathAndCatchesUp(t *testing.T) {
 	tm.WaitGone("drawing")
 	harness.Quit(t, tm)
 }
+
+func TestAnAmpersandBombIsRefusedAndTypingStaysLive(t *testing.T) {
+	t.Parallel()
+	fan := func(prefix string, n int) string {
+		parts := make([]string, n)
+		for i := range parts {
+			parts[i] = fmt.Sprintf("%s%d", prefix, i)
+		}
+		return strings.Join(parts, " & ")
+	}
+	bomb := "```mermaid\nflowchart TD\n    " + fan("a", 40) + " --> " + fan("b", 40) + " --> " + fan("a", 20) + "\n```\n"
+	tm := open(t, note(bomb), harness.Launch{Cols: 160, Rows: 30})
+	tm.WaitFor("Too large to draw")
+	tm.Press("ctrl+end")
+	tm.Type("still typing")
+	tm.WaitFor("still typing")
+	tm.Press(editKey)
+	tm.WaitFor("Diagrams · ")
+	tm.Press("n")
+	tm.WaitFor("too large to edit here")
+	harness.Quit(t, tm)
+}

@@ -15,7 +15,7 @@ import (
 
 const (
 	MaxFileBytes    = 64 << 20
-	MaxSourcePixels = 64_000_000
+	MaxSourcePixels = 32 << 20
 	MaxSide         = 640
 )
 
