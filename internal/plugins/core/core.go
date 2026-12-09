@@ -34,6 +34,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerLanguage()
 	p.registerFileTree()
 	p.registerFolds()
+	p.registerCompare()
 }
 
 func (p *Plugin) command(id, title, category string, run func(), keys ...string) {

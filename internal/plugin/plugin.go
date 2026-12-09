@@ -128,6 +128,7 @@ type Workbench interface {
 
 type Dialogs interface {
 	OpenOverlay(o Overlay) OverlayHandle
+	OpenCompare(r CompareRequest) OverlayHandle
 	Pick(o PickOptions) Picker
 	Prompt(o PromptOptions)
 	Confirm(o ConfirmOptions)

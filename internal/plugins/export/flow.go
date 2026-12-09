@@ -13,7 +13,6 @@ import (
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/core/vault"
-	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ports"
 )
@@ -244,16 +243,6 @@ func (p *Plugin) display(target string) string {
 	}
 	if rest, ok := strings.CutPrefix(filepath.ToSlash(shown), home+"/"); ok {
 		return "~/" + rest
-	}
-	return shown
-}
-
-func fullDisplay(target string) string {
-	shown := filepath.ToSlash(target)
-	if home := homeDir(); home != "" && home != "/" {
-		if rest, ok := strings.CutPrefix(shown, home+"/"); ok {
-			return "~/" + rest
-		}
 	}
 	return shown
 }
@@ -498,42 +487,11 @@ func (p *Plugin) write(j job, target string) {
 			}
 			warnings = append(warnings, offline)
 		}
-		message, level := "Exported to "+fullDisplay(target), plugin.ToastSuccess
+		message, level := "Exported to "+plugin.DisplayPath(target), plugin.ToastSuccess
 		if len(warnings) > 0 {
 			message, level = strings.Join(warnings, "; ")+". "+message, plugin.ToastWarn
 		}
-		p.h.ToastWithAction(level, message, plugin.ToastAction{Label: "Open or Copy Path", Run: func() { p.afterExport(target) }})
-	})
-}
-
-func (p *Plugin) afterExport(target string) {
-	items := []plugin.PickItem{
-		{Label: "Open", Detail: "in the program your system uses for " + path.Ext(target) + " files", Icon: icons.File, HasIcon: true, Data: target},
-		{Label: "Show in Folder", Detail: fullDisplay(path.Dir(target)), Icon: icons.Folder, HasIcon: true, Data: path.Dir(target)},
-		{Label: "Copy Path", Detail: fullDisplay(target), Icon: icons.Link, HasIcon: true},
-	}
-	p.h.Pick(plugin.PickOptions{
-		Title: "Exported " + path.Base(target), Placeholder: "Open or copy the path", Items: items,
-		OnAccept: func(item plugin.PickItem) {
-			opened, ok := item.Data.(string)
-			if !ok {
-				p.h.CopyText(filepath.FromSlash(target))
-				p.h.SetStatusMessage("Copied the path of " + path.Base(target))
-				return
-			}
-			p.openExternal(filepath.FromSlash(opened))
-		},
-	})
-}
-
-func (p *Plugin) openExternal(target string) {
-	open := p.h.Opener().Open
-	plugin.Async(p.h, func() (struct{}, error) { return struct{}{}, open(target) }, func(_ struct{}, err error) {
-		if err != nil {
-			p.h.Toast(plugin.ToastError, "Could not open "+fullDisplay(filepath.ToSlash(target))+": "+plugin.ErrorReason(err))
-			return
-		}
-		p.h.SetStatusMessage("Opened " + filepath.Base(target))
+		plugin.ToastExported(p.h, level, message, target)
 	})
 }
 

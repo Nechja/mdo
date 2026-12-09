@@ -162,7 +162,7 @@ func TestQA3ExternalChangeWordingForAPendingCellEdit(t *testing.T) {
 	tm.WaitFor("fx 250")
 	writeFile(t, filepath.Join(dir, "Shop.md"), strings.Replace(shop, "Milk", "Oat milk", 1))
 	tm.WaitFor("File changed on disk", slowWait)
-	tm.WaitFor("middle of an edit")
+	tm.WaitFor("not in the document yet")
 	tm.ExpectNoText("you have unsaved")
 	tm.ClickText("Keep my version")
 	tm.WaitGone("File changed on disk")

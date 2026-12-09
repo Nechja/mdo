@@ -26,6 +26,23 @@ type Options struct {
 	OnOpenTab   func()
 	OnStep      func(delta int)
 	OnOpenLine  func(line int)
+	Prose       bool
+	Before      string
+	After       string
+	Start       int
+	Actions     []Action
+}
+
+type Action struct {
+	Key   string
+	Label string
+	Run   func(c Change)
+}
+
+type Change struct {
+	Index            int
+	OldStart, OldEnd int
+	NewStart, NewEnd int
 }
 
 const (
@@ -42,6 +59,8 @@ type View struct {
 	side     bool
 	built    bool
 	builtFor bool
+	builtW   int
+	moved    bool
 	top      int
 	xoff     int
 	change   int
@@ -64,7 +83,7 @@ func New(o Options) *View {
 	}
 	switch {
 	case o.Line < 0 && len(v.m.hunks) > 0:
-		v.change = 0
+		v.change = min(max(o.Start, 0), len(v.m.hunks)-1)
 		v.reveal = true
 	case o.Line >= 0:
 		v.pending = o.Line
@@ -115,12 +134,13 @@ func (v *View) rebuild() {
 		return
 	}
 	side := v.sideActive()
-	if v.built && v.builtFor == side {
+	if v.built && v.builtFor == side && (!v.o.Prose || v.builtW == v.width) {
 		return
 	}
 	anchor := v.anchorLine()
 	onFold := v.built && v.top < len(v.rows) && v.rows[v.top].kind == fold
-	v.rows = v.m.rows(side)
+	v.builtW = v.width
+	v.rows = v.layoutRows(side)
 	v.firsts = hunkRows(v.rows, len(v.m.hunks))
 	v.built, v.builtFor, v.side = true, side, side
 	if anchor >= 0 {
@@ -129,6 +149,28 @@ func (v *View) rebuild() {
 			v.top--
 		}
 	}
+}
+
+func (v *View) digits() int {
+	return len(strconv.Itoa(max(len(v.o.Old), len(v.o.New), 1)))
+}
+
+func (v *View) gutter() int {
+	if v.o.Plain {
+		return v.digits() + 1
+	}
+	return 2*(v.digits()+1) + 2
+}
+
+func (v *View) layoutRows(side bool) []row {
+	rows := v.m.rows(side)
+	if !v.o.Prose || v.width <= 0 {
+		return rows
+	}
+	width := v.width - 1
+	half := (width - 1) / 2
+	cell := v.digits() + 1
+	return wrapRows(rows, side, width-v.gutter(), half-cell, width-half-1-cell)
 }
 
 func (v *View) anchorLine() int {
@@ -200,6 +242,7 @@ func (v *View) move(forward bool) {
 		return
 	}
 	v.change = step(v.change, v.ChangeCount(), forward)
+	v.moved = true
 	row := v.firsts[v.change]
 	if row >= 0 {
 		v.scrollTo(row - v.height/3)
@@ -257,12 +300,27 @@ func (v *View) expandFold(index int) bool {
 		return false
 	}
 	v.m.expanded[v.rows[index].fold] = true
-	v.rows = v.m.rows(v.side)
+	v.rows = v.layoutRows(v.side)
 	v.firsts = hunkRows(v.rows, len(v.m.hunks))
 	return true
 }
 
+func (v *View) Current() Change {
+	if v.m == nil || v.change < 0 || v.change >= len(v.m.hunks) {
+		return Change{Index: -1}
+	}
+	h := v.m.hunks[v.change]
+	return Change{Index: v.change, OldStart: h.OldStart, OldEnd: h.OldStart + h.OldCount, NewStart: h.NewStart, NewEnd: h.NewStart + h.NewCount}
+}
+
 func (v *View) HandleKey(e plugin.KeyEvent) bool {
+	for _, a := range v.o.Actions {
+		if a.Key == e.Key && a.Run != nil {
+			v.rebuild()
+			a.Run(v.Current())
+			return true
+		}
+	}
 	page := max(1, v.height-1)
 	switch e.Key {
 	case "o":
@@ -286,7 +344,9 @@ func (v *View) HandleKey(e plugin.KeyEvent) bool {
 	case "left":
 		v.xoff = max(0, v.xoff-hScrollStep)
 	case "right":
-		v.xoff += hScrollStep
+		if !v.o.Prose {
+			v.xoff += hScrollStep
+		}
 	case "n", "alt+down", "f7":
 		v.move(true)
 	case "p", "alt+up", "shift+f7":
@@ -331,7 +391,7 @@ type palette struct {
 	header, headerMuted    draw.Style
 }
 
-func styles(c draw.Canvas) palette {
+func styles(c draw.Canvas, prose bool) palette {
 	base := c.Style(theme.EditorBG)
 	text := c.StyleOn(theme.Text, theme.EditorBG)
 	bg := base.BG
@@ -357,12 +417,16 @@ func styles(c draw.Canvas) palette {
 	p.ins = text.WithBG(bg.Mix(insFG, 0.18))
 	p.delWord = text.WithBG(bg.Mix(delFG, 0.42))
 	p.insWord = text.WithBG(bg.Mix(insFG, 0.42))
+	if prose {
+		p.delWord = text.WithBG(bg.Mix(delFG, 0.55)).With(draw.Strike)
+		p.insWord = text.WithBG(bg.Mix(insFG, 0.55)).With(draw.Bold)
+	}
 	return p
 }
 
 func (v *View) Draw(c draw.Canvas, focused bool) {
 	w, h := c.Size()
-	pal := styles(c)
+	pal := styles(c, v.o.Prose)
 	c.Clear(pal.base)
 	if w < 4 || h < 2 {
 		return
@@ -395,7 +459,7 @@ func (v *View) Draw(c draw.Canvas, focused bool) {
 	if bar.Needed() {
 		width--
 	}
-	digits := len(strconv.Itoa(max(len(v.o.Old), len(v.o.New), 1)))
+	digits := v.digits()
 	for y := 0; y < v.height && v.top+y < len(v.rows); y++ {
 		r := v.rows[v.top+y]
 		if v.side {
@@ -415,7 +479,40 @@ type hint struct {
 	rank int
 }
 
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
+}
+
+func (v *View) proseHints() []hint {
+	var out []hint
+	switch n := v.ChangeCount(); {
+	case n == 0:
+		out = append(out, hint{"no changes", 0})
+	case v.moved:
+		out = append(out, hint{"change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n), 0}, hint{"n/p next/prev", 2})
+	default:
+		out = append(out, hint{plural(n, "change"), 0}, hint{"n/p next/prev", 2})
+	}
+	for _, a := range v.o.Actions {
+		if a.Label != "" {
+			out = append(out, hint{a.Key + " " + a.Label, 4})
+		}
+	}
+	mode := "side by side"
+	if v.sideActive() {
+		mode = "inline"
+	}
+	out = append(out, hint{"t " + mode, 3})
+	return append(out, hint{"Esc close", 1})
+}
+
 func (v *View) hints() []hint {
+	if v.o.Prose {
+		return v.proseHints()
+	}
 	var out []hint
 	if n := v.ChangeCount(); n > 0 {
 		status := "change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n)
@@ -453,10 +550,15 @@ func (v *View) hints() []hint {
 	if v.o.OnOpenTab != nil {
 		out = append(out, hint{"o open as tab", 4})
 	}
+	for _, a := range v.o.Actions {
+		if a.Label != "" {
+			out = append(out, hint{a.Key + " " + a.Label, 4})
+		}
+	}
 	return append(out, hint{"Esc close", 1})
 }
 
-func fitHints(hints []hint, budget int) string {
+func fitHints(hints []hint, budget int, sep string) string {
 	keep := make([]bool, len(hints))
 	used := 0
 	for rank := 0; rank <= 7; rank++ {
@@ -466,7 +568,7 @@ func fitHints(hints []hint, budget int) string {
 			}
 			need := draw.TextWidth(h.text)
 			if used > 0 {
-				need += 2
+				need += draw.TextWidth(sep)
 			}
 			if used+need > budget {
 				if rank == 0 {
@@ -481,7 +583,7 @@ func fitHints(hints []hint, budget int) string {
 	for i, h := range hints {
 		if keep[i] {
 			if text != "" {
-				text += "  "
+				text += sep
 			}
 			text += h.text
 		}
@@ -493,10 +595,17 @@ func (v *View) drawHeader(c draw.Canvas, pal palette) {
 	w := c.Width()
 	bg := c.Style(theme.Dialog)
 	c.Clear(bg)
-	title := min(draw.TextWidth(v.o.Title), max(w/3, 20))
-	right := fitHints(v.hints(), w-title-4)
+	name, sep := v.o.Title, "  "
+	if v.o.Prose {
+		sep = " · "
+	}
+	if v.o.Before != "" || v.o.After != "" {
+		name += " · " + v.o.Before + " → " + v.o.After
+	}
+	title := min(draw.TextWidth(name), max(w/3, 20))
+	right := fitHints(v.hints(), w-title-4, sep)
 	rw := draw.TextWidth(right)
-	c.TextTruncated(1, 0, max(0, w-rw-3), v.o.Title, pal.header)
+	c.TextTruncated(1, 0, max(0, w-rw-3), name, pal.header)
 	if right != "" {
 		c.TextRight(w-1, 0, right, pal.headerMuted)
 	}
@@ -532,14 +641,16 @@ func (v *View) drawInline(c draw.Canvas, y, width, digits int, r row, pal palett
 	}
 	x += digits + 1
 	if !v.o.Plain {
-		c.Text(x, y, sign, pal.sign.WithBG(line.BG))
+		if !r.cont {
+			c.Text(x, y, sign, pal.sign.WithBG(line.BG))
+		}
 		x += 2
 	}
 	code := codeAt(v.curCode, r.newNo)
 	if r.kind == deleted {
 		code = codeAt(v.oldCode, r.oldNo)
 	}
-	v.drawText(c, x, y, width-x, r.text, r.spans, code, line, word)
+	v.drawText(c, x, y, width-x, r.text, r.from, r.to, r.spans, code, line, word)
 }
 
 func (v *View) drawSide(c draw.Canvas, y, width, digits int, r row, pal palette) {
@@ -568,7 +679,7 @@ func (v *View) drawCell(c draw.Canvas, x, y, width, digits int, cl cell, pal pal
 	if cl.kind == deleted {
 		code = codeAt(v.oldCode, cl.no)
 	}
-	v.drawText(c, x+off, y, width-off, cl.text, cl.spans, code, line, word)
+	v.drawText(c, x+off, y, width-off, cl.text, cl.from, cl.to, cl.spans, code, line, word)
 }
 
 func (v *View) drawFold(c draw.Canvas, x, y, width int, r row, pal palette) {
@@ -577,16 +688,21 @@ func (v *View) drawFold(c draw.Canvas, x, y, width int, r row, pal palette) {
 	c.TextTruncated(x+2, y, width-3, label, pal.foldSt)
 }
 
-func (v *View) drawText(c draw.Canvas, x, y, width int, text string, spans []gitstate.Span, code []markdown.Span, line, word draw.Style) {
+func (v *View) drawText(c draw.Canvas, x, y, width int, text string, from, to int, spans []gitstate.Span, code []markdown.Span, line, word draw.Style) {
 	if width <= 0 {
 		return
 	}
-	for _, p := range layoutText(text, v.xoff, width) {
+	xoff := v.xoff
+	if to > 0 {
+		text, xoff = text[from:to], 0
+	}
+	for _, p := range layoutText(text, xoff, width) {
+		at := from + p.start
 		st := line
-		if inSpans(spans, p.start) {
+		if inSpans(spans, at) {
 			st = word
 		}
-		if fg, ok := codeColor(c, code, p.start); ok {
+		if fg, ok := codeColor(c, code, at); ok {
 			st = st.WithFG(fg)
 		}
 		c.Set(x+p.col, y, p.text, p.width, st)

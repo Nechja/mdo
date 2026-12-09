@@ -66,6 +66,7 @@ type Model struct {
 	theme        *theme.Theme
 	preview      *theme.Theme
 	previewOwner string
+	diffInline   bool
 	icons        icons.Set
 	session      settings.Session
 

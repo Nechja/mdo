@@ -177,6 +177,7 @@ func TestPaletteMouseClickOutsideClosesAndClickRuns(t *testing.T) {
 	tm.Press("f1")
 	paletteOpen(tm)
 	tm.Type("sidebar")
+	tm.WaitFor("⌕ sidebar")
 	scr := tm.WaitFor("View: Sidebar")
 	x, y, _ := scr.Find("View: Sidebar")
 	tm.Click(x+30, y)

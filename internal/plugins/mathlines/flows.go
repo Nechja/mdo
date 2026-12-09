@@ -14,6 +14,9 @@ import (
 const defaultSheetSize = "4x5"
 
 func (p *Plugin) openAt(d plugin.Document, line int) {
+	if p.hinted.set && p.hinted.doc == d.ID() {
+		p.h.SetStatusMessage("")
+	}
 	p.fail("Mathlines", p.h.OpenView(d, viewID, line))
 }
 

@@ -96,7 +96,6 @@ var crashCases = []crashCase{
 		after: func(t *testing.T, tm *rig.Term) {
 			tm.Press("alt+o")
 			tm.WaitFor(menuCorner)
-			tm.WaitFor("Slides  ")
 			tm.ExpectNoText("Strikethrough")
 			tm.Press("esc")
 			tm.WaitGone(menuCorner)

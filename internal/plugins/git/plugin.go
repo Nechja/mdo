@@ -60,6 +60,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerStatus()
 	p.registerBackup()
 	p.registerPatchDocs()
+	p.registerVersions()
 	h.AddDecorator(p.decorate)
 	h.AddDocumentListener(p.documentEvent)
 	h.AddCursorListener(p.cursorMoved)

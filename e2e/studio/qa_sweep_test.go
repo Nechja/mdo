@@ -151,7 +151,7 @@ func (r *qaSweepRun) differBG(surface, what string, s *rig.Screen, x1, y1, x2, y
 func (r *qaSweepRun) tour() {
 	t, tm := r.t, r.tm
 	cols, rows := tm.Screen().Size()
-	tm.WaitFor("Spelling: 3")
+	tm.WaitFor("Spelling: 2")
 	tm.WaitFor("# Heading one")
 	s := r.shot("write", nil)
 	if r.colour {

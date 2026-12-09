@@ -170,7 +170,7 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 			joined := strings.Join(warnings, "; ")
 			message, level = strings.ToUpper(joined[:1])+joined[1:]+". "+message, plugin.ToastWarn
 		}
-		p.h.ToastWithAction(level, message, plugin.ToastAction{Label: "Copy Path", Run: func() { p.h.CopyText(filepath.FromSlash(target)) }})
+		plugin.ToastExported(p.h, level, message, target)
 	})
 }
 

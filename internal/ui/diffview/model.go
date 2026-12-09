@@ -19,10 +19,11 @@ const (
 )
 
 type cell struct {
-	kind  kind
-	no    int
-	text  string
-	spans []gitstate.Span
+	kind     kind
+	no       int
+	text     string
+	spans    []gitstate.Span
+	from, to int
 }
 
 type row struct {
@@ -34,6 +35,8 @@ type row struct {
 	hunk         int
 	fold         int
 	folded       int
+	from, to     int
+	cont         bool
 }
 
 type block struct {
@@ -225,6 +228,102 @@ type piece struct {
 	width int
 	start int
 	end   int
+}
+
+func wrapRanges(text string, width int) [][2]int {
+	if width < 1 {
+		return nil
+	}
+	var out [][2]int
+	start, col, brk, brkCol := 0, 0, -1, 0
+	buffer.EachCluster(text, func(s, e, w int) bool {
+		if text[s:e] == "\t" {
+			w = tabWidth - col%tabWidth
+		}
+		if col+w > width && s > start && text[s:e] != " " {
+			cut := s
+			if brk > start {
+				cut, col = brk, col-brkCol
+			} else {
+				col = 0
+			}
+			out = append(out, [2]int{start, cut})
+			start, brk = cut, -1
+		}
+		col += w
+		if text[s:e] == " " {
+			brk, brkCol = e, col
+		}
+		return true
+	})
+	if out == nil {
+		return nil
+	}
+	return append(out, [2]int{start, len(text)})
+}
+
+func wrapRows(rows []row, side bool, inline, left, right int) []row {
+	var out []row
+	for _, r := range rows {
+		if r.kind == fold {
+			out = append(out, r)
+			continue
+		}
+		if !side {
+			parts := wrapRanges(r.text, inline)
+			if parts == nil {
+				out = append(out, r)
+				continue
+			}
+			for i, rg := range parts {
+				nr := r
+				nr.from, nr.to = rg[0], rg[1]
+				if i > 0 {
+					nr.oldNo, nr.newNo, nr.cont = 0, 0, true
+				}
+				out = append(out, nr)
+			}
+			continue
+		}
+		lp, rp := wrapCell(r.left, left), wrapCell(r.right, right)
+		n := max(len(lp), len(rp), 1)
+		if n == 1 {
+			out = append(out, r)
+			continue
+		}
+		for i := range n {
+			nr := r
+			nr.left, nr.right = partOf(r.left, lp, i), partOf(r.right, rp, i)
+			if i > 0 {
+				nr.oldNo, nr.newNo, nr.cont = 0, 0, true
+			}
+			out = append(out, nr)
+		}
+	}
+	return out
+}
+
+func wrapCell(c cell, width int) [][2]int {
+	if c.kind == filler {
+		return nil
+	}
+	return wrapRanges(c.text, width)
+}
+
+func partOf(c cell, parts [][2]int, i int) cell {
+	switch {
+	case c.kind == filler:
+		return c
+	case parts == nil && i == 0:
+		return c
+	case i < len(parts):
+		c.from, c.to = parts[i][0], parts[i][1]
+		if i > 0 {
+			c.no = 0
+		}
+		return c
+	}
+	return cell{kind: c.kind}
 }
 
 func layoutText(text string, xoff, width int) []piece {

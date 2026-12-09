@@ -223,7 +223,12 @@ func TestUJSlideExportGoesToTheExportsFolderLikeDocuments(t *testing.T) {
 	tm := startOps(t, launch{cols: 120, rows: 36})
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("Exported 3 slides to exports/ops.html")
-	tm.WaitFor("Copy Path")
+	tm.WaitFor("Open or Copy Path")
+	runPalette(tm, "Run Notification Action", "Run Notification Action")
+	tm.WaitFor("Exported ops.html")
+	tm.WaitFor("Show in Folder")
+	tm.Press("esc")
+	tm.WaitGone("Show in Folder")
 	if out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "ops.html")); !strings.Contains(out, "<section") {
 		t.Fatal("the slides are not in exports/ops.html")
 	}

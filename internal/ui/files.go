@@ -408,11 +408,19 @@ func (m *Model) tabPosition(t *tab) int {
 }
 
 func (m *Model) confirmUnsaved(t *tab, proceed, cancelled, answered func()) {
+	buttons := []plugin.Button{{Label: "Save", Default: true}, {Label: "Don't Save", Danger: true}, {Label: "Cancel"}}
+	if !t.doc.Untitled() {
+		buttons = append(buttons, plugin.Button{Label: viewChangesLabel})
+	}
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "Unsaved changes",
 		Message: "Save changes to " + t.doc.Name() + "?",
-		Buttons: []plugin.Button{{Label: "Save", Default: true}, {Label: "Don't Save", Danger: true}, {Label: "Cancel"}},
+		Buttons: buttons,
 		OnChoice: func(index int) {
+			if index == 3 {
+				m.compareWithDisk(t.doc, "Saved", "Now", func() { m.confirmUnsaved(t, proceed, cancelled, answered) })
+				return
+			}
 			if answered != nil {
 				answered()
 			}
@@ -722,10 +730,16 @@ func (m *Model) promptExternalChange(d *app.Document) {
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "File changed on disk",
 		Message: m.externalChangeMessage(d),
-		Buttons: []plugin.Button{{Label: "Reload from disk", Danger: true}, {Label: "Save As…"}, {Label: "Keep my version", Default: true}},
+		Buttons: []plugin.Button{{Label: "Reload from disk", Danger: true}, {Label: "Save As…"}, {Label: "Keep my version", Default: true}, {Label: viewChangesLabel}},
 		OnChoice: func(index int) {
 			delete(m.externalPrompts, d.ID())
 			switch index {
+			case 3:
+				m.externalPrompts[d.ID()] = true
+				m.compareWithDisk(d, "On disk", "Yours", func() {
+					delete(m.externalPrompts, d.ID())
+					m.promptExternalChange(d)
+				})
 			case 0:
 				if err := m.workspace.Reload(d); err != nil {
 					m.toast(plugin.ToastError, "Could not reload "+d.Name()+": "+m.pathProblem(err, d.Name()))

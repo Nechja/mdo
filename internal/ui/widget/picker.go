@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -217,12 +218,18 @@ func (p *Picker) rankedRows(query string) []Row {
 	results := fuzzy.RankFunc(query, len(p.items), func(i int) string { return filterTextOf(p.items[i]) }, 0)
 	terms := strings.Fields(strings.ToLower(query))
 	for i := range results {
-		results[i].Score += p.items[results[i].Index].Boost + wordBonus(terms, results[i].Text)
+		item := p.items[results[i].Index]
+		results[i].Score += item.Boost + wordBonus(terms, results[i].Text)
+		if exactLabel(query, item.Label) {
+			results[i].Score += exactLabelBonus
+		}
 		if p.opts.Bonus != nil {
-			results[i].Score += p.opts.Bonus(query, p.items[results[i].Index])
+			results[i].Score += p.opts.Bonus(query, item)
 		}
 	}
-	slices.SortStableFunc(results, func(a, b fuzzy.Result) int { return b.Score - a.Score })
+	slices.SortStableFunc(results, func(a, b fuzzy.Result) int {
+		return cmp.Or(b.Score-a.Score, len(p.items[a.Index].Label)-len(p.items[b.Index].Label))
+	})
 	rows := make([]Row, 0, len(results))
 	for _, result := range results {
 		item := p.items[result.Index]
@@ -413,7 +420,17 @@ func (p *Picker) drawPreview(c draw.Canvas, surface draw.Style) {
 	}
 }
 
+func exactLabel(query, label string) bool {
+	query = strings.TrimSpace(query)
+	if strings.EqualFold(query, label) {
+		return true
+	}
+	_, title, found := strings.Cut(label, ": ")
+	return found && strings.EqualFold(query, title)
+}
+
 const (
+	exactLabelBonus = 1 << 10
 	wholeWordBonus  = 32
 	wordPrefixBonus = 16
 	earlyWordBonus  = 32

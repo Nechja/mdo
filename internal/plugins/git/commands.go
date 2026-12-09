@@ -89,7 +89,7 @@ func (p *Plugin) registerCommands() {
 	h.AddCommand(plugin.Command{ID: "git.open-changes", Title: "Open Changes", Category: category, Keywords: []string{"diff", "compare"}, Run: func() { p.openActiveDiff(false) }})
 	h.AddCommand(plugin.Command{ID: "git.compare-branch", Title: "Compare with Branch…", Category: category, Keywords: []string{"review", "compare", "diff", "branch", "pr", "changes"}, Run: p.compareCommand})
 	h.AddCommand(plugin.Command{ID: "git.close-compare", Title: "Close Branch Comparison", Category: category, Keywords: []string{"compare", "review"}, Enabled: p.comparing, Run: p.closeCompare})
-	h.AddCommand(plugin.Command{ID: "git.open-changes-tab", Title: "Open Changes in Tab", Category: category, Keywords: []string{"diff", "compare"}, Run: p.openActiveDiffTab})
+	h.AddCommand(plugin.Command{ID: "git.open-changes-tab", Title: "Open Changes in Tab", Category: category, Run: p.openActiveDiffTab})
 	p.command("git.open-staged", "Open Staged Changes", func() { p.openActiveDiff(true) })
 	p.command("git.open-head", "Open File at HEAD", p.openActiveAtHead)
 	p.command("git.branches", "Switch Branch…", p.branchPicker)

@@ -9,7 +9,7 @@ import (
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/plugin"
-	"mdoffice/internal/plugins/git/diffview"
+	"mdoffice/internal/ui/diffview"
 )
 
 type diffRequest struct {
