@@ -5,13 +5,17 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"mdoffice/internal/core/imagecell"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
 )
 
-const maxPictureBytes = 16 << 20
+const (
+	maxPictureBytes = 16 << 20
+	picturesLimit   = 256
+)
 
 func documentDir(d plugin.Document) string {
 	if d.Untitled() || d.Path() == "" {
@@ -43,6 +47,20 @@ func (p *Plugin) picturePath(dir, source string) string {
 	return filepath.Join(dir, filepath.FromSlash(source))
 }
 
+type pictureState struct {
+	modified time.Time
+	size     int64
+	pending  bool
+	problem  string
+	width    int
+	height   int
+}
+
+type pictureLoaded struct {
+	problem       string
+	width, height int
+}
+
 func (p *Plugin) picture(dir, source string) slide.Picture {
 	if remote(source) {
 		return slide.Picture{Problem: "web image, shown in HTML export"}
@@ -58,15 +76,44 @@ func (p *Plugin) picture(dir, source string) slide.Picture {
 	if info.Size() > maxPictureBytes {
 		return slide.Picture{Problem: "too large to show here"}
 	}
-	img, err := imagecell.Load(p.h.FS(), target)
-	switch {
-	case errors.Is(err, imagecell.ErrTooLarge):
-		return slide.Picture{Problem: "too large to show here"}
-	case err != nil:
-		return slide.Picture{Problem: "not a readable picture"}
+	st := p.pictureStates[target]
+	if st != nil && !st.pending && st.modified.Equal(info.ModTime()) && st.size == info.Size() {
+		if st.problem != "" {
+			return slide.Picture{Width: st.width, Height: st.height, Problem: st.problem}
+		}
+		if im, ok := imagecell.Peek(target); ok {
+			return slide.Picture{Image: im, Width: st.width, Height: st.height}
+		}
 	}
-	width, height := img.SourceSize()
-	return slide.Picture{Image: img, Width: width, Height: height}
+	if st == nil || !st.pending {
+		p.loadPicture(target, info.ModTime(), info.Size())
+	}
+	return slide.Picture{Problem: "loading"}
+}
+
+func (p *Plugin) loadPicture(target string, modified time.Time, size int64) {
+	if len(p.pictureStates) >= picturesLimit {
+		clear(p.pictureStates)
+	}
+	st := &pictureState{modified: modified, size: size, pending: true}
+	p.pictureStates[target] = st
+	src := p.h.FS()
+	p.h.Go(func() any {
+		im, err := imagecell.Load(src, target)
+		switch {
+		case errors.Is(err, imagecell.ErrTooLarge):
+			return pictureLoaded{problem: "too large to show here"}
+		case err != nil:
+			return pictureLoaded{problem: "not a readable picture"}
+		}
+		w, h := im.SourceSize()
+		return pictureLoaded{width: w, height: h}
+	}, func(result any) {
+		r := result.(pictureLoaded)
+		st.pending, st.problem, st.width, st.height = false, r.problem, r.width, r.height
+		p.pictureEpoch++
+		p.h.Redraw()
+	})
 }
 
 var pictureFormats = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true}

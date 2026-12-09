@@ -104,8 +104,8 @@ func (v *diagramView) diagram() *graph.Diagram { return v.pic.diagram }
 func (v *diagramView) nodes() []*graph.Node { return v.pic.diagram.Nodes }
 
 func (v *diagramView) editable() bool {
-	k := v.diagram().Kind
-	return k == graph.Flowchart || k == graph.State
+	d := v.diagram()
+	return (d.Kind == graph.Flowchart || d.Kind == graph.State) && !d.TooLarge()
 }
 
 func (v *diagramView) pruneSelection() {
@@ -131,6 +131,10 @@ func (v *diagramView) pruneSelection() {
 }
 
 func (v *diagramView) change(action string, op func(body []string) []string) bool {
+	if v.diagram().TooLarge() {
+		v.say("This diagram is too large to edit here: %s goes back to Write", v.p.h.CommandKeys(editCommand))
+		return false
+	}
 	if !v.editable() {
 		v.say("%s diagrams are edited as text: %s goes back to Write", kindTitle(v.diagram().Kind), v.p.h.CommandKeys(editCommand))
 		return false

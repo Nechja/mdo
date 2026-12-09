@@ -33,13 +33,24 @@ func parseGitignore(text string) []gitignoreRule {
 		if line == "" {
 			continue
 		}
-		r.pattern = strings.Split(line, "/")
+		r.pattern = collapseDoubleStars(strings.Split(line, "/"))
 		if !anchored {
 			r.pattern = []string{"**", line}
 		}
 		rules = append(rules, r)
 	}
 	return rules
+}
+
+func collapseDoubleStars(segments []string) []string {
+	out := segments[:0]
+	for i, s := range segments {
+		if s == "**" && i > 0 && segments[i-1] == "**" {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 type gitignores struct {

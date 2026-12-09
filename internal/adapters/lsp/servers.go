@@ -68,5 +68,9 @@ func (s *Servers) Find(language string) (code.ServerSpec, bool) {
 }
 
 func (s *Servers) Start(ctx context.Context, spec code.ServerSpec, root string, events code.ServerEvents) (code.LanguageServer, error) {
-	return start(ctx, spec, root, events, s.readFile)
+	c, err := start(ctx, spec, root, events, s.readFile)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }

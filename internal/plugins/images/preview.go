@@ -120,15 +120,17 @@ func pictureColumns(width, percent int) int {
 }
 
 func (p *Plugin) pictureBlock(r ref, l *load) plugin.Block {
-	im := l.image
-	title := p.h.RelPath(l.path) + " " + p.dot() + " " + p.dimensions(im)
 	cells := &cellCache{}
 	return plugin.Block{
 		Rows: func(width int) int {
-			_, h := im.Fit(pictureColumns(width, r.percent), maxPreviewRows)
+			_, h := imagecell.Fit(l.picture.w, l.picture.h, pictureColumns(width, r.percent), maxPreviewRows)
 			return h
 		},
 		Draw: func(c draw.Canvas, firstRow int) {
+			im := p.imageOf(l)
+			if im == nil {
+				return
+			}
 			w, _ := c.Size()
 			if caps := p.h.Graphics(); caps.Kitty || caps.Sixel {
 				p.drawGraphic(c, im, pictureColumns(w, r.percent), firstRow, caps)
@@ -143,7 +145,7 @@ func (p *Plugin) pictureBlock(r ref, l *load) plugin.Block {
 		},
 		Mouse: func(e plugin.MouseEvent, row int) bool {
 			if e.Action == draw.MousePress && e.Button == draw.ButtonLeft && e.Clicks == 2 {
-				p.view(im, title)
+				p.viewLoad(l)
 				return true
 			}
 			return false
@@ -178,23 +180,26 @@ func (p *Plugin) png(id uint32, im *imagecell.Image, pw, ph int, bg color.RGBA) 
 	if data, ok := p.pngs[id]; ok {
 		return data
 	}
-	if len(p.pngs) >= maxCachedPNGs {
-		clear(p.pngs)
-	}
 	data := im.PNG(pw, ph, bg)
+	if len(p.pngs) >= maxCachedPNGs || p.pngBytes+len(data) > maxCachedBytes {
+		clear(p.pngs)
+		p.pngBytes = 0
+	}
 	p.pngs[id] = data
+	p.pngBytes += len(data)
 	return data
 }
 
 type cellCache struct {
+	image      *imagecell.Image
 	cols, rows int
 	bg         color.RGBA
 	cells      [][]imagecell.Cell
 }
 
 func (c *cellCache) get(im *imagecell.Image, cols, rows int, bg color.RGBA) [][]imagecell.Cell {
-	if c.cells == nil || c.cols != cols || c.rows != rows || c.bg != bg {
-		c.cols, c.rows, c.bg = cols, rows, bg
+	if c.cells == nil || c.image != im || c.cols != cols || c.rows != rows || c.bg != bg {
+		c.image, c.cols, c.rows, c.bg = im, cols, rows, bg
 		c.cells = im.Cells(cols, rows, imagecell.ModeTrueColor, bg)
 	}
 	return c.cells
@@ -247,16 +252,15 @@ func (p *Plugin) dot() string {
 }
 
 func (p *Plugin) describe(l *load) string {
-	return filepath.Base(l.path) + " " + p.dimensions(l.image)
+	return filepath.Base(l.path) + " " + p.dimensions(l.picture)
 }
 
-func (p *Plugin) dimensions(im *imagecell.Image) string {
-	w, h := im.SourceSize()
+func (p *Plugin) dimensions(pic picture) string {
 	times := "×"
 	if p.ascii() {
 		times = "x"
 	}
-	return fmt.Sprintf("%d%s%d %s", w, times, h, im.Format())
+	return fmt.Sprintf("%d%s%d %s", pic.srcW, times, pic.srcH, pic.format)
 }
 
 func problem(r ref, err error) string {

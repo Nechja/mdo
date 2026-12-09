@@ -247,10 +247,32 @@ func cloneLayers(layers [][]int) [][]int {
 	return out
 }
 
+const orderWork = 6000000
+
+func (L *layered) crossingWork() int {
+	work := 0
+	for l := 0; l+1 < len(L.layers); l++ {
+		segs := 0
+		for _, u := range L.layers[l] {
+			segs += len(L.nodes[u].down)
+		}
+		work += segs * segs / 2
+	}
+	return max(work, 1)
+}
+
 func (L *layered) order() {
+	sweeps := min(24, orderWork/L.crossingWork()-1)
+	if sweeps < 1 {
+		pos := L.positions()
+		for l := 1; l < len(L.layers); l++ {
+			L.sortLayer(l, pos, true)
+		}
+		return
+	}
 	best := cloneLayers(L.layers)
 	bestCount := L.crossings()
-	for iter := 0; iter < 24 && bestCount > 0; iter++ {
+	for iter := 0; iter < sweeps && bestCount > 0; iter++ {
 		down := iter%2 == 0
 		pos := L.positions()
 		if down {

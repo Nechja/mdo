@@ -17,9 +17,33 @@ const (
 )
 
 type searchJob struct {
-	seq     int64
-	stop    atomic.Bool
-	started time.Time
+	seq      int64
+	stop     atomic.Bool
+	started  time.Time
+	next     int
+	held     map[int]searchBatch
+	finished bool
+	limited  bool
+}
+
+func (j *searchJob) arrive(b searchBatch) []searchBatch {
+	if j.held == nil {
+		j.held = map[int]searchBatch{}
+	}
+	j.held[b.n] = b
+	var ready []searchBatch
+	for {
+		next, ok := j.held[j.next]
+		if !ok {
+			return ready
+		}
+		delete(j.held, j.next)
+		j.next++
+		ready = append(ready, next)
+		if next.last {
+			j.finished, j.limited = true, next.limited
+		}
+	}
 }
 
 type navState struct {
@@ -118,19 +142,22 @@ func (p *Plugin) searchNow() {
 }
 
 type searchBatch struct {
-	groups []fileGroup
-	files  int
+	groups  []fileGroup
+	n       int
+	last    bool
+	limited bool
 }
 
 func (p *Plugin) scanFiles(job *searchJob, m *cc.Matcher, files []string, buffers map[string][]string, readFile func(string) ([]byte, error), contextLines int) {
 	var batch searchBatch
 	last := time.Now()
-	hits := 0
+	hits, sent := 0, 0
 	flush := func(done bool) {
 		b := batch
+		b.n, b.last, b.limited = sent, done, hits >= searchHitLimit
+		sent++
 		batch = searchBatch{}
-		limited := hits >= searchHitLimit
-		p.h.Post(func() { p.acceptSearch(job, b, done, limited) })
+		p.h.Post(func() { p.acceptSearch(job, b) })
 		last = time.Now()
 	}
 	for _, file := range files {
@@ -176,13 +203,15 @@ func groupOf(file string, hits []cc.Hit) fileGroup {
 	return g
 }
 
-func (p *Plugin) acceptSearch(job *searchJob, b searchBatch, done, limited bool) {
+func (p *Plugin) acceptSearch(job *searchJob, b searchBatch) {
 	r := p.results
 	if p.nav.job != job || r.mode != modeSearch {
 		return
 	}
-	for _, g := range b.groups {
-		r.list.add(g)
+	for _, ready := range job.arrive(b) {
+		for _, g := range ready.groups {
+			r.list.add(g)
+		}
 	}
 	if r.list.selected < 0 && r.list.total > 0 {
 		r.list.selected = r.list.firstHit()
@@ -191,10 +220,10 @@ func (p *Plugin) acceptSearch(job *searchJob, b searchBatch, done, limited bool)
 	if r.list.total == 0 {
 		r.status = "No results"
 	}
-	if done {
+	if job.finished {
 		r.running = false
 		p.nav.job = nil
-		if limited {
+		if job.limited {
 			r.status += " · stopped at " + itoa(searchHitLimit) + "; refine the search"
 		}
 		if p.index.truncated {

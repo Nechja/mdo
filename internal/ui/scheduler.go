@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -83,11 +84,47 @@ func (m *Model) finishAsync(msg asyncMsg) {
 }
 
 func (m *Model) post(fn func()) {
-	if m.program != nil {
-		go m.program.Send(postMsg{fn: fn})
+	q := &m.posts
+	q.mu.Lock()
+	q.fns = append(q.fns, fn)
+	start := !q.sending
+	q.sending = true
+	q.mu.Unlock()
+	if !start {
 		return
 	}
-	m.queue(func() tea.Msg { return postMsg{fn: fn} })
+	if m.program != nil {
+		go m.sendPosts()
+		return
+	}
+	m.queue(func() tea.Msg { return q.take(true) })
+}
+
+func (m *Model) sendPosts() {
+	for {
+		msg := m.posts.take(false)
+		if len(msg.fns) == 0 {
+			return
+		}
+		m.program.Send(msg)
+	}
+}
+
+type postQueue struct {
+	mu      sync.Mutex
+	fns     []func()
+	sending bool
+}
+
+func (q *postQueue) take(last bool) postMsg {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	fns := q.fns
+	q.fns = nil
+	if last || len(fns) == 0 {
+		q.sending = false
+	}
+	return postMsg{fns: fns}
 }
 
 func (m *Model) runTeaCommand(owner string, cmd tea.Cmd, done func(tea.Msg)) {

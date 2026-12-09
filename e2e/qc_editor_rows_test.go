@@ -398,3 +398,11 @@ func TestPluginsSeeTheColourDepthActuallyRendered(t *testing.T) {
 		})
 	}
 }
+
+func TestPluginPostsRunInTheOrderTheyWereMade(t *testing.T) {
+	t.Parallel()
+	tm := pluginDecorated(t, launch{})
+	pluginRun(tm, "testplugin.post-order")
+	tm.WaitFor("500 posts arrived in order: true")
+	quit(t, tm)
+}

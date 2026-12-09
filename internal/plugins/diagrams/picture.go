@@ -2,16 +2,14 @@ package diagrams
 
 import (
 	"hash/fnv"
+	"slices"
 
 	"mdoffice/internal/core/diagram"
 	"mdoffice/internal/core/diagram/graph"
 	"mdoffice/internal/core/diagram/render"
 )
 
-const (
-	rememberedPictures = 64
-	asyncLines         = 60
-)
+const rememberedPictures = 64
 
 type picture struct {
 	diagram *graph.Diagram
@@ -46,8 +44,16 @@ func (c *pictureCache) get(body []string, ascii bool) *picture {
 }
 
 type staleKey struct {
-	doc, start    int
-	width, height int
+	doc, start int
+	fitted     bool
+}
+
+func (p *Plugin) pruneStale(doc int, starts []int) {
+	for key := range p.stale {
+		if key.doc == doc && !slices.Contains(starts, key.start) {
+			delete(p.stale, key)
+		}
+	}
 }
 
 type preview struct {
@@ -60,12 +66,12 @@ func (p *Plugin) previewFor(doc, start int, body []string, width, height int) (p
 	fullKey, fitKey := pictureKey{hash, ascii, 0, 0}, pictureKey{hash, ascii, width, height}
 	full, haveFull := p.pictures.lookup(fullKey)
 	fitted, haveFit := p.pictures.lookup(fitKey)
-	stale := staleKey{doc, start, width, height}
+	stale := staleKey{doc, start, width > 0 || height > 0}
 	if haveFull && haveFit {
 		p.stale[stale] = preview{full, fitted}
 		return preview{full, fitted}, true
 	}
-	if len(body) < asyncLines {
+	if diagram.Cheap(body) {
 		full, fitted = p.pictures.get(body, ascii), p.pictures.fitted(body, ascii, width, height)
 		p.stale[stale] = preview{full, fitted}
 		return preview{full, fitted}, true

@@ -33,7 +33,9 @@ func (p *Plugin) pull() {
 }
 
 func (p *Plugin) pullRepo(r *repoState, quiet bool) {
-	p.saveRepoDocs(r)
+	if !quiet {
+		p.saveRepoDocs(r)
+	}
 	repo := r.repo
 	r.run("Pulling…", remoteTimeout, func(ctx context.Context) error { return repo.Pull(ctx) }, func(err error) {
 		if gitcli.KindOf(err) == gitstate.FailNoUpstream {
@@ -142,9 +144,15 @@ func (p *Plugin) quitting(done func()) {
 	p.saveRepoDocs(r)
 	repo, now := r.repo, p.now()
 	p.h.Go(func() any {
-		ctx, cancel := context.WithTimeout(context.Background(), quitDeadline)
-		defer cancel()
-		_ = commitVault(ctx, repo, now)
+		finished := make(chan struct{})
+		go func() {
+			defer close(finished)
+			_ = commitVault(context.Background(), repo, now)
+		}()
+		select {
+		case <-finished:
+		case <-time.After(quitDeadline):
+		}
 		return nil
 	}, func(any) { done() })
 }
@@ -216,7 +224,9 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		}
 		return
 	}
-	p.saveRepoDocs(r)
+	if !quiet {
+		p.saveRepoDocs(r)
+	}
 	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
 	r.run("Committing vault…", localTimeout, func(ctx context.Context) error {
 		return commitVault(ctx, repo, now)

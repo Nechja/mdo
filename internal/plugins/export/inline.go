@@ -383,7 +383,8 @@ func (p *parser) link(rest string, image bool, b *spanBuilder) int {
 	label := rest[1:labelEnd]
 	consumed := labelEnd + 1 + destEnd + 1
 	if image {
-		b.add(span{kind: spanImage, text: plainText(p.inline(label)), href: p.rebased(href, true), title: title})
+		refused := p.opts.Picture != nil && urlScheme(href) == "" && !strings.HasPrefix(href, "#") && !p.opts.Picture(href)
+		b.add(span{kind: spanImage, text: plainText(p.inline(label)), href: p.rebased(href, true), title: title, broken: refused})
 		return consumed + 1
 	}
 	local, missing := p.localHref(href)

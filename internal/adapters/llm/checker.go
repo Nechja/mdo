@@ -82,7 +82,7 @@ type Checker struct {
 	effortStep atomic.Int32
 	lastAnswer atomic.Int64
 	watchMu    sync.Mutex
-	watchdogs  map[*time.Timer]bool
+	watchdogs  map[*watchdog]bool
 	cache      unitCache
 }
 
@@ -118,10 +118,11 @@ func New(cfg Config) (*Checker, error) {
 	if cfg.Concurrency <= 0 {
 		cfg.Concurrency = DefaultConcurrency
 	}
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{}
+	client := &http.Client{}
+	if cfg.HTTPClient != nil {
+		*client = *cfg.HTTPClient
 	}
+	client.CheckRedirect = refuseRedirect
 	return &Checker{cfg: cfg, base: raw, flavor: flavorOf(u), client: client}, nil
 }
 
@@ -419,8 +420,11 @@ func (c *Checker) do(ctx, parent context.Context, method, path string, payload [
 		return 0, nil, c.transportError(parent, err)
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReplySize))
+	data, err := io.ReadAll(capReply(resp.Body))
 	if err != nil {
+		if KindOf(err) != 0 {
+			return 0, nil, err
+		}
 		return 0, nil, c.transportError(parent, err)
 	}
 	return resp.StatusCode, data, nil

@@ -46,8 +46,12 @@ type Plugin struct {
 	said    saidStatus
 	title   titlePlaceholder
 
-	stage    *presenter
-	payloads map[uint32][]byte
+	stage         *presenter
+	payloads      map[uint32][]byte
+	payloadBytes  int
+	pictureStates map[string]*pictureState
+	pictureEpoch  uint64
+	exported      map[string]bool
 }
 
 type titlePlaceholder struct {
@@ -91,10 +95,11 @@ type pageKey struct {
 	byline        string
 	dir           string
 	style         slide.Style
+	pictures      uint64
 }
 
 func New() *Plugin {
-	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}}
+	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}, pictureStates: map[string]*pictureState{}, exported: map[string]bool{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -324,7 +329,7 @@ func (p *Plugin) page(st *docState, index, width, height int, thumbnail bool) *s
 	}
 	th := p.h.Theme()
 	style := p.styleOf(st, index)
-	key := pageKey{slide: s, width: width, height: height, theme: th, icons: p.h.Icons().Kind(), thumbnail: thumbnail, dir: st.dir, style: style}
+	key := pageKey{slide: s, width: width, height: height, theme: th, icons: p.h.Icons().Kind(), thumbnail: thumbnail, dir: st.dir, style: style, pictures: p.pictureEpoch}
 	if index == 0 {
 		key.byline = st.meta.Author + "\x00" + st.meta.Date
 	}

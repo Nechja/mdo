@@ -128,11 +128,23 @@ func (s *server) handle(m message) {
 		if s.mode == "crash" {
 			os.Exit(3)
 		}
+		if s.mode == "garbage" {
+			s.outMu.Lock()
+			fmt.Fprint(s.out, "Content-Length: not-a-number\r\n\r\n{}")
+			s.outMu.Unlock()
+			select {}
+		}
 		return
 	case "shutdown":
+		if s.mode == "deaf" {
+			return
+		}
 		s.reply(m.ID, nil)
 		return
 	case "exit":
+		if s.mode == "deaf" {
+			return
+		}
 		os.Exit(0)
 	case "textDocument/didOpen", "textDocument/didChange":
 		s.store(m)

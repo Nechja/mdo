@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"html"
+	"mdoffice/internal/core/safeurl"
 	"strconv"
 	"strings"
 
@@ -21,16 +22,7 @@ type htmlWriter struct {
 
 func esc(s string) string { return html.EscapeString(s) }
 
-func safeURL(u string) string {
-	u = strings.TrimSpace(u)
-	lower := strings.ToLower(u)
-	for _, scheme := range []string{"javascript:", "vbscript:", "data:"} {
-		if strings.HasPrefix(lower, scheme) {
-			return "#"
-		}
-	}
-	return u
-}
+func safeURL(u string) string { return safeurl.Link(u) }
 
 func (w *htmlWriter) inline(runs []Run) string {
 	var b strings.Builder
@@ -48,7 +40,11 @@ func inlineHTML(r Run) string {
 	text := esc(r.Text)
 	switch r.Kind {
 	case markdown.KindImageAlt:
-		return fmt.Sprintf(`<img src="%s" alt="%s">`, esc(safeURL(r.URL)), text)
+		src, ok := safeurl.Image(r.URL)
+		if !ok {
+			return `<span class="missing-picture">` + text + "</span>"
+		}
+		return fmt.Sprintf(`<img src="%s" alt="%s">`, esc(src), text)
 	case markdown.KindFootnote:
 		return "<sup>" + text + "</sup>"
 	case markdown.KindCode:

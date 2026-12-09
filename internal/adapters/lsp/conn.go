@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 var ErrExited = errors.New("language server is not running")
@@ -73,6 +74,7 @@ type conn struct {
 
 	dead     chan struct{}
 	deadOnce sync.Once
+	broken   atomic.Bool
 
 	notify  func(method string, params json.RawMessage)
 	request func(method string, params json.RawMessage) (any, *rpcError)
@@ -146,10 +148,12 @@ func (c *conn) read(in io.Reader) {
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(header.Get("Content-Length")))
 		if err != nil || n < 0 || n > 256<<20 {
+			c.broken.Store(true)
 			return
 		}
 		body := make([]byte, n)
 		if _, err := io.ReadFull(r, body); err != nil {
+			c.broken.Store(true)
 			return
 		}
 		var m incoming

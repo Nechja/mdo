@@ -61,6 +61,7 @@ func (p *Plugin) decorCacheFor(d plugin.Document) *decorCache {
 	if cache == nil || cache.version != version || cache.icons != iconKind || cache.theme != themeID {
 		cache = &decorCache{version: version, icons: iconKind, theme: themeID}
 		p.decor[d.ID()] = cache
+		p.pruneStale(d.ID(), blockStarts(d))
 	}
 	return cache
 }
@@ -233,7 +234,11 @@ func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
 		return plugin.Hover{}, false
 	}
 	b := blocks[index]
-	pic := p.pictures.get(b.Body(lines), p.ascii())
+	shown, _ := p.previewFor(d.ID(), b.Start, b.Body(lines), 0, 0)
+	pic := shown.full
+	if pic == nil {
+		return plugin.Hover{}, false
+	}
 	rich := make([]plugin.HoverLine, 0, min(len(pic.cells), hoverMaxRows))
 	for _, row := range pic.cells[:min(len(pic.cells), hoverMaxRows)] {
 		rich = append(rich, hoverLine(trimRow(row, hoverMaxColumns)))
@@ -269,4 +274,12 @@ func hoverLine(row []render.Cell) plugin.HoverLine {
 		line = append(line, plugin.HoverSpan{Text: " "})
 	}
 	return line
+}
+
+func blockStarts(d plugin.Document) []int {
+	var starts []int
+	for _, b := range diagram.FindBlocks(documentLines(d)) {
+		starts = append(starts, b.Start)
+	}
+	return starts
 }

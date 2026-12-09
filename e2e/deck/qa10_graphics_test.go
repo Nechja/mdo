@@ -101,7 +101,8 @@ func TestQA10WithoutTerminalGraphicsSlidePicturesStayHalfBlocks(t *testing.T) {
 	source := "## Picture\n\n![Halves](halves.png)\n"
 	tm := start(t, launch{cols: 120, rows: 36, env: []string{"MDO_GRAPHICS=off"}, files: map[string]string{"pics.md": source, "halves.png": qa9Picture(t)}, open: "pics.md"})
 	tm.WaitFor("## Picture")
-	s := present(tm, 1)
+	present(tm, 1)
+	s := qa9PictureShown(tm)
 	if l, r := qa9PictureSpan(s); l < 0 || r-l < 40 || len(kittyEscapes(s, "Ga=")) > 0 {
 		t.Fatalf("without graphics the picture should be half-block cells and send no escapes: %q\n%s", s.Graphics, s.Text())
 	}

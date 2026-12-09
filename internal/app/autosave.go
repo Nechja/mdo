@@ -64,6 +64,7 @@ func (w *Workspace) BeginAutosave(d *Document) (AutosaveJob, bool) {
 
 func (w *Workspace) RunAutosave(job AutosaveJob) (result AutosaveResult) {
 	defer w.autosaves.Done()
+	defer w.noteAutosaveDone(&result)
 	result.job = job
 	defer func() {
 		if r := recover(); r != nil {
@@ -102,7 +103,40 @@ func (w *Workspace) changedSince(p string, expected diskSnapshot) bool {
 	return snapshotOf(data, info).hash != expected.hash
 }
 
+func (w *Workspace) noteAutosaveDone(r *AutosaveResult) {
+	w.autosaveMu.Lock()
+	defer w.autosaveMu.Unlock()
+	if w.finished == nil {
+		w.finished = map[*Document]AutosaveResult{}
+	}
+	w.finished[r.job.doc] = *r
+}
+
+func (w *Workspace) settleAutosaves() {
+	w.autosaveMu.Lock()
+	done := w.finished
+	w.finished = nil
+	w.autosaveMu.Unlock()
+	for d, r := range done {
+		if w.settled == nil {
+			w.settled = map[*Document]bool{}
+		}
+		w.settled[d] = w.applyAutosave(r)
+	}
+}
+
 func (w *Workspace) FinishAutosave(r AutosaveResult) (saved bool) {
+	d := r.job.doc
+	w.settleAutosaves()
+	saved, ok := w.settled[d]
+	if !ok {
+		return false
+	}
+	delete(w.settled, d)
+	return saved
+}
+
+func (w *Workspace) applyAutosave(r AutosaveResult) (saved bool) {
 	d := r.job.doc
 	d.autosaving = false
 	if r.err != nil || r.conflict || !w.owns(d) || d.path != r.job.path || !d.disk.same(r.job.expected) {
@@ -121,4 +155,19 @@ func (w *Workspace) FinishAutosave(r AutosaveResult) (saved bool) {
 	return true
 }
 
-func (w *Workspace) WaitAutosaves() { w.autosaves.Wait() }
+func (w *Workspace) WaitAutosaves() bool {
+	done := make(chan struct{})
+	go func() {
+		w.autosaves.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(autosaveWait):
+		return false
+	}
+	w.settleAutosaves()
+	return true
+}
+
+var autosaveWait = 2 * time.Second

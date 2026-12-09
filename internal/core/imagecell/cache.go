@@ -35,7 +35,28 @@ func NewCache(limit int) *Cache {
 
 var shared = NewCache(48)
 
+const DecodeSlots = 2
+
+var decodeSlots = make(chan struct{}, DecodeSlots)
+
 func Load(src Source, path string) (*Image, error) { return shared.Load(src, path) }
+
+func Peek(path string) (*Image, bool) { return shared.Peek(path) }
+
+func (c *Cache) Peek(path string) (*Image, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	el, ok := c.entries[path]
+	if !ok {
+		return nil, false
+	}
+	e := el.Value.(*cacheEntry)
+	if e.image == nil {
+		return nil, false
+	}
+	c.order.MoveToFront(el)
+	return e.image, true
+}
 
 func (c *Cache) Load(src Source, path string) (*Image, error) {
 	info, err := src.Stat(path)
@@ -53,6 +74,11 @@ func (c *Cache) Load(src Source, path string) (*Image, error) {
 	if info.Size() > MaxFileBytes {
 		err = ErrTooLarge
 	} else {
+		decodeSlots <- struct{}{}
+		defer func() { <-decodeSlots }()
+		if im, err, ok := c.lookup(path, info); ok {
+			return im, err
+		}
 		var data []byte
 		if data, err = src.ReadFile(path); err == nil {
 			im, err = decodeBytes(data)

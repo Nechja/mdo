@@ -4,9 +4,9 @@ import (
 	"encoding/base64"
 	"fmt"
 	"html"
+	"mdoffice/internal/core/safeurl"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"mdoffice/internal/core/sheet"
 )
@@ -18,27 +18,9 @@ type htmlWriter struct {
 
 func esc(s string) string { return html.EscapeString(s) }
 
-func urlScheme(href string) string {
-	compact := strings.Map(func(r rune) rune {
-		if r <= ' ' || r == 0x7f {
-			return -1
-		}
-		return unicode.ToLower(r)
-	}, href)
-	colon := strings.IndexByte(compact, ':')
-	if colon < 0 || strings.ContainsAny(compact[:colon], "/?#") {
-		return ""
-	}
-	return compact[:colon]
-}
+func urlScheme(href string) string { return safeurl.Scheme(href) }
 
-func safeHref(href string) string {
-	switch urlScheme(href) {
-	case "javascript", "vbscript", "data":
-		return "#"
-	}
-	return href
-}
+func safeHref(href string) string { return safeurl.Link(href) }
 
 func RenderHTML(doc *document, look Look) string {
 	w := &htmlWriter{noteRefs: map[int]bool{}}
@@ -320,6 +302,10 @@ func (w *htmlWriter) span(s span) {
 		w.b.WriteString("<span class=\"tag\">" + esc(s.text) + "</span>")
 	case spanImage:
 		src, ok := safeImage(s.href)
+		if s.broken {
+			w.b.WriteString("<span class=\"missing-picture\" title=\"Picture left out: outside the vault or not a picture\">" + esc(s.text) + "</span>")
+			return
+		}
 		if !ok {
 			w.b.WriteString(esc(s.text))
 			return
@@ -356,21 +342,7 @@ func (w *htmlWriter) span(s span) {
 	}
 }
 
-func safeImage(src string) (string, bool) {
-	if strings.TrimSpace(src) == "" {
-		return "", false
-	}
-	switch urlScheme(src) {
-	case "javascript", "vbscript":
-		return "", false
-	case "data":
-		compact := strings.ToLower(strings.Join(strings.Fields(src), ""))
-		if !strings.HasPrefix(compact, "data:image/") || strings.HasPrefix(compact, "data:image/svg") {
-			return "", false
-		}
-	}
-	return src, true
-}
+func safeImage(src string) (string, bool) { return safeurl.Image(src) }
 
 func (w *htmlWriter) title(title string) {
 	if title != "" {

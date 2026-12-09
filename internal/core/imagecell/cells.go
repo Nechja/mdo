@@ -22,8 +22,10 @@ type Cell struct {
 	HasFG, HasBG bool
 }
 
-func (im *Image) Fit(cols, rows int) (w, h int) {
-	w, h, _ = fitPixels(im.w, im.h, cols, rows)
+func (im *Image) Fit(cols, rows int) (w, h int) { return Fit(im.w, im.h, cols, rows) }
+
+func Fit(pw, ph, cols, rows int) (w, h int) {
+	w, h, _ = fitPixels(pw, ph, cols, rows)
 	return w, h
 }
 

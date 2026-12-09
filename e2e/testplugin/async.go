@@ -31,6 +31,7 @@ type grammarState struct {
 func (p *Plugin) registerAsync() {
 	p.documentCommand("grammar-check", "Check Grammar Slowly", p.checkGrammar)
 	p.command("post-from-goroutine", "Post From a Goroutine", p.postFromGoroutine)
+	p.command("post-order", "Post Many Times From a Goroutine", p.postInOrder)
 	p.command("tea-command", "Run a Bubble Tea Command", p.runTeaCommand)
 	p.command("timers", "Start a Timer and Cancel Another", p.startTimers)
 	countChanges := p.h.Debounce(debounceTime, func() { p.counters.debounceRuns++ })
@@ -123,4 +124,21 @@ func (p *Plugin) runActivationDemo() {
 		Title: "Picked during Activate", Items: []plugin.PickItem{{Label: "First choice"}, {Label: "Second choice"}},
 		OnAccept: func(item plugin.PickItem) { p.events.add("startup pick %s", item.Label) },
 	})
+}
+
+func (p *Plugin) postInOrder() {
+	const posts = 500
+	var seen []int
+	go func() {
+		for i := range posts {
+			p.h.Post(func() { seen = append(seen, i) })
+		}
+		p.h.Post(func() {
+			ordered := len(seen) == posts
+			for i, v := range seen {
+				ordered = ordered && v == i
+			}
+			p.h.SetStatusMessage(fmt.Sprintf("%d posts arrived in order: %v", len(seen), ordered))
+		})
+	}()
 }

@@ -32,17 +32,21 @@ type repoState struct {
 	op        string
 	opCancel  context.CancelFunc
 	output    string
+	closed    bool
 }
 
 const statusTimeout = 2 * time.Minute
 
 func (r *repoState) scheduleRefresh() {
-	if r.refresh != nil {
+	if !r.closed && r.refresh != nil {
 		r.refresh()
 	}
 }
 
 func (r *repoState) load() {
+	if r.closed {
+		return
+	}
 	if r.repo == nil || r.repo.Bare {
 		r.loaded = r.repo != nil
 		return
@@ -115,6 +119,10 @@ func (r *repoState) watch() {
 			r.p.h.Logf("git watch: %v", err)
 			return
 		}
+		if r.closed {
+			w.Close()
+			return
+		}
 		r.watcher = w
 		r.awaitEvent()
 	})
@@ -129,9 +137,26 @@ func (r *repoState) awaitEvent() {
 		if ok, _ := result.(bool); !ok {
 			return
 		}
+		if r.closed {
+			return
+		}
 		r.scheduleRefresh()
 		r.awaitEvent()
 	})
+}
+
+func (r *repoState) close() {
+	r.closed = true
+	r.gen++
+	if r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+	if r.watcher != nil {
+		r.watcher.Close()
+		r.watcher = nil
+	}
+	r.refresh = nil
 }
 
 func (r *repoState) busy() bool { return r.op != "" }
@@ -151,6 +176,7 @@ func (r *repoState) run(label string, timeout time.Duration, work func(ctx conte
 	}, func(_ struct{}, err error) {
 		stop()
 		r.op, r.opCancel = "", nil
+		defer r.p.prune()
 		r.scheduleRefresh()
 		if done != nil {
 			done(err)

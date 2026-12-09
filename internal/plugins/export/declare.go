@@ -18,5 +18,7 @@ func (p *Plugin) declareOptions() {
 			Description: "Start HTML exports with a linked list of the headings."},
 		plugin.OptionSpec{Key: "browser", Label: "Browser for PDF", Kind: plugin.OptionText, Default: "",
 			Description: "Chrome or Chromium binary used to print PDFs; empty finds one on PATH."},
+		plugin.OptionSpec{Key: "remote_images", Label: "Load remote images", Kind: plugin.OptionBool, Default: false,
+			Description: "Let PDF printing fetch web pictures; off keeps the browser offline and shows a placeholder."},
 	)
 }

@@ -1,25 +1,22 @@
 package slide
 
-import (
-	"mdoffice/internal/core/imagecell"
-	"mdoffice/internal/ui/draw"
-)
+import "mdoffice/internal/ui/draw"
 
 type shot struct {
-	image *imagecell.Image
-	cells [][]draw.Cell
-	bg    draw.Color
+	source string
+	cells  [][]draw.Cell
+	bg     draw.Color
 }
 
 type PagePicture struct {
-	Image      *imagecell.Image
+	Source     string
 	X, Row     int
 	W, H       int
 	Background draw.Color
 }
 
 type PlacedPicture struct {
-	Image      *imagecell.Image
+	Source     string
 	Rect       draw.Rect
 	Background draw.Color
 }
@@ -31,7 +28,7 @@ func locate(rows []Row, shots []shot) []PagePicture {
 			continue
 		}
 		if x, y, ok := find(rows, sh.cells); ok {
-			out = append(out, PagePicture{Image: sh.image, X: x, Row: y, W: len(sh.cells[0]), H: len(sh.cells), Background: sh.bg})
+			out = append(out, PagePicture{Source: sh.source, X: x, Row: y, W: len(sh.cells[0]), H: len(sh.cells), Background: sh.bg})
 		}
 	}
 	return out
@@ -79,7 +76,7 @@ func (p *Page) PlacedPictures(step, scroll int) []PlacedPicture {
 			shown = p.visible(row, pic.X, step) && p.visible(row, pic.X+pic.W-1, step)
 		}
 		if shown {
-			out = append(out, PlacedPicture{Image: pic.Image, Rect: draw.Rect{X: pic.X, Y: top, W: pic.W, H: pic.H}, Background: pic.Background})
+			out = append(out, PlacedPicture{Source: pic.Source, Rect: draw.Rect{X: pic.X, Y: top, W: pic.W, H: pic.H}, Background: pic.Background})
 		}
 	}
 	return out

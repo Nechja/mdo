@@ -407,3 +407,47 @@ func TestURIsRoundTripEscapedPaths(t *testing.T) {
 		t.Error("non-file URI produced a path")
 	}
 }
+
+func TestABrokenMessageStreamKillsTheServerAndReportsIt(t *testing.T) {
+	p := newProject(t)
+	rec := newRecorder()
+	s := startFake(t, p, rec, "-mode", "garbage")
+	select {
+	case err := <-rec.exited:
+		if err == nil || !strings.Contains(err.Error(), "stopped answering") {
+			t.Fatalf("exit error = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a server that sent a corrupt frame was left running and looked healthy")
+	}
+	if _, err := s.Definition(quick(t), p.main, callSite()); !errors.Is(err, ErrExited) {
+		t.Fatalf("definition after a broken stream = %v", err)
+	}
+}
+
+func TestShutdownOfAServerThatIgnoresItEndsAtTheDeadline(t *testing.T) {
+	p := newProject(t)
+	rec := newRecorder()
+	s := startFake(t, p, rec, "-mode", "deaf")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	s.Shutdown(ctx)
+	if took := time.Since(began); took > 3*time.Second {
+		t.Fatalf("shutdown of a deaf server took %v", took)
+	}
+	if _, err := s.Definition(quick(t), p.main, callSite()); !errors.Is(err, ErrExited) {
+		t.Fatalf("the deaf server is still answering after shutdown: %v", err)
+	}
+}
+
+func TestAFailedStartReturnsANilServer(t *testing.T) {
+	p := newProject(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	spec := code.ServerSpec{Language: "Go", Name: "fakelsp", Command: fakeBinary, Args: []string{"-mode", "hang-init"}}
+	s, err := New(Options{}).Start(ctx, spec, p.root, newRecorder().events(p.main))
+	if err == nil || s != nil {
+		t.Fatalf("a start that timed out must return a nil server and an error, got %v, %v", s, err)
+	}
+}

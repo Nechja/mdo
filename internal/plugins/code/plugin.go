@@ -43,6 +43,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerSearch()
 	p.registerSymbols()
 	p.registerLanguageServers()
+	p.registerTrust()
 	p.registerViewMode()
 	p.registerBraces()
 	p.registerBreadcrumbs()

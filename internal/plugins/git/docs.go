@@ -44,6 +44,7 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 	case plugin.DocumentRenamed:
 		delete(p.docs, e.Doc.ID())
 		p.attach(e.Doc)
+		p.prune()
 	case plugin.DocumentChanged:
 		if ds, ok := p.docState(e.Doc); ok {
 			if ds.tracked && ds.rediff != nil {
@@ -62,6 +63,7 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 		delete(p.docs, e.Doc.ID())
 		delete(p.diffTabs, e.Doc.ID())
 		delete(p.revTabs, e.Doc.ID())
+		p.prune()
 	}
 }
 

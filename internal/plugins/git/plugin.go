@@ -166,6 +166,7 @@ func (p *Plugin) opened(dir string, pending *repoState, repo *gitcli.Repo, err e
 	if p.vault == pending {
 		p.vaultOpened(pending)
 	}
+	p.prune()
 }
 
 func friendlyOpenError(err error) string {
@@ -182,6 +183,30 @@ func (p *Plugin) noteNoGit() {
 	}
 	p.noGitNoted = true
 	p.later(func() { p.h.Toast(plugin.ToastInfo, "Git features are off: the git program was not found on PATH.") })
+}
+
+func (p *Plugin) prune() {
+	used := map[*repoState]bool{p.vault: true}
+	for _, ds := range p.docs {
+		used[ds.repo] = true
+	}
+	for _, t := range p.diffTabs {
+		used[t.tab.req.repo] = true
+	}
+	for _, t := range p.revTabs {
+		used[t.tab.req.repo] = true
+	}
+	for root, r := range p.repos {
+		if !used[r] && !r.busy() {
+			r.close()
+			delete(p.repos, root)
+		}
+	}
+	for dir, r := range p.dirs {
+		if r == nil || r.closed || (!r.opening && r.repo == nil && !used[r]) {
+			delete(p.dirs, dir)
+		}
+	}
 }
 
 func (p *Plugin) forgetDocsOf(r *repoState) {
@@ -289,6 +314,41 @@ func (p *Plugin) fail(op string, err error) {
 		}
 	}
 	p.h.Toast(plugin.ToastError, message)
+	if kind == gitstate.FailIndexLocked {
+		if r := p.current(); r != nil && r.repo != nil {
+			p.offerUnlock(r)
+		}
+	}
+}
+
+const staleLockAge = 3 * time.Minute
+
+func (p *Plugin) offerUnlock(r *repoState) {
+	repo := r.repo
+	p.h.Go(func() any {
+		_, stale := repo.StaleLock(staleLockAge)
+		return stale
+	}, func(v any) {
+		if stale, _ := v.(bool); !stale {
+			return
+		}
+		p.h.Confirm(plugin.ConfirmOptions{
+			Title:   "Stale Git Lock",
+			Message: "An old index.lock in " + filepath.Base(repo.Root) + " is blocking git, and no git process is using it. Remove the lock?",
+			Buttons: []plugin.Button{{Label: "Remove Lock", Danger: true}, {Label: "Keep", Default: true}},
+			OnChoice: func(i int) {
+				if i != 0 {
+					return
+				}
+				if err := repo.RemoveStaleLock(staleLockAge); err != nil {
+					p.h.Toast(plugin.ToastError, "Could not remove the lock: "+err.Error())
+					return
+				}
+				p.h.Toast(plugin.ToastSuccess, "Removed the stale git lock.")
+				r.scheduleRefresh()
+			},
+		})
+	})
 }
 
 func lastLine(s string) string {

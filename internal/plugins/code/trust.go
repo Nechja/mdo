@@ -1,0 +1,166 @@
+package code
+
+import (
+	"path"
+
+	cc "mdoffice/internal/core/code"
+	"mdoffice/internal/plugin"
+)
+
+const (
+	optionTrustAll = "trust_all"
+	trustFile      = "code-trusted-projects"
+)
+
+type trust struct {
+	list     cc.TrustList
+	loaded   bool
+	prompted map[string]bool
+}
+
+func (l *clients) trustPath() string {
+	dir := l.p.h.StateDir()
+	if dir == "" {
+		return ""
+	}
+	return path.Join(dir, trustFile)
+}
+
+func (l *clients) trustList() *cc.TrustList {
+	t := &l.trust
+	if !t.loaded {
+		t.loaded = true
+		if file := l.trustPath(); file != "" {
+			if data, err := l.p.h.FS().ReadFile(file); err == nil {
+				t.list = cc.ParseTrust(string(data))
+			}
+		}
+	}
+	return &t.list
+}
+
+func (l *clients) saveTrust() {
+	file := l.trustPath()
+	if file == "" {
+		return
+	}
+	fsys := l.p.h.FS()
+	if err := fsys.MkdirAll(path.Dir(file)); err == nil {
+		err = fsys.WriteFile(file, []byte(l.trustList().String()))
+		if err == nil {
+			return
+		}
+	}
+	l.p.h.Toast(plugin.ToastWarn, "Could not save the trusted projects list; trust lasts until mdo quits")
+}
+
+func (l *clients) trustAll() bool { return l.p.boolOption(optionTrustAll, false) }
+
+func (l *clients) trustFolder(root string) string {
+	vault := l.p.h.VaultRoot()
+	if vault != "" && (root == vault || len(root) > len(vault) && root[:len(vault)+1] == vault+"/") {
+		return vault
+	}
+	return root
+}
+
+func (l *clients) trusted(root string) bool {
+	return l.trustAll() || l.trustList().Trusted(root)
+}
+
+func (l *clients) askTrust(root string, again bool) {
+	folder := l.trustFolder(root)
+	if l.trust.prompted == nil {
+		l.trust.prompted = map[string]bool{}
+	}
+	if l.trust.prompted[folder] && !again {
+		return
+	}
+	l.trust.prompted[folder] = true
+	l.p.h.ToastWithAction(plugin.ToastWarn,
+		"Language servers can run code from this project. Trust "+l.display(folder)+"?",
+		plugin.ToastAction{Label: "Trust", Run: func() { l.grant(folder) }})
+}
+
+func (l *clients) display(folder string) string {
+	if folder == l.p.h.VaultRoot() {
+		return path.Base(folder)
+	}
+	return folder
+}
+
+func (l *clients) grant(folder string) {
+	l.trustList().Add(folder)
+	l.saveTrust()
+	l.halted = map[string]bool{}
+	l.p.h.SetStatusMessage("Trusted " + l.display(folder) + " · starting language servers")
+	for _, d := range l.p.h.Documents() {
+		if isCode(d) && d.Path() != "" {
+			l.ensure(d, d != l.p.h.ActiveDocument(), func(*client) {})
+		}
+	}
+	l.p.h.Redraw()
+}
+
+func (l *clients) revoke(dir string) {
+	if !l.trustList().Revoke(dir) {
+		return
+	}
+	l.saveTrust()
+	for _, c := range l.byKey {
+		if !l.trusted(c.root) {
+			l.stop(c)
+		}
+	}
+	if l.trust.prompted == nil {
+		l.trust.prompted = map[string]bool{}
+	}
+	l.trust.prompted[l.trustFolder(dir)] = true
+	l.p.h.SetStatusMessage("Revoked trust for " + l.display(l.trustFolder(dir)) + " · language servers stopped")
+	l.p.h.Redraw()
+}
+
+func (l *clients) activeRoot() (string, cc.ServerSpec, bool) {
+	d := l.p.activeCode()
+	if d == nil || d.Path() == "" {
+		return "", cc.ServerSpec{}, false
+	}
+	spec, key, ok := l.spec(d.Markdown().Language())
+	if !ok {
+		return "", cc.ServerSpec{}, false
+	}
+	root, _ := l.rootFor(key, d.Path())
+	if root == "" {
+		root = l.p.h.VaultRoot()
+	}
+	return root, spec, true
+}
+
+func (p *Plugin) registerTrust() {
+	l := p.lsp
+	p.h.AddCommand(plugin.Command{
+		ID: "code.trust-project", Title: "Trust This Project", Category: "Code",
+		Enabled: func() bool {
+			root, _, ok := l.activeRoot()
+			return ok && !l.trusted(root)
+		},
+		Run: func() {
+			if root, _, ok := l.activeRoot(); ok {
+				l.grant(l.trustFolder(root))
+			}
+		},
+	})
+	p.h.AddCommand(plugin.Command{
+		ID: "code.revoke-trust", Title: "Revoke Project Trust", Category: "Code",
+		Enabled: func() bool {
+			root, _, ok := l.activeRoot()
+			return ok && !l.trustAll() && l.trustList().Trusted(root)
+		},
+		Run: func() {
+			if root, _, ok := l.activeRoot(); ok {
+				l.revoke(root)
+			}
+		},
+	})
+	p.h.AddMenuItems(plugin.MenuTools, 30, plugin.CommandItem("code.trust-project"), plugin.CommandItem("code.revoke-trust"))
+}

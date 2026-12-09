@@ -37,6 +37,8 @@ func (p *Plugin) declareOptions() {
 	specs := []plugin.OptionSpec{
 		{Key: optionServers, Label: "Language servers", Kind: plugin.OptionBool, Default: true,
 			Description: "Start gopls, rust-analyzer, pyright, typescript-language-server or clangd when they are on PATH."},
+		{Key: optionTrustAll, Label: "Trust every project", Kind: plugin.OptionBool, Default: false,
+			Description: "Start language servers without asking. Servers can run code from the project (build scripts, proc macros, go list), so leave this off for code you have not reviewed."},
 		{Key: optionViewGlobs, Label: "Open in view mode", Kind: plugin.OptionList, Default: defaultViewGlobs,
 			Description: "Files matching these patterns open read-only (vendored and generated code)."},
 		{Key: optionContext, Label: "Search context lines", Kind: plugin.OptionInt, Default: 1, Min: 0, Max: 5,

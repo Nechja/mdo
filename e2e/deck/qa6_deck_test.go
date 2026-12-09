@@ -109,11 +109,11 @@ func TestQA6SeveralPicturesInOneParagraphAreAllDrawn(t *testing.T) {
 	present(tm, 2)
 	tm.Press("right")
 	tm.WaitFor("2 / 2")
-	s := tm.WaitFor("gone.png · not found")
+	tm.WaitFor("gone.png · not found")
 	for _, c := range []struct{ r, g, b int }{{0xE0, 0, 0}, {0, 0, 0xE0}} {
-		if !screenHas(s, func(cell rig.Cell) bool { return near(cell.Bg, c.r, c.g, c.b) || near(cell.Fg, c.r, c.g, c.b) }) {
-			t.Fatalf("picture %v is drawn:\n%s", c, s.Text())
-		}
+		tm.WaitForFunc(fmt.Sprintf("picture %v to be drawn", c), func(s *rig.Screen) bool {
+			return screenHas(s, func(cell rig.Cell) bool { return near(cell.Bg, c.r, c.g, c.b) || near(cell.Fg, c.r, c.g, c.b) })
+		})
 	}
 	quit(t, tm)
 }

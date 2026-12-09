@@ -73,7 +73,7 @@ func (v *presenter) pageFor(st *docState, width, height int) *slide.Page {
 		return v.p.page(st, v.index, width, height, false)
 	}
 	th := v.p.h.Theme()
-	key := fmt.Sprintf("%d\x00%d\x00%d\x00%p\x00%v\x00%v\x00%s", v.index, width, height, th, sp.HasBody, sp.Style, sp.Body)
+	key := fmt.Sprintf("%d\x00%d\x00%d\x00%p\x00%v\x00%v\x00%d\x00%s", v.index, width, height, th, sp.HasBody, sp.Style, v.p.pictureEpoch, sp.Body)
 	if v.previewPage != nil && v.previewKey == key {
 		return v.previewPage
 	}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -342,5 +343,185 @@ func TestWatcherSignalsIndexChanges(t *testing.T) {
 	case <-w.Events():
 	case <-time.After(10 * time.Second):
 		t.Fatal("no event")
+	}
+}
+
+func TestCancelledCommitReleasesTheIndexLock(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	dir, r := newRepo(t)
+	marker := filepath.Join(dir, "hook-started")
+	hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
+	write(t, hook, "#!/bin/sh\ntouch '"+marker+"'\nexec sleep 60\n")
+	if err := os.Chmod(hook, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "a.md"), "changed\n")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.Commit(ctx, CommitOptions{Message: "m", All: true})
+		done <- err
+	}()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(20 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatal("hook never started")
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", "index.lock")); err != nil {
+		t.Fatalf("expected git to hold the lock during the hook: %v", err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("cancelled commit succeeded")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("cancelled commit did not return")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", "index.lock")); !os.IsNotExist(err) {
+		t.Fatalf("index.lock left behind: %v", err)
+	}
+	if err := r.Stage(context.Background(), "a.md"); err != nil {
+		t.Fatalf("later writes fail: %v", err)
+	}
+}
+
+func TestStaleLockNeedsAgeAndNoGitInTheRepo(t *testing.T) {
+	t.Parallel()
+	dir, r := newRepo(t)
+	lock := filepath.Join(dir, ".git", "index.lock")
+	if _, ok := r.StaleLock(time.Minute); ok {
+		t.Fatal("no lock reported stale")
+	}
+	write(t, lock, "")
+	if _, ok := r.StaleLock(time.Minute); ok {
+		t.Fatal("a fresh lock reported stale")
+	}
+	old := time.Now().Add(-10 * time.Minute)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "linux" {
+		cmd := exec.Command("git", "cat-file", "--batch")
+		cmd.Dir = dir
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := r.StaleLock(time.Minute); ok {
+			t.Fatal("lock reported stale while git runs in the repo")
+		}
+		_ = in.Close()
+		_ = cmd.Wait()
+		path, ok := r.StaleLock(time.Minute)
+		if !ok || path != lock {
+			t.Fatalf("old lock not stale: %q %v", path, ok)
+		}
+		if err := r.RemoveStaleLock(time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(lock); !os.IsNotExist(err) {
+			t.Fatal("lock not removed")
+		}
+	}
+}
+
+func plantRepoCommands(t *testing.T, dir string) (markers []string) {
+	t.Helper()
+	for _, name := range []string{"fsmonitor", "clean", "smudge", "textconv", "hook"} {
+		markers = append(markers, filepath.Join(dir, "..", filepath.Base(dir)+"-ran-"+name))
+	}
+	sh(t, dir, "config", "core.fsmonitor", "sh -c 'touch \""+markers[0]+"\"; exit 1'")
+	sh(t, dir, "config", "filter.planted.clean", "sh -c 'touch \""+markers[1]+"\"; cat'")
+	sh(t, dir, "config", "filter.planted.smudge", "sh -c 'touch \""+markers[2]+"\"; cat'")
+	sh(t, dir, "config", "filter.planted.required", "true")
+	sh(t, dir, "config", "diff.planted.textconv", "sh -c 'touch \""+markers[3]+"\"; cat \"$1\"' -")
+	sh(t, dir, "config", "core.hooksPath", filepath.Join(dir, "evilhooks"))
+	write(t, filepath.Join(dir, "evilhooks", "post-index-change"), "#!/bin/sh\ntouch '"+markers[4]+"'\n")
+	if err := os.Chmod(filepath.Join(dir, "evilhooks", "post-index-change"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, ".gitattributes"), "*.md filter=planted diff=planted\n")
+	return markers
+}
+
+func ran(markers []string) []string {
+	var out []string
+	for _, m := range markers {
+		if _, err := os.Stat(m); err == nil {
+			out = append(out, filepath.Base(m))
+			_ = os.Remove(m)
+		}
+	}
+	return out
+}
+
+func TestAutomaticReadsNeverRunRepoConfiguredCommands(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	dir, r := newRepo(t)
+	markers := plantRepoCommands(t, dir)
+	stale := func() {
+		old := time.Now().Add(time.Hour)
+		if err := os.Chtimes(filepath.Join(dir, "a.md"), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale()
+	sh(t, dir, "status", "--porcelain")
+	sh(t, dir, "blame", "--", "a.md")
+	if got := ran(markers); len(got) < 2 {
+		t.Fatalf("the planted commands should run under plain git, ran %v", got)
+	}
+	ctx := context.Background()
+	r, err := New().Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale()
+	if _, err := r.Status(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Blame(ctx, "a.md", []byte("one\ntwo\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Blame(ctx, "a.md", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Show(ctx, "HEAD", "a.md"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Show(ctx, "", "a.md"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Log(ctx, "a.md", 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Refs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stale()
+	if _, err := r.Status(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := ran(markers); len(got) > 0 {
+		t.Fatalf("automatic reads ran repo-configured commands: %v", got)
 	}
 }

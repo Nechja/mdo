@@ -171,7 +171,11 @@ func (f *FS) Walk(root string, fn func(path string, info fs.FileInfo) error) err
 		}
 		err = fn(name, info)
 	} else {
-		err = walkDir(start, name, map[string]struct{}{}, fn)
+		top, rerr := filepath.EvalSymlinks(start)
+		if rerr != nil {
+			return rerr
+		}
+		err = walkDir(top, start, name, map[string]struct{}{}, fn)
 	}
 	if err == fs.SkipAll || err == fs.SkipDir {
 		return nil
@@ -179,9 +183,9 @@ func (f *FS) Walk(root string, fn func(path string, info fs.FileInfo) error) err
 	return err
 }
 
-func walkDir(dir, name string, seen map[string]struct{}, fn func(string, fs.FileInfo) error) error {
+func walkDir(top, dir, name string, seen map[string]struct{}, fn func(string, fs.FileInfo) error) error {
 	real, err := filepath.EvalSymlinks(dir)
-	if err != nil {
+	if err != nil || !within(real, top) {
 		return nil
 	}
 	if _, dup := seen[real]; dup {
@@ -213,7 +217,7 @@ func walkDir(dir, name string, seen map[string]struct{}, fn func(string, fs.File
 			if strings.HasPrefix(nm, ".") {
 				continue
 			}
-			if err := walkDir(full, child, seen, fn); err != nil {
+			if err := walkDir(top, full, child, seen, fn); err != nil {
 				return err
 			}
 		case info.Mode().IsRegular():
@@ -226,4 +230,54 @@ func walkDir(dir, name string, seen map[string]struct{}, fn func(string, fs.File
 		}
 	}
 	return nil
+}
+
+func within(p, dir string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+var errLinkLoop = errors.New("too many levels of symbolic links")
+
+func (f *FS) Resolve(p string) (string, error) { return f.resolve(p, 0) }
+
+func (f *FS) resolve(p string, depth int) (string, error) {
+	if depth > 40 {
+		return "", errLinkLoop
+	}
+	target := f.abs(p)
+	rest := []string{}
+	for {
+		li, err := os.Lstat(target)
+		if err == nil {
+			if li.Mode()&fs.ModeSymlink != 0 {
+				link, lerr := os.Readlink(target)
+				if lerr != nil {
+					return "", lerr
+				}
+				if !filepath.IsAbs(link) {
+					link = filepath.Join(filepath.Dir(target), link)
+				}
+				resolved, rerr := f.resolve(filepath.ToSlash(link), depth+1)
+				if rerr != nil {
+					return "", rerr
+				}
+				return filepath.ToSlash(filepath.Join(append([]string{resolved}, rest...)...)), nil
+			}
+			real, rerr := filepath.EvalSymlinks(target)
+			if rerr != nil {
+				return "", rerr
+			}
+			return filepath.ToSlash(filepath.Join(append([]string{real}, rest...)...)), nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(target)
+		if parent == target {
+			return filepath.ToSlash(filepath.Join(append([]string{target}, rest...)...)), nil
+		}
+		rest = append([]string{filepath.Base(target)}, rest...)
+		target = parent
+	}
 }

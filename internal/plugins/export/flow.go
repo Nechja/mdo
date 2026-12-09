@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"mdoffice/internal/plugins/export/vaultfile"
 	"net/url"
 	"os"
 	"path"
@@ -17,16 +18,21 @@ import (
 )
 
 type job struct {
-	format  format
-	lines   []string
-	name    string
-	docPath string
-	baseDir string
-	look    Look
-	opts    Options
-	wrap    int
-	browser string
+	format    format
+	lines     []string
+	name      string
+	docPath   string
+	baseDir   string
+	look      Look
+	opts      Options
+	wrap      int
+	browser   string
+	remote    bool
+	refused   *int
+	outsideOK bool
 }
+
+const maxPictureBytes = 64 << 20
 
 type outcome struct {
 	data []byte
@@ -59,6 +65,7 @@ func (p *Plugin) snapshot(doc plugin.Document, f format) job {
 	j := job{
 		format: f, lines: lines, name: strings.TrimSuffix(doc.Name(), filepath.Ext(doc.Name())),
 		docPath: doc.Path(), baseDir: p.documentDir(doc), wrap: p.wrapWidth(), browser: p.browser(),
+		remote: p.boolOption("remote_images", false), refused: new(int),
 		look: Look{Theme: p.h.Theme()},
 	}
 	if f.kind == formatPrintHTML || f.kind == formatPDF {
@@ -67,7 +74,7 @@ func (p *Plugin) snapshot(doc plugin.Document, f format) job {
 	linkExt := p.linkExtension()
 	j.opts = Options{
 		Name: j.name, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64),
-		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc),
+		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc), Picture: p.pictureCheck(doc, j.refused),
 	}
 	return j
 }
@@ -130,6 +137,38 @@ func (p *Plugin) documentDir(doc plugin.Document) string {
 		return path.Dir(filepath.ToSlash(from))
 	}
 	return filepath.ToSlash(p.h.VaultRoot())
+}
+
+func (p *Plugin) pictureCheck(doc plugin.Document, refused *int) func(href string) bool {
+	dir, fsys := p.documentDir(doc), p.h.FS()
+	root := p.h.VaultRoot()
+	if doc.Path() != "" {
+		root = vaultfile.Root(root, doc.Path())
+	}
+	return func(href string) bool {
+		file := href
+		if cut := strings.IndexAny(file, "?#"); cut >= 0 {
+			file = file[:cut]
+		}
+		if decoded, err := url.PathUnescape(file); err == nil {
+			file = decoded
+		}
+		if file == "" {
+			return true
+		}
+		target := filepath.FromSlash(file)
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.FromSlash(dir), target)
+		}
+		if _, err := fsys.Stat(target); errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+		if _, _, err := vaultfile.Picture(root, target, maxPictureBytes); err != nil {
+			*refused++
+			return false
+		}
+		return true
+	}
 }
 
 func (p *Plugin) missing(doc plugin.Document) func(file string) bool {
@@ -230,6 +269,9 @@ func (p *Plugin) problem(value string, j job) string {
 	if info, err := p.h.FS().Stat(target); err == nil && info.IsDir() {
 		return "That is a folder; add a file name"
 	}
+	if errors.Is(vaultfile.Target(p.h.VaultRoot(), target), vaultfile.ErrSymlink) {
+		return "That file is a link to somewhere else; pick another name"
+	}
 	if info, err := p.h.FS().Stat(filepath.Dir(target)); err != nil || !info.IsDir() {
 		return "The folder " + p.h.RelPath(filepath.ToSlash(filepath.Dir(target))) + " does not exist"
 	}
@@ -250,6 +292,22 @@ func (p *Plugin) askPath(j job, initial string) {
 const replaceConfirm = 0
 
 func (p *Plugin) confirmTarget(j job, target string) {
+	if root := p.h.VaultRoot(); root != "" && errors.Is(vaultfile.Target(root, target), vaultfile.ErrOutside) && !j.outsideOK {
+		p.h.Confirm(plugin.ConfirmOptions{
+			Title:   "Export Outside the Vault?",
+			Message: p.display(target) + " is outside the vault. Write the export there?",
+			Buttons: []plugin.Button{{Label: "Export There"}, {Label: "Cancel", Default: true}},
+			OnChoice: func(index int) {
+				if index != 0 {
+					p.h.SetStatusMessage("Export cancelled")
+					return
+				}
+				j.outsideOK = true
+				p.confirmTarget(j, target)
+			},
+		})
+		return
+	}
 	if _, err := p.h.FS().Stat(target); err != nil {
 		p.write(j, target)
 		return
@@ -276,7 +334,7 @@ func (j job) render() ([]byte, error) {
 	case formatCopyHTML:
 		return []byte(RenderFragment(doc)), nil
 	case formatPDF:
-		return printPDF(j.browser, RenderHTML(doc, j.look))
+		return printer.Print(j.browser, RenderHTML(doc, j.look), j.remote)
 	}
 	return []byte(RenderHTML(doc, j.look)), nil
 }
@@ -347,8 +405,19 @@ func (p *Plugin) write(j job, target string) {
 			p.h.Toast(plugin.ToastError, p.failure(err, target))
 			return
 		}
+		if n := *j.refused; n > 0 {
+			p.h.Toast(plugin.ToastWarn, fmt.Sprintf("Exported to %s, %d %s left out: outside the vault or not a picture", p.display(target), n, plural(n, "picture")))
+			return
+		}
 		p.h.Toast(plugin.ToastSuccess, "Exported to "+p.display(target))
 	})
+}
+
+func plural(n int, noun string) string {
+	if n == 1 {
+		return noun
+	}
+	return noun + "s"
 }
 
 func (p *Plugin) copy(j job) {
@@ -365,5 +434,3 @@ func (p *Plugin) copy(j job) {
 		p.h.Toast(plugin.ToastSuccess, fmt.Sprintf("Copied %s as %s", j.name, what))
 	})
 }
-
-func printPDF(browser, page string) ([]byte, error) { return printer.PDF(browser, page) }

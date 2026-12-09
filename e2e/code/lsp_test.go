@@ -13,6 +13,10 @@ import (
 )
 
 func withServer(command string) string {
+	return untrusted(command) + "trust_all = true\n"
+}
+
+func untrusted(command string) string {
 	return "[plugins.code]\nserver_go = \"" + command + "\"\n"
 }
 
@@ -110,7 +114,7 @@ func TestRealGoplsWhenOptedIn(t *testing.T) {
 	if _, err := exec.LookPath("gopls"); err != nil {
 		t.Skip("gopls is not on PATH")
 	}
-	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{Config: "[plugins.code]\nlanguage_servers = true\n"})
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{Config: "[plugins.code]\nlanguage_servers = true\ntrust_all = true\n"})
 	tm.WaitForFunc("gopls ready", func(s *rig.Screen) bool {
 		line := statusLine(s)
 		return strings.Contains(line, "gopls") && !strings.Contains(line, "starting")
@@ -124,4 +128,95 @@ func TestRealGoplsWhenOptedIn(t *testing.T) {
 	tm.Press("shift+f12")
 	tm.WaitFor("(language server)", 30*time.Second)
 	tm.WaitFor("2 references in 2 files")
+}
+
+func TestStoppingAServerThatIsStillStartingReleasesWaitingRequests(t *testing.T) {
+	fake := rig.Build(t, fakeLSP)
+	log := filepath.Join(t.TempDir(), "hang.log")
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{Config: withServer(fake + " -mode hang-init -log " + log)})
+	waitForLog(t, log, "initialize")
+	expectStatus(t, tm, "fakelsp starting")
+	goTo(tm, 10, 17)
+	tm.Press("f12")
+	tm.WaitFor("Finding the definition of Open")
+	tm.Press("f1")
+	tm.WaitFor("Command Palette")
+	tm.Type("stop language servers")
+	tm.WaitFor("Stop Language Servers")
+	tm.Press("enter")
+	tm.WaitFor("func Open(path string) (*Store, error)")
+	expectStatus(t, tm, "Ln 13, Col 10")
+	tm.WaitGone("Finding the definition of Open")
+	waitForNoProcess(t, log)
+}
+
+func logHas(path, method string) bool {
+	data, _ := os.ReadFile(path)
+	for _, line := range strings.Split(string(data), "\n") {
+		if line == method {
+			return true
+		}
+	}
+	return false
+}
+
+func TestLanguageServersWaitForProjectTrustWhichPersistsAndCanBeRevoked(t *testing.T) {
+	fake := rig.Build(t, fakeLSP)
+	log := filepath.Join(t.TempDir(), "trust.log")
+	home := t.TempDir()
+	dir := project(t, goProject)
+	config := untrusted(fake + " -log " + log)
+	tm := open(t, dir, "cmd/shop/main.go", harness.Launch{Home: home, Config: config})
+	tm.WaitFor("Language servers can run code")
+	expectStatus(t, tm, "fakelsp untrusted")
+	goTo(tm, 10, 17)
+	tm.Press("f12")
+	tm.WaitFor("func Open(path string) (*Store, error)")
+	expectStatus(t, tm, "Ln 13, Col 10")
+	if _, err := os.Stat(log); err == nil {
+		t.Fatalf("the server started before the project was trusted:\n%s", harness.ReadFile(t, log))
+	}
+	tm.Press("alt+left")
+	expectStatus(t, tm, "Ln 10, Col 17")
+	tm.Press("f1")
+	tm.WaitFor("Command Palette")
+	tm.Type("trust this project")
+	tm.WaitFor("Code: Trust This Project")
+	tm.Press("enter")
+	waitForLog(t, log, "initialize")
+	waitForLog(t, log, "textDocument/didOpen")
+	tm.WaitForFunc("the status shows the running server", func(s *rig.Screen) bool {
+		line := statusLine(s)
+		return strings.Contains(line, "fakelsp") && !strings.Contains(line, "untrusted") && !strings.Contains(line, "starting")
+	})
+	harness.Quit(t, tm)
+	waitForNoProcess(t, log)
+	if err := os.Remove(log); err != nil {
+		t.Fatal(err)
+	}
+
+	tm = open(t, dir, "cmd/shop/main.go", harness.Launch{Home: home, Config: config})
+	waitForLog(t, log, "initialize")
+	tm.ExpectNoText("Language servers can run code")
+	tm.Press("f1")
+	tm.WaitFor("Command Palette")
+	tm.Type("revoke project trust")
+	tm.WaitFor("Code: Revoke Project Trust")
+	tm.Press("enter")
+	expectStatus(t, tm, "fakelsp untrusted")
+	waitForLog(t, log, "shutdown")
+	waitForNoProcess(t, log)
+	harness.Quit(t, tm)
+	if err := os.Remove(log); err != nil {
+		t.Fatal(err)
+	}
+
+	tm = open(t, dir, "cmd/shop/main.go", harness.Launch{Home: home, Config: config})
+	tm.WaitFor("Language servers can run code")
+	expectStatus(t, tm, "fakelsp untrusted")
+	tm.Press("shift+f4")
+	waitForLog(t, log, "initialize")
+	if logHas(log, "shutdown") {
+		t.Fatal("the trusted server was shut down right after starting")
+	}
 }

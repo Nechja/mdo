@@ -28,6 +28,11 @@ func turns(d int) [2]int {
 func vertical(d int) bool { return d < 2 }
 
 const (
+	routeStates   = 200000
+	reserveStates = 150
+)
+
+const (
 	costBend   = 6
 	costCross  = 5
 	costNear   = 2
@@ -51,6 +56,8 @@ type router struct {
 	gen          uint32
 	goalMark     []uint32
 	relaxed      bool
+	spent        int
+	limit        int
 	greed        int32
 	prefer       int
 	buckets      [][]heapItem
@@ -410,7 +417,20 @@ func (r *router) resetQueue() {
 	r.lowest, r.queued = 0, 0
 }
 
+func (r *router) exhausted() bool { return r.limit > 0 && r.spent >= r.limit }
+
 func (r *router) search(starts []port, goals map[int32]port, target graph.Rect, window graph.Rect, owner int32, budget int) []int {
+	if r.exhausted() {
+		budget = min(budget, reserveStates)
+	} else if r.limit > 0 {
+		budget = min(budget, r.limit-r.spent)
+	}
+	cells, expanded := r.searchWithin(starts, goals, target, window, owner, budget)
+	r.spent += expanded
+	return cells
+}
+
+func (r *router) searchWithin(starts []port, goals map[int32]port, target graph.Rect, window graph.Rect, owner int32, budget int) ([]int, int) {
 	r.gen++
 	r.resetQueue()
 	for key := range goals {
@@ -437,14 +457,14 @@ func (r *router) search(starts []port, goals map[int32]port, target graph.Rect, 
 	for r.queued > 0 {
 		it := r.pop()
 		if it.done {
-			return r.unwind(it.state, starts, startOf, goals)
+			return r.unwind(it.state, starts, startOf, goals), expanded
 		}
 		if r.states[it.state].stamp == r.gen && it.g > r.states[it.state].g {
 			continue
 		}
 		expanded++
 		if expanded > budget {
-			return nil
+			return nil, expanded
 		}
 		cell, dir := int(it.state/4), int(it.state%4)
 		if r.goalMark[it.state] == r.gen {
@@ -485,7 +505,7 @@ func (r *router) search(starts []port, goals map[int32]port, target graph.Rect, 
 			r.push(heapItem{f: ng + heur(ni), g: ng, state: st})
 		}
 	}
-	return nil
+	return nil, expanded
 }
 
 func (r *router) unwind(state int32, starts []port, startOf map[int32]int, goals map[int32]port) []int {

@@ -52,8 +52,15 @@ func (p *Plugin) previewBlock(d plugin.Document, start int, body []string) plugi
 func (p *Plugin) drawPreview(c draw.Canvas, first int, pic *picture) {
 	muted := c.Style(theme.TextMuted)
 	if pic == nil || len(pic.cells) == 0 {
+		text := "drawing" + p.ellipsis()
+		if pic != nil {
+			text = "Nothing to draw"
+			if notes := pic.scene.Notes; len(notes) > 0 {
+				text = notes[0]
+			}
+		}
 		if first == 0 {
-			c.Text(previewIndent, 0, "drawing"+p.ellipsis(), muted)
+			c.Text(previewIndent, 0, text, muted)
 		}
 		return
 	}

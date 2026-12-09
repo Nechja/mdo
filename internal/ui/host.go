@@ -510,6 +510,8 @@ func (h *host) ColorDepth() (draw.Depth, bool) { return h.m.renderedDepth() }
 
 func (h *host) Graphics() plugin.GraphicsCaps { return h.m.gfx.caps }
 
+func (h *host) CheckDerivedWrite(path string) error { return h.m.workspace.CheckDerivedWrite(path) }
+
 func (h *host) SetTheme(id string, persist bool) error { return h.m.setTheme(id, persist) }
 
 func (h *host) PreviewTheme(t *theme.Theme) { h.m.previewTheme(h.Owner, t) }

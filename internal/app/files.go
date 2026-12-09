@@ -112,6 +112,9 @@ func (w *Workspace) Delete(p string) error {
 	if p == w.root {
 		return fmt.Errorf("delete %s: refusing to delete the vault root", p)
 	}
+	if !w.WaitAutosaves() {
+		return ErrStillWriting
+	}
 	info, err := w.fs.Stat(p)
 	if err != nil {
 		return err
@@ -306,24 +309,31 @@ func (r ignoreRules) match(segments []string) bool {
 }
 
 func globMatch(pattern, segments []string) bool {
-	if len(pattern) == 0 {
-		return len(segments) == 0
-	}
-	if pattern[0] == "**" {
-		for skip := 0; skip <= len(segments); skip++ {
-			if globMatch(pattern[1:], segments[skip:]) {
-				return true
+	reach := make([]bool, len(segments)+1)
+	next := make([]bool, len(segments)+1)
+	reach[0] = true
+	for i, p := range pattern {
+		if p == "**" && i > 0 && pattern[i-1] == "**" {
+			continue
+		}
+		clear(next)
+		if p == "**" {
+			seen := false
+			for j := range reach {
+				seen = seen || reach[j]
+				next[j] = seen
+			}
+		} else {
+			for j, seg := range segments {
+				if reach[j] {
+					ok, err := path.Match(p, seg)
+					next[j+1] = ok && err == nil
+				}
 			}
 		}
-		return false
+		reach, next = next, reach
 	}
-	if len(segments) == 0 {
-		return false
-	}
-	if ok, err := path.Match(pattern[0], segments[0]); err != nil || !ok {
-		return false
-	}
-	return globMatch(pattern[1:], segments[1:])
+	return reach[len(segments)]
 }
 
 func compareNatural(a, b string) int {

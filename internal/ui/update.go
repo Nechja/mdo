@@ -19,7 +19,7 @@ type (
 	frameMsg      struct{}
 	pollMsg       struct{}
 	vaultReadyMsg struct{ err error }
-	postMsg       struct{ fn func() }
+	postMsg       struct{ fns []func() }
 )
 
 const (
@@ -106,7 +106,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		m.registry.NotifyVault()
 	case postMsg:
-		msg.fn()
+		for _, fn := range msg.fns {
+			fn()
+		}
 	case timerMsg:
 		m.scheduler.fire(m, msg.id)
 	case asyncMsg:

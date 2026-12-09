@@ -82,7 +82,7 @@ var baseEnv = []string{
 	"GCM_INTERACTIVE=never",
 }
 
-var baseArgs = []string{"-c", "color.ui=never", "-c", "core.quotepath=off", "-c", "advice.detachedHead=false"}
+var baseArgs = []string{"-c", "color.ui=never", "-c", "core.quotepath=off", "-c", "advice.detachedHead=false", "-c", "core.fsmonitor=false"}
 
 type call struct {
 	dir      string
@@ -90,6 +90,7 @@ type call struct {
 	stdin    []byte
 	limit    int
 	readOnly bool
+	extra    []string
 	retry    bool
 }
 
@@ -143,10 +144,11 @@ func (w *capped) Write(p []byte) (int, error) {
 func (c *Client) once1(parent context.Context, k call) ([]byte, error) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	args := append(append([]string(nil), baseArgs...), k.args...)
+	args := append([]string(nil), baseArgs...)
 	if k.readOnly {
-		args = append([]string{"--no-optional-locks"}, args...)
+		args = append(append([]string{"--no-optional-locks"}, args...), readGuards...)
 	}
+	args = append(append(args, k.extra...), k.args...)
 	cmd := exec.CommandContext(ctx, c.bin, args...)
 	cmd.Dir = k.dir
 	cmd.Env = append(os.Environ(), baseEnv...)

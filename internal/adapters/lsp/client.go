@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/code"
@@ -56,6 +57,23 @@ type client struct {
 	quiet        atomic.Bool
 	shuttingDown atomic.Bool
 	shutdownOnce sync.Once
+	lost         atomic.Bool
+}
+
+const lostGrace = 500 * time.Millisecond
+
+func (c *client) watchConn() {
+	select {
+	case <-c.exited:
+		return
+	case <-c.conn.dead:
+	}
+	select {
+	case <-c.exited:
+	case <-time.After(lostGrace):
+		c.lost.Store(true)
+		killGroup(c.cmd)
+	}
 }
 
 func start(ctx context.Context, spec code.ServerSpec, root string, events code.ServerEvents, readFile func(string) ([]byte, error)) (*client, error) {
@@ -108,6 +126,7 @@ func start(ctx context.Context, spec code.ServerSpec, root string, events code.S
 	}()
 	c.conn = newConn(stdoutR, stdinW, c.onNotify, c.onRequest)
 	go c.wait(stdoutR, stderrR)
+	go c.watchConn()
 	var result json.RawMessage
 	if err := c.conn.Call(ctx, "initialize", c.initializeParams(), &result); err != nil {
 		c.quiet.Store(true)
@@ -137,6 +156,9 @@ func (c *client) wait(stdout, stderr *os.File) {
 	if !c.shuttingDown.Load() {
 		if err == nil {
 			err = errors.New("exited")
+		}
+		if c.lost.Load() || c.conn.broken.Load() {
+			err = errors.New("stopped answering (broken message stream)")
 		}
 		c.exitErr = c.describe(fmt.Errorf("%s %w", c.spec.Name, err))
 	}

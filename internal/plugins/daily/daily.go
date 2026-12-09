@@ -109,6 +109,10 @@ func (p *Plugin) open(day time.Time) {
 		p.fail("Could not open "+p.h.RelPath(file), err)
 		return
 	}
+	if err := p.h.CheckDerivedWrite(file); err != nil {
+		p.fail("Could not create "+p.h.RelPath(file), err)
+		return
+	}
 	if err := p.h.CreateFile(file); err != nil {
 		p.fail("Could not create "+p.h.RelPath(file), err)
 		return
@@ -133,7 +137,11 @@ func (p *Plugin) open(day time.Time) {
 func (p *Plugin) render(day time.Time, file string) string {
 	content := defaultContent
 	if template := p.text(optionTemplate, ""); template != "" {
-		data, err := p.h.FS().ReadFile(path.Join(p.h.VaultRoot(), template))
+		source := path.Join(p.h.VaultRoot(), template)
+		data, err := p.h.FS().ReadFile(source)
+		if err == nil {
+			err = p.h.CheckDerivedWrite(source)
+		}
 		if err != nil {
 			p.h.Toast(plugin.ToastWarn, "Daily note template "+template+" could not be read; using a plain heading")
 		} else {

@@ -705,7 +705,7 @@ func (c *composer) image(b Block, width int) []Row {
 		if b.Scale > 0 {
 			artWidth = max(4, width*b.Scale/100)
 		}
-		rows := c.photo(pic.Image, artWidth, b.Step)
+		rows := c.photo(pic.Image, b.Source, artWidth, b.Step)
 		for i := range rows {
 			rows[i] = widenRow(rows[i], width, b.Align)
 		}
@@ -801,7 +801,7 @@ func (c *composer) art(b Block, width int) []Row {
 	return rows
 }
 
-func (c *composer) photo(im *imagecell.Image, width, step int) []Row {
+func (c *composer) photo(im *imagecell.Image, source string, width, step int) []Row {
 	cells := photoCells(im, width, max(1, c.artRows), rgbaOf(c.k.bg))
 	c.artUsed = max(c.artUsed, len(cells))
 	rows := make([]Row, 0, len(cells))
@@ -822,7 +822,7 @@ func (c *composer) photo(im *imagecell.Image, width, step int) []Row {
 		for i, r := range rows {
 			grid[i] = r.Cells[:len(cells[i])]
 		}
-		c.shots = append(c.shots, shot{image: im, cells: grid, bg: c.k.bg})
+		c.shots = append(c.shots, shot{source: source, cells: grid, bg: c.k.bg})
 	}
 	return rows
 }

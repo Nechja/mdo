@@ -12,6 +12,24 @@ type Options struct {
 	Compact bool
 }
 
+const (
+	cheapItems = 40
+	cheapSteps = 300
+)
+
+func Cheap(body []string) bool {
+	d := mermaid.Parse(body)
+	switch {
+	case d.TooLarge():
+		return true
+	case d.Sequence != nil:
+		return len(d.Sequence.Steps)+len(d.Sequence.Participants) <= cheapSteps
+	case d.Pie != nil:
+		return true
+	}
+	return len(d.Nodes)+len(d.Edges) <= cheapItems
+}
+
 func Draw(body []string, o Options) (*graph.Diagram, *graph.Scene) {
 	d := mermaid.Parse(body)
 	return d, layout.Layout(d, layout.Options{Compact: o.Compact})

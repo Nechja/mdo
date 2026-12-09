@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"fmt"
+
 	"mdoffice/internal/core/diagram/graph"
 )
 
@@ -10,6 +12,8 @@ func Layout(d *graph.Diagram, o Options) *graph.Scene {
 	}
 	var s *graph.Scene
 	switch {
+	case d.TooLarge():
+		s = &graph.Scene{Notes: []string{tooLarge(d)}}
 	case d.Kind == graph.Sequence && d.Sequence != nil:
 		s = layoutSequence(d, o)
 	case d.Kind == graph.Pie && d.Pie != nil:
@@ -27,6 +31,13 @@ func Layout(d *graph.Diagram, o Options) *graph.Scene {
 		addTitle(s, d.Title)
 	}
 	return s
+}
+
+func tooLarge(d *graph.Diagram) string {
+	if len(d.Nodes) > graph.MaxNodes {
+		return fmt.Sprintf("Too large to draw (%d nodes, the limit is %d)", len(d.Nodes), graph.MaxNodes)
+	}
+	return fmt.Sprintf("Too large to draw (more than %d connections)", graph.MaxEdges)
 }
 
 func addTitle(s *graph.Scene, title string) {
@@ -66,6 +77,9 @@ func layoutGraph(d *graph.Diagram, o Options) *graph.Scene {
 		}
 	}
 	s := &graph.Scene{Direction: g.dir, Paths: paths}
+	if g.unrouted > 0 {
+		s.Notes = append(s.Notes, fmt.Sprintf("%d connections not drawn: too many to route", g.unrouted))
+	}
 	for i, gr := range d.Groups {
 		if g.groupIndex[gr.ID] != i {
 			continue

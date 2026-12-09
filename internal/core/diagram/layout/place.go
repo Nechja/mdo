@@ -21,6 +21,7 @@ type blockInfo struct {
 }
 
 type graphLayout struct {
+	unrouted   int
 	d          *graph.Diagram
 	o          Options
 	sp         spacing

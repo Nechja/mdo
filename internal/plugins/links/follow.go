@@ -2,6 +2,7 @@ package links
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -94,7 +95,7 @@ func (p *Plugin) follow(d plugin.Document, tag linkTag) {
 	link := tag.link
 	switch {
 	case link.External:
-		p.openExternal(link.Target)
+		p.openLink(link.Target)
 	case link.Target == "":
 		p.followLocalAnchor(d, link)
 	case tag.target.Resolved:
@@ -120,12 +121,47 @@ func (p *Plugin) openExternal(target string) {
 	})
 }
 
+var quietSchemes = map[string]bool{"http": true, "https": true, "mailto": true}
+
+func (p *Plugin) openLink(target string) {
+	scheme := ""
+	if u, err := url.Parse(target); err == nil {
+		scheme = strings.ToLower(u.Scheme)
+	}
+	if quietSchemes[scheme] {
+		p.openExternal(target)
+		return
+	}
+	what := "“" + target + "” is not a web or mail link."
+	if scheme != "" {
+		what = "“" + target + "” is a " + scheme + ": link."
+	}
+	p.confirmOpen("Open link?", what+" Opening it hands it to whatever program handles it.", target)
+}
+
+func (p *Plugin) confirmOpen(title, message, target string) {
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   title,
+		Message: message,
+		Buttons: []plugin.Button{{Label: "Open"}, {Label: "Cancel", Default: true}},
+		OnChoice: func(choice int) {
+			if choice == 0 {
+				p.openExternal(target)
+			}
+		},
+	})
+}
+
 func (p *Plugin) openAsset(d plugin.Document, link mdlink.Link) {
 	for _, candidate := range []string{
 		path.Join(path.Dir(p.sourcePath(d)), link.Target),
 		path.Join(p.h.VaultRoot(), link.Target),
 	} {
 		if _, err := p.h.FS().Stat(candidate); err == nil {
+			if p.h.CheckDerivedWrite(candidate) != nil {
+				p.confirmOpen("Open file outside the vault?", "“"+link.Target+"” is outside the vault:\n"+candidate, candidate)
+				return
+			}
 			p.openExternal(candidate)
 			return
 		}
@@ -192,6 +228,10 @@ func (p *Plugin) offerCreate(file, name string) {
 		p.h.Toast(plugin.ToastWarn, "Cannot create “"+name+"”: "+problem)
 		return
 	}
+	if err := p.h.CheckDerivedWrite(file); err != nil {
+		p.h.Toast(plugin.ToastWarn, "Cannot create “"+name+"”: "+plugin.ErrorReason(err))
+		return
+	}
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title:   "Create note",
 		Message: "Create note “" + name + "”?\n" + p.h.RelPath(file),
@@ -224,6 +264,9 @@ func (p *Plugin) templateFor(file string) string {
 func (p *Plugin) createNote(file string) error {
 	if !strings.HasPrefix(file, p.h.VaultRoot()+"/") {
 		return errors.New("the note would be outside the vault")
+	}
+	if err := p.h.CheckDerivedWrite(file); err != nil {
+		return err
 	}
 	if err := p.h.CreateFile(file); err != nil {
 		return err

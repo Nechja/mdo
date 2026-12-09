@@ -318,6 +318,9 @@ func (f *flow) chain(i int, st Statement, start, end int) {
 		l := &st.Links[k]
 		for a, from := range st.Groups[k] {
 			for b, to := range st.Groups[k+1] {
+				if len(f.d.Edges) > graph.MaxEdges {
+					break
+				}
 				e := &graph.Edge{From: from.ID, To: to.ID, Label: l.Label, Stroke: l.Stroke, Head: l.Head, Tail: l.Tail, MinLength: l.Length, Line: i}
 				l.Edges = append(l.Edges, f.addEdge(e))
 				f.src.Edges = append(f.src.Edges, EdgeSite{Statement: index, Link: k, From: a, To: b})

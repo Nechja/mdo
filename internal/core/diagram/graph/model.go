@@ -3,6 +3,15 @@ package graph
 type Kind int
 
 const (
+	MaxNodes = 400
+	MaxEdges = 1500
+)
+
+func (d *Diagram) TooLarge() bool {
+	return d != nil && (len(d.Nodes) > MaxNodes || len(d.Edges) > MaxEdges)
+}
+
+const (
 	Flowchart Kind = iota
 	Sequence
 	Class

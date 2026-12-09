@@ -31,6 +31,9 @@ func (w *Workspace) Rename(oldPath, newPath string) (RenameResult, error) {
 	if oldPath == newPath {
 		return RenameResult{}, nil
 	}
+	if !w.WaitAutosaves() {
+		return RenameResult{}, ErrStillWriting
+	}
 	info, err := w.fs.Stat(oldPath)
 	if err != nil {
 		return RenameResult{}, err

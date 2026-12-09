@@ -21,7 +21,7 @@ import (
 	"mdoffice/internal/ports"
 )
 
-const maxDocumentBytes = 64 << 20
+const maxDocumentBytes = vault.MaxNoteBytes
 
 var (
 	ErrUntitled      = errors.New("document has no file path yet")
@@ -34,6 +34,7 @@ var (
 	ErrChangedOnDisk = errors.New("the file was changed by another program")
 	ErrForeignDoc    = errors.New("document does not belong to this workspace")
 	ErrVirtual       = errors.New("document is a read-only view with no file of its own")
+	ErrStillWriting  = errors.New("an earlier save of this vault is still being written; try again in a moment")
 )
 
 type EventKind int
@@ -79,7 +80,10 @@ type Workspace struct {
 	nextID    int
 	listeners []func(Event)
 	folders   map[string]struct{}
-	autosaves sync.WaitGroup
+	autosaves  sync.WaitGroup
+	autosaveMu sync.Mutex
+	finished   map[*Document]AutosaveResult
+	settled    map[*Document]bool
 }
 
 func NewWorkspace(o Options) *Workspace {
@@ -296,8 +300,10 @@ func (w *Workspace) save(d *Document, automatic bool) error {
 	if d.Untitled() {
 		return ErrUntitled
 	}
-	w.WaitAutosaves()
-	if !d.autosaving && w.changedSince(d.path, d.disk) && w.absorbDiskState(d, false) {
+	if !w.WaitAutosaves() {
+		return ErrStillWriting
+	}
+	if w.changedSince(d.path, d.disk) && w.absorbDiskState(d, false) {
 		return &fs.PathError{Op: "save", Path: d.path, Err: ErrChangedOnDisk}
 	}
 	if err := w.write(d); err != nil {
@@ -308,7 +314,9 @@ func (w *Workspace) save(d *Document, automatic bool) error {
 }
 
 func (w *Workspace) write(d *Document) error {
-	w.WaitAutosaves()
+	if !w.WaitAutosaves() {
+		return ErrStillWriting
+	}
 	data := d.diskBytes()
 	if err := w.fs.MkdirAll(path.Dir(d.path)); err != nil {
 		return err
@@ -437,6 +445,7 @@ func (w *Workspace) CheckExternalChanges() []*Document {
 }
 
 func (w *Workspace) CheckExternalChangesHolding(held func(*Document) bool) []*Document {
+	w.settleAutosaves()
 	var conflicted []*Document
 	for _, d := range slices.Clone(w.docs) {
 		if !d.Untitled() && !d.autosaving && w.owns(d) && w.absorbDiskState(d, held != nil && held(d)) {

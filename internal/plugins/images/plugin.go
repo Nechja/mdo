@@ -23,6 +23,7 @@ type Plugin struct {
 	generation uint64
 	preview    map[int]*docPreview
 	pngs       map[uint32][]byte
+	pngBytes   int
 }
 
 func New() *Plugin {

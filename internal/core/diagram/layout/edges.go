@@ -57,6 +57,7 @@ func (g *graphLayout) route(pinned bool) ([]graph.Path, *router) {
 		bounds.X, bounds.Y = max(0, bounds.X), max(0, bounds.Y)
 	}
 	r := newRouter(bounds)
+	r.limit = routeStates
 	if len(g.d.Edges) > 80 {
 		r.greed = 3
 	}
@@ -111,6 +112,9 @@ func (g *graphLayout) route(pinned bool) ([]graph.Path, *router) {
 			cells = g.routeOne(r, src, dst, flow, run, approach, owner)
 		}
 		if len(cells) < 2 {
+			if r.exhausted() {
+				g.unrouted++
+			}
 			continue
 		}
 		first := directionOf(0, 0)
@@ -183,6 +187,9 @@ func (g *graphLayout) routeOne(r *router, src, dst endpoint, flow, run, approach
 	window := grow(near, graph.Point{X: 12, Y: 6})
 	if cells := r.search(starts, goals, dst.rect, window, owner, 6000); cells != nil {
 		return cells
+	}
+	if r.exhausted() {
+		return nil
 	}
 	full := graph.Rect{X: r.x0, Y: r.y0, W: r.w, H: r.h}
 	if cells := r.search(starts, goals, dst.rect, full, owner, 12000); cells != nil {

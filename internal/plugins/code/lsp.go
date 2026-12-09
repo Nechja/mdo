@@ -5,6 +5,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mdoffice/internal/core/buffer"
@@ -42,6 +43,19 @@ type client struct {
 	waiting []func(*client)
 	started time.Time
 	pending map[string]func()
+	cancel  context.CancelFunc
+	booted  chan struct{}
+	diagSeq diagOrder
+}
+
+type diagOrder map[string]uint64
+
+func (o diagOrder) fresh(file string, n uint64) bool {
+	if last, ok := o[file]; ok && n <= last {
+		return false
+	}
+	o[file] = n
+	return true
 }
 
 type clients struct {
@@ -51,6 +65,9 @@ type clients struct {
 	revision uint64
 	roots    map[string]string
 	hover    hoverCache
+	quitting atomic.Bool
+	halted   map[string]bool
+	trust    trust
 }
 
 type hoverCache struct {
@@ -71,7 +88,7 @@ func (p *Plugin) registerLanguageServers() {
 	p.h.AddQuitHook(l.quit)
 	p.h.AddCommand(plugin.Command{
 		ID: "code.restart-server", Title: "Restart Language Server", Category: "Tools",
-		Enabled: func() bool { return l.clientFor(p.activeCode()) != nil }, Run: l.restartActive,
+		Enabled: p.codeActive, Run: l.restartActive,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.stop-servers", Title: "Stop Language Servers", Category: "Tools",
@@ -110,6 +127,17 @@ var rootMarkers = map[string][]string{
 	"server_python":     {"pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile"},
 	"server_typescript": {"tsconfig.json", "jsconfig.json", "package.json"},
 	"server_c":          {"compile_commands.json", "compile_flags.txt", "CMakeLists.txt", "meson.build"},
+}
+
+func isRootMarker(name string) bool {
+	for _, markers := range rootMarkers {
+		for _, m := range markers {
+			if m == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (l *clients) rootFor(key, file string) (string, bool) {
@@ -175,6 +203,15 @@ func (l *clients) ensure(d plugin.Document, eager bool, then func(*client)) {
 		root = l.p.h.VaultRoot()
 	}
 	id := key + "\x00" + root
+	if l.halted[id] {
+		then(nil)
+		return
+	}
+	if !l.trusted(root) {
+		l.askTrust(root, false)
+		then(nil)
+		return
+	}
 	c := l.byKey[id]
 	if c == nil {
 		c = &client{key: key, root: root, spec: spec, opened: map[string]int{}, pending: map[string]func(){}}
@@ -200,9 +237,12 @@ func (l *clients) ensure(d plugin.Document, eager bool, then func(*client)) {
 func (l *clients) start(c *client) {
 	h := l.p.h
 	c.state, c.started, c.err = serverStarting, time.Now(), ""
+	c.diagSeq = diagOrder{}
+	var seq atomic.Uint64
 	events := cc.ServerEvents{
 		Diagnostics: func(file string, diags []cc.Diagnostic) {
-			h.Post(func() { l.publish(c, file, diags) })
+			n := seq.Add(1)
+			h.Post(func() { l.publish(c, file, n, diags) })
 		},
 		Exited: func(err error) {
 			h.Post(func() { l.exited(c, err) })
@@ -210,13 +250,23 @@ func (l *clients) start(c *client) {
 	}
 	spec, root := c.spec, c.root
 	servers := l.p.servers
+	ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
+	c.cancel, c.booted = cancel, make(chan struct{})
+	booted, quitting := c.booted, &l.quitting
 	h.Go(func() any {
+		defer close(booted)
+		defer cancel()
 		if servers == nil {
 			return startResult{err: errNoServers}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
-		defer cancel()
 		s, err := servers.Start(ctx, spec, root, events)
+		if err != nil {
+			return startResult{err: err}
+		}
+		if quitting.Load() {
+			shutdown(s)
+			return startResult{err: errQuitting}
+		}
 		return startResult{server: s, err: err}
 	}, func(result any) {
 		r := result.(startResult)
@@ -234,20 +284,38 @@ type constError string
 
 func (e constError) Error() string { return string(e) }
 
-const errNoServers = constError("no language server support")
+const (
+	errNoServers = constError("no language server support")
+	errQuitting  = constError("quitting")
+)
+
+func shutdown(s cc.LanguageServer) {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	s.Shutdown(ctx)
+}
+
+func (c *client) release() {
+	waiting := c.waiting
+	c.waiting = nil
+	for _, fn := range waiting {
+		fn(nil)
+	}
+}
 
 func (l *clients) started(c *client, r startResult) {
 	if l.byKey[c.key+"\x00"+c.root] != c {
 		if r.server != nil {
-			go r.server.Shutdown(context.Background())
+			go shutdown(r.server)
 		}
+		c.release()
 		return
 	}
 	waiting := c.waiting
 	c.waiting = nil
 	if r.err == nil && c.state == serverFailed {
 		r.err = constError(c.err)
-		go r.server.Shutdown(context.Background())
+		go shutdown(r.server)
 	}
 	if r.err != nil {
 		c.state, c.err = serverFailed, plugin.ErrorReason(r.err)
@@ -286,11 +354,7 @@ func (l *clients) exited(c *client, err error) {
 	}
 	c.opened = map[string]int{}
 	l.revision++
-	waiting := c.waiting
-	c.waiting = nil
-	for _, fn := range waiting {
-		fn(nil)
-	}
+	c.release()
 	l.p.h.Redraw()
 }
 
@@ -330,13 +394,24 @@ func (l *clients) documentEvent(e plugin.DocumentEvent) {
 			delete(l.diags, d.Path())
 			l.revision++
 		}
+	case plugin.DocumentSaved:
+		if isRootMarker(path.Base(d.Path())) {
+			l.roots = map[string]string{}
+		}
 	case plugin.DocumentRenamed:
+		l.roots = map[string]string{}
 		for _, c := range l.byKey {
 			for file := range c.opened {
 				if c.server != nil && !l.isOpen(file) {
 					delete(c.opened, file)
 					c.server.Close(file)
 				}
+			}
+		}
+		for file := range l.diags {
+			if !l.isOpen(file) {
+				delete(l.diags, file)
+				l.revision++
 			}
 		}
 		if isCode(d) {
@@ -431,8 +506,8 @@ func (l *clients) references(q symbolQuery, done func([]cc.Location, bool)) {
 	}, done)
 }
 
-func (l *clients) publish(c *client, file string, diags []cc.Diagnostic) {
-	if l.byKey[c.key+"\x00"+c.root] != c || c.state != serverReady {
+func (l *clients) publish(c *client, file string, n uint64, diags []cc.Diagnostic) {
+	if l.byKey[c.key+"\x00"+c.root] != c || c.state != serverReady || !c.diagSeq.fresh(file, n) {
 		return
 	}
 	if len(diags) == 0 {
@@ -446,14 +521,16 @@ func (l *clients) publish(c *client, file string, diags []cc.Diagnostic) {
 }
 
 func (l *clients) restartActive() {
-	c := l.clientFor(l.p.activeCode())
-	if c == nil {
+	d := l.p.activeCode()
+	if d == nil {
 		return
 	}
-	l.stop(c)
-	if d := l.p.activeCode(); d != nil {
-		l.ensure(d, false, func(*client) {})
+	if c := l.clientFor(d); c != nil {
+		l.stop(c)
 	}
+	l.halted = map[string]bool{}
+	l.roots = map[string]string{}
+	l.ensure(d, false, func(*client) {})
 }
 
 func (l *clients) stop(c *client) {
@@ -465,24 +542,31 @@ func (l *clients) stop(c *client) {
 	}
 	l.revision++
 	c.state = serverFailed
+	if c.cancel != nil {
+		c.cancel()
+	}
+	c.release()
 	if s := c.server; s != nil {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-			defer cancel()
-			s.Shutdown(ctx)
-		}()
+		go shutdown(s)
 	}
 }
 
 func (l *clients) quit(done func()) {
+	l.quitting.Store(true)
 	var servers []cc.LanguageServer
+	var booting []chan struct{}
 	for k, c := range l.byKey {
 		if c.server != nil {
 			servers = append(servers, c.server)
+		} else if c.state == serverStarting && c.booted != nil {
+			c.cancel()
+			booting = append(booting, c.booted)
 		}
+		c.state = serverFailed
+		c.release()
 		delete(l.byKey, k)
 	}
-	if len(servers) == 0 {
+	if len(servers) == 0 && len(booting) == 0 {
 		done()
 		return
 	}
@@ -498,12 +582,22 @@ func (l *clients) quit(done func()) {
 			}()
 		}
 		wg.Wait()
+		for _, b := range booting {
+			select {
+			case <-b:
+			case <-ctx.Done():
+			}
+		}
 		l.p.h.Post(done)
 	}()
 }
 
 func (l *clients) stopAll() {
-	for _, c := range l.byKey {
+	if l.halted == nil {
+		l.halted = map[string]bool{}
+	}
+	for id, c := range l.byKey {
+		l.halted[id] = true
 		l.stop(c)
 	}
 	l.p.h.SetStatusMessage("Language servers stopped")
@@ -512,6 +606,9 @@ func (l *clients) stopAll() {
 func (l *clients) statusText() string {
 	c := l.clientFor(l.p.activeCode())
 	if c == nil {
+		if root, spec, ok := l.activeRoot(); ok && !l.trusted(root) {
+			return spec.Name + " untrusted"
+		}
 		return ""
 	}
 	switch c.state {
@@ -526,6 +623,9 @@ func (l *clients) statusText() string {
 func (l *clients) statusClicked() {
 	c := l.clientFor(l.p.activeCode())
 	if c == nil {
+		if root, _, ok := l.activeRoot(); ok && !l.trusted(root) {
+			l.askTrust(root, true)
+		}
 		return
 	}
 	text := c.spec.Name + " is running for " + l.p.rel(c.root)

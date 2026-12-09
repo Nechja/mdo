@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"mdoffice/internal/core/diagram"
+	"mdoffice/internal/core/diagram/mermaid"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
@@ -143,7 +144,7 @@ func (p *Plugin) openBlock(d plugin.Document, b diagram.Block) {
 func (p *Plugin) pickDiagram(d plugin.Document, lines []string, blocks []diagram.Block) {
 	items := make([]plugin.PickItem, len(blocks))
 	for i, b := range blocks {
-		pic := p.pictures.get(b.Body(lines), false)
+		pic := &picture{diagram: mermaid.Parse(b.Body(lines))}
 		items[i] = plugin.PickItem{
 			Label: fmt.Sprintf("Diagram %d", i+1), Detail: describe(pic), Hint: fmt.Sprintf("line %d", b.Start+1),
 			Icon: icons.Diagram, HasIcon: true, Data: b,

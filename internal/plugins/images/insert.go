@@ -98,7 +98,8 @@ func (p *Plugin) pickPreview(path string) []string {
 	if err != nil {
 		return []string{"Not a picture MDO can read: " + err.Error()}
 	}
-	out := []string{p.dimensions(im) + " " + p.dot() + " " + p.sizeText(info.Size()), ""}
+	sw, sh := im.SourceSize()
+	out := []string{p.dimensions(picture{srcW: sw, srcH: sh, format: im.Format()}) + " " + p.dot() + " " + p.sizeText(info.Size()), ""}
 	return append(out, shade(im, previewCols, previewRows, p.h.Theme().Dark)...)
 }
 

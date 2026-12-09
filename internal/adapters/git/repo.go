@@ -19,6 +19,7 @@ type Repo struct {
 	GitDir    string
 	CommonDir string
 	Bare      bool
+	guard     *guardCache
 }
 
 func (r *Repo) Worktree() bool { return r.GitDir != r.CommonDir }
@@ -35,7 +36,7 @@ func (c *Client) Open(ctx context.Context, dir string) (*Repo, error) {
 	if len(lines) < 4 {
 		return nil, ErrNotRepo
 	}
-	r := &Repo{c: c, Bare: lines[0] == "true" || lines[1] != "true", GitDir: filepath.Clean(lines[2]), CommonDir: lines[3]}
+	r := &Repo{c: c, Bare: lines[0] == "true" || lines[1] != "true", GitDir: filepath.Clean(lines[2]), CommonDir: lines[3], guard: &guardCache{}}
 	if !filepath.IsAbs(r.CommonDir) {
 		r.CommonDir = filepath.Join(dir, r.CommonDir)
 	}
@@ -57,7 +58,16 @@ func (r *Repo) run(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 func (r *Repo) read(ctx context.Context, args ...string) ([]byte, error) {
-	return r.c.run(ctx, call{dir: r.Root, args: args, readOnly: true})
+	return r.readIn(ctx, call{dir: r.Root, args: args, readOnly: true})
+}
+
+func (r *Repo) readIn(ctx context.Context, k call) ([]byte, error) {
+	extra, err := r.guards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	k.extra = extra
+	return r.c.run(ctx, k)
 }
 
 func (r *Repo) Rel(path string) (string, bool) {
@@ -247,12 +257,12 @@ func (r *Repo) Log(ctx context.Context, path string, limit int) ([]gitstate.Comm
 }
 
 func (r *Repo) Blame(ctx context.Context, path string, contents []byte) ([]gitstate.BlameLine, error) {
-	args := []string{"blame", "--porcelain"}
+	args := []string{"blame", "--porcelain", "--no-textconv"}
 	if contents != nil {
 		args = append(args, "--contents", "-")
 	}
 	args = append(args, "--", path)
-	out, err := r.c.run(ctx, call{dir: r.Root, args: args, stdin: contents, readOnly: true})
+	out, err := r.readIn(ctx, call{dir: r.Root, args: args, stdin: contents, readOnly: true})
 	if err != nil {
 		return nil, err
 	}

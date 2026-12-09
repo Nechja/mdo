@@ -154,6 +154,7 @@ type Environment interface {
 	FilesAsync(done func(files []string))
 	ListDir(dir string) ([]FileEntry, error)
 	CreateFile(path string) error
+	CheckDerivedWrite(path string) error
 	CreateFolder(path string) error
 	RenamePath(oldPath, newPath string) (updatedLinks int, err error)
 	DeletePath(path string) error

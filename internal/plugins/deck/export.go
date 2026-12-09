@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
 	"mdoffice/internal/plugins/export/printer"
+	"mdoffice/internal/plugins/export/vaultfile"
 )
 
 func exportPath(documentPath, ext string) string {
@@ -27,18 +29,23 @@ func (p *Plugin) exportPDF(d plugin.Document) {
 		return
 	}
 	dir := filepath.Dir(d.Path())
+	remote, _ := p.exportOption("remote_images").(bool)
 	p.exportSlides(d, ".pdf", "PDF", func(page string) ([]byte, error) {
-		return printer.PDF(browser, printer.WithBase(slide.Printing(page), dir))
+		return printer.Print(browser, printer.WithBase(slide.Printing(page), dir), remote)
 	})
 }
 
-func (p *Plugin) exportBrowser() string {
+func (p *Plugin) exportOption(key string) any {
 	reader, ok := p.h.(plugin.OptionReader)
 	if !ok {
-		return ""
+		return nil
 	}
-	value, _ := reader.PluginOption("export", "browser")
-	chosen, _ := value.(string)
+	value, _ := reader.PluginOption("export", key)
+	return value
+}
+
+func (p *Plugin) exportBrowser() string {
+	chosen, _ := p.exportOption("browser").(string)
 	return chosen
 }
 
@@ -59,10 +66,47 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 	}
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
 	target := exportPath(d.Path(), ext)
+	root := vaultfile.Root(p.h.VaultRoot(), d.Path())
+	if err := vaultfile.Target(root, target); err != nil {
+		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": it is "+err.Error())
+		return
+	}
+	write := func() { p.writeSlides(lines, th, name, target, root, st.dir, format, encode) }
+	if vaultfile.Exists(target) && !p.ownExport(target) {
+		p.h.Confirm(plugin.ConfirmOptions{
+			Title: "Replace File?", Message: p.h.RelPath(target) + " already exists and was not exported from this presentation.",
+			Buttons: []plugin.Button{{Label: "Replace", Default: true}, {Label: "Cancel"}},
+			OnChoice: func(i int) {
+				if i == 0 {
+					write()
+				}
+			},
+		})
+		return
+	}
+	write()
+}
+
+func (p *Plugin) ownExport(target string) bool {
+	if p.exported[target] {
+		return true
+	}
+	if !strings.EqualFold(filepath.Ext(target), ".html") {
+		return false
+	}
+	data, err := p.h.FS().ReadFile(target)
+	return err == nil && strings.Contains(string(data[:min(len(data), 1024)]), `<meta name="generator" content="MDO Deck">`)
+}
+
+func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root, dir, format string, encode func(page string) ([]byte, error)) {
 	fs := p.h.FS()
 	done := p.h.Busy("Exporting slides to " + format)
-	embed := p.embedder(st.dir)
+	refused := 0
+	embed := p.embedder(root, dir, &refused)
 	plugin.Async(p.h, func() (int, error) {
+		if err := vaultfile.Target(root, target); err != nil {
+			return 0, err
+		}
 		deck := slide.Parse(lines)
 		data, err := encode(slide.ExportHTML(deck, th, name, embed))
 		if err != nil {
@@ -75,35 +119,34 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 			p.report("Export to "+format, err)
 			return
 		}
-		p.h.Toast(plugin.ToastSuccess, "Exported "+plural(count, "slide")+" to "+p.h.RelPath(target))
+		p.exported[target] = true
+		message := "Exported " + plural(count, "slide") + " to " + p.h.RelPath(target)
+		if refused > 0 {
+			p.h.Toast(plugin.ToastWarn, message+", "+plural(refused, "picture")+" left out: outside the vault or not a picture")
+			return
+		}
+		p.h.Toast(plugin.ToastSuccess, message)
 	})
 }
 
-var embedTypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp"}
+const missingPicture = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><rect x="4" y="4" width="312" height="172" rx="10" fill="none" stroke="#888" stroke-width="3" stroke-dasharray="10 8"/><text x="160" y="96" font-family="sans-serif" font-size="18" fill="#888" text-anchor="middle">picture left out</text></svg>`
 
-func (p *Plugin) embedder(dir string) func(string) (string, bool) {
-	fs := p.h.FS()
+var missingPictureURI = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(missingPicture))
+
+func (p *Plugin) embedder(root, dir string, refused *int) func(string) (string, bool) {
 	if dir == "" {
-		dir = p.h.VaultRoot()
+		dir = root
 	}
 	return func(src string) (string, bool) {
 		if remote(src) {
 			return "", false
 		}
-		target := p.picturePath(dir, src)
-		kind, ok := embedTypes[strings.ToLower(filepath.Ext(target))]
-		if !ok {
-			return "", false
-		}
-		info, err := fs.Stat(target)
-		if err != nil || info.IsDir() || info.Size() > maxPictureBytes {
-			return "", false
-		}
-		data, err := fs.ReadFile(target)
+		data, mime, err := vaultfile.Picture(root, p.picturePath(dir, src), maxPictureBytes)
 		if err != nil {
-			return "", false
+			*refused++
+			return missingPictureURI, true
 		}
-		return "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(data), true
+		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), true
 	}
 }
 

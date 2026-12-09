@@ -1,6 +1,7 @@
 package git_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -166,4 +167,54 @@ func TestPullOnOpenFastForwardsTheVault(t *testing.T) {
 	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\npull_on_open = true\n"})
 	tm.WaitFor("new text from the laptop")
 	waitStatus(tm, "main")
+}
+
+func TestQuitWithDontSaveNeverSavesOrCommitsTheEdit(t *testing.T) {
+	t.Parallel()
+	s := newRepo(t, map[string]string{"daily.md": "a\n"})
+	head := s.git("rev-parse", "HEAD")
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[autosave]\nmode = \"off\"\n[plugins.git]\nauto_commit = true\n"})
+	waitStatus(tm, "main")
+	tm.Press("ctrl+end")
+	tm.Type("unsaved words")
+	tm.Press("ctrl+q")
+	tm.WaitFor("Unsaved changes")
+	tm.Type("d")
+	if code := tm.WaitExit(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got := s.read("daily.md"); got != "a\n" {
+		t.Fatalf("Don't Save wrote the file: %q", got)
+	}
+	if got := s.git("rev-parse", "HEAD"); got != head {
+		t.Fatalf("Don't Save committed: %s", s.git("log", "-1", "--stat"))
+	}
+}
+
+func TestAStaleIndexLockIsRemovedOnlyAfterConfirming(t *testing.T) {
+	t.Parallel()
+	s := newRepo(t, map[string]string{"a.md": "a\n"})
+	s.write("a.md", "b\n")
+	lock := filepath.Join(s.dir, ".git", "index.lock")
+	s.write(filepath.Join(".git", "index.lock"), "")
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	tm := s.open("a.md", harness.Launch{})
+	waitStatus(tm, "main ●1")
+	runPalette(tm, "Git: Stage File")
+	tm.WaitFor("Stale Git Lock")
+	if _, err := os.Stat(lock); err != nil {
+		t.Fatal("the lock went away before the user confirmed")
+	}
+	clickLast(tm, "Remove Lock")
+	tm.WaitFor("Removed the stale git lock")
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Fatal("lock still there")
+	}
+	runPalette(tm, "Git: Stage File")
+	tm.WaitForFunc("the file to be staged", func(*rig.Screen) bool {
+		return strings.TrimSpace(s.git("diff", "--cached", "--name-only")) == "a.md"
+	})
 }

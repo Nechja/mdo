@@ -28,6 +28,38 @@ func (a *activity) Read(p []byte) (int, error) {
 	return n, err
 }
 
+var errTooLarge = &Error{Kind: KindBadOutput, Message: fmt.Sprintf("the model server's reply was larger than %d MB and was cut off", maxReplySize>>20)}
+
+type capped struct {
+	r    io.Reader
+	left int64
+}
+
+func capReply(r io.Reader) io.Reader { return &capped{r: r, left: maxReplySize} }
+
+func (c *capped) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		var probe [1]byte
+		if n, err := c.r.Read(probe[:]); n > 0 {
+			return 0, errTooLarge
+		} else if err != nil {
+			return 0, err
+		}
+		return 0, nil
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	n, err := c.r.Read(p)
+	c.left -= int64(n)
+	return n, err
+}
+
+type watchdog struct {
+	timer   *time.Timer
+	started bool
+}
+
 func (c *Checker) post(ctx, parent context.Context, payload []byte) (status int, content string, errBody []byte, reasoned bool, err error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -35,9 +67,9 @@ func (c *Checker) post(ctx, parent context.Context, payload []byte) (status int,
 	if !c.Warm() {
 		first += c.cfg.ColdStart
 	}
-	watchdog := time.AfterFunc(first, func() { cancel(errQuiet) })
-	c.watch(watchdog)
-	defer c.unwatch(watchdog)
+	dog := &watchdog{timer: time.AfterFunc(first, func() { cancel(errQuiet) })}
+	c.watch(dog)
+	defer c.unwatch(dog)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
@@ -54,15 +86,18 @@ func (c *Checker) post(ctx, parent context.Context, payload []byte) (status int,
 	}
 	defer resp.Body.Close()
 	ok := resp.StatusCode == http.StatusOK
-	body := &activity{r: io.LimitReader(resp.Body, maxReplySize), touch: func() {
+	body := &activity{r: capReply(resp.Body), touch: func() {
 		if ok {
 			c.answered()
 		}
-		c.stillWorking()
+		c.stillWorking(dog)
 	}}
 	if !ok {
 		data, err := io.ReadAll(body)
 		if err != nil {
+			if KindOf(err) != 0 {
+				return 0, "", nil, false, err
+			}
 			return 0, "", nil, false, c.streamError(ctx, parent, err)
 		}
 		return resp.StatusCode, "", data, false, nil
@@ -81,27 +116,30 @@ func (c *Checker) post(ctx, parent context.Context, payload []byte) (status int,
 	return http.StatusOK, content, nil, reasoned, err
 }
 
-func (c *Checker) watch(t *time.Timer) {
+func (c *Checker) watch(d *watchdog) {
 	c.watchMu.Lock()
 	defer c.watchMu.Unlock()
 	if c.watchdogs == nil {
-		c.watchdogs = map[*time.Timer]bool{}
+		c.watchdogs = map[*watchdog]bool{}
 	}
-	c.watchdogs[t] = true
+	c.watchdogs[d] = true
 }
 
-func (c *Checker) unwatch(t *time.Timer) {
-	t.Stop()
+func (c *Checker) unwatch(d *watchdog) {
+	d.timer.Stop()
 	c.watchMu.Lock()
 	defer c.watchMu.Unlock()
-	delete(c.watchdogs, t)
+	delete(c.watchdogs, d)
 }
 
-func (c *Checker) stillWorking() {
+func (c *Checker) stillWorking(own *watchdog) {
 	c.watchMu.Lock()
 	defer c.watchMu.Unlock()
-	for t := range c.watchdogs {
-		t.Reset(c.cfg.Timeout)
+	own.started = true
+	for d := range c.watchdogs {
+		if d == own || !d.started {
+			d.timer.Reset(c.cfg.Timeout)
+		}
 	}
 }
 

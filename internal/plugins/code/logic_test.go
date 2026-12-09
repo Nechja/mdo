@@ -127,3 +127,41 @@ func TestOnlySourceLanguagesGetCodeFeatures(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchBatchesApplyInOrderEvenWhenTheLastArrivesFirst(t *testing.T) {
+	j := &searchJob{}
+	g := func(path string) []fileGroup { return []fileGroup{{path: path}} }
+	var applied []string
+	take := func(bs []searchBatch) {
+		for _, b := range bs {
+			for _, gr := range b.groups {
+				applied = append(applied, gr.path)
+			}
+		}
+	}
+	take(j.arrive(searchBatch{n: 2, last: true, groups: g("c")}))
+	if j.finished || len(applied) != 0 {
+		t.Fatalf("the final batch overtook earlier ones and finished the job: %v", applied)
+	}
+	take(j.arrive(searchBatch{n: 0, groups: g("a")}))
+	if j.finished {
+		t.Fatal("finished with batch 1 still missing")
+	}
+	take(j.arrive(searchBatch{n: 1, groups: g("b")}))
+	if !j.finished || strings.Join(applied, "") != "abc" {
+		t.Fatalf("applied %v finished=%v, want abc and finished", applied, j.finished)
+	}
+}
+
+func TestOlderDiagnosticsNeverReplaceNewerOnesForAFile(t *testing.T) {
+	o := diagOrder{}
+	if !o.fresh("a.go", 2) {
+		t.Fatal("the first publish is fresh")
+	}
+	if o.fresh("a.go", 1) {
+		t.Fatal("a publish that was sent earlier but arrived later must be dropped")
+	}
+	if !o.fresh("b.go", 1) || !o.fresh("a.go", 3) {
+		t.Fatal("ordering is per file and newer publishes apply")
+	}
+}

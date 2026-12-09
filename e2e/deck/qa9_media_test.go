@@ -52,7 +52,8 @@ func TestQA9PicturesAndDiagramsShowOnSlides(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"media.md": qa9MediaDeck, "halves.png": qa9Picture(t)}, open: "media.md"})
 	tm.WaitFor("## Real picture")
-	s := present(tm, 3)
+	present(tm, 3)
+	s := qa9PictureShown(tm)
 	red := qa9Count(s, func(c rig.Color) bool { return c.R > 0xc0 && c.G < 0x40 && c.B < 0x40 })
 	blue := qa9Count(s, func(c rig.Color) bool { return c.B > 0xc0 && c.R < 0x40 && c.G < 0x60 })
 	if red < 40 || blue < 40 {
@@ -86,6 +87,13 @@ func TestQA9PicturesAndDiagramsShowOnSlides(t *testing.T) {
 	quit(t, tm)
 }
 
+func qa9PictureShown(tm *rig.Term) *rig.Screen {
+	return tm.WaitForFunc("the picture to finish loading", func(s *rig.Screen) bool {
+		l, r := qa9PictureSpan(s)
+		return l >= 0 && r-l > 8 && !s.Contains("loading")
+	})
+}
+
 func qa9PictureSpan(s *rig.Screen) (left, right int) {
 	paint := func(c rig.Color) bool {
 		return c.R > 0xc0 && c.G < 0x40 && c.B < 0x40 || c.B > 0xc0 && c.R < 0x40 && c.G < 0x60
@@ -110,7 +118,8 @@ func TestQA9PictureFillsTheSlideAndAWidthHintHalvesIt(t *testing.T) {
 	source := "## Full\n\n![Halves](halves.png)\n\n---\n## Half\n\n![Halves](halves.png){width=50%}\n"
 	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"sized.md": source, "halves.png": qa9Picture(t)}, open: "sized.md"})
 	tm.WaitFor("## Full")
-	s := present(tm, 2)
+	present(tm, 2)
+	s := qa9PictureShown(tm)
 	fl, fr := qa9PictureSpan(s)
 	full := fr - fl + 1
 	if fl < 0 || full < 60 {
@@ -134,7 +143,8 @@ func TestQA9PictureFillsTheSlideAndAWidthHintHalvesIt(t *testing.T) {
 		t.Fatalf("red should sit left of blue (red-left %d, blue-right %d)", redLeft, blueRight)
 	}
 	tm.Press("right")
-	s = tm.WaitFor("2 / 2")
+	tm.WaitFor("2 / 2")
+	s = qa9PictureShown(tm)
 	hl, hr := qa9PictureSpan(s)
 	half := hr - hl + 1
 	if hl < 0 || half*10 < full*4 || half*10 > full*6 {

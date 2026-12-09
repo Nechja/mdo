@@ -21,7 +21,27 @@ func (p *Plugin) viewImageUnderCursor() {
 		p.h.Toast(plugin.ToastInfo, "Put the cursor on an image link to view it")
 		return
 	}
-	p.view(l.image, p.h.RelPath(l.path)+" "+p.dot()+" "+p.dimensions(l.image))
+	p.viewLoad(l)
+}
+
+func (p *Plugin) viewLoad(l *load) {
+	title := p.h.RelPath(l.path) + " " + p.dot() + " " + p.dimensions(l.picture)
+	if im := p.imageOf(l); im != nil {
+		p.view(im, title)
+		return
+	}
+	path, src := l.path, p.h.FS()
+	p.h.Go(func() any {
+		im, err := imagecell.Load(src, path)
+		if err != nil {
+			return nil
+		}
+		return im
+	}, func(result any) {
+		if im, ok := result.(*imagecell.Image); ok {
+			p.view(im, title)
+		}
+	})
 }
 
 func (p *Plugin) view(im *imagecell.Image, title string) {

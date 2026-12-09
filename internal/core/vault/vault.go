@@ -63,6 +63,8 @@ type Vault struct {
 	byAlias map[string][]*note
 
 	back map[*note]map[*note]struct{}
+
+	stamps map[string]uint64
 }
 
 func New(fsys ports.FS, root string) *Vault {
@@ -78,6 +80,7 @@ func New(fsys ports.FS, root string) *Vault {
 		byName:  map[string][]*note{},
 		byAlias: map[string][]*note{},
 		back:    map[*note]map[*note]struct{}{},
+		stamps:  map[string]uint64{},
 	}
 }
 
@@ -246,7 +249,7 @@ func (v *Vault) Scan(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if IsNote(p) {
+		if IsNote(p) && info.Size() <= noteLimit {
 			files = append(files, file{cleanPath(p), info.ModTime()})
 		}
 		return nil
@@ -268,7 +271,7 @@ func (v *Vault) Scan(ctx context.Context) error {
 					return
 				}
 				data, err := v.fs.ReadFile(files[i].path)
-				if err != nil {
+				if err != nil || int64(len(data)) > noteLimit {
 					continue
 				}
 				n := v.newNote(files[i].path, string(data))
@@ -289,6 +292,12 @@ func (v *Vault) Scan(ctx context.Context) error {
 		}
 	}
 	v.mu.Lock()
+	for p := range v.notes {
+		v.stamps[p]++
+	}
+	for p := range notes {
+		v.stamps[p]++
+	}
 	v.notes = notes
 	v.relinkAll()
 	v.mu.Unlock()
@@ -296,27 +305,61 @@ func (v *Vault) Scan(ctx context.Context) error {
 }
 
 func (v *Vault) Update(p, content string) {
+	v.update(p, content, 0, false)
+}
+
+func (v *Vault) Stamp(p string) uint64 {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.stamps[cleanPath(p)]
+}
+
+func (v *Vault) UpdateAt(p, content string, stamp uint64) (uint64, bool) {
+	return v.update(p, content, stamp, true)
+}
+
+func (v *Vault) RemoveAt(p string, stamp uint64) (uint64, bool) {
+	p = cleanPath(p)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.stamps[p] != stamp {
+		return v.stamps[p], false
+	}
+	v.remove(p)
+	return v.stamps[p], true
+}
+
+func (v *Vault) update(p, content string, stamp uint64, checked bool) (uint64, bool) {
 	if !IsNote(p) {
-		return
+		return 0, false
 	}
 	p = cleanPath(p)
 	v.mu.RLock()
 	old := v.notes[p]
 	same := old != nil && old.content == content
 	v.mu.RUnlock()
-	if same {
-		return
+	var fresh *note
+	if !same {
+		fresh = v.newNote(p, content)
 	}
-
-	fresh := v.newNote(p, content)
 
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if checked && v.stamps[p] != stamp {
+		return v.stamps[p], false
+	}
+	v.stamps[p]++
 	old = v.notes[p]
+	if old != nil && old.content == content {
+		return v.stamps[p], true
+	}
+	if fresh == nil {
+		fresh = v.newNote(p, content)
+	}
 	if old == nil {
 		v.notes[p] = fresh
 		v.relinkAll()
-		return
+		return v.stamps[p], true
 	}
 	namesChanged := !slices.Equal(old.aliases, fresh.aliases)
 	v.unlink(old)
@@ -330,6 +373,7 @@ func (v *Vault) Update(p, content string) {
 	} else {
 		v.link(old)
 	}
+	return v.stamps[p], true
 }
 
 func (v *Vault) SetModTime(p string, t time.Time) {
@@ -344,6 +388,11 @@ func (v *Vault) Remove(p string) {
 	p = cleanPath(p)
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.remove(p)
+}
+
+func (v *Vault) remove(p string) {
+	v.stamps[p]++
 	if _, ok := v.notes[p]; !ok {
 		return
 	}
@@ -359,6 +408,8 @@ func (v *Vault) Rename(oldPath, newPath string) bool {
 	if n == nil || !IsNote(newPath) {
 		return false
 	}
+	v.stamps[oldPath]++
+	v.stamps[newPath]++
 	delete(v.notes, oldPath)
 	n.setPath(v, newPath)
 	n.setTitle()
@@ -439,3 +490,7 @@ func sortedSet(set map[*note]struct{}) []*note {
 	slices.SortFunc(out, func(a, b *note) int { return strings.Compare(a.path, b.path) })
 	return out
 }
+
+const MaxNoteBytes = 64 << 20
+
+var noteLimit int64 = MaxNoteBytes

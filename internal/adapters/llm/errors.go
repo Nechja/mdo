@@ -45,7 +45,16 @@ func KindOf(err error) ErrorKind {
 	return 0
 }
 
+var errRedirect = errors.New("redirect refused")
+
+func refuseRedirect(req *http.Request, _ []*http.Request) error {
+	return fmt.Errorf("%w to %s", errRedirect, req.URL.Redacted())
+}
+
 func (c *Checker) transportError(parent context.Context, err error) error {
+	if errors.Is(err, errRedirect) {
+		return &Error{Kind: KindServer, Message: fmt.Sprintf("model server at %s tried to redirect the request elsewhere; set its final URL instead", c.base), Err: err}
+	}
 	if perr := parent.Err(); perr != nil {
 		if errors.Is(perr, context.Canceled) {
 			return perr

@@ -55,6 +55,7 @@ type Model struct {
 	frameSeq     uint64
 	colorless    bool
 	gfx          *graphics
+	posts        postQueue
 	opts         Options
 	workspace    *app.Workspace
 	registry     *plugin.Registry

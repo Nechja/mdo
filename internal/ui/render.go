@@ -88,7 +88,7 @@ func (m *Model) View() (view tea.View) {
 	if m.settings.Editor.Mouse {
 		view.MouseMode = tea.MouseModeAllMotion
 	}
-	view.WindowTitle = m.windowTitle()
+	view.WindowTitle = terminalSafe(m.windowTitle())
 	th := m.activeTheme()
 	view.BackgroundColor = themeColor(th.Style(theme.AppBG).BG)
 	if cur := frame.Cursor(); cur.Visible {

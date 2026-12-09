@@ -10,6 +10,7 @@ import (
 	"image/gif"
 	"image/png"
 	"io/fs"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -334,5 +335,82 @@ func TestIDChangesWithContentSizeAndBackground(t *testing.T) {
 		if <-done != first {
 			t.Fatal("concurrent ids differ")
 		}
+	}
+}
+
+type gateFS struct {
+	fstest.MapFS
+	mu      sync.Mutex
+	active  int
+	peak    int
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (g *gateFS) Stat(path string) (fs.FileInfo, error) { return g.MapFS.Stat(path) }
+
+func (g *gateFS) ReadFile(path string) ([]byte, error) {
+	g.mu.Lock()
+	g.active++
+	g.peak = max(g.peak, g.active)
+	g.mu.Unlock()
+	g.entered <- struct{}{}
+	<-g.release
+	g.mu.Lock()
+	g.active--
+	g.mu.Unlock()
+	return g.MapFS.ReadFile(path)
+}
+
+func TestNoMoreThanTwoPicturesDecodeAtOnce(t *testing.T) {
+	data := encodePNG(t, solid(4, 4, color.NRGBA{255, 0, 0, 255}))
+	src := &gateFS{MapFS: fstest.MapFS{}, entered: make(chan struct{}, 8), release: make(chan struct{})}
+	for _, name := range []string{"a.png", "b.png", "c.png", "d.png", "e.png"} {
+		src.MapFS[name] = &fstest.MapFile{Data: data, ModTime: time.Unix(1, 0)}
+	}
+	c := NewCache(8)
+	var wg sync.WaitGroup
+	for name := range src.MapFS {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := c.Load(src, name); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	for range len(src.MapFS) {
+		<-src.entered
+		src.mu.Lock()
+		active := src.active
+		src.mu.Unlock()
+		if active > DecodeSlots {
+			t.Errorf("%d decodes run at once, the cap is %d", active, DecodeSlots)
+		}
+		src.release <- struct{}{}
+	}
+	wg.Wait()
+	if src.peak > DecodeSlots || src.peak == 0 {
+		t.Fatalf("peak concurrent decodes %d, cap %d", src.peak, DecodeSlots)
+	}
+}
+
+func TestPeekReturnsOnlyWhatTheCacheStillHolds(t *testing.T) {
+	data := encodePNG(t, solid(4, 4, color.NRGBA{255, 0, 0, 255}))
+	src := &countingFS{MapFS: fstest.MapFS{"a.png": {Data: data, ModTime: time.Unix(1, 0)}, "b.png": {Data: data, ModTime: time.Unix(1, 0)}}}
+	c := NewCache(1)
+	if _, ok := c.Peek("a.png"); ok {
+		t.Fatal("peek found a picture that was never loaded")
+	}
+	loaded, _ := c.Load(src, "a.png")
+	if im, ok := c.Peek("a.png"); !ok || im != loaded {
+		t.Fatal("peek missed a cached picture")
+	}
+	c.Load(src, "b.png")
+	if _, ok := c.Peek("a.png"); ok {
+		t.Fatal("peek returned a picture the cache had evicted")
+	}
+	if src.reads != 2 {
+		t.Fatalf("peek read the file: %d reads", src.reads)
 	}
 }
