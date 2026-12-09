@@ -63,7 +63,7 @@ func (p *parser) node(start, end int, k Kind) {
 }
 
 func (p *parser) inline(start, end int, base Flags, top bool) {
-	if start >= end {
+	if start >= end || p.blocksOnly && (!top || !strings.Contains(p.line[start:end], "<!--")) {
 		return
 	}
 	line := p.line

@@ -19,6 +19,7 @@ type parser struct {
 	budget int
 
 	commentOpen bool
+	blocksOnly  bool
 
 	ts       int
 	curFlags Flags
@@ -47,6 +48,20 @@ func TokenizeLine(line, next string, in State) ([]Span, State, Info) {
 	p.line = ""
 	parserPool.Put(p)
 	return res, out, info
+}
+
+func blockState(line, next string, in State) State {
+	p := parserPool.Get().(*parser)
+	p.line = line
+	p.spans = p.spans[:0]
+	p.budget = 8*len(line) + 1024
+	p.commentOpen = false
+	p.blocksOnly = true
+	out, _ := p.run(next, in)
+	p.blocksOnly = false
+	p.line = ""
+	parserPool.Put(p)
+	return out
 }
 
 func (p *parser) add(start, end int, k Kind, f Flags) {
@@ -187,6 +202,9 @@ func (p *parser) run(next string, in State) (State, Info) {
 		switch class {
 		case fenceContent:
 			p.quoteMarks(int(in.quote))
+			if p.blocksOnly {
+				return st, Info{Block: BlockCode, Quote: in.quote}
+			}
 			for _, s := range lexLines(in.lang, []string{line[off:]})[0] {
 				p.spans = append(p.spans, Span{s.Start + off, s.End + off, s.Kind, 0})
 			}
@@ -369,7 +387,7 @@ func (p *parser) normal(next string, st State) (State, Info) {
 		}
 	}
 
-	if me := listMarkerEnd(line, i); me > 0 && fence.ListItem(line, i) && (indent < 4 || st.list || depth > 0) {
+	if me := listMarkerEnd(line, i); me > 0 && listItem(line, i) && (indent < 4 || st.list || depth > 0) {
 		p.add(i, me, KindListMarker, flags)
 		j := skipBlanks(line, me)
 		if j > me && j+3 <= n && line[j] == '[' && line[j+2] == ']' && (j+3 == n || isBlank(line[j+3])) {
@@ -475,7 +493,7 @@ func isRule(s string) bool {
 }
 
 func breaksTable(line string, i int) bool {
-	if fence.ListItem(line, i) {
+	if listItem(line, i) {
 		return true
 	}
 	c := line[i]
@@ -696,7 +714,7 @@ func (p *parser) delimRow(i int, flags Flags) {
 	}
 }
 
-func isDelimRow(s string) bool { return fence.DelimiterRow(s) }
+func isDelimRow(s string) bool { return delimiterRow(s) }
 
 var htmlBlockTags = map[string]bool{
 	"address": true, "article": true, "aside": true, "blockquote": true,
@@ -905,4 +923,71 @@ func (p *parser) text(start, end int, flags Flags) {
 		return
 	}
 	p.inline(start, end, flags, true)
+}
+
+func ruleLine(s string) bool {
+	c := s[0]
+	count := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case c:
+			count++
+		case ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return count >= 3
+}
+
+func listItem(line string, i int) bool {
+	n := len(line)
+	if i >= n {
+		return false
+	}
+	c := line[i]
+	if c == '-' || c == '+' || c == '*' {
+		return (i+1 == n || line[i+1] == ' ' || line[i+1] == '\t') && !ruleLine(line[i:]) && !delimiterRow(line[i:])
+	}
+	j := i
+	for j < n && j-i < 9 && line[j] >= '0' && line[j] <= '9' {
+		j++
+	}
+	return j > i && j+1 < n && (line[j] == '.' || line[j] == ')') && (line[j+1] == ' ' || line[j+1] == '\t')
+}
+
+func delimiterRow(s string) bool {
+	pipes, cells := 0, 0
+	i, n := 0, len(s)
+	for i < n {
+		c := s[i]
+		switch {
+		case c == '|':
+			pipes++
+			i++
+		case c == ' ' || c == '\t':
+			i++
+		case c == ':' || c == '-':
+			if c == ':' {
+				i++
+			}
+			d := i
+			for i < n && s[i] == '-' {
+				i++
+			}
+			if i == d {
+				return false
+			}
+			if i < n && s[i] == ':' {
+				i++
+			}
+			if i < n && s[i] != '|' && s[i] != ' ' && s[i] != '\t' {
+				return false
+			}
+			cells++
+		default:
+			return false
+		}
+	}
+	return pipes > 0 && cells > 0
 }

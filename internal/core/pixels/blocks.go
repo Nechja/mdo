@@ -4,13 +4,14 @@ import (
 	"slices"
 
 	"mdoffice/internal/core/fence"
+	"mdoffice/internal/core/markdown"
 )
 
 type Block = fence.Block
 
-func FindBlocks(lines []string) []Block { return fence.FindBlocks(lines, BlockLanguage) }
+func FindBlocks(lines []string) []Block { return markdown.FencedBlocks(lines, BlockLanguage) }
 
-func FenceEnd(lines []string, line int) (int, bool) { return fence.End(lines, line) }
+func FenceEnd(lines []string, line int) (int, bool) { return markdown.FenceEnd(lines, line) }
 
 func ReplaceBlock(lines []string, b Block, body []string) []string {
 	first, last := b.BodyRange(len(lines))

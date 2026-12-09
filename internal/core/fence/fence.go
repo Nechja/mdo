@@ -184,122 +184,20 @@ func (f Fence) ClosedBy(line string) bool {
 }
 
 type Block struct {
-	Start  int
-	End    int
-	Quote  int
-	Indent int
-	Prefix string
-	Fence  string
-	Closed bool
-}
-
-func isRule(s string) bool {
-	c := s[0]
-	count := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case c:
-			count++
-		case ' ', '\t':
-		default:
-			return false
-		}
-	}
-	return count >= 3
-}
-
-func ListItem(line string, i int) bool {
-	n := len(line)
-	if i >= n {
-		return false
-	}
-	c := line[i]
-	if c == '-' || c == '+' || c == '*' {
-		return (i+1 == n || line[i+1] == ' ' || line[i+1] == '\t') && !isRule(line[i:]) && !DelimiterRow(line[i:])
-	}
-	j := i
-	for j < n && j-i < 9 && line[j] >= '0' && line[j] <= '9' {
-		j++
-	}
-	return j > i && j+1 < n && (line[j] == '.' || line[j] == ')') && (line[j+1] == ' ' || line[j+1] == '\t')
-}
-
-func DelimiterRow(s string) bool {
-	pipes, cells := 0, 0
-	i, n := 0, len(s)
-	for i < n {
-		c := s[i]
-		switch {
-		case c == '|':
-			pipes++
-			i++
-		case c == ' ' || c == '\t':
-			i++
-		case c == ':' || c == '-':
-			if c == ':' {
-				i++
-			}
-			d := i
-			for i < n && s[i] == '-' {
-				i++
-			}
-			if i == d {
-				return false
-			}
-			if i < n && s[i] == ':' {
-				i++
-			}
-			if i < n && s[i] != '|' && s[i] != ' ' && s[i] != '\t' {
-				return false
-			}
-			cells++
-		default:
-			return false
-		}
-	}
-	return pipes > 0 && cells > 0
-}
-
-func scan(lines []string, each func(f Fence, start, end int, closed bool)) {
-	listed := false
-	for i := 0; i < len(lines); {
-		line := lines[i]
-		pos, depth := Quotes(line)
-		at, indent := indentation(line, pos)
-		if at == len(line) {
-			i++
-			continue
-		}
-		listed = listed && indent > 0
-		f, ok := OpenAt(line, at, indent, depth, listed)
-		if !ok {
-			if ListItem(line, at) && (indent < 4 || listed || depth > 0) {
-				listed = true
-			}
-			i++
-			continue
-		}
-		end, closed, next := len(lines)-1, false, len(lines)
-		for j := i + 1; j < len(lines); j++ {
-			class, _ := f.Classify(lines[j])
-			if class == Close {
-				end, closed, next = j, true, j+1
-				break
-			}
-			if class == Broken {
-				end, next = j-1, j
-				break
-			}
-		}
-		each(f, i, end, closed)
-		i = next
-	}
+	Start    int
+	End      int
+	Quote    int
+	Indent   int
+	Prefix   string
+	Fence    string
+	Language string
+	Closed   bool
 }
 
 func (f Fence) block(start, end int, closed bool) Block {
 	return Block{
 		Start: start, End: end, Quote: f.Quote, Indent: f.Indent, Prefix: f.Prefix,
-		Fence: strings.Repeat(string(f.Marker), f.Length), Closed: closed,
+		Fence: strings.Repeat(string(f.Marker), f.Length), Language: f.Language, Closed: closed,
 	}
 }
 
@@ -319,36 +217,6 @@ func (f Fence) Block(lines []string, start int) Block {
 		}
 	}
 	return f.block(start, len(lines)-1, false)
-}
-
-func FindBlocks(lines []string, language string) []Block {
-	var blocks []Block
-	scan(lines, func(f Fence, start, end int, closed bool) {
-		if f.Language == language {
-			blocks = append(blocks, f.block(start, end, closed))
-		}
-	})
-	return blocks
-}
-
-func Mask(lines []string) []bool {
-	inside := make([]bool, len(lines))
-	scan(lines, func(_ Fence, start, end int, _ bool) {
-		for j := start; j <= end; j++ {
-			inside[j] = true
-		}
-	})
-	return inside
-}
-
-func End(lines []string, line int) (int, bool) {
-	found, at := false, 0
-	scan(lines, func(_ Fence, start, end int, _ bool) {
-		if !found && start <= line && line <= end {
-			found, at = true, end
-		}
-	})
-	return at, found
 }
 
 func (b Block) BodyRange(lineCount int) (first, last int) {

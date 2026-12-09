@@ -61,3 +61,12 @@ func TestRenamingANodeInAListItemDiagramKeepsTheIndent(t *testing.T) {
 	doc := "# Notes\n\nBefore the diagram.\n\n1. Step one\n\n    ```mermaid\n    flowchart LR\n\n      a[Alpha] --> b[Beta]\n    ```\n\nAfter the diagram.\n"
 	renameKeepsPrefix(t, doc, "    ")
 }
+
+func TestAnUnclosedFenceInsideACommentDoesNotHideTheDiagramAfterIt(t *testing.T) {
+	t.Parallel()
+	doc := "# Notes\n\nBefore the diagram.\n\n<!-- draft\n```\n-->\n\n```mermaid\nflowchart LR\n  a[Alpha] --> b[Beta]\n```\n\nAfter the diagram.\n"
+	tm := open(t, doc, harness.Launch{Cols: 120, Rows: 30})
+	tm.WaitFor("flowchart · 2 nodes LR")
+	tm.Press("alt+shift+m")
+	tm.WaitFor("Arrows select")
+}

@@ -3,8 +3,6 @@ package markdown
 import (
 	"strings"
 	"testing"
-
-	"mdoffice/internal/core/fence"
 )
 
 func writeSeesFences(lines []string) []bool {
@@ -26,10 +24,10 @@ func writeSeesFences(lines []string) []bool {
 func fenceModelAgrees(t *testing.T, doc string) {
 	t.Helper()
 	lines := strings.Split(doc, "\n")
-	write, mask := writeSeesFences(lines), fence.Mask(lines)
+	write, mask := writeSeesFences(lines), FenceMask(lines)
 	for i := range lines {
 		if write[i] != mask[i] {
-			t.Errorf("line %d %q: Write says inside a fence %v, fence.Mask says %v\n%s", i, lines[i], write[i], mask[i], doc)
+			t.Errorf("line %d %q: Write says inside a fence %v, FenceMask says %v\n%s", i, lines[i], write[i], mask[i], doc)
 			return
 		}
 	}
@@ -61,6 +59,14 @@ var fenceModelDocs = []string{
 	"# x\n| a |\n|---|\n- b\n    ```\nz",
 	"# x\npara\n    - item\n    ```\nz",
 	"# x\n    - code\n    ```\nz",
+	"---\n```\n---\n| a |\n|---|\n| =1 |",
+	"# x\n<!-- note\n```\n-->\n```mermaid\na\n```",
+	"# x\ntext <!-- open\n```\n-->\nz",
+	"# x\n`<!--` code\n```\nin\n```",
+	"# x\n[<!--](u)\n```\nin\n```",
+	"# x\n<div>\n```\n</div>\n\n```\nin\n```",
+	"# x\n$$\n```\n$$\n```\nin\n```",
+	"# x\n> <!-- q\n> ```\n> -->",
 }
 
 func TestWriteAndFenceMaskAgreeAboutFences(t *testing.T) {
@@ -74,7 +80,7 @@ func FuzzWriteAndFenceMaskAgree(f *testing.F) {
 		f.Add(doc)
 	}
 	f.Fuzz(func(t *testing.T, doc string) {
-		if len(doc) > 4096 || strings.ContainsAny(doc, "<$") || strings.HasPrefix(doc, "---") {
+		if len(doc) > 4096 {
 			return
 		}
 		fenceModelAgrees(t, doc)

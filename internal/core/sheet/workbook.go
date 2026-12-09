@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"mdoffice/internal/core/fence"
+	"mdoffice/internal/core/markdown"
 )
 
 type TableSpan struct {
@@ -28,7 +28,7 @@ func sheetNameComment(line string) (string, bool) {
 
 func FindTables(lines []string) []TableSpan {
 	var spans []TableSpan
-	fenced := fence.Mask(lines)
+	fenced := markdown.FenceMask(lines)
 	pendingName := ""
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]

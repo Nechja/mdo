@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"mdoffice/internal/core/fence"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/plugin"
 )
@@ -16,7 +15,7 @@ type placement struct {
 	textLines int
 }
 
-func fencedLines(body []string) []bool { return fence.Mask(body) }
+func fencedLines(body []string) []bool { return markdown.FenceMask(body) }
 
 func directiveKeys(key string) []string {
 	spot := strings.HasPrefix(key, "_")

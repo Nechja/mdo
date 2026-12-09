@@ -1,14 +1,17 @@
 package diagram
 
-import "mdoffice/internal/core/fence"
+import (
+	"mdoffice/internal/core/fence"
+	"mdoffice/internal/core/markdown"
+)
 
 const Language = "mermaid"
 
 type Block = fence.Block
 
-func FindBlocks(lines []string) []Block { return fence.FindBlocks(lines, Language) }
+func FindBlocks(lines []string) []Block { return markdown.FencedBlocks(lines, Language) }
 
-func FenceEnd(lines []string, line int) (int, bool) { return fence.End(lines, line) }
+func FenceEnd(lines []string, line int) (int, bool) { return markdown.FenceEnd(lines, line) }
 
 func Fenced(body []string) []string {
 	out := make([]string, 0, len(body)+2)

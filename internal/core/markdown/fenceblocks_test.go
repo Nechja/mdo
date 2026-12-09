@@ -1,4 +1,4 @@
-package fence
+package markdown
 
 import (
 	"slices"
@@ -18,7 +18,7 @@ func TestBlocksCarryTheirContainerPrefix(t *testing.T) {
 		{"top", []string{"```mermaid", "a", "```"}, "", []string{"a"}, []string{"a"}},
 	}
 	for _, c := range cases {
-		blocks := FindBlocks(c.lines, "mermaid")
+		blocks := FencedBlocks(c.lines, "mermaid")
 		if len(blocks) != 1 || !blocks[0].Closed {
 			t.Fatalf("%s: blocks %+v", c.name, blocks)
 		}
@@ -55,14 +55,14 @@ func TestClosersFollowCommonMarkIndentRelativeToTheContainer(t *testing.T) {
 		{"shorter closer stays inside", []string{"````", "```", "````"}, 2, true},
 	}
 	for _, c := range cases {
-		end, ok := End(c.lines, 0)
+		end, ok := FenceEnd(c.lines, 0)
 		if c.lines[0] == "- a" {
-			end, ok = End(c.lines, 2)
+			end, ok = FenceEnd(c.lines, 2)
 		}
 		if !ok || end != c.end {
 			t.Errorf("%s: end %d (%v), want %d", c.name, end, ok, c.end)
 		}
-		blocks := FindBlocks(c.lines, "")
+		blocks := FencedBlocks(c.lines, "")
 		if len(blocks) != 1 || blocks[0].Closed != c.shut {
 			t.Errorf("%s: blocks %+v, want closed %v", c.name, blocks, c.shut)
 		}

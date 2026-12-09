@@ -31,3 +31,13 @@ func TestQC5PinATableAfterAnOverIndentedCloserStaysInsideTheCode(t *testing.T) {
 		t.Fatalf("Write and the sheet disagree about where the code block ends:\n%s", s.Text())
 	}
 }
+
+func TestAnUnclosedFenceInsideACommentDoesNotHideTheSheetsAfterIt(t *testing.T) {
+	t.Parallel()
+	doc := "# Doc\n\n<!-- draft\n```\n-->\n\n| C |\n|---|\n| =40+2 |\n\n```\n| A |\n|---|\n| =A2*2 |\n```\n"
+	tm := start(t, setup{files: map[string]string{"Doc.md": doc}, args: []string{"Doc.md"}, cols: 100, rows: 24})
+	s := tm.WaitFor("=40+2 → 42")
+	if s.Contains("=A2*2 →") {
+		t.Fatalf("the code block after the sheet was computed:\n%s", s.Text())
+	}
+}

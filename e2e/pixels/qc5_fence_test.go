@@ -88,3 +88,12 @@ func TestPaintingAListItemDrawingKeepsItsIndent(t *testing.T) {
 	t.Parallel()
 	paintKeepsPrefix(t, "    ")
 }
+
+func TestAnUnclosedFenceInsideACommentDoesNotHideTheDrawingAfterIt(t *testing.T) {
+	t.Parallel()
+	doc := "# Art\n\nBefore the drawing.\n\n<!-- draft\n```\n-->\n\n```pixels\nsize: 2x1\npalette:\n  .: transparent\n  r: #E40303 red\n---\nr.\n```\n\nAfter the drawing.\n"
+	tm := openArt(t, doc, harness.Launch{})
+	tm.WaitFor("2×1 · 1 colour · Alt+U to paint")
+	tm.Press("alt+u")
+	tm.WaitFor("Zoom ")
+}
