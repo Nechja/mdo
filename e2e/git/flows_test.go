@@ -278,6 +278,19 @@ func TestDiffOpensAsATabWithFoldableContext(t *testing.T) {
 	if _, y, _ := sc.Find("+first LINE"); !strings.Contains(sc.Line(y+1), "same") || !strings.Contains(sc.Line(y+2), "same  … 26 lines") || !strings.Contains(sc.Line(y+3), " 34 ") {
 		t.Fatalf("context lines around the fold should stay visible:\n%s", sc.Text())
 	}
+	runPalette(tm, "Unfold All")
+	tm.WaitGone("… 26 lines")
+	runPalette(tm, "Fold All")
+	sc = tm.WaitFor("… 26 lines")
+	if n := len(sc.FindAll(" lines")); n != 1 {
+		t.Fatalf("Fold All should fold only the unchanged run, got %d folds:\n%s", n, sc.Text())
+	}
+	if _, y, _ := sc.Find("+first LINE"); strings.Contains(sc.Line(y), "…") || !strings.Contains(sc.Line(y+2), "same  … 26 lines") || !strings.Contains(sc.Line(y+3), " 34 ") {
+		t.Fatalf("Fold All folded the wrong ranges:\n%s", sc.Text())
+	}
+	if !strings.Contains(sc.Line(35), "Diff") {
+		t.Fatalf("diff tab language:\n%s", sc.Line(35))
+	}
 	runPalette(tm, "Git: Open Changes in Tab")
 	tm.WaitForFunc("the diff tab reused", func(sc *rig.Screen) bool { return strings.Count(sc.Line(1), "long.md · Changes") == 1 })
 }
