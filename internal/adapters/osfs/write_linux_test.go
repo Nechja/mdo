@@ -38,3 +38,17 @@ func TestWritingKeepsSetgidAndExtendedAttributes(t *testing.T) {
 		}
 	}
 }
+
+func TestANewNoteFollowsTheUmask(t *testing.T) {
+	dir := t.TempDir()
+	saved := newFileMode
+	newFileMode = 0o666 &^ 0o077
+	defer func() { newFileMode = saved }()
+	if err := New(dir).WriteFile("private.md", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "private.md"))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("new note mode %v %v", info.Mode(), err)
+	}
+}

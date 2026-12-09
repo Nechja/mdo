@@ -85,7 +85,7 @@ func (v *presenter) pageFor(st *docState, width, height int) *slide.Page {
 	inherited := st.inherited(v.index)
 	s := slide.ParseOne(body, v.index, span, st.meta, inherited)
 	style := sp.Style.Over(s.Spot.Over(inherited))
-	page := slide.Render(s, slide.Options{Width: width, Height: height, Theme: th, Icons: v.p.h.Icons(), Meta: st.meta, Style: style, Picture: v.p.pictureResolver(st.dir)})
+	page := slide.Render(s, slide.Options{Width: width, Height: height, Theme: th, Icons: v.p.h.Icons(), Meta: st.meta, Style: style, Picture: v.p.pictureResolver(st.dir), Diagram: v.p.drawDiagram})
 	v.previewPage, v.previewKey = page, key
 	return page
 }

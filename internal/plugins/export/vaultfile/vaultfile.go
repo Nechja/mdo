@@ -108,6 +108,11 @@ func Target(root, path string) error {
 	return nil
 }
 
+func IsLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
+}
+
 func Exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil

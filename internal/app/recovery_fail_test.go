@@ -57,3 +57,22 @@ func TestARecoveryFromACrashedSessionWithTheSamePIDIsOfferedAndKept(t *testing.T
 		t.Fatalf("quitting the new session removed the old recovery: %v", err)
 	}
 }
+
+func TestBackgroundSnapshotsReportWritesThatFailed(t *testing.T) {
+	fsys := memfs.FromMap(map[string]string{"/vault/a.md": "a\n"})
+	w := NewWorkspace(Options{FS: fullStateDir{fsys}, Root: "/vault", StateDir: "/state", PID: 7})
+	w.RecoveryInBackground()
+	d, _ := w.Open("/vault/a.md")
+	insertAt(t, d, 0, 0, "unsaved ")
+	w.docs = append(w.docs, nil)
+	w.SnapshotRecovery()
+	w.FlushRecovery()
+	w.SnapshotRecovery()
+	if err := w.RecoveryError(); !errors.Is(err, errDiskFull) {
+		t.Fatalf("RecoveryError after a failed snapshot = %v", err)
+	}
+	w.FlushRecovery()
+	if got := w.WriteRecovery(); len(got) != 0 || !errors.Is(w.RecoveryError(), errDiskFull) {
+		t.Fatalf("WriteRecovery with a nil doc = %v, %v", got, w.RecoveryError())
+	}
+}

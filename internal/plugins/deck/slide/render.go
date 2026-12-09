@@ -1,6 +1,7 @@
 package slide
 
 import (
+	"mdoffice/internal/core/diagram"
 	"strings"
 
 	"mdoffice/internal/core/imagecell"
@@ -18,6 +19,7 @@ type Options struct {
 	Style     Style
 	Thumbnail bool
 	Picture   func(source string) Picture
+	Diagram   func(body []string, width, height int, o diagram.CellOptions) ([][]diagram.Cell, bool)
 }
 
 type Picture struct {

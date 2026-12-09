@@ -89,7 +89,7 @@ func (w *Workspace) WriteRecovery() (written []string) {
 		if file, ok := w.writeRecoveryFor(d); ok {
 			written = append(written, file)
 			docs = append(docs, d)
-		} else if d.Modified() && w.recoveryErr == nil {
+		} else if d != nil && d.Modified() && w.recoveryErr == nil {
 			w.recoveryErr = fmt.Errorf("could not keep %s", d.Name())
 		}
 	}
@@ -117,6 +117,18 @@ func (w *Workspace) SnapshotRecovery() (written []string) {
 	defer func() { recover() }()
 	if w.stateDir == "" {
 		return nil
+	}
+	w.recoveryErr = nil
+	if w.queue != nil {
+		for _, d := range w.docs {
+			if d == nil || d.recoveryFile == "" {
+				continue
+			}
+			if err := w.queue.failure(d.recoveryFile, recoveryRecordFile(d.recoveryFile)); err != nil {
+				w.recoveryErr = err
+				d.recoveryVersion = 0
+			}
+		}
 	}
 	for _, d := range slices.Clone(w.docs) {
 		switch {

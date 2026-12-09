@@ -18,18 +18,17 @@ import (
 )
 
 type job struct {
-	format    format
-	lines     []string
-	name      string
-	docPath   string
-	baseDir   string
-	look      Look
-	opts      Options
-	wrap      int
-	browser   string
-	remote    bool
-	refused   *int
-	outsideOK bool
+	format  format
+	lines   []string
+	name    string
+	docPath string
+	baseDir string
+	look    Look
+	opts    Options
+	wrap    int
+	browser string
+	remote  bool
+	refused *int
 }
 
 const maxPictureBytes = 64 << 20
@@ -269,7 +268,7 @@ func (p *Plugin) problem(value string, j job) string {
 	if info, err := p.h.FS().Stat(target); err == nil && info.IsDir() {
 		return "That is a folder; add a file name"
 	}
-	if errors.Is(vaultfile.Target(p.h.VaultRoot(), target), vaultfile.ErrSymlink) {
+	if vaultfile.IsLink(target) {
 		return "That file is a link to somewhere else; pick another name"
 	}
 	if info, err := p.h.FS().Stat(filepath.Dir(target)); err != nil || !info.IsDir() {
@@ -292,22 +291,6 @@ func (p *Plugin) askPath(j job, initial string) {
 const replaceConfirm = 0
 
 func (p *Plugin) confirmTarget(j job, target string) {
-	if root := p.h.VaultRoot(); root != "" && errors.Is(vaultfile.Target(root, target), vaultfile.ErrOutside) && !j.outsideOK {
-		p.h.Confirm(plugin.ConfirmOptions{
-			Title:   "Export Outside the Vault?",
-			Message: p.display(target) + " is outside the vault. Write the export there?",
-			Buttons: []plugin.Button{{Label: "Export There"}, {Label: "Cancel", Default: true}},
-			OnChoice: func(index int) {
-				if index != 0 {
-					p.h.SetStatusMessage("Export cancelled")
-					return
-				}
-				j.outsideOK = true
-				p.confirmTarget(j, target)
-			},
-		})
-		return
-	}
 	if _, err := p.h.FS().Stat(target); err != nil {
 		p.write(j, target)
 		return

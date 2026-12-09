@@ -39,14 +39,17 @@ func (c *composer) diagram(b Block, width int) ([]Row, bool) {
 	if c.opts.Thumbnail {
 		room = c.opts.Height
 	}
-	d, scene := diagram.Fit(body, width, room)
-	if d == nil || scene == nil || len(d.Problems) > 0 && len(d.Nodes) == 0 && d.Sequence == nil && d.Pie == nil {
+	o := diagram.CellOptions{ASCII: !c.k.g.Blocks, Colours: c.diagramColours()}
+	var cells [][]diagram.Cell
+	var ok bool
+	if c.opts.Diagram != nil {
+		cells, ok = c.opts.Diagram(body, width, room, o)
+	} else {
+		cells, ok = diagram.FitCells(body, width, room, o)
+	}
+	if !ok {
 		return nil, false
 	}
-	if scene.W == 0 || scene.W > width || room > 0 && scene.H > room {
-		return nil, false
-	}
-	cells := diagram.Cells(body, width, room, diagram.CellOptions{ASCII: !c.k.g.Blocks, Colours: c.diagramColours()})
 	w := 0
 	for _, row := range cells {
 		n := 0

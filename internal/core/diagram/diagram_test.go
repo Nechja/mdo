@@ -53,3 +53,35 @@ func TestSVGNamesTheDiagramAndEscapesLabels(t *testing.T) {
 		t.Fatalf("unexpected svg: %s", out)
 	}
 }
+
+func TestFitCellsDrawsWhatFitsAndRefusesWhatDoesNot(t *testing.T) {
+	body := []string{"flowchart LR", "    a[Write] --> b[Review] --> c[Ship]"}
+	rows, ok := FitCells(body, 80, 20, CellOptions{Colours: Colours{Border: "#123456"}})
+	if !ok || len(rows) == 0 || len(rows) > 20 {
+		t.Fatalf("a small flowchart should fit 80x20: ok %v, %d rows", ok, len(rows))
+	}
+	want := Cells(body, 80, 20, CellOptions{Colours: Colours{Border: "#123456"}})
+	if len(want) != len(rows) || len(want[0]) != len(rows[0]) {
+		t.Fatalf("FitCells and Cells disagree: %dx%d against %dx%d", len(rows), len(rows[0]), len(want), len(want[0]))
+	}
+	for y := range rows {
+		for x := range rows[y] {
+			if rows[y][x] != want[y][x] {
+				t.Fatalf("cell %d,%d is %+v, Cells gives %+v", x, y, rows[y][x], want[y][x])
+			}
+		}
+	}
+	for name, refused := range map[string][]string{
+		"too narrow":  body,
+		"not mermaid": {"this is not a diagram"},
+		"too large":   ampersandBomb(),
+	} {
+		width := 80
+		if name == "too narrow" {
+			width = 6
+		}
+		if rows, ok := FitCells(refused, width, 20, CellOptions{}); ok || rows != nil {
+			t.Fatalf("%s: FitCells drew %d rows", name, len(rows))
+		}
+	}
+}

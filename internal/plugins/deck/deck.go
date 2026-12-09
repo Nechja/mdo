@@ -52,6 +52,7 @@ type Plugin struct {
 	pictureStates map[string]*pictureState
 	pictureEpoch  uint64
 	exported      map[string]bool
+	diagrams      map[string]*drawnDiagram
 }
 
 type titlePlaceholder struct {
@@ -99,7 +100,7 @@ type pageKey struct {
 }
 
 func New() *Plugin {
-	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}, pictureStates: map[string]*pictureState{}, exported: map[string]bool{}}
+	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}, pictureStates: map[string]*pictureState{}, exported: map[string]bool{}, diagrams: map[string]*drawnDiagram{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -338,7 +339,7 @@ func (p *Plugin) page(st *docState, index, width, height int, thumbnail bool) *s
 		if len(p.pages) >= pagesLimit {
 			p.pages = map[pageKey]*slide.Page{}
 		}
-		page = slide.Render(s, slide.Options{Width: width, Height: height, Theme: th, Icons: p.h.Icons(), Meta: st.meta, Style: style, Thumbnail: thumbnail, Picture: p.pictureResolver(st.dir)})
+		page = slide.Render(s, slide.Options{Width: width, Height: height, Theme: th, Icons: p.h.Icons(), Meta: st.meta, Style: style, Thumbnail: thumbnail, Picture: p.pictureResolver(st.dir), Diagram: p.drawDiagram})
 		p.pages[key] = page
 	}
 	return page

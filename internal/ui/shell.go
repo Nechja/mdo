@@ -109,6 +109,7 @@ type Model struct {
 	autosaveSet     bool
 	autosaveErrors  map[int]string
 	hotExitArmed    bool
+	recoveryWarned  bool
 	sessionSaved    string
 	sessionWriter   backgroundWriter
 	ticking         bool

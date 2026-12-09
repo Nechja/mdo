@@ -2,6 +2,9 @@ package deck
 
 import (
 	"encoding/base64"
+	"errors"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -141,7 +144,11 @@ func (p *Plugin) embedder(root, dir string, refused *int) func(string) (string, 
 		if remote(src) {
 			return "", false
 		}
-		data, mime, err := vaultfile.Picture(root, p.picturePath(dir, src), maxPictureBytes)
+		target := p.picturePath(dir, src)
+		if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
+			return "", false
+		}
+		data, mime, err := vaultfile.Picture(root, target, maxPictureBytes)
 		if err != nil {
 			*refused++
 			return missingPictureURI, true

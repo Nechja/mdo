@@ -123,7 +123,7 @@ func writeAtomically(target string, data []byte, original fs.FileInfo) (err erro
 	if _, err = tmp.Write(data); err != nil {
 		return err
 	}
-	mode := fs.FileMode(0o644)
+	mode := newFileMode
 	if original != nil {
 		mode = original.Mode() & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky)
 		if err = matchOwner(tmp, original); err != nil {
@@ -179,7 +179,7 @@ const staleTempAge = 10 * time.Minute
 const staleTempScanLimit = 200000
 
 func (f *FS) RemoveStaleTemps(now time.Time) (removed int) {
-	if f.root == string(filepath.Separator) {
+	if home, err := os.UserHomeDir(); f.root == string(filepath.Separator) || (err == nil && filepath.Clean(home) == filepath.Clean(f.root)) {
 		return 0
 	}
 	seen := 0

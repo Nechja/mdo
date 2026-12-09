@@ -84,4 +84,7 @@ func TestWritesStayInsideTheVaultAndNeverFollowALink(t *testing.T) {
 			t.Errorf("Target(%s) = %v, want %v", name, err, want)
 		}
 	}
+	if !IsLink(filepath.Join(root, "talk.html")) || IsLink(filepath.Join(root, "notes.txt")) {
+		t.Error("IsLink does not tell a link from a file")
+	}
 }

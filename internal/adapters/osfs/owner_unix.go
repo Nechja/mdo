@@ -8,6 +8,14 @@ import (
 	"syscall"
 )
 
+var newFileMode = fs.FileMode(0o666) &^ fs.FileMode(currentUmask())
+
+func currentUmask() int {
+	mask := syscall.Umask(0o022)
+	syscall.Umask(mask)
+	return mask
+}
+
 func matchOwner(tmp *os.File, original fs.FileInfo) error {
 	st, ok := original.Sys().(*syscall.Stat_t)
 	if !ok {

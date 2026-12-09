@@ -76,6 +76,12 @@ func (m *Model) hotExitTick() {
 		return
 	}
 	m.workspace.SnapshotRecovery()
+	if err := m.workspace.RecoveryError(); err != nil && !m.recoveryWarned {
+		m.recoveryWarned = true
+		m.setStatus("Unsaved changes cannot be backed up: " + err.Error())
+	} else if err == nil {
+		m.recoveryWarned = false
+	}
 	m.saveSessionSoon()
 }
 

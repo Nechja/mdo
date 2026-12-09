@@ -73,6 +73,21 @@ func Fit(body []string, width, height int) (*graph.Diagram, *graph.Scene) {
 
 func Cells(body []string, width, height int, o CellOptions) [][]Cell {
 	_, scene := Fit(body, width, height)
+	return sceneCells(scene, width, height, o)
+}
+
+func FitCells(body []string, width, height int, o CellOptions) ([][]Cell, bool) {
+	d, scene := Fit(body, width, height)
+	if d == nil || scene == nil || scene.W == 0 || !fits(scene, width, height) {
+		return nil, false
+	}
+	if len(d.Problems) > 0 && len(d.Nodes) == 0 && d.Sequence == nil && d.Pie == nil {
+		return nil, false
+	}
+	return sceneCells(scene, width, height, o), true
+}
+
+func sceneCells(scene *graph.Scene, width, height int, o CellOptions) [][]Cell {
 	grid := render.Cells(scene, render.Options{ASCII: o.ASCII})
 	rows := len(grid)
 	if height > 0 {

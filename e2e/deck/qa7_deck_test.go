@@ -53,7 +53,7 @@ func TestQA7PicturesSharingAParagraphStandSideBySideWhenTheyFitAndStackWhenNot(t
 		present(tm, 2)
 		tm.Press("right")
 		s := tm.WaitForFunc("both pictures drawn", func(s *rig.Screen) bool {
-			return len(qa7Rows(s, 0xE0, 0, 0)) > 0 && len(qa7Rows(s, 0, 0, 0xE0)) > 0
+			return len(qa7Rows(s, 0xE0, 0, 0)) > 0 && len(qa7Rows(s, 0, 0, 0xE0)) > 0 && !s.Contains("loading")
 		})
 		if got := qa7Shared(qa7Rows(s, 0xE0, 0, 0), qa7Rows(s, 0, 0, 0xE0)); got != c.side {
 			t.Fatalf("%dx%d: side by side = %v, want %v:\n%s", c.cols, c.rows, got, c.side, s.Text())
