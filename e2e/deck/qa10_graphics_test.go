@@ -39,10 +39,10 @@ func TestQA10KittyShowsSlidePicturesFullResolutionOnceAndHidesThemUnderThePalett
 	source := "## Picture\n\n![Halves](halves.png)\n\n---\n## Words\n\nno picture here\n"
 	tm := start(t, launch{cols: 120, rows: 36, env: []string{"MDO_GRAPHICS=kitty"}, files: map[string]string{"pics.md": source, "halves.png": qa9Picture(t)}, open: "pics.md"})
 	tm.WaitFor("## Picture")
+	written := len(kittyPlacements(tm.WaitForFunc("the Write preview to place its picture", func(s *rig.Screen) bool { return len(kittyPlacements(s)) > 0 })))
 	present(tm, 2)
-	tm.WaitForFunc("the slide picture to be placed", func(s *rig.Screen) bool { return len(kittyPlacements(s)) > 0 })
-	s := tm.WaitStable()
-	place := kittyPlacements(s)[len(kittyPlacements(s))-1]
+	s := tm.WaitForFunc("the slide picture to be placed", func(s *rig.Screen) bool { return len(kittyPlacements(s)) > written })
+	place := kittyPlacements(s)[written]
 	id := place[1]
 	if kittyTransmits(s, id) != 1 {
 		t.Fatalf("the picture should be sent once before it is placed: %q", s.Graphics)
