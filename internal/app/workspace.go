@@ -65,6 +65,7 @@ type Options struct {
 }
 
 type Workspace struct {
+	listings listings
 	fs       ports.FS
 	clock    ports.Clock
 	root     string
@@ -333,6 +334,7 @@ func (w *Workspace) write(d *Document) error {
 	d.finalNewline = endsWithNewline(data)
 	d.markInSyncWithDisk()
 	w.indexNote(d.path, data, info)
+	w.listings.added(d.path)
 	w.forgetRecovery(d)
 	return nil
 }

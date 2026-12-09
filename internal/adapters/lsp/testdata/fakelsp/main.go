@@ -41,22 +41,24 @@ type location struct {
 }
 
 type server struct {
-	out   io.Writer
-	outMu sync.Mutex
-	log   *os.File
-	mode  string
-	links bool
-	root  string
-	docs  map[string]string
-	mu    sync.Mutex
+	out         io.Writer
+	outMu       sync.Mutex
+	log         *os.File
+	mode        string
+	links       bool
+	incremental bool
+	root        string
+	docs        map[string]string
+	mu          sync.Mutex
 }
 
 func main() {
 	mode := flag.String("mode", os.Getenv("FAKELSP_MODE"), "")
 	logPath := flag.String("log", os.Getenv("FAKELSP_LOG"), "")
 	links := flag.Bool("links", os.Getenv("FAKELSP_LINKS") == "1", "")
+	incremental := flag.Bool("incremental", false, "")
 	flag.Parse()
-	s := &server{out: os.Stdout, mode: *mode, links: *links, docs: map[string]string{}}
+	s := &server{out: os.Stdout, mode: *mode, links: *links, incremental: *incremental, docs: map[string]string{}}
 	if *logPath != "" {
 		f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err == nil {
@@ -120,7 +122,7 @@ func (s *server) handle(m message) {
 		json.Unmarshal(m.Params, &p)
 		s.root = uriPath(p.RootURI)
 		s.reply(m.ID, map[string]any{"capabilities": map[string]any{
-			"textDocumentSync": 1, "definitionProvider": true, "referencesProvider": true, "hoverProvider": true,
+			"textDocumentSync": syncKind(s.incremental), "definitionProvider": true, "referencesProvider": true, "hoverProvider": true,
 			"documentSymbolProvider": true, "workspaceSymbolProvider": true,
 		}})
 		return
@@ -172,15 +174,24 @@ func (s *server) store(m message) {
 			Text string `json:"text"`
 		} `json:"textDocument"`
 		ContentChanges []struct {
-			Text string `json:"text"`
+			Range *rng   `json:"range"`
+			Text  string `json:"text"`
 		} `json:"contentChanges"`
 	}
 	json.Unmarshal(m.Params, &p)
-	text := p.TextDocument.Text
-	if len(p.ContentChanges) > 0 {
-		text = p.ContentChanges[len(p.ContentChanges)-1].Text
-	}
 	s.mu.Lock()
+	text := p.TextDocument.Text
+	if m.Method == "textDocument/didChange" {
+		text = s.docs[p.TextDocument.URI]
+	}
+	for _, c := range p.ContentChanges {
+		if c.Range == nil {
+			text = c.Text
+			continue
+		}
+		s.logf("range-change")
+		text = text[:offset(text, c.Range.Start)] + c.Text + text[offset(text, c.Range.End):]
+	}
 	s.docs[p.TextDocument.URI] = text
 	s.mu.Unlock()
 	diags := []map[string]any{}
@@ -427,4 +438,23 @@ func (s *server) workspaceSymbols(query string) []map[string]any {
 		}
 	}
 	return out
+}
+
+func syncKind(incremental bool) int {
+	if incremental {
+		return 2
+	}
+	return 1
+}
+
+func offset(text string, p pos) int {
+	at := 0
+	for i := 0; i < p.Line; i++ {
+		nl := strings.IndexByte(text[at:], '\n')
+		if nl < 0 {
+			return len(text)
+		}
+		at += nl + 1
+	}
+	return min(at+p.Character, len(text))
 }

@@ -23,15 +23,24 @@ const (
 
 type decoratedBlock struct {
 	start, end int
+	hash       uint64
 	lines      []plugin.LineDecorations
 }
 
 type decorCache struct {
-	version uint64
-	icons   string
-	theme   string
-	blocks  []*decoratedBlock
+	version  uint64
+	icons    string
+	theme    string
+	blocks   []*decoratedBlock
+	previous map[reuseKey]*decoratedBlock
 }
+
+type reuseKey struct {
+	start int
+	hash  uint64
+}
+
+const staleLimit = 64
 
 func (c *decorCache) find(line int) *decoratedBlock {
 	for _, b := range c.blocks {
@@ -59,9 +68,17 @@ func (p *Plugin) decorCacheFor(d plugin.Document) *decorCache {
 	version, iconKind, themeID := d.Buffer().Version(), p.h.Icons().Kind(), p.h.Theme().ID
 	cache := p.decor[d.ID()]
 	if cache == nil || cache.version != version || cache.icons != iconKind || cache.theme != themeID {
-		cache = &decorCache{version: version, icons: iconKind, theme: themeID}
+		next := &decorCache{version: version, icons: iconKind, theme: themeID, previous: map[reuseKey]*decoratedBlock{}}
+		if cache != nil && cache.icons == iconKind && cache.theme == themeID {
+			for _, b := range cache.blocks {
+				next.previous[reuseKey{b.start, b.hash}] = b
+			}
+		}
+		cache = next
 		p.decor[d.ID()] = cache
-		p.pruneStale(d.ID(), blockStarts(d))
+		if len(p.stale) > staleLimit {
+			p.pruneStale(d.ID(), blockStarts(d))
+		}
 	}
 	return cache
 }
@@ -74,7 +91,7 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	cache := p.decorCacheFor(d)
 	block := cache.find(line)
 	if block == nil {
-		block = p.decorateBlockAround(d, md, line)
+		block = p.decorateBlockAround(d, md, line, cache.previous)
 		cache.blocks = append(cache.blocks, block)
 	}
 	if line-block.start >= len(block.lines) {
@@ -95,7 +112,7 @@ func fenceExtent(d plugin.Document, md *markdown.Cache, line int) (start, end in
 	return start, end
 }
 
-func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line int) *decoratedBlock {
+func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line int, previous map[reuseKey]*decoratedBlock) *decoratedBlock {
 	start, end := fenceExtent(d, md, line)
 	block := &decoratedBlock{start: start, end: end}
 	if end-start >= maxDecoratedLines {
@@ -104,6 +121,10 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	lines := make([]string, end-start+1)
 	for i := range lines {
 		lines[i] = d.Buffer().Line(start + i)
+	}
+	block.hash = bodyHash(lines)
+	if old, ok := previous[reuseKey{start, block.hash}]; ok && old.end == end {
+		return old
 	}
 	blocks := diagram.FindBlocks(lines)
 	if len(blocks) == 0 || blocks[0].Start != 0 {

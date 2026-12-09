@@ -29,13 +29,13 @@ type Plugin struct {
 	views    map[int]*diagramView
 	decor    map[int]*decorCache
 	pictures *pictureCache
-	pending  map[pictureKey]bool
+	jobs     map[staleKey]*jobSlot
 	stale    map[staleKey]preview
 	previews bool
 }
 
 func New() *Plugin {
-	return &Plugin{views: map[int]*diagramView{}, decor: map[int]*decorCache{}, pictures: newPictureCache(), pending: map[pictureKey]bool{}, stale: map[staleKey]preview{}, previews: true}
+	return &Plugin{views: map[int]*diagramView{}, decor: map[int]*decorCache{}, pictures: newPictureCache(), jobs: map[staleKey]*jobSlot{}, stale: map[staleKey]preview{}, previews: true}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {

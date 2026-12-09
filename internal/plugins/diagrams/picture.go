@@ -60,37 +60,68 @@ type preview struct {
 	full, fitted *picture
 }
 
+type layoutJob struct {
+	body          []string
+	ascii         bool
+	width, height int
+}
+
+func (j layoutJob) key() pictureKey {
+	return pictureKey{bodyHash(j.body), j.ascii, j.width, j.height}
+}
+
+type jobSlot struct {
+	running pictureKey
+	next    *layoutJob
+}
+
+func (p *Plugin) request(slot staleKey, job layoutJob) {
+	if current, busy := p.jobs[slot]; busy {
+		if current.running != job.key() {
+			current.next = &job
+		} else {
+			current.next = nil
+		}
+		return
+	}
+	p.start(slot, job)
+}
+
+func (p *Plugin) start(slot staleKey, job layoutJob) {
+	p.jobs[slot] = &jobSlot{running: job.key()}
+	p.h.Go(func() any {
+		return buildFitted(job.body, job.ascii, job.width, job.height)
+	}, func(result any) {
+		current := p.jobs[slot]
+		delete(p.jobs, slot)
+		if current != nil && current.next != nil {
+			p.start(slot, *current.next)
+			return
+		}
+		p.pictures.put(job.key(), result.(*picture))
+		delete(p.decor, slot.doc)
+		p.h.Redraw()
+	})
+}
+
 func (p *Plugin) previewFor(doc, start int, body []string, width, height int) (preview, bool) {
 	ascii := p.ascii()
-	hash := bodyHash(body)
-	fullKey, fitKey := pictureKey{hash, ascii, 0, 0}, pictureKey{hash, ascii, width, height}
-	full, haveFull := p.pictures.lookup(fullKey)
-	fitted, haveFit := p.pictures.lookup(fitKey)
-	stale := staleKey{doc, start, width > 0 || height > 0}
-	if haveFull && haveFit {
-		p.stale[stale] = preview{full, fitted}
-		return preview{full, fitted}, true
+	slot := staleKey{doc, start, width > 0 || height > 0}
+	job := layoutJob{body: body, ascii: ascii, width: width, height: height}
+	if pic, ok := p.pictures.lookup(job.key()); ok {
+		shown := preview{full: pic, fitted: pic}
+		p.stale[slot] = shown
+		return shown, true
 	}
 	if diagram.Cheap(body) {
-		full, fitted = p.pictures.get(body, ascii), p.pictures.fitted(body, ascii, width, height)
-		p.stale[stale] = preview{full, fitted}
-		return preview{full, fitted}, true
+		pic := p.pictures.fitted(body, ascii, width, height)
+		shown := preview{full: pic, fitted: pic}
+		p.stale[slot] = shown
+		return shown, true
 	}
-	if !p.pending[fitKey] {
-		p.pending[fitKey] = true
-		lines := append([]string(nil), body...)
-		p.h.Go(func() any {
-			return preview{build(lines, ascii), buildFitted(lines, ascii, width, height)}
-		}, func(result any) {
-			delete(p.pending, fitKey)
-			done := result.(preview)
-			p.pictures.put(fullKey, done.full)
-			p.pictures.put(fitKey, done.fitted)
-			p.decor = map[int]*decorCache{}
-			p.h.Redraw()
-		})
-	}
-	last, ok := p.stale[stale]
+	job.body = append([]string(nil), body...)
+	p.request(slot, job)
+	last, ok := p.stale[slot]
 	return last, ok
 }
 

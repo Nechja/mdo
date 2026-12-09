@@ -37,10 +37,15 @@ func waitForLog(t testing.TB, path, method string) {
 }
 
 func TestLanguageServerAnswersDefinitionHoverAndDiagnostics(t *testing.T) {
+	t.Run("full sync", func(t *testing.T) { languageServerSession(t, "") })
+	t.Run("incremental sync", func(t *testing.T) { languageServerSession(t, " -incremental") })
+}
+
+func languageServerSession(t *testing.T, flags string) {
 	fake := rig.Build(t, fakeLSP)
 	log := filepath.Join(t.TempDir(), "methods.log")
 	dir := project(t, goProject)
-	tm := open(t, dir, "cmd/shop/main.go", harness.Launch{Config: withServer(fake + " -log " + log)})
+	tm := open(t, dir, "cmd/shop/main.go", harness.Launch{Config: withServer(fake + flags + " -log " + log)})
 	expectStatus(t, tm, "fakelsp")
 	waitForLog(t, log, "textDocument/didOpen")
 	goTo(tm, 10, 17)
@@ -62,6 +67,12 @@ func TestLanguageServerAnswersDefinitionHoverAndDiagnostics(t *testing.T) {
 	tm.WaitFor("Code 1")
 	tm.Press("esc", "ctrl+l", "backspace")
 	tm.WaitGone("fake: FIXME found")
+	if flags != "" && !logHas(log, "range-change") {
+		t.Fatal("an incremental server was sent whole documents")
+	}
+	if flags == "" && logHas(log, "range-change") {
+		t.Fatal("a full-sync server was sent ranges")
+	}
 	goTo(tm, 11, 4)
 	tm.Press("shift+f12")
 	tm.WaitFor("References to Add")

@@ -43,6 +43,7 @@ type client struct {
 	waiting []func(*client)
 	started time.Time
 	pending map[string]func()
+	dirty   map[string]*cc.DirtyLines
 	cancel  context.CancelFunc
 	booted  chan struct{}
 	diagSeq diagOrder
@@ -366,7 +367,8 @@ func (l *clients) open(c *client, d plugin.Document) {
 		return
 	}
 	c.opened[d.Path()] = 1
-	c.server.Open(d.Path(), d.Markdown().Language(), string(d.Buffer().Bytes()), 1)
+	delete(c.dirty, d.Path())
+	c.server.Open(d.Path(), d.Markdown().Language(), snapshot(d), 1)
 }
 
 func (l *clients) documentEvent(e plugin.DocumentEvent) {
@@ -379,6 +381,15 @@ func (l *clients) documentEvent(e plugin.DocumentEvent) {
 	case plugin.DocumentChanged:
 		if c := l.clientFor(d); c != nil && c.server != nil {
 			if _, ok := c.opened[d.Path()]; ok {
+				if c.dirty == nil {
+					c.dirty = map[string]*cc.DirtyLines{}
+				}
+				dl := c.dirty[d.Path()]
+				if dl == nil {
+					dl = &cc.DirtyLines{}
+					c.dirty[d.Path()] = dl
+				}
+				dl.Add(e.Change.FirstLine, e.Change.OldLastLine, e.Change.NewLastLine)
 				l.changeSoon(c, d)
 			}
 		}
@@ -450,9 +461,14 @@ func (l *clients) flush(c *client, file string) {
 	}
 	for _, d := range l.p.h.Documents() {
 		if d.Path() == file {
+			edit := cc.LineEdit{Whole: true, Lines: snapshot(d)}
+			if dl := c.dirty[file]; dl != nil && dl.Pending() {
+				b := d.Buffer()
+				edit = dl.Take(b.LineCount(), b.Line)
+			}
 			version++
 			c.opened[file] = version
-			c.server.Change(file, string(d.Buffer().Bytes()), version)
+			c.server.Change(file, edit, version)
 			return
 		}
 	}

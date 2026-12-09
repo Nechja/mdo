@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -145,7 +146,7 @@ func TestOpenDocumentTextWinsOverDisk(t *testing.T) {
 	p := newProject(t)
 	s := startFake(t, p, newRecorder())
 	edited := strings.Replace(mainSource, "func main() {", "func main() {\n\tTarget()", 1)
-	s.Open(p.main, "Go", edited, 1)
+	s.Open(p.main, "Go", splitLines(edited), 1)
 	got, err := s.Definition(quick(t), p.main, buffer.Pos{Line: 3, Col: 2})
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +208,7 @@ func TestDiagnosticsArriveForOpenedDocuments(t *testing.T) {
 	p := newProject(t)
 	rec := newRecorder()
 	s := startFake(t, p, rec)
-	s.Open(p.main, "Go", "package main\n\nvar s = \"😀\" // FIXME\n", 1)
+	s.Open(p.main, "Go", splitLines("package main\n\nvar s = \"😀\" // FIXME\n"), 1)
 	select {
 	case got := <-rec.diags:
 		want := code.Diagnostic{
@@ -220,7 +221,7 @@ func TestDiagnosticsArriveForOpenedDocuments(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no diagnostics published")
 	}
-	s.Change(p.main, "package main\n", 2)
+	s.Change(p.main, code.LineEdit{Whole: true, Lines: []string{"package main", ""}}, 2)
 	select {
 	case got := <-rec.diags:
 		if len(got) != 0 {
@@ -250,7 +251,7 @@ func TestCrashReportsExitAndFailsRequestsFast(t *testing.T) {
 	if time.Since(began) > time.Second {
 		t.Fatalf("request against a dead server took %v", time.Since(began))
 	}
-	s.Open(p.main, "Go", mainSource, 1)
+	s.Open(p.main, "Go", splitLines(mainSource), 1)
 	select {
 	case err := <-rec.exited:
 		t.Fatalf("exit reported twice: %v", err)
@@ -304,7 +305,7 @@ func TestShutdownSendsShutdownThenExit(t *testing.T) {
 	p := newProject(t)
 	log := filepath.Join(t.TempDir(), "log")
 	s := startFake(t, p, newRecorder(), "-log", log)
-	s.Open(p.main, "Go", mainSource, 1)
+	s.Open(p.main, "Go", splitLines(mainSource), 1)
 	s.Close(p.main)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -449,5 +450,48 @@ func TestAFailedStartReturnsANilServer(t *testing.T) {
 	s, err := New(Options{}).Start(ctx, spec, p.root, newRecorder().events(p.main))
 	if err == nil || s != nil {
 		t.Fatalf("a start that timed out must return a nil server and an error, got %v, %v", s, err)
+	}
+}
+
+func fixmeLines(t *testing.T, rec *recorder) []int {
+	t.Helper()
+	select {
+	case got := <-rec.diags:
+		var lines []int
+		for _, d := range got {
+			lines = append(lines, d.Range.Start.Line)
+		}
+		return lines
+	case <-time.After(10 * time.Second):
+		t.Fatal("no diagnostics published")
+		return nil
+	}
+}
+
+func TestIncrementalServersReceiveLineSplicesThatKeepTheirCopyInStep(t *testing.T) {
+	for _, incremental := range []bool{true, false} {
+		p := newProject(t)
+		rec := newRecorder()
+		var args []string
+		if incremental {
+			args = []string{"-incremental"}
+		}
+		s := startFake(t, p, rec, args...)
+		s.Open(p.main, "Go", []string{"package main", "", "var a = 1", "var b = 2 // FIXME"}, 1)
+		if got := fixmeLines(t, rec); !slices.Equal(got, []int{3}) {
+			t.Fatalf("incremental=%v: FIXME lines after open = %v", incremental, got)
+		}
+		s.Change(p.main, code.LineEdit{First: 2, OldLast: 2, Lines: []string{"var a = 1 // FIXME", "var c = 3"}}, 2)
+		if got := fixmeLines(t, rec); !slices.Equal(got, []int{2, 4}) {
+			t.Fatalf("incremental=%v: FIXME lines after a middle splice = %v", incremental, got)
+		}
+		s.Change(p.main, code.LineEdit{First: 4, OldLast: 4}, 3)
+		if got := fixmeLines(t, rec); !slices.Equal(got, []int{2}) {
+			t.Fatalf("incremental=%v: FIXME lines after deleting the last line = %v", incremental, got)
+		}
+		s.Change(p.main, code.LineEdit{First: 0, OldLast: 0, Lines: []string{"// FIXME first", "package main"}}, 4)
+		if got := fixmeLines(t, rec); !slices.Equal(got, []int{0, 3}) {
+			t.Fatalf("incremental=%v: FIXME lines after an insert at the top = %v", incremental, got)
+		}
 	}
 }

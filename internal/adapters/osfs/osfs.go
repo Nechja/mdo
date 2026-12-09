@@ -266,17 +266,67 @@ func (f *FS) ReadDir(dir string) ([]fs.FileInfo, error) {
 	}
 	out := make([]fs.FileInfo, 0, len(entries))
 	for _, e := range entries {
-		var info fs.FileInfo
-		if e.Type()&fs.ModeSymlink != 0 {
-			info, err = os.Stat(filepath.Join(start, e.Name()))
-		} else {
-			info, err = e.Info()
-		}
-		if err == nil && (info.IsDir() || info.Mode().IsRegular()) {
+		info, _, ok := entryInfo(filepath.Join(start, e.Name()), e)
+		if ok && (info.IsDir() || regular(info)) {
 			out = append(out, info)
 		}
 	}
 	return out, nil
+}
+
+func entryInfo(full string, e fs.DirEntry) (info fs.FileInfo, linked, ok bool) {
+	if e.Type()&fs.ModeSymlink != 0 {
+		info, err := os.Stat(full)
+		return info, true, err == nil
+	}
+	return &lazyInfo{entry: e}, false, true
+}
+
+type lazyInfo struct {
+	entry fs.DirEntry
+	once  sync.Once
+	info  fs.FileInfo
+}
+
+func (l *lazyInfo) load() fs.FileInfo {
+	l.once.Do(func() {
+		if info, err := l.entry.Info(); err == nil {
+			l.info = info
+		}
+	})
+	return l.info
+}
+
+func (l *lazyInfo) Name() string { return l.entry.Name() }
+
+func (l *lazyInfo) IsDir() bool { return l.entry.IsDir() }
+
+func (l *lazyInfo) Mode() fs.FileMode {
+	if info := l.load(); info != nil {
+		return info.Mode()
+	}
+	return l.entry.Type()
+}
+
+func (l *lazyInfo) Size() int64 {
+	if info := l.load(); info != nil {
+		return info.Size()
+	}
+	return 0
+}
+
+func (l *lazyInfo) ModTime() time.Time {
+	if info := l.load(); info != nil {
+		return info.ModTime()
+	}
+	return time.Time{}
+}
+
+func (l *lazyInfo) Sys() any {
+	if info := l.load(); info != nil {
+		return info.Sys()
+	}
+	return nil
 }
 
 func (f *FS) Walk(root string, fn func(path string, info fs.FileInfo) error) error {
@@ -305,7 +355,7 @@ func (f *FS) Walk(root string, fn func(path string, info fs.FileInfo) error) err
 				w.home = real
 			}
 		}
-		err = w.dir(start, name, 0)
+		err = w.dir(start, top, name, 0)
 	}
 	if err == fs.SkipAll || err == fs.SkipDir {
 		return nil
@@ -342,13 +392,16 @@ func (w *walker) admit(real, dir string) bool {
 	return real != root && real != w.home && !within(w.top, real) && (w.home == "" || !within(w.home, real))
 }
 
-func (w *walker) dir(dir, name string, depth int) error {
+func (w *walker) dir(dir, real, name string, depth int) error {
 	if depth > walkDepthLimit {
 		return nil
 	}
-	real, err := filepath.EvalSymlinks(dir)
-	if err != nil || !w.admit(real, dir) {
-		return nil
+	if real == "" {
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil || !w.admit(resolved, dir) {
+			return nil
+		}
+		real = resolved
 	}
 	if _, dup := w.seen[real]; dup {
 		return nil
@@ -367,13 +420,8 @@ func (w *walker) dir(dir, name string, depth int) error {
 		}
 		nm := e.Name()
 		full := filepath.Join(dir, nm)
-		var info fs.FileInfo
-		if e.Type()&fs.ModeSymlink != 0 {
-			info, err = os.Stat(full)
-		} else {
-			info, err = e.Info()
-		}
-		if err != nil {
+		info, linked, ok := entryInfo(full, e)
+		if !ok {
 			continue
 		}
 		child := nm
@@ -385,10 +433,14 @@ func (w *walker) dir(dir, name string, depth int) error {
 			if strings.HasPrefix(nm, ".") {
 				continue
 			}
-			if err := w.dir(full, child, depth+1); err != nil {
+			childReal := ""
+			if !linked {
+				childReal = filepath.Join(real, nm)
+			}
+			if err := w.dir(full, childReal, child, depth+1); err != nil {
 				return err
 			}
-		case info.Mode().IsRegular():
+		case regular(info):
 			if err := w.fn(child, info); err != nil {
 				if err == fs.SkipDir {
 					return nil
@@ -448,4 +500,11 @@ func (f *FS) resolve(p string, depth int) (string, error) {
 		rest = append([]string{filepath.Base(target)}, rest...)
 		target = parent
 	}
+}
+
+func regular(info fs.FileInfo) bool {
+	if l, ok := info.(*lazyInfo); ok {
+		return l.entry.Type().IsRegular()
+	}
+	return info.Mode().IsRegular()
 }

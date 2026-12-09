@@ -297,7 +297,6 @@ func (p *Plugin) crumbs(d plugin.Document, pos buffer.Pos) []plugin.Crumb {
 func (p *Plugin) outlineOf(d plugin.Document) []cc.Symbol {
 	o := &p.syms.outline
 	if o.docID == d.ID() && o.version != d.Buffer().Version() && d.Buffer().LineCount() > syncOutlineLines {
-		p.syms.refresh()
 		return o.symbols
 	}
 	return p.symbolsOf(d)

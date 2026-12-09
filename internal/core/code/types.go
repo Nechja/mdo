@@ -72,8 +72,8 @@ type ServerEvents struct {
 
 type LanguageServer interface {
 	Name() string
-	Open(path, languageID, text string, version int)
-	Change(path, text string, version int)
+	Open(path, languageID string, lines []string, version int)
+	Change(path string, edit LineEdit, version int)
 	Close(path string)
 	Definition(ctx context.Context, path string, pos buffer.Pos) ([]Location, error)
 	References(ctx context.Context, path string, pos buffer.Pos) ([]Location, error)

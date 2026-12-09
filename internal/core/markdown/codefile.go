@@ -13,7 +13,7 @@ const (
 	maxCodeWindow    = 4096
 	codeLookback     = 20000
 	restartSearch    = 500
-	codeWindow       = 32
+	codeWindow       = 8
 	refineSpan       = 400
 )
 

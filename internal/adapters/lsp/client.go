@@ -58,6 +58,67 @@ type client struct {
 	shuttingDown atomic.Bool
 	shutdownOnce sync.Once
 	lost         atomic.Bool
+	incremental  bool
+
+	syncMu   sync.Mutex
+	syncQ    []func()
+	syncWake chan struct{}
+}
+
+func (c *client) enqueue(fn func()) {
+	c.syncMu.Lock()
+	c.syncQ = append(c.syncQ, fn)
+	c.syncMu.Unlock()
+	select {
+	case c.syncWake <- struct{}{}:
+	default:
+	}
+}
+
+func (c *client) syncLoop() {
+	for {
+		select {
+		case <-c.exited:
+			return
+		case <-c.syncWake:
+		}
+		c.syncMu.Lock()
+		batch := c.syncQ
+		c.syncQ = nil
+		c.syncMu.Unlock()
+		for _, fn := range batch {
+			fn()
+		}
+	}
+}
+
+func (c *client) settle(ctx context.Context) {
+	done := make(chan struct{})
+	c.enqueue(func() { close(done) })
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-c.exited:
+	}
+}
+
+func syncsIncrementally(result json.RawMessage) bool {
+	var r struct {
+		Capabilities struct {
+			TextDocumentSync json.RawMessage `json:"textDocumentSync"`
+		} `json:"capabilities"`
+	}
+	if json.Unmarshal(result, &r) != nil {
+		return false
+	}
+	var kind int
+	if json.Unmarshal(r.Capabilities.TextDocumentSync, &kind) == nil {
+		return kind == 2
+	}
+	var opts struct {
+		Change int `json:"change"`
+	}
+	return json.Unmarshal(r.Capabilities.TextDocumentSync, &opts) == nil && opts.Change == 2
 }
 
 const lostGrace = 500 * time.Millisecond
@@ -79,7 +140,7 @@ func (c *client) watchConn() {
 func start(ctx context.Context, spec code.ServerSpec, root string, events code.ServerEvents, readFile func(string) ([]byte, error)) (*client, error) {
 	c := &client{
 		spec: spec, root: filepath.ToSlash(root), events: events, readFile: readFile,
-		docs: map[string][]string{}, exited: make(chan struct{}), stderr: &tail{},
+		docs: map[string][]string{}, exited: make(chan struct{}), stderr: &tail{}, syncWake: make(chan struct{}, 1),
 	}
 	cmd := exec.Command(spec.Command, spec.Args...)
 	cmd.Dir = root
@@ -134,7 +195,9 @@ func start(ctx context.Context, spec code.ServerSpec, root string, events code.S
 		<-c.exited
 		return nil, c.describe(fmt.Errorf("initialize %s: %w", spec.Name, err))
 	}
+	c.incremental = syncsIncrementally(result)
 	c.conn.Notify("initialized", struct{}{})
+	go c.syncLoop()
 	return c, nil
 }
 
@@ -259,30 +322,70 @@ func (c *client) source() lineSource {
 
 func (c *client) Name() string { return c.spec.Name }
 
-func (c *client) Open(path, language, text string, version int) {
-	c.mu.Lock()
-	c.docs[path] = splitLines(text)
-	c.mu.Unlock()
-	c.conn.Notify("textDocument/didOpen", map[string]any{
-		"textDocument": map[string]any{"uri": pathToURI(path), "languageId": languageID(language), "version": version, "text": text},
+func (c *client) Open(path, language string, lines []string, version int) {
+	c.enqueue(func() {
+		c.mu.Lock()
+		c.docs[path] = lines
+		c.mu.Unlock()
+		c.conn.Notify("textDocument/didOpen", map[string]any{
+			"textDocument": map[string]any{"uri": pathToURI(path), "languageId": languageID(language), "version": version, "text": strings.Join(lines, "\n")},
+		})
 	})
 }
 
-func (c *client) Change(path, text string, version int) {
-	c.mu.Lock()
-	c.docs[path] = splitLines(text)
-	c.mu.Unlock()
-	c.conn.Notify("textDocument/didChange", map[string]any{
-		"textDocument":   map[string]any{"uri": pathToURI(path), "version": version},
-		"contentChanges": []map[string]string{{"text": text}},
+func (c *client) Change(path string, edit code.LineEdit, version int) {
+	c.enqueue(func() {
+		c.mu.Lock()
+		old := c.docs[path]
+		updated := code.ApplyLineEdit(old, edit)
+		c.docs[path] = updated
+		c.mu.Unlock()
+		change, ok := map[string]any(nil), false
+		if c.incremental && !edit.Whole {
+			change, ok = rangeChange(old, edit)
+		}
+		if !ok {
+			change = map[string]any{"text": strings.Join(updated, "\n")}
+		}
+		c.conn.Notify("textDocument/didChange", map[string]any{
+			"textDocument":   map[string]any{"uri": pathToURI(path), "version": version},
+			"contentChanges": []map[string]any{change},
+		})
 	})
+}
+
+func rangeChange(old []string, e code.LineEdit) (map[string]any, bool) {
+	n := len(old)
+	if n == 0 || e.First < 0 || e.First >= n || e.OldLast < e.First {
+		return nil, false
+	}
+	last := min(e.OldLast, n-1)
+	end := func(line int) position { return position{Line: line, Character: utf16Units(old[line], len(old[line]))} }
+	var from, to position
+	text := strings.Join(e.Lines, "\n")
+	switch {
+	case last+1 < n:
+		from, to = position{Line: e.First}, position{Line: last + 1}
+		if len(e.Lines) > 0 {
+			text += "\n"
+		}
+	case len(e.Lines) > 0:
+		from, to = position{Line: e.First}, end(n-1)
+	case e.First > 0:
+		from, to = end(e.First-1), end(n-1)
+	default:
+		from, to = position{}, end(n-1)
+	}
+	return map[string]any{"range": map[string]any{"start": from, "end": to}, "text": text}, true
 }
 
 func (c *client) Close(path string) {
-	c.mu.Lock()
-	delete(c.docs, path)
-	c.mu.Unlock()
-	c.conn.Notify("textDocument/didClose", map[string]any{"textDocument": textDocument{URI: pathToURI(path)}})
+	c.enqueue(func() {
+		c.mu.Lock()
+		delete(c.docs, path)
+		c.mu.Unlock()
+		c.conn.Notify("textDocument/didClose", map[string]any{"textDocument": textDocument{URI: pathToURI(path)}})
+	})
 }
 
 func (c *client) positionParams(src lineSource, path string, pos buffer.Pos) positionParams {
@@ -290,6 +393,7 @@ func (c *client) positionParams(src lineSource, path string, pos buffer.Pos) pos
 }
 
 func (c *client) Definition(ctx context.Context, path string, pos buffer.Pos) ([]code.Location, error) {
+	c.settle(ctx)
 	src := c.source()
 	var raw json.RawMessage
 	if err := c.conn.Call(ctx, "textDocument/definition", c.positionParams(src, path, pos), &raw); err != nil {
@@ -299,6 +403,7 @@ func (c *client) Definition(ctx context.Context, path string, pos buffer.Pos) ([
 }
 
 func (c *client) References(ctx context.Context, path string, pos buffer.Pos) ([]code.Location, error) {
+	c.settle(ctx)
 	src := c.source()
 	params := struct {
 		positionParams
@@ -315,6 +420,7 @@ func (c *client) References(ctx context.Context, path string, pos buffer.Pos) ([
 }
 
 func (c *client) Hover(ctx context.Context, path string, pos buffer.Pos) (string, error) {
+	c.settle(ctx)
 	var result struct {
 		Contents json.RawMessage `json:"contents"`
 	}
@@ -332,6 +438,7 @@ func (c *client) Hover(ctx context.Context, path string, pos buffer.Pos) (string
 }
 
 func (c *client) DocumentSymbols(ctx context.Context, path string) ([]code.Symbol, error) {
+	c.settle(ctx)
 	var nodes []symbolNode
 	if err := c.conn.Call(ctx, "textDocument/documentSymbol", map[string]any{"textDocument": textDocument{URI: pathToURI(path)}}, &nodes); err != nil {
 		return nil, err
@@ -340,6 +447,7 @@ func (c *client) DocumentSymbols(ctx context.Context, path string) ([]code.Symbo
 }
 
 func (c *client) WorkspaceSymbols(ctx context.Context, query string) ([]code.Symbol, error) {
+	c.settle(ctx)
 	var nodes []symbolNode
 	if err := c.conn.Call(ctx, "workspace/symbol", map[string]string{"query": query}, &nodes); err != nil {
 		return nil, err
@@ -355,6 +463,7 @@ func (c *client) WorkspaceSymbols(ctx context.Context, query string) ([]code.Sym
 func (c *client) Shutdown(ctx context.Context) error {
 	var result error
 	c.shutdownOnce.Do(func() {
+		c.settle(ctx)
 		c.shuttingDown.Store(true)
 		if c.conn.alive() {
 			if err := c.conn.Call(ctx, "shutdown", nil, nil); err == nil || !errors.Is(err, ctx.Err()) {

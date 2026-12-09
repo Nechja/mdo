@@ -62,6 +62,7 @@ func (w *Workspace) CreateFile(p string) error {
 	}
 	info, _ := w.fs.Stat(p)
 	w.indexNote(p, nil, info)
+	w.listings.added(p)
 	return nil
 }
 
@@ -73,6 +74,7 @@ func (w *Workspace) CreateFolder(p string) error {
 	if err := w.fs.MkdirAll(p); err != nil {
 		return err
 	}
+	w.listings.changed()
 	w.rememberFolder(p)
 	return nil
 }
@@ -125,6 +127,7 @@ func (w *Workspace) Delete(p string) error {
 		err = w.fs.Remove(p)
 	}
 	w.dropDeleted(p)
+	w.listings.removed(p)
 	return err
 }
 
@@ -194,16 +197,28 @@ func (w *Workspace) dropDeleted(p string) {
 	}
 }
 
-func (w *Workspace) List(dir string) ([]Entry, error) {
-	dir = w.absolute(dir)
-	info, err := w.fs.Stat(dir)
-	if err != nil {
-		return nil, err
+func (w *Workspace) List(dir string) ([]Entry, error) { return w.DirLister()(dir) }
+
+func (w *Workspace) DirLister() func(dir string) ([]Entry, error) {
+	visible, key, fsys, now := w.visibility(), ignoreKey(w.settings().Vault.Ignore), w.fs, w.now
+	return func(dir string) ([]Entry, error) {
+		dir = w.absolute(dir)
+		info, err := fsys.Stat(dir)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("list %s: not a directory", dir)
+		}
+		if entries, ok := w.listings.dir(dir, key, info.ModTime(), now()); ok {
+			return slices.Clone(entries), nil
+		}
+		entries, err := listDirectory(fsys, dir, childPrefix(dir), visible)
+		if err == nil {
+			w.listings.keepDir(dir, key, info.ModTime(), now(), slices.Clone(entries))
+		}
+		return entries, err
 	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("list %s: not a directory", dir)
-	}
-	return listDirectory(w.fs, dir, childPrefix(dir), w.visibility())
 }
 
 func listDirectory(reader ports.FS, dir, prefix string, visible func(p string) bool) ([]Entry, error) {
@@ -231,7 +246,15 @@ func sortEntries(entries []Entry) {
 	slices.SortFunc(entries, func(a, b Entry) int { return compareNatural(a.Name, b.Name) })
 }
 
-func (w *Workspace) Files() []string { return w.FileLister()() }
+func (w *Workspace) Files() []string {
+	return slices.Clone(w.listings.fileList(ignoreKey(w.settings().Vault.Ignore), w.now(), w.FileLister()))
+}
+
+func (w *Workspace) WarmFiles() {
+	w.listings.warm(ignoreKey(w.settings().Vault.Ignore), w.FileLister())
+}
+
+func (w *Workspace) FilesChanged() { w.listings.invalidate() }
 
 func (w *Workspace) FileLister() func() []string {
 	visible, fsys, root := w.visibility(), w.fs, w.root

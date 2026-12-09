@@ -207,6 +207,7 @@ type blockLexer struct {
 
 type segment struct {
 	lines [][]Span
+	safes []int
 
 	grow int
 }
@@ -320,7 +321,7 @@ func lexSegmentWith(lx chroma.Lexer, win []string, text string, atEnd, greedy bo
 		return segment{lines: [][]Span{plainCode(win[0])}}
 	}
 	if atEnd {
-		return segment{lines: rows}
+		return segment{lines: rows, safes: safes}
 	}
 	limit := len(win) - 1
 	for i := range limit {
@@ -337,7 +338,7 @@ func lexSegmentWith(lx chroma.Lexer, win []string, text string, atEnd, greedy bo
 	}
 	switch {
 	case last >= 0:
-		return segment{lines: rows[:last+1]}
+		return segment{lines: rows[:last+1], safes: safesUpTo(safes, last)}
 	case limit == len(win)-1:
 		return segment{grow: 2 * len(win)}
 	case len(win) > maxFenceLines:
@@ -362,6 +363,15 @@ func lexSegmentFirst(lx chroma.Lexer, win []string, text string, atEnd bool, hin
 		return segment{grow: maxFenceLines + 1}
 	}
 	return segment{lines: rows[:last+1]}
+}
+
+func safesUpTo(safes []int, last int) []int {
+	for i, k := range safes {
+		if k > last {
+			return safes[:i]
+		}
+	}
+	return safes
 }
 
 func lexWindow(lx chroma.Lexer, win []string, text string, safes *[]int) (rows [][]Span, last int, ok bool) {

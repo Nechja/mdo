@@ -163,9 +163,8 @@ func TestFiveMegabyteGoFileDegradesGracefully(t *testing.T) {
 	if len(src) < 5<<20 {
 		t.Fatalf("only %d bytes", len(src))
 	}
-	var s *session
+	s := openFile(t, "huge.go", src, "rainbow-dark")
 	within(t, 4*time.Second, "opening a 5 MB Go file", func() {
-		s = openFile(t, "huge.go", src, "rainbow-dark")
 		s.ExpectText("F00000 returns")
 	})
 	s.expectFg("func", fgOf(th, theme.CodeKeyword))

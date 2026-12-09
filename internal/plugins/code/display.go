@@ -22,6 +22,14 @@ func (p *Plugin) registerDisplay() {
 		}
 	})
 	p.h.AddFoldProvider(p.folds)
+	p.h.AddDocumentListener(func(e plugin.DocumentEvent) {
+		if e.Kind == plugin.DocumentChanged && e.Doc == p.h.ActiveDocument() && isCode(e.Doc) {
+			if e.Doc.Buffer().LineCount() > syncOutlineLines {
+				p.foldState.refresh()
+				p.syms.refresh()
+			}
+		}
+	})
 	p.h.AddDocumentOptions(func(d plugin.Document) (plugin.DocumentOptions, bool) {
 		if !isCode(d) {
 			return plugin.DocumentOptions{}, false
@@ -39,7 +47,6 @@ func (p *Plugin) folds(d plugin.Document) []plugin.FoldRange {
 		return c.folds
 	}
 	if c.docID == d.ID() && d.Buffer().LineCount() > syncOutlineLines {
-		c.refresh()
 		return c.folds
 	}
 	return p.computeFolds(d)

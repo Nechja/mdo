@@ -124,7 +124,7 @@ func TestQAPrefsResetIsUndoableAndResetPageAsksFirst(t *testing.T) {
 func TestQAPrefsClearingTheSearchReturnsToTheRowYouLeft(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{Rows: 20})
-	prefsPage(tm, "Keyboard", "Deck: Delete Slide")
+	prefsKeyboardPage(t, tm)
 	tm.Press("right", "end")
 	s := tm.WaitFor("View: Zen Mode")
 	last := strings.TrimSpace(s.Line(func() int { _, y := find(t, s, "View: Zen Mode"); return y }()))
@@ -314,15 +314,15 @@ func TestQAPrefsDropdownStaysInsideAShortDialog(t *testing.T) {
 func TestQAPrefsKeysActOnTheSelectedRowAfterTheListWasWheeledAway(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	prefsPage(tm, "Keyboard", "Deck: Delete Slide")
+	first := prefsKeyboardPage(t, tm)
 	tm.Press("right")
 	tm.WaitFor("Enter rebind")
-	x, y := find(t, tm.Screen(), "Deck: Delete Slide")
+	x, y := find(t, tm.Screen(), first)
 	tm.Wheel(x, y, 200)
-	tm.WaitGone("Deck: Delete Slide")
+	tm.WaitGone(first)
 	tm.Press("enter")
-	s := tm.WaitFor("Press the new key for Deck: Delete Slide")
-	if line := qaPrefsLine(s, "Deck: Delete Slide  "); !strings.Contains(line, "press a key…") {
+	s := tm.WaitFor("Press the new key for " + first)
+	if line := qaPrefsLine(s, first+"  "); !strings.Contains(line, "press a key…") {
 		t.Fatalf("the row being rebound is not on screen:\n%s", s.Text())
 	}
 	tm.Press("esc")
@@ -348,19 +348,19 @@ func TestQAPrefsPageDownCommitsAnEditAndMovesOn(t *testing.T) {
 func TestQAPrefsKeyboardPageFindsCommandsByTheirKey(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	prefsPage(tm, "Keyboard", "Deck: Delete Slide")
+	first := prefsKeyboardPage(t, tm)
 	tm.Press("right")
 	tm.WaitFor("Enter rebind")
 	tm.Type("ctrl+s")
 	s := tm.WaitFor("File: Save  ")
-	if s.Contains("Deck: Delete Slide") || s.Contains("press a key…") {
+	if s.Contains(first) || s.Contains("press a key…") {
 		t.Fatalf("typing a key name did not filter the list:\n%s", s.Text())
 	}
 	if line := qaPrefsLine(s, "File: Save  "); !strings.Contains(line, "Ctrl+S") {
 		t.Fatalf("the match does not show its key: %q", line)
 	}
 	tm.Press("esc")
-	tm.WaitFor("Deck: Delete Slide")
+	tm.WaitFor(first)
 }
 
 func TestQAPrefsLetterStyleDateFormatIsExplainedWithTheLayoutToType(t *testing.T) {

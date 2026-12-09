@@ -1,8 +1,11 @@
 package code_test
 
 import (
+	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
@@ -205,4 +208,72 @@ func TestHoverShowsTheSignatureOfASameFileDefinitionWithoutAServer(t *testing.T)
 	tm.WaitFor("func New() *Store")
 	tm.Press("esc")
 	tm.WaitGone("function New · line 7")
+}
+
+func mdoProcess(t *testing.T, dir string) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		t.Skip("needs /proc to read the process's CPU time")
+	}
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		comm, _ := os.ReadFile("/proc/" + e.Name() + "/comm")
+		cwd, _ := os.Readlink("/proc/" + e.Name() + "/cwd")
+		if strings.HasPrefix(strings.TrimSpace(string(comm)), "mdo") && cwd == dir {
+			return pid
+		}
+	}
+	t.Fatal("cannot find the mdo process")
+	return 0
+}
+
+func cpuTicks(t *testing.T, pid int) int {
+	t.Helper()
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Fields(string(data[strings.LastIndexByte(string(data), ')')+1:]))
+	user, _ := strconv.Atoi(fields[11])
+	sys, _ := strconv.Atoi(fields[12])
+	return user + sys
+}
+
+func bigGoSource(funcs int) string {
+	var b strings.Builder
+	b.WriteString("package big\n\n")
+	for i := range funcs {
+		b.WriteString("func F" + itoa(i) + "(name string) string {\n\tif name == \"\" {\n\t\treturn \"none\"\n\t}\n\treturn name\n}\n\n")
+	}
+	return b.String()
+}
+
+func TestALargeFileRefreshesFoldsAndCrumbsAfterAnEditAndThenGoesIdle(t *testing.T) {
+	dir := project(t, map[string]string{"go.mod": "module big\n", "big.go": bigGoSource(1500)})
+	tm := open(t, dir, "big.go", harness.Launch{Keyboard: rig.KeyboardLegacy})
+	tm.WaitFor("func F0(name string) string {")
+	tm.Press("ctrl+end")
+	tm.Type("func Added() {\n\tif true {\n\t\tx := 1\n\t\t_ = x\n\t}\n}\n")
+	tm.Press("up", "up", "up")
+	tm.WaitForFunc("the crumbs name the function typed after the edit", func(s *rig.Screen) bool {
+		return strings.Contains(crumbRowOf(s, "big.go ›"), "› Added")
+	}, time.Second)
+	tm.Press("up", "up")
+	tm.Press("alt+{")
+	tm.WaitFor("4 lines", time.Second)
+	tm.Press("alt+}")
+	tm.WaitGone("4 lines")
+	pid := mdoProcess(t, dir)
+	tm.WaitStable(300 * time.Millisecond)
+	before := cpuTicks(t, pid)
+	idle := time.Now()
+	tm.WaitStable(2 * time.Second)
+	used, over := cpuTicks(t, pid)-before, time.Since(idle)
+	if used > 10 {
+		t.Fatalf("mdo used %d CPU ticks over %v of idle after an edit; it should be asleep", used, over)
+	}
 }
