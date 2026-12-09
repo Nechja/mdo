@@ -48,7 +48,7 @@ func (m *Model) welcomeActions() []welcomeAction {
 			actions = append(actions, a)
 		}
 	}
-	return actions
+	return append(m.welcomeFolder(), actions...)
 }
 
 func (m *Model) welcomeRecents() []welcomeAction {
@@ -299,7 +299,7 @@ func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
 		c.Text(x+i*2, y, strings.Repeat(m.icons.Glyph(icons.Block), 2), draw.Style{FG: draw.FromThemeColor(col), BG: bg.BG})
 	}
 	c.Text(x, y+1, "MDO", title)
-	c.TextTruncated(x, y+2, width, "A terminal office suite for plain Markdown files", muted)
+	c.TextTruncated(x, y+2, width, "Notes, sheets, slides and drawings, kept as ordinary files", muted)
 	gradient := th.StripeGradient(width)
 	for i := 0; i < width && i < len(gradient); i++ {
 		c.Set(x+i, y+3, m.icons.Glyph(icons.Overline), 1, draw.Style{FG: draw.FromThemeColor(gradient[i]), BG: bg.BG})

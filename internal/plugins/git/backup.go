@@ -51,7 +51,10 @@ func (p *Plugin) registerBackup() {
 	})
 	p.migrateBackup()
 	p.auto.on = p.boolOption(optionAutoCommit, false)
-	p.h.AddSettingsListener(func(settings.Settings) { p.autoCommitToggled() })
+	p.h.AddSettingsListener(func(settings.Settings) {
+		p.autoCommitToggled()
+		p.ensureRegistered()
+	})
 }
 
 func (p *Plugin) backupText() string {
@@ -66,21 +69,39 @@ func (p *Plugin) backupText() string {
 	return p.h.Icons().Glyph(icons.Clock) + " last backup " + stamp
 }
 
+const historyProbe = 200
+
+type authorship int
+
+const (
+	historyUnknown authorship = iota
+	historyByMDO
+	historyByPeople
+)
+
 func (p *Plugin) loadLastBackup(r *repoState) {
-	if !p.backingUp() {
-		return
-	}
 	repo := r.repo
 	plugin.Async(p.h, func() ([]gitstate.Commit, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return repo.Log(ctx, "", 1)
+		return repo.Log(ctx, "", historyProbe)
 	}, func(commits []gitstate.Commit, err error) {
-		if err == nil && len(commits) > 0 && commits[0].When.After(p.auto.last) {
+		r.history = historyOf(commits)
+		p.ensureRegistered()
+		if err == nil && len(commits) > 0 && p.backingUp() && commits[0].When.After(p.auto.last) {
 			p.auto.last = commits[0].When
-			p.h.Redraw()
 		}
+		p.h.Redraw()
 	})
+}
+
+func historyOf(commits []gitstate.Commit) authorship {
+	for _, c := range commits {
+		if c.Author != backupName && c.Subject != backupMessage && !strings.HasPrefix(c.Subject, "vault backup:") {
+			return historyByPeople
+		}
+	}
+	return historyByMDO
 }
 
 func (p *Plugin) backupFolders() []string {
@@ -217,7 +238,7 @@ func (p *Plugin) offerMigration(r *repoState) {
 	}
 	p.auto.migrationOffered = true
 	p.later(func() {
-		p.h.ToastWithAction(plugin.ToastInfo, "Vault backup now only saves versions in folders you set up, so this folder is not backed up.",
+		p.h.ToastWithAction(plugin.ToastInfo, "Backup now only saves versions in folders you set up, so this folder is not backed up.",
 			plugin.ToastAction{Label: "Back Up This Folder", Run: p.setUpBackup})
 	})
 }
@@ -227,7 +248,7 @@ func (p *Plugin) autoCommitToggled() {
 	turnedOn := on && !p.auto.on
 	p.auto.on = on
 	if turnedOn && !p.listed(p.h.VaultRoot()) && p.canSetUpBackup() {
-		p.offerSetUp("Keeping earlier versions needs this folder to be set up for vault backup.")
+		p.offerSetUp("Keeping earlier versions needs this folder to be set up for backup.")
 	}
 }
 
@@ -346,7 +367,7 @@ func (p *Plugin) setUpBackup() {
 		if p.backingUp() {
 			p.h.Toast(plugin.ToastInfo, "This folder is already backed up.")
 		} else {
-			p.h.Toast(plugin.ToastInfo, "Vault backup needs git, and git is not available here.")
+			p.h.Toast(plugin.ToastInfo, "Backup needs git, and git is not available here.")
 		}
 		return
 	}
@@ -394,8 +415,8 @@ func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
 			}
 			p.h.Prompt(plugin.PromptOptions{
 				Title:       "Set Up Vault Backup",
-				Label:       "Remote URL to also copy the backup to (optional). Leave empty to keep it on this computer.",
-				Placeholder: "git@example.com:me/notes.git",
+				Label:       copyElsewhereLabel,
+				Placeholder: copyElsewhereExample,
 				OnAccept:    func(url string) { p.initVault(strings.TrimSpace(url)) },
 			})
 		},
@@ -419,7 +440,7 @@ func (p *Plugin) initVault(url string) {
 	p.saveAll()
 	client, filter, fsys := p.client, p.backupFilter(), p.h.FS()
 	ignoreFile := func(rel string) error { return writeBackupIgnore(fsys.ReadFile, fsys.WriteFile, rel) }
-	done := p.h.Busy("Setting up vault backup…")
+	done := p.h.Busy("Setting up backup…")
 	plugin.Async(p.h, func() (backupResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
 		defer cancel()
@@ -452,11 +473,11 @@ func (p *Plugin) initVault(url string) {
 		}
 		switch {
 		case res.pushErr != nil:
-			p.h.Toast(plugin.ToastWarn, "Vault backup is set up and keeps earlier versions, but the first copy to the remote failed: "+lastLine(gitstate.Output(res.pushErr)))
+			p.h.Toast(plugin.ToastWarn, "Backup is set up and keeps earlier versions, but the first copy to the other place failed: "+lastLine(gitstate.Output(res.pushErr)))
 		case url != "":
-			p.h.Toast(plugin.ToastSuccess, "Vault backup is set up: notes saved, copied to "+backupRemote+", earlier versions are kept from now on.")
+			p.h.Toast(plugin.ToastSuccess, "Backup is set up: notes saved and copied to the other place; earlier versions are kept from now on.")
 		default:
-			p.h.Toast(plugin.ToastSuccess, "Vault backup is set up: notes saved, earlier versions are kept from now on.")
+			p.h.Toast(plugin.ToastSuccess, "Backup is set up: notes saved, earlier versions are kept from now on.")
 		}
 	})
 }
@@ -469,6 +490,55 @@ func (p *Plugin) addBackupFolder(root string) {
 		}
 	}
 	_ = p.h.SetOption(optionBackupFolders, append(folders, root))
+}
+
+const (
+	copyElsewhereLabel   = "Also copy your notes to another place (optional). Leave empty to keep them on this computer."
+	copyElsewhereExample = "e.g. https://github.com/you/notes.git (a private repository you made)"
+)
+
+func (p *Plugin) canCopyElsewhere() bool {
+	return p.backsUpVault() && !p.boolOption(optionPushAfter, false)
+}
+
+func (p *Plugin) copyElsewhere() {
+	if !p.canCopyElsewhere() {
+		p.h.Toast(plugin.ToastInfo, "This folder is not backed up, or it is already copied to another place.")
+		return
+	}
+	p.h.Prompt(plugin.PromptOptions{
+		Title: "Copy Backup to Another Place", Label: copyElsewhereLabel, Placeholder: copyElsewhereExample,
+		OnAccept: func(url string) {
+			if url = strings.TrimSpace(url); url != "" {
+				p.startCopying(url)
+			}
+		},
+	})
+}
+
+func (p *Plugin) startCopying(url string) {
+	repo := p.vault.repo
+	done := p.h.Busy("Copying your notes…")
+	plugin.Async(p.h, func() (struct{}, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
+		defer cancel()
+		if err := repo.AddRemote(ctx, backupRemote, url); err != nil {
+			return struct{}{}, err
+		}
+		s, err := repo.Status(ctx)
+		if err != nil || s.Branch.Detached || s.Branch.Head == "" {
+			return struct{}{}, err
+		}
+		return struct{}{}, repo.Publish(ctx, backupRemote, s.Branch.Head)
+	}, func(_ struct{}, err error) {
+		done()
+		if err != nil {
+			p.h.Toast(plugin.ToastWarn, "Could not copy your notes there: "+lastLine(gitstate.Output(err)))
+			return
+		}
+		_ = p.h.SetOption(optionPushAfter, true)
+		p.h.Toast(plugin.ToastSuccess, "Your notes are copied there, and each new version will be too.")
+	})
 }
 
 func (p *Plugin) turnOffBackup() {
@@ -496,7 +566,7 @@ func (p *Plugin) turnOffBackup() {
 		p.auto.timer, p.auto.armed = nil, false
 	}
 	p.auto.last = time.Time{}
-	p.h.Toast(plugin.ToastSuccess, "Vault backup is off for "+p.shortPath(root)+". The versions saved so far stay in its history.")
+	p.h.Toast(plugin.ToastSuccess, "Backup is off for "+p.shortPath(root)+". The versions saved so far stay in its history.")
 }
 
 func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []byte) error, rel string) error {

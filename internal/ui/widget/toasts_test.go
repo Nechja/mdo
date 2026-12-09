@@ -39,18 +39,18 @@ func TestToastLinesLeaveShortPathsAlone(t *testing.T) {
 	}
 }
 
-func TestToastsKeepTheNewestFourAndRefreshADuplicate(t *testing.T) {
+func TestToastsKeepTheNewestTwoAndRefreshADuplicate(t *testing.T) {
 	now := time.Unix(0, 0)
 	ts := NewToasts()
 	for _, text := range []string{"one", "two", "three", "four", "five"} {
 		ts.Push(plugin.ToastInfo, text, now)
 	}
-	if ts.Len() != toastCapacity || ts.items[0].text != "two" || ts.items[3].text != "five" {
-		t.Fatalf("want the newest four, got %d starting %q", ts.Len(), ts.items[0].text)
+	if ts.Len() != toastCapacity || ts.items[0].text != "four" || ts.items[1].text != "five" {
+		t.Fatalf("want the newest two, got %d starting %q", ts.Len(), ts.items[0].text)
 	}
 	later := now.Add(time.Second)
-	ts.Push(plugin.ToastInfo, "three", later)
-	if ts.Len() != toastCapacity || !ts.items[1].expires.Equal(later.Add(toastLifetime(plugin.ToastInfo, "x"))) {
+	ts.Push(plugin.ToastInfo, "four", later)
+	if ts.Len() != toastCapacity || !ts.items[0].expires.Equal(later.Add(toastLifetime(plugin.ToastInfo, "x"))) {
 		t.Fatalf("a repeated toast refreshes its timer instead of stacking: %d", ts.Len())
 	}
 	if ts.Advance(now.Add(time.Hour)) {

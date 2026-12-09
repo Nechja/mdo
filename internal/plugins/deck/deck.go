@@ -115,7 +115,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.refresh = h.Debounce(rescanDelay, p.rescanStale)
 	h.AddView(plugin.ViewSpec{
-		ID: viewID, Name: "Deck", Description: "Slides separated by --- lines", Icon: icons.Deck, NewCommand: cmdNewPresentation,
+		ID: viewID, Name: "Deck", Description: "Slide shows you can present", Icon: icons.Deck, NewCommand: cmdNewPresentation,
 		Available: func(d plugin.Document, _ int) bool { return d.Markdown().IsMarkdown() },
 		Open:      func(d plugin.Document, line int) plugin.DocumentView { return p.openPresenter(d, line) },
 	})

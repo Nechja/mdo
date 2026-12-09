@@ -31,6 +31,38 @@ func (p *Plugin) paperSize() string {
 	return localePaper(os.Getenv)
 }
 
+func (p *Plugin) otherPaper() string {
+	if p.paperSize() == paperA4 {
+		return paperLetter
+	}
+	return paperA4
+}
+
+func (p *Plugin) pdfStyle() string {
+	if p.stringOption(optionPDFStyle, pdfNeutral) == pdfLight {
+		return pdfLight
+	}
+	return pdfNeutral
+}
+
+func (p *Plugin) otherPDFStyle() string {
+	if p.pdfStyle() == pdfLight {
+		return pdfNeutral
+	}
+	return pdfLight
+}
+
+func (p *Plugin) pdfSettings() string {
+	paper, style := "Letter", "Plain"
+	if p.paperSize() == paperA4 {
+		paper = "A4"
+	}
+	if p.pdfStyle() == pdfLight {
+		style = "Light"
+	}
+	return paper + " · " + style
+}
+
 func localePaper(getenv func(string) string) string {
 	for _, key := range []string{"LC_ALL", "LC_PAPER", "LANG"} {
 		locale := getenv(key)

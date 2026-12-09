@@ -121,7 +121,7 @@ func TestInsertImageCompletesVaultImagesAndSelectsTheAltText(t *testing.T) {
 	e := openIn(t, dir, "A picture: \n", harness.Launch{})
 	e.Press("end")
 	e.menu("Insert", "Insert Image…")
-	e.WaitFor("Image path or URL (Tab completes images in the vault)")
+	e.WaitFor("Image path or URL (Tab completes pictures in this folder)")
 	e.Press("enter")
 	e.WaitFor("Enter the image path or URL")
 	e.Type("cat")

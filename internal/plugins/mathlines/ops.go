@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"mdoffice/internal/core/buffer"
@@ -343,6 +344,9 @@ func (g *gridView) insertRow(below bool) {
 		sel.row0, sel.row1 = g.cur.Row, g.cur.Row
 	}
 	at, count := sel.row0, sel.rows()
+	if g.keepGrownRow(count) {
+		return
+	}
 	if below {
 		at = sel.row1 + 1
 	}
@@ -364,6 +368,16 @@ func (g *gridView) insertRow(below bool) {
 	if g.structural("Insert row", err) {
 		g.selectArea(area{sel.col0, at, sel.col1, at + count - 1})
 	}
+}
+
+func (g *gridView) keepGrownRow(count int) bool {
+	grown := g.grown
+	if count != 1 || !grown.set || grown.table != g.table || grown.row != g.cur.Row || grown.version != g.doc.Buffer().Version() {
+		return false
+	}
+	g.grown = grownRow{}
+	g.p.h.SetStatusMessage("Kept the new row " + strconv.Itoa(grown.row+1))
+	return true
 }
 
 func (g *gridView) deleteRows() {

@@ -36,7 +36,7 @@ func TestUJCompareWithBranchListsTheBranchChangesAndSteps(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("Base branch")
 	tm.Press("enter")
-	sc := tm.WaitFor("Compare: feature vs main")
+	sc := tm.WaitFor("Compare: main → feature")
 	for _, want := range []string{"a.go", "b.md", "gone.txt", "new.md"} {
 		if !sc.Contains(want) {
 			t.Fatalf("compare list lacks %q:\n%s", want, sc.Text())
@@ -48,27 +48,27 @@ func TestUJCompareWithBranchListsTheBranchChangesAndSteps(t *testing.T) {
 		t.Fatalf("stage/discard keys acted on a compare row: %q", got)
 	}
 	tm.Press("enter")
-	sc = tm.WaitFor("a.go · feature vs main")
+	sc = tm.WaitFor("a.go · main → feature")
 	for _, want := range []string{"change 1 of 1", "]/[ next/prev file", "return 2", "return 1"} {
 		if !sc.Contains(want) {
 			t.Fatalf("overlay lacks %q:\n%s", want, sc.Text())
 		}
 	}
 	tm.Press("]")
-	tm.WaitFor("b.md · feature vs main")
+	tm.WaitFor("b.md · main → feature")
 	tm.Press("[")
-	tm.WaitFor("a.go · feature vs main")
+	tm.WaitFor("a.go · main → feature")
 	tm.Press("[")
-	tm.WaitFor("old.md → new.md · feature vs main")
+	tm.WaitFor("new.md · main → feature")
 	tm.Press("]")
-	tm.WaitFor("a.go · feature vs main")
+	tm.WaitFor("a.go · main → feature")
 	tm.Press("g")
-	tm.WaitGone("a.go · feature vs main")
+	tm.WaitGone("a.go · main → feature")
 	tm.WaitForFunc("a.go open at the changed line", func(sc *rig.Screen) bool {
 		return strings.Contains(statusLine(sc), "Ln 10,")
 	})
 	runPalette(tm, "Git: Close Branch Comparison")
-	tm.WaitGone("Compare: feature vs main")
+	tm.WaitGone("Compare: main → feature")
 }
 
 func TestUJCommitPatchHasAFileOutlineAndJumpsToTheSource(t *testing.T) {

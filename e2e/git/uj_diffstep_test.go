@@ -52,18 +52,18 @@ func TestUJRapidNextFileFromOpenChangesNeverTypesIntoTheEditor(t *testing.T) {
 	tm := s.open("a.ts", harness.Launch{Cols: 160, Rows: 30, Config: stepConfig})
 	waitStatus(tm, "main ●5")
 	runPalette(tm, "Git: Open Changes")
-	sc := tm.WaitFor("a.ts · Working Tree ↔ Index")
+	sc := tm.WaitFor("a.ts · Last commit → Working copy")
 	if !sc.Contains("file 1 of 5") {
 		t.Fatalf("overlay lacks the file position:\n%s", sc.Text())
 	}
 	tm.Type("]]]")
-	sc = tm.WaitFor("d.ts · Working Tree ↔ Index")
+	sc = tm.WaitFor("d.ts · Last commit → Working copy")
 	if !sc.Contains("file 4 of 5") {
 		t.Fatalf("three presses should land on file 4:\n%s", sc.Text())
 	}
 	expectUntouched(t, s, edited)
 	tm.Press("esc")
-	tm.WaitGone("d.ts · Working Tree ↔ Index")
+	tm.WaitGone("d.ts · Last commit → Working copy")
 	tm.ExpectNoText("]]")
 	expectUntouched(t, s, edited)
 }
@@ -83,16 +83,16 @@ func TestUJRapidNextFileFromCompareWithBranchStepsEveryPress(t *testing.T) {
 	runPalette(tm, "Git: Compare with Branch")
 	tm.WaitFor("Base branch")
 	tm.Press("enter")
-	tm.WaitFor("Compare: feature vs main")
+	tm.WaitFor("Compare: main → feature")
 	tm.Press("enter")
-	tm.WaitFor("a.ts · feature vs main")
+	tm.WaitFor("a.ts · main → feature")
 	tm.Type("]]]")
-	sc := tm.WaitFor("d.ts · feature vs main")
+	sc := tm.WaitFor("d.ts · main → feature")
 	if !sc.Contains("file 4 of 5") {
 		t.Fatalf("three presses should land on file 4:\n%s", sc.Text())
 	}
 	tm.Type("]]")
-	tm.WaitFor("a.ts · feature vs main")
+	tm.WaitFor("a.ts · main → feature")
 	expectUntouched(t, s, edited)
 	if got := s.git("status", "--porcelain"); got != "" {
 		t.Fatalf("stepping changed the work tree: %q", got)
@@ -109,7 +109,7 @@ func TestUJChangesOfAPartlyStagedFileLeaveOutTheStagedPart(t *testing.T) {
 	tm := s.open("notes.md", harness.Launch{Cols: 140})
 	waitStatus(tm, "main")
 	runPalette(tm, "Git: Open Changes")
-	sc := tm.WaitFor("notes.md · Working Tree ↔ Index")
+	sc := tm.WaitFor("notes.md · Staged → Working copy")
 	if !sc.Contains("change 1 of 1") {
 		t.Fatalf("the unstaged diff should hold only the unstaged edit:\n%s", sc.Text())
 	}

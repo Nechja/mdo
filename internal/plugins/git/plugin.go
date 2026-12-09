@@ -246,7 +246,7 @@ func (p *Plugin) rebindDocs(from, to *repoState) {
 }
 
 func (p *Plugin) ensureRegistered() {
-	if p.registered {
+	if p.registered || len(p.repos) == 0 || p.notesOnly() {
 		return
 	}
 	p.registered = true

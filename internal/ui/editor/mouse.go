@@ -228,11 +228,19 @@ func (e *Editor) selectWordsTo(pos buffer.Pos) {
 
 func (e *Editor) selectLinesTo(line int) {
 	origin := e.drag.origin.Start.Line
-	sel := buffer.Selection{Anchor: buffer.Pos{Line: origin}, Head: e.lineBreakAfter(line)}
+	end := e.lineBreakAfter
+	if !e.drag.gutter {
+		end = e.lineEnd
+	}
+	sel := buffer.Selection{Anchor: buffer.Pos{Line: origin}, Head: end(line)}
 	if line < origin {
-		sel = buffer.Selection{Anchor: e.lineBreakAfter(origin), Head: buffer.Pos{Line: line}}
+		sel = buffer.Selection{Anchor: end(origin), Head: buffer.Pos{Line: line}}
 	}
 	e.buf.SetSelection(sel)
+}
+
+func (e *Editor) lineEnd(line int) buffer.Pos {
+	return buffer.Pos{Line: line, Col: len(e.buf.Line(line))}
 }
 
 func (e *Editor) dragOvershoot() (cols, rows int) {

@@ -224,7 +224,7 @@ func TestUJSlideExportGoesToTheExportsFolderLikeDocuments(t *testing.T) {
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("Exported 3 slides to exports/ops.html")
 	tm.WaitFor("Open or Copy Path")
-	runPalette(tm, "Run Notification Action", "Run Notification Action")
+	runPalette(tm, "Run Last Notification Action", "Run Last Notification Action")
 	tm.WaitFor("Exported ops.html")
 	tm.WaitFor("Show in Folder")
 	tm.Press("esc")

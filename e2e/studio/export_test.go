@@ -397,7 +397,7 @@ func TestExportPDFThroughTheBrowser(t *testing.T) {
 	tm := exportStart(t, harness.Launch{Dir: dir}, "Note.md")
 	exportOpenChooser(tm)
 	tm.Press("down", "down", "down", "down")
-	tm.WaitFor("Printed to PDF by a headless browser.")
+	tm.WaitFor("PDF made with your browser (Chrome).")
 	tm.Press("enter")
 	tm.WaitFor("Export as PDF")
 	tm.WaitFor("exports/Note.pdf")

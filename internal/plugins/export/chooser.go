@@ -56,6 +56,9 @@ func (c *chooser) keyHints() string {
 	if c.query != "" {
 		return "Find: " + c.query + " · Enter export · Esc clear"
 	}
+	if c.onPDF() {
+		return "Enter export · ← → paper · Space style · Esc cancel"
+	}
 	return "Enter export · 1-" + strconv.Itoa(c.lastKey()) + " pick · type to find · Esc cancel"
 }
 
@@ -122,6 +125,8 @@ func (c *chooser) rows() []widget.Row {
 			rows[i].Icon = glyphs.Glyph(icons.Deck)
 		} else if f.copies() {
 			rows[i].Hint = "clipboard"
+		} else if f.kind == formatPDF {
+			rows[i].Hint = c.p.pdfSettings()
 		}
 		if c.needsChrome(ch) {
 			rows[i].Disabled = true
@@ -182,7 +187,7 @@ func (c *chooser) describe(ch choice) (text string, warning bool) {
 	case formatText:
 		return fmt.Sprintf("Markup stripped, wrapped at %d columns.", c.p.wrapWidth()), false
 	case formatPDF:
-		return "Printed to PDF by a headless browser.", false
+		return "PDF made with your browser (Chrome).", false
 	case formatCopyHTML:
 		return "Puts the HTML markup on the clipboard.", false
 	}
@@ -221,8 +226,30 @@ func onOff(on bool) string {
 	return "off"
 }
 
+func (c *chooser) onPDF() bool {
+	row, ok := c.list.SelectedRow()
+	if !ok {
+		return false
+	}
+	ch := row.Data.(choice)
+	return ch.command == "" && ch.format.kind == formatPDF
+}
+
+func (c *chooser) changePDF(key, value string) {
+	if err := c.p.h.SetOption(key, value); err != nil {
+		c.p.h.Toast(plugin.ToastError, "Could not save the PDF choice: "+err.Error())
+	}
+	c.list.SetRows(c.rows())
+}
+
 func (c *chooser) HandleKey(e plugin.KeyEvent) bool {
 	switch {
+	case (e.Key == "left" || e.Key == "right") && c.query == "" && c.onPDF():
+		c.changePDF(optionPaper, c.p.otherPaper())
+		return true
+	case (e.Key == "space" || e.Text == " ") && c.query == "" && c.onPDF():
+		c.changePDF(optionPDFStyle, c.p.otherPDFStyle())
+		return true
 	case e.Text == "b" && c.query == "":
 		if err := c.p.h.SetOption("line_breaks", !c.p.keepBreaks()); err != nil {
 			c.p.h.Toast(plugin.ToastError, "Could not save the line break choice: "+err.Error())

@@ -1,6 +1,7 @@
 package daily
 
 import (
+	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/filename"
 	"mdoffice/internal/core/notetmpl"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 )
 
@@ -22,9 +24,12 @@ const (
 	defaultContent = "# {{date}}\n\n"
 )
 
+var errOutsideVault = errors.New("outside the notes folder")
+
 type Plugin struct {
-	h     plugin.Host
-	fresh map[string]freshNote
+	h       plugin.Host
+	fresh   map[string]freshNote
+	offered map[string]bool
 }
 
 type freshNote struct {
@@ -41,6 +46,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.fresh = map[string]freshNote{}
+	p.offered = map[string]bool{}
 	p.declareOptions()
 	h.AddDocumentListener(func(e plugin.DocumentEvent) {
 		if e.Kind == plugin.DocumentClosed {
@@ -53,7 +59,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	})
 	h.Post(p.offerObsidianSettings)
 	h.AddCommand(plugin.Command{ID: "daily.today", Title: "Open Today's Note", Category: "File", Keys: []string{"alt+shift+d"}, Keywords: []string{"daily", "journal", "today"},
-		Run: func() { p.open(p.today()) }})
+		Run: p.openTodayOrOffer})
 	h.AddCommand(plugin.Command{ID: "daily.yesterday", Title: "Open Yesterday's Note", Category: "File",
 		Run: p.yesterday})
 	h.AddCommand(plugin.Command{ID: "daily.carry-over", Title: "Carry Over Open Tasks", Category: "File",
@@ -69,22 +75,26 @@ func (p *Plugin) Activate(h plugin.Host) {
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionFolder, Label: "Daily notes folder", Kind: plugin.OptionText, Default: defaultFolder,
-			Description: "Where daily notes live, relative to the vault. Empty means the vault root."},
+			Description: "Where daily notes live, relative to the notes folder. Empty means its top level."},
 		plugin.OptionSpec{Key: optionFormat, Label: "Daily note file name", Kind: plugin.OptionText, Default: "",
-			Description: "A date format such as YYYY-MM-DD or DD-MM-YYYY dddd (a Go layout like 2006-01-02 works too). Empty uses the date format setting.",
+			Description: "A date format such as YYYY-MM-DD or DD-MM-YYYY dddd, used for the file name and the note's heading. Empty follows Date format on the Editor page.",
 			Preview:     p.previewFormat},
 		plugin.OptionSpec{Key: optionTemplate, Label: "Daily note template", Kind: plugin.OptionText, Default: "",
-			Description: "A note in the vault used for new daily notes; {{date}}, {{date:FORMAT}}, {{time}}, {{title}}, {{cursor}} and {{open_tasks}} are filled in."},
+			Description: "A note in the notes folder used for new daily notes; {{date}}, {{date:FORMAT}}, {{time}}, {{title}}, {{cursor}} and {{open_tasks}} are filled in."},
 	)
 }
 
 func (p *Plugin) previewFormat(value string) (string, bool) {
 	value = strings.TrimSpace(value)
 	if value != "" && !usableLayout(datefmt.Layout(value)) {
-		return "Not a usable date format. Try YYYY-MM-DD, DD-MM-YYYY dddd or 2006-01-02.", false
+		return "Not a usable date format. Try YYYY-MM-DD or DD-MM-YYYY dddd.", false
 	}
 	layout := dailyLayout(value, p.h.Settings().DateFormat)
-	return "Today's note: " + path.Join(p.folder(), p.today().Format(layout)+".md"), true
+	heading := value
+	if heading == "" {
+		heading = p.h.Settings().DateFormat
+	}
+	return "Today's note: " + path.Join(p.folder(), p.today().Format(layout)+".md") + ", headed " + datefmt.Format(p.today(), heading), true
 }
 
 func (p *Plugin) text(key, fallback string) string {
@@ -109,6 +119,13 @@ func (p *Plugin) folder() string {
 const isoLayout = "2006-01-02"
 
 var sampleDay = time.Date(2001, 2, 3, 4, 5, 6, 0, time.Local)
+
+func (p *Plugin) headingFormat() string {
+	if custom := p.text(optionFormat, ""); custom != "" && usableLayout(datefmt.Layout(custom)) {
+		return custom
+	}
+	return p.h.Settings().DateFormat
+}
 
 func (p *Plugin) format() string {
 	return dailyLayout(p.text(optionFormat, ""), p.h.Settings().DateFormat)
@@ -190,11 +207,15 @@ func caretAt(b *buffer.Buffer, content string, cursor int) buffer.Pos {
 func (p *Plugin) render(day time.Time, file string) (string, int, *carry) {
 	content := defaultContent
 	if template := p.text(optionTemplate, ""); template != "" {
-		source := path.Join(p.h.VaultRoot(), template)
+		inside, safe := settings.SafeFolderPath(template)
+		source := path.Join(p.h.VaultRoot(), inside)
 		if path.Ext(source) == "" {
 			source += ".md"
 		}
-		data, err := p.h.FS().ReadFile(source)
+		data, err := []byte(nil), errOutsideVault
+		if safe {
+			data, err = p.h.FS().ReadFile(source)
+		}
 		if err == nil {
 			err = p.h.CheckDerivedWrite(source)
 		}
@@ -214,7 +235,7 @@ func (p *Plugin) render(day time.Time, file string) (string, int, *carry) {
 	}
 	filled, cursor := notetmpl.Fill(content, notetmpl.Values{
 		Title: strings.TrimSuffix(path.Base(file), ".md"), Now: day, Clock: time.Now(),
-		DateFormat: p.h.Settings().DateFormat, Extra: map[string]string{"open_tasks": tasks},
+		DateFormat: p.headingFormat(), Extra: map[string]string{"open_tasks": tasks},
 	})
 	return filled, cursor, carried
 }
@@ -310,6 +331,7 @@ func (p *Plugin) noteBefore(day time.Time) (string, bool) {
 }
 
 func (p *Plugin) openFile(file string) {
+	p.forgetAutoOpened(file)
 	_, err := p.h.OpenDocument(file)
 	p.fail("Could not open "+p.h.RelPath(file), err)
 }

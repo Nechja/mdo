@@ -195,7 +195,7 @@ func (b *backlinksPanel) buildRows() []backRow {
 	rows = append(rows, backRow{kind: backGap}, backRow{kind: backSection, label: "Unlinked mentions", count: len(b.mentions)})
 	switch {
 	case len(b.mentions) == 0 && b.scanning:
-		rows = append(rows, backRow{kind: backNote, label: b.p.h.Icons().Label("Searching the vault…")})
+		rows = append(rows, backRow{kind: backNote, label: b.p.h.Icons().Label("Searching your notes…")})
 	case len(b.mentions) == 0:
 		rows = append(rows, backRow{kind: backNote, label: "No unlinked mentions"})
 	}
@@ -346,7 +346,7 @@ func (b *backlinksPanel) Draw(c draw.Canvas, focused bool) {
 	surface := c.Style(theme.Sidebar)
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	if b.target == "" {
-		c.TextTruncated(1, 1, w-2, "Open a note in the vault", muted)
+		c.TextTruncated(1, 1, w-2, "Open a note in this folder", muted)
 		c.TextTruncated(1, 2, w-2, "to see what links to it.", muted)
 		return
 	}

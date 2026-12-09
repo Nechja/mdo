@@ -294,7 +294,7 @@ func (r *qaSweepRun) tour() {
 	tm.WaitFor("Not in the dictionary")
 	tm.Press("alt+b")
 	tm.WaitFor("LINKED MENTIONS")
-	tm.WaitGone("Searching the vault")
+	tm.WaitGone("Searching your notes")
 	s = r.shot("panels", nil)
 	_, pyy := find(t, s, "Problems")
 	bx, byy := find(t, s, "Backlinks")

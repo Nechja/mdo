@@ -78,7 +78,7 @@ func TestLargeVaultStaysResponsive(t *testing.T) {
 		tm.Press("alt+b")
 		tm.WaitFor("LINKED MENTIONS")
 		tm.WaitFor("Note 1233")
-		tm.WaitGone("Searching the vault")
+		tm.WaitGone("Searching your notes")
 	})
 	tm.ClickText("# Note 1234")
 	tm.Press("ctrl+end")

@@ -502,7 +502,11 @@ func (m *Model) drawToasts(c draw.Canvas) {
 	if !m.chromeHidden() && !m.layout.tooSmall {
 		area.H = max(0, area.H-1)
 	}
-	m.toasts.Draw(c.Sub(area), m.now(), m.settings.UI.ReducedMotion, m.toastAvoid.Intersect(area), m.caretRow.Intersect(area), m.layout.bottom.Intersect(area))
+	menuBar := draw.Rect{}
+	if !m.toastAvoid.Empty() {
+		menuBar = m.layout.menuBar
+	}
+	m.toasts.Draw(c.Sub(area), m.now(), m.settings.UI.ReducedMotion, m.toastAvoid.Intersect(area), m.caretRow.Intersect(area), m.layout.bottom.Intersect(area), menuBar.Intersect(area))
 }
 
 func (m *Model) drawZenFooter(c draw.Canvas) {

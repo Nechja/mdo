@@ -137,7 +137,7 @@ func TestUJExportToastOpensTheFile(t *testing.T) {
 	runFromPalette(tm, "Export as HTML")
 	exportAccept(tm, "Save to", "exports/Note.html")
 	tm.WaitFor("Open or Copy Path")
-	runFromPalette(tm, "Run Notification Action")
+	runFromPalette(tm, "Run Last Notification Action")
 	tm.WaitFor("Show in Folder")
 	tm.Press("enter")
 	tm.WaitFor("Opened Note.html")

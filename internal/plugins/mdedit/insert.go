@@ -109,7 +109,7 @@ func (p *Plugin) promptImage(d plugin.Document) {
 		return
 	}
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "Insert Image", Label: "Image path or URL (Tab completes images in the vault)", Initial: p.clipboardURL(), Placeholder: "assets/picture.png",
+		Title: "Insert Image", Label: "Image path or URL (Tab completes pictures in this folder)", Initial: p.clipboardURL(), Placeholder: "assets/picture.png",
 		Complete: p.imageCandidates,
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {

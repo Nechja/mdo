@@ -85,3 +85,33 @@ func (v Values) clock() time.Time {
 	}
 	return v.Clock
 }
+
+var automatic = map[string]bool{"date": true, "time": true, cursorToken: true, "open_tasks": true}
+
+func Fields(text string) []string {
+	var fields []string
+	seen := map[string]bool{}
+	for {
+		open := strings.Index(text, "{{")
+		if open < 0 {
+			break
+		}
+		end := strings.Index(text[open+2:], "}}")
+		if end < 0 {
+			break
+		}
+		key := strings.TrimSpace(text[open+2 : open+2+end])
+		text = text[open+4+end:]
+		name, _, _ := strings.Cut(key, ":")
+		if key == "" || seen[key] || automatic[strings.TrimSpace(name)] {
+			continue
+		}
+		seen[key] = true
+		if key == "title" {
+			fields = append([]string{key}, fields...)
+		} else {
+			fields = append(fields, key)
+		}
+	}
+	return fields
+}

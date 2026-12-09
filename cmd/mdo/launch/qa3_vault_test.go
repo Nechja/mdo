@@ -23,7 +23,7 @@ func TestVaultOfAFileOpenedFromTheShell(t *testing.T) {
 		{"notes2/x.md", base + "/notes", "notes2"},
 		{"plain/sub/x.md", base + "/notes", "plain/sub"},
 	} {
-		if got := vaultOf(base+"/"+tc.file, tc.configured); got != base+"/"+tc.want {
+		if got, _ := vaultOf(base+"/"+tc.file, tc.configured); got != base+"/"+tc.want {
 			t.Errorf("vaultOf(%s, %q) = %s, want %s", tc.file, tc.configured, got, base+"/"+tc.want)
 		}
 	}

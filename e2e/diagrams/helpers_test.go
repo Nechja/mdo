@@ -102,6 +102,7 @@ func open(t testing.TB, content string, l harness.Launch) *rig.Term {
 	l.Dir = vaultWith(t, map[string]string{"Notes.md": content})
 	l.Args = append([]string{"Notes.md"}, l.Args...)
 	l.Cmd = binary
+	l.Config = withSourceShown(l.Config, "diagrams")
 	tm := harness.Start(t, l)
 	tm.WaitFor("Before the diagram.")
 	return tm
@@ -132,3 +133,14 @@ var rigColor = harness.Color
 var builtinTheme = harness.Theme
 
 var runFromPalette = harness.RunCommand
+
+func withSourceShown(config, plugin string) string {
+	table := "[plugins." + plugin + "]\n"
+	switch {
+	case strings.Contains(config, "fold_source"):
+		return config
+	case strings.Contains(config, table):
+		return strings.Replace(config, table, table+"fold_source = false\n", 1)
+	}
+	return config + "\n" + table + "fold_source = false\n"
+}

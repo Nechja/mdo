@@ -164,11 +164,11 @@ func (f *finder) emptyMessage() (title, advice string) {
 	case !f.loaded || (f.running && f.input.Value() != f.answered):
 		return f.p.h.Icons().Label("Searching…"), ""
 	case f.p.sync.generation == 0 || query == "" && f.p.activeNoteInVault():
-		return f.p.h.Icons().Label("Indexing the vault…"), "Results appear as soon as the notes are read."
+		return f.p.h.Icons().Label("Reading your notes…"), "Results appear as soon as the notes are read."
 	case query == "" && f.mode == modeTags:
-		return "No tags in this vault yet", "Write #tag in a note to create one."
+		return "No tags in these notes yet", "Write #tag in a note to create one."
 	case query == "":
-		return "No notes in this vault yet", ""
+		return "No notes in this folder yet", ""
 	case f.mode == modeTags:
 		return "No tags match “" + query + "”", ""
 	case f.mode == modeHeadings:

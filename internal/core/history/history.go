@@ -1,0 +1,178 @@
+package history
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"mdoffice/internal/core/gitstate"
+)
+
+type Reason string
+
+const (
+	Saved         Reason = "saved"
+	BeforeEditing Reason = "before-editing"
+	BeforeReload  Reason = "before-reload"
+	Reloaded      Reason = "reloaded"
+	BeforeRestore Reason = "before-restore"
+	BeforeMerge   Reason = "before-merge"
+	BeforeBulk    Reason = "before-bulk"
+)
+
+var reasonNotes = map[Reason]string{
+	Saved:         "saved",
+	BeforeEditing: "before your edits",
+	BeforeReload:  "before reload from disk",
+	Reloaded:      "changed outside MDO",
+	BeforeRestore: "before restoring a version",
+	BeforeMerge:   "before merging",
+	BeforeBulk:    "before an automatic change",
+}
+
+func (r Reason) Note() string {
+	if note, ok := reasonNotes[r]; ok {
+		return note
+	}
+	return "saved"
+}
+
+type Version struct {
+	ID     string
+	At     time.Time
+	Reason Reason
+	Hash   string
+	Size   int64
+}
+
+const (
+	SaveGap     = time.Minute
+	KeepAll     = 24 * time.Hour
+	KeepHourly  = 7 * 24 * time.Hour
+	KeepDaily   = 30 * 24 * time.Hour
+	MaxVersions = 400
+	MaxBytes    = 32 << 20
+)
+
+func Key(path string) string {
+	sum := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(sum[:12])
+}
+
+func Hash(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}
+
+func NewVersion(at time.Time, reason Reason, data []byte) Version {
+	return Version{Reason: reason, Hash: Hash(data), Size: int64(len(data))}.Retimed(at)
+}
+
+func Parse(id string, size int64) (Version, bool) {
+	stamp, rest, ok := strings.Cut(id, "-")
+	if !ok {
+		return Version{}, false
+	}
+	cut := strings.LastIndexByte(rest, '-')
+	if cut < 0 {
+		return Version{}, false
+	}
+	nanos, err := strconv.ParseInt(stamp, 10, 64)
+	if err != nil {
+		return Version{}, false
+	}
+	return Version{ID: id, At: time.Unix(0, nanos), Reason: Reason(rest[:cut]), Hash: rest[cut+1:], Size: size}, true
+}
+
+func Newest(versions []Version) []Version {
+	out := slices.Clone(versions)
+	slices.SortFunc(out, func(a, b Version) int {
+		if c := b.At.Compare(a.At); c != 0 {
+			return c
+		}
+		return strings.Compare(b.ID, a.ID)
+	})
+	return out
+}
+
+type Decision int
+
+const (
+	Skip Decision = iota
+	Add
+	Replace
+)
+
+func Decide(latest *Version, next Version, session time.Time) Decision {
+	switch {
+	case latest == nil:
+		return Add
+	case latest.Hash == next.Hash:
+		return Skip
+	case next.Reason == Saved && latest.Reason == Saved && !latest.At.Before(session) && next.At.Sub(latest.At) < SaveGap:
+		return Replace
+	}
+	return Add
+}
+
+func (v Version) Retimed(at time.Time) Version {
+	v.At = at
+	v.ID = strconv.FormatInt(at.UnixNano(), 10) + "-" + string(v.Reason) + "-" + v.Hash
+	return v
+}
+
+func Prune(versions []Version, now time.Time) (drop []Version) {
+	var total int64
+	hours, days := map[int64]bool{}, map[int64]bool{}
+	kept := 0
+	for _, v := range Newest(versions) {
+		age := now.Sub(v.At)
+		keep := true
+		switch {
+		case age > KeepDaily:
+			keep = false
+		case age > KeepHourly:
+			day := v.At.Unix() / 86400
+			keep = !days[day]
+			days[day] = true
+		case age > KeepAll:
+			hour := v.At.Unix() / 3600
+			keep = !hours[hour]
+			hours[hour] = true
+		}
+		if keep && (kept >= MaxVersions || total+v.Size > MaxBytes) && kept > 0 {
+			keep = false
+		}
+		if !keep {
+			drop = append(drop, v)
+			continue
+		}
+		kept++
+		total += v.Size
+	}
+	return drop
+}
+
+func Label(now time.Time, v Version) string {
+	return gitstate.VersionTime(now, v.At) + " · " + v.Reason.Note()
+}
+
+func Day(now, then time.Time) string {
+	then = then.In(now.Location())
+	start := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location()) }
+	days := int(start(now).Sub(start(then)).Hours()/24 + 0.5)
+	switch {
+	case days == 0:
+		return "Today"
+	case days == 1:
+		return "Yesterday"
+	case days > 1 && days < 7:
+		return then.Format("Monday")
+	case then.Year() == now.Year():
+		return then.Format("2 Jan")
+	}
+	return then.Format("2 Jan 2006")
+}

@@ -2,22 +2,52 @@ package git
 
 import (
 	"context"
+	"path"
+	"slices"
+	"strings"
 	"time"
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/diffview"
 	"mdoffice/internal/ui/draw"
 )
 
 type comparison struct {
-	base  string
-	head  string
-	since string
-	files []gitstate.ChangedFile
+	base        string
+	head        string
+	since       string
+	uncommitted bool
+	files       []gitstate.ChangedFile
 }
 
-func (c *comparison) title() string { return "Compare: " + c.head + " vs " + c.base }
+func (c *comparison) branches() string { return c.base + " → " + c.head }
+
+func (c *comparison) title() string { return "Compare: " + c.branches() }
+
+func (c *comparison) after() string {
+	if c.uncommitted {
+		return c.head + " + uncommitted"
+	}
+	return c.head
+}
+
+func displayName(f gitstate.ChangedFile) string {
+	if f.Orig != "" {
+		return path.Base(f.Orig) + " → " + path.Base(f.Path)
+	}
+	return path.Base(f.Path)
+}
+
+func sortForDisplay(files []gitstate.ChangedFile) {
+	slices.SortStableFunc(files, func(a, b gitstate.ChangedFile) int {
+		if c := strings.Compare(path.Dir(a.Path), path.Dir(b.Path)); c != 0 {
+			return c
+		}
+		return strings.Compare(strings.ToLower(displayName(a)), strings.ToLower(displayName(b)))
+	})
+}
 
 type fileList struct {
 	repo *repoState
@@ -52,7 +82,7 @@ func (p *Plugin) compareCommand() {
 			Title: "Compare with Branch", Placeholder: "Base branch · the list shows what changed since it",
 			Items: items,
 			OnAccept: func(item plugin.PickItem) {
-				p.compareWith(r, item.Data.(gitstate.Ref).Name, current.Name)
+				p.compareWith(r, item.Data.(gitstate.Ref).Name, current.Name, false)
 			},
 		})
 	})
@@ -70,7 +100,7 @@ func defaultBaseFirst(items []plugin.PickItem, upstream string) []plugin.PickIte
 	return items
 }
 
-func (p *Plugin) compareWith(r *repoState, base, head string) {
+func (p *Plugin) compareWith(r *repoState, base, head string, uncommitted bool) {
 	if head == "" {
 		head = "HEAD"
 	}
@@ -83,11 +113,16 @@ func (p *Plugin) compareWith(r *repoState, base, head string) {
 		if err != nil {
 			return nil, err
 		}
-		files, err := repo.DiffNames(ctx, since, "HEAD")
+		to := "HEAD"
+		if uncommitted {
+			to = ""
+		}
+		files, err := repo.DiffNames(ctx, since, to)
 		if err != nil {
 			return nil, err
 		}
-		return &comparison{base: base, head: head, since: since, files: files}, nil
+		sortForDisplay(files)
+		return &comparison{base: base, head: head, since: since, uncommitted: uncommitted, files: files}, nil
 	}, func(c *comparison, err error) {
 		done()
 		if err != nil {
@@ -101,8 +136,17 @@ func (p *Plugin) compareWith(r *repoState, base, head string) {
 			p.h.Toast(plugin.ToastInfo, head+" has no changes since it left "+base+".")
 			return
 		}
-		p.h.SetStatusMessage(c.title() + ": " + plural(len(c.files), "file") + " changed")
+		p.h.SetStatusMessage(c.title() + " · " + plural(len(c.files), "file"))
 	})
+}
+
+func (p *Plugin) toggleUncommitted() {
+	r := p.current()
+	if r == nil || r.compare == nil {
+		return
+	}
+	c := r.compare
+	p.compareWith(r, c.base, c.head, !c.uncommitted)
 }
 
 func (p *Plugin) closeCompare() {
@@ -126,11 +170,18 @@ func (p *Plugin) compareRequest(r *repoState, f gitstate.ChangedFile) diffReques
 	if f.Orig != "" {
 		old = f.Orig
 	}
-	return diffRequest{
-		title:  f.Label() + " · " + c.head + " vs " + c.base,
+	req := diffRequest{
+		title: f.Path, detail: renamedFrom(f.Orig), before: c.base, after: c.after(),
 		oldRev: c.since, oldPath: old, newRev: headRev, newPath: f.Path,
 		line: -1, hasOld: f.Status != 'A', hasNew: f.Status != 'D',
 	}
+	if c.uncommitted {
+		req.newRev, req.fromDisk = "", true
+	}
+	if f.Identical() {
+		req.empty = "Renamed · content identical"
+	}
+	return req
 }
 
 func (p *Plugin) compareList(r *repoState) *fileList {
@@ -162,12 +213,12 @@ func (p *Plugin) openFromList(list *fileList, at int) {
 	p.openDiff(list.repo, req)
 }
 
-func (p *Plugin) openLine(req diffRequest, line int) {
+func (p *Plugin) openLine(req diffRequest, line int) plugin.Document {
 	if !req.hasNew || req.repo == nil {
 		p.h.Toast(plugin.ToastInfo, req.oldPath+" no longer exists.")
-		return
+		return nil
 	}
-	p.openAt(req.repo, req.newPath, line)
+	return p.openAt(req.repo, req.newPath, line)
 }
 
 func (p *Plugin) openAt(r *repoState, rel string, line int) plugin.Document {
@@ -177,7 +228,7 @@ func (p *Plugin) openAt(r *repoState, rel string, line int) plugin.Document {
 		return nil
 	}
 	p.h.FocusEditor()
-	p.h.RevealPosition(d, d.Buffer().Clamp(buffer.Pos{Line: line}))
+	p.h.RevealPosition(d, diffview.FirstNonBlank(d, line))
 	return d
 }
 
@@ -216,6 +267,31 @@ func (k *panel) groupTitle(g group) string {
 	return groupTitles[g]
 }
 
+func (k *panel) fitGroupTitle(g group, room int) string {
+	title := k.groupTitle(g)
+	r := k.repo()
+	if g != groupCompare || r == nil || r.compare == nil || draw.TextWidth(title) <= room {
+		return title
+	}
+	return r.compare.branches()
+}
+
+func (k *panel) rowStats(rw row) string {
+	if rw.group != groupCompare {
+		return ""
+	}
+	f := k.compareFile(rw)
+	switch {
+	case f.Identical():
+		return "same"
+	case f.Binary:
+		return "binary"
+	case f.Added == 0 && f.Deleted == 0:
+		return ""
+	}
+	return "+" + itoa(f.Added) + " −" + itoa(f.Deleted)
+}
+
 func (k *panel) compareFile(rw row) gitstate.ChangedFile {
 	if r := k.repo(); r != nil && r.compare != nil && rw.at < len(r.compare.files) {
 		return r.compare.files[rw.at]
@@ -243,7 +319,9 @@ func (k *panel) compareKey(e plugin.KeyEvent) bool {
 	switch e.Key {
 	case "x":
 		k.p.closeCompare()
-	case "space", " ", "s", "+", "-", "u", "d", "delete":
+	case "u":
+		k.p.toggleUncommitted()
+	case "space", " ", "s", "+", "-", "d", "delete":
 	default:
 		return false
 	}
@@ -273,17 +351,4 @@ func (k *panel) compareMenu(index int, rw row) []plugin.MenuItem {
 		)
 	}
 	return append(items, plugin.ActionItem("Close Comparison", k.p.closeCompare))
-}
-
-func truncateLeft(s string, width int) string {
-	if width <= 0 || draw.TextWidth(s) <= width {
-		return s
-	}
-	runes := []rune(s)
-	for i := range runes {
-		if tail := "…" + string(runes[i:]); draw.TextWidth(tail) <= width {
-			return tail
-		}
-	}
-	return ""
 }

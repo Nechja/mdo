@@ -67,6 +67,7 @@ type Repo interface {
 	Push(ctx context.Context) error
 	Publish(ctx context.Context, remote, branch string) error
 	MergeInProgress() bool
+	AbortMerge(ctx context.Context) error
 	OperationInProgress() bool
 	WatchPaths() []string
 	StaleLock(maxAge time.Duration) (string, bool)

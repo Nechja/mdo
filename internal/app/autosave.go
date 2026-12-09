@@ -151,6 +151,7 @@ func (w *Workspace) applyAutosave(r AutosaveResult) (saved bool) {
 	d.finalNewline = endsWithNewline(r.job.data)
 	d.markInSyncWithDisk()
 	w.forgetRecovery(d)
+	w.keepSaved(d, r.job.data)
 	w.emit(Event{Kind: DocSaved, Doc: d, Autosaved: true})
 	return true
 }

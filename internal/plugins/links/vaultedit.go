@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
@@ -72,6 +73,7 @@ func (p *Plugin) rewriteDocument(d plugin.Document, rewrite lineRewrite) (int, e
 	if len(edits) == 0 {
 		return 0, nil
 	}
+	p.h.KeepVersion(d.Path(), b.Bytes(), history.BeforeBulk)
 	return total, d.Apply(edits)
 }
 
@@ -94,7 +96,7 @@ func (p *Plugin) rewriteNotes(files []string, rewrite lineRewrite, done func(rew
 			report.open++
 		}
 	}
-	v, fsys := p.h.Vault(), p.h.FS()
+	v, fsys, h := p.h.Vault(), p.h.FS(), p.h
 	plugin.Async(p.h, func() (rewriteReport, error) {
 		var disk rewriteReport
 		for _, file := range closed {
@@ -107,6 +109,7 @@ func (p *Plugin) rewriteNotes(files []string, rewrite lineRewrite, done func(rew
 			if n == 0 {
 				continue
 			}
+			h.KeepVersion(file, data, history.BeforeBulk)
 			if err := fsys.WriteFile(file, []byte(text)); err != nil {
 				disk.failed = append(disk.failed, file)
 				continue

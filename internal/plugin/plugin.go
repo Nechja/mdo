@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
@@ -88,6 +89,10 @@ type Documents interface {
 	CloseView(d Document)
 	ActiveViewID(d Document) string
 	Views() []ViewSpec
+	KeepVersion(path string, data []byte, reason history.Reason)
+	LocalVersions(path string) []history.Version
+	ReadLocalVersion(path string, v history.Version) ([]byte, error)
+	SessionStarted() time.Time
 }
 
 type Workbench interface {
@@ -135,6 +140,7 @@ type Dialogs interface {
 	PopupMenu(x, y int, items []MenuItem)
 	ShowContextMenu(ctx ContextInfo, x, y int)
 	Toast(level ToastLevel, text string)
+	ToastHere(level ToastLevel, text string)
 	ToastWithAction(level ToastLevel, text string, action ToastAction)
 	Busy(label string) (done func())
 }

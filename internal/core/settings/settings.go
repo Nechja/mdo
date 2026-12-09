@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/theme"
 )
 
@@ -21,7 +22,7 @@ const (
 	GrammarOpenAI = "openai-compatible"
 
 	DefaultGrammarBaseURL = "http://localhost:11434/v1"
-	DefaultDateFormat     = "2006-01-02"
+	DefaultDateFormat     = "YYYY-MM-DD"
 
 	IconsNerd    = "nerd"
 	IconsUnicode = "unicode"
@@ -196,15 +197,6 @@ func (s Settings) PluginEnabled(id string, def bool) bool {
 	return def
 }
 
-var letterLayouts = strings.NewReplacer(
-	"YYYY", "2006", "yyyy", "2006", "YY", "06", "yy", "06",
-	"MMMM", "January", "MMM", "Jan", "MM", "01",
-	"DD", "02", "dd", "02",
-	"HH", "15", "hh", "03", "mm", "04", "ss", "05", "SS", "05",
-)
-
-func layoutFromLetters(format string) string { return letterLayouts.Replace(format) }
-
 func (s *Settings) Validate() []string {
 	var notes []string
 	d := Default()
@@ -238,13 +230,8 @@ func (s *Settings) Validate() []string {
 		s.Theme = d.Theme
 	}
 
-	probe := time.Date(1999, time.November, 28, 23, 58, 59, 0, time.UTC)
-	if f := strings.TrimSpace(s.DateFormat); f == "" || probe.Format(f) == f || strings.Contains(strings.ToUpper(f), "YYYY") {
-		hint := fmt.Sprintf("write the reference date, e.g. %q", "2006-01-02")
-		if layout := layoutFromLetters(f); strings.Contains(strings.ToUpper(f), "YY") && probe.Format(layout) != layout {
-			hint = fmt.Sprintf("write the reference date instead of letters: %q", layout)
-		}
-		note("date_format = %q is not a Go time layout (%s); using %q", s.DateFormat, hint, d.DateFormat)
+	if !datefmt.Valid(s.DateFormat) {
+		note("date_format = %q is not a date format (try YYYY-MM-DD or DD/MM/YYYY); using %q", s.DateFormat, d.DateFormat)
 		s.DateFormat = d.DateFormat
 	}
 

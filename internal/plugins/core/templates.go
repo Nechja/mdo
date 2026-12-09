@@ -1,12 +1,15 @@
 package core
 
 import (
+	"fmt"
 	"path"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/filename"
 	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
@@ -75,23 +78,162 @@ func (p *Plugin) createFromTemplate(file string) {
 		p.fail("New from Template", err)
 		return
 	}
-	text := string(data)
-	if !notetmpl.Uses(text, "title") {
-		p.fillTemplate(text, "")
-		return
-	}
-	p.h.Prompt(plugin.PromptOptions{
-		Title:       "New from Template",
-		Label:       "Title for the new " + templateTitle(file) + " note.",
-		Placeholder: "Title",
-		OnAccept:    func(title string) { p.fillTemplate(text, strings.TrimSpace(title)) },
+	text, folder := folderHint(string(data))
+	p.askFields(file, notetmpl.Fields(text), map[string]string{}, func(values map[string]string) {
+		p.fillTemplate(file, text, folder, values)
 	})
 }
 
-func (p *Plugin) fillTemplate(text, title string) {
-	content, cursor := notetmpl.Fill(text, notetmpl.Values{Title: title, Now: time.Now(), DateFormat: p.h.Settings().DateFormat})
-	d := p.h.NewDocument(content)
+func (p *Plugin) askFields(file string, fields []string, values map[string]string, done func(map[string]string)) {
+	if len(fields) == 0 {
+		done(values)
+		return
+	}
+	field, memory := fields[0], p.templateMemory()
+	label := fieldLabel(field) + " for the new " + templateTitle(file) + " note."
+	if recent := memory.Answers[field]; len(recent) > 0 {
+		label += " Recent: " + strings.Join(recent, ", ") + " (Tab)."
+	}
+	p.h.Prompt(plugin.PromptOptions{
+		Title:       "New from Template",
+		Label:       label,
+		Placeholder: fieldLabel(field),
+		Complete:    func(typed string) []string { return memory.suggestions(field, typed) },
+		OnAccept: func(value string) {
+			values[field] = strings.TrimSpace(value)
+			p.askFields(file, fields[1:], values, done)
+		},
+	})
+}
+
+func fieldLabel(field string) string {
+	label := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(field, "_", " "), "-", " "))
+	if label == "" {
+		return field
+	}
+	return strings.ToUpper(label[:1]) + label[1:]
+}
+
+func (p *Plugin) fillTemplate(file, text, folder string, values map[string]string) {
+	extra := map[string]string{}
+	memory := p.templateMemory()
+	for field, value := range values {
+		if field != "title" {
+			extra[field] = value
+			memory.remember(field, value)
+		}
+	}
+	content, cursor := notetmpl.Fill(text, notetmpl.Values{Title: values["title"], Now: time.Now(), DateFormat: p.h.Settings().DateFormat, Extra: extra})
+	key := p.h.RelPath(file)
+	if folder == "" {
+		folder = memory.Folders[key]
+	}
+	name := noteFileName(firstHeading(content))
+	if name == "" {
+		name = noteFileName(values["title"])
+	}
+	if name == "" || p.h.VaultRoot() == "" {
+		p.saveTemplateMemory()
+		d := p.h.NewDocument(content)
+		p.h.RevealPosition(d, templateCaret(content, cursor))
+		return
+	}
+	target := p.freeNotePath(path.Join(p.h.VaultRoot(), folder), name)
+	d, err := p.writeNewNote(target, content)
+	if err != nil {
+		p.fail("New from Template", err)
+		return
+	}
+	memory.Folders[key] = p.h.RelPath(path.Dir(target))
+	memory.madeBy[d.ID()] = key
+	p.saveTemplateMemory()
 	p.h.RevealPosition(d, templateCaret(content, cursor))
+	p.h.SetStatusMessage("Created " + p.h.RelPath(target))
+}
+
+func (p *Plugin) writeNewNote(target, content string) (plugin.Document, error) {
+	if err := p.h.CheckDerivedWrite(target); err != nil {
+		return nil, err
+	}
+	if err := p.h.CreateFile(target); err != nil {
+		return nil, err
+	}
+	if err := p.h.FS().WriteFile(target, []byte(content)); err != nil {
+		return nil, err
+	}
+	p.h.Vault().Update(target, content)
+	return p.h.OpenDocument(target)
+}
+
+func (p *Plugin) freeNotePath(folder, name string) string {
+	target := path.Join(folder, name+".md")
+	for n := 2; ; n++ {
+		if _, err := p.h.FS().Stat(target); err != nil {
+			return target
+		}
+		target = path.Join(folder, fmt.Sprintf("%s %d.md", name, n))
+	}
+}
+
+func noteFileName(title string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range strings.TrimLeft(title, "# ") {
+		switch {
+		case strings.ContainsRune(`/\:*?"<>|`+"`[]{}#^~", r), unicode.IsControl(r), unicode.IsSpace(r):
+			space = b.Len() > 0
+		default:
+			if space {
+				b.WriteByte(' ')
+				space = false
+			}
+			b.WriteRune(r)
+		}
+	}
+	name := strings.Trim(b.String(), ". ")
+	if runes := []rune(name); len(runes) > 60 {
+		name = strings.TrimSpace(string(runes[:60]))
+	}
+	if name == "" || filename.Unportable(name+".md", "file") != "" {
+		return ""
+	}
+	return name
+}
+
+func firstHeading(content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		if strings.HasPrefix(line, "# ") {
+			return strings.TrimSpace(line[2:])
+		}
+	}
+	return ""
+}
+
+func folderHint(text string) (string, string) {
+	lines := strings.Split(text, "\n")
+	if len(lines) < 3 || strings.TrimSpace(lines[0]) != "---" {
+		return text, ""
+	}
+	for i := 1; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "---" {
+			return text, ""
+		}
+		value, ok := strings.CutPrefix(trimmed, "folder:")
+		if !ok {
+			continue
+		}
+		folder := strings.Trim(strings.Trim(strings.TrimSpace(value), `"'`), "/")
+		if slices.Contains(strings.Split(folder, "/"), "..") {
+			folder = ""
+		}
+		lines = slices.Delete(lines, i, i+1)
+		if strings.TrimSpace(lines[1]) == "---" {
+			lines = lines[2:]
+		}
+		return strings.Join(lines, "\n"), folder
+	}
+	return text, ""
 }
 
 func templateCaret(content string, cursor int) buffer.Pos {
@@ -155,19 +297,64 @@ func (p *Plugin) saveAsTemplate(d plugin.Document) {
 		},
 		OnAccept: func(value string) {
 			target := templatePath(folder, value)
-			if err := p.h.CheckDerivedWrite(target); err != nil {
-				p.fail("Save as Template", err)
-				return
-			}
 			text := d.Buffer().Text()
-			if err := p.h.CreateFile(target); err != nil {
-				p.fail("Save as Template", err)
+			line, heading := titleHeading(text)
+			if line < 0 {
+				p.writeTemplate(target, text)
 				return
 			}
-			p.fail("Save as Template", p.h.FS().WriteFile(target, []byte(text)))
-			p.h.SetStatusMessage("Saved template " + p.h.RelPath(target))
+			p.h.Confirm(plugin.ConfirmOptions{
+				Title:   "Save as Template",
+				Message: "Use the heading \"" + heading + "\" as the title? New notes from this template then ask for a title and put it there.",
+				Buttons: []plugin.Button{{Label: "Use the Heading as the Title", Default: true}, {Label: "Keep the Heading"}},
+				OnChoice: func(choice int) {
+					switch choice {
+					case 0:
+						lines := strings.Split(text, "\n")
+						lines[line] = "# {{title}}"
+						p.writeTemplate(target, strings.Join(lines, "\n"))
+					case 1:
+						p.writeTemplate(target, text)
+					}
+				},
+			})
 		},
 	})
+}
+
+func (p *Plugin) writeTemplate(target, text string) {
+	if err := p.h.CheckDerivedWrite(target); err != nil {
+		p.fail("Save as Template", err)
+		return
+	}
+	if err := p.h.CreateFile(target); err != nil {
+		p.fail("Save as Template", err)
+		return
+	}
+	p.fail("Save as Template", p.h.FS().WriteFile(target, []byte(text)))
+	p.h.SetStatusMessage("Saved template " + p.h.RelPath(target))
+}
+
+func titleHeading(text string) (int, string) {
+	inFrontMatter := false
+	for i, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if i == 0 && trimmed == "---" {
+			inFrontMatter = true
+			continue
+		}
+		if inFrontMatter {
+			inFrontMatter = trimmed != "---"
+			continue
+		}
+		if heading, ok := strings.CutPrefix(trimmed, "# "); ok {
+			if heading = strings.TrimSpace(heading); heading == "" || strings.Contains(heading, "{{") {
+				return -1, ""
+			}
+			return i, heading
+		}
+	}
+	return -1, ""
 }
 
 func templatePath(folder, name string) string {

@@ -9,7 +9,7 @@ import (
 func TestUJBackupOptionsLiveOnTheVaultPage(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{Rows: 60})
-	prefsPage(tm, "Vault & Notes", "Keep earlier versions of my notes")
+	prefsPage(tm, "This Folder", "Keep earlier versions of my notes")
 	tm.WaitFor("Also copy them to the remote")
 	tm.WaitFor("Backed-up folders")
 	if tm.Screen().Contains("Git: Keep earlier") {

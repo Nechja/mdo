@@ -77,11 +77,11 @@ func TestDoubleClickDragSelectsWholeWords(t *testing.T) {
 func TestTripleClickDragSelectsWholeLines(t *testing.T) {
 	r := newRig(t, "zero\none\ntwo\nthree\nfour", 40, 8, plain)
 	r.press(2, 1, 3)
-	r.wantSelection(at(1, 0), at(2, 0))
+	r.wantSelection(at(1, 0), at(1, 3))
 	r.dragTo(1, 3)
-	r.wantSelection(at(1, 0), at(4, 0))
+	r.wantSelection(at(1, 0), at(3, 5))
 	r.dragTo(30, 0)
-	r.wantSelection(at(2, 0), at(0, 0))
+	r.wantSelection(at(1, 3), at(0, 0))
 	r.dragTo(0, 7)
 	r.wantSelection(at(1, 0), at(4, 4))
 }

@@ -15,7 +15,7 @@ func TestUJProseWrapsLongLinesAndSpeaksPlainly(t *testing.T) {
 	f := frameOf(80, 20)
 	v.Draw(f.Canvas(), true)
 	text := f.PlainText()
-	for _, want := range []string{"notes.md · Saved → Now", "2 changes · n/p next/prev", "Esc close", "finish"} {
+	for _, want := range []string{"notes.md · Saved → Now", "change 1 of 2 · n/p next/prev", "Esc close", "finish"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q:\n%s", want, text)
 		}
@@ -47,7 +47,7 @@ func TestUJActionsSeeTheCurrentChange(t *testing.T) {
 	var got []Change
 	v := New(Options{Old: []string{"a", "b", "c"}, New: []string{"a", "B", "c", "d"}, Line: -1, Prose: true, Start: 1,
 		Actions: []Action{{Key: "b", Label: "take change back", Run: func(c Change) { got = append(got, c) }}}})
-	f := frameOf(80, 10)
+	f := frameOf(100, 10)
 	v.Draw(f.Canvas(), true)
 	if !strings.Contains(f.PlainText(), "b take change back") {
 		t.Fatalf("no action hint:\n%s", f.PlainText())

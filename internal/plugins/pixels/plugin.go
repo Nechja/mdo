@@ -51,6 +51,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddMenuItems(plugin.MenuTools, 30, plugin.CommandItem(editCommand))
 	p.registerCanvasCommands()
 	h.AddDecorator(p.decorate)
+	h.AddFoldProvider(p.foldProvider())
 	h.AddDocumentListener(p.documentEvent)
 	p.watchOptions()
 }

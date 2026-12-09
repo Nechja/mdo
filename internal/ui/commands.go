@@ -5,6 +5,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/diffview"
 	"mdoffice/internal/ui/editor"
 )
 
@@ -67,12 +68,16 @@ var editorBindings = []editorBinding{
 
 func editorCommandID(a editor.Action) string { return "editor." + a.String() }
 
-const toastActionCommand = "view.notification-action"
+const (
+	toastActionCommand = "view.notification-action"
+	diffBackPriority   = 1000
+)
 
 func (m *Model) registerEditorCommands() {
 	h := m.hostFor(shellOwner)
+	h.AddKeyInterceptor(diffBackPriority, diffview.BackFrom(h).Intercept)
 	h.AddCommand(plugin.Command{
-		ID: toastActionCommand, Title: "Run Notification Action", Category: "View", Keys: []string{"alt+shift+a"},
+		ID: toastActionCommand, Title: "Run Last Notification Action", Category: "View", Keys: []string{"alt+shift+a"},
 		Enabled: func() bool { return m.toasts.HasAction(m.now()) },
 		Run:     func() { m.runToastAction() },
 	})

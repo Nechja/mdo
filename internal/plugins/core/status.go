@@ -5,6 +5,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
@@ -74,6 +75,9 @@ func (p *Plugin) registerStatus() {
 		ID: "core.indent", Side: plugin.SideRight, Priority: plugin.StatusPriorityIndent,
 		Text: withDoc(func(d plugin.Document) string {
 			o := d.Buffer().Options()
+			if prose(d) && !o.UseTabs && o.TabWidth == settings.Default().Editor.TabWidth {
+				return ""
+			}
 			if !o.UseTabs {
 				return fmt.Sprintf("Spaces: %d", o.TabWidth)
 			}
@@ -83,7 +87,12 @@ func (p *Plugin) registerStatus() {
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.line-ending", Side: plugin.SideRight, Priority: plugin.StatusPriorityLineEnding,
-		Text:    withDoc(func(d plugin.Document) string { return lineEndingStatus(d.Buffer(), false) }),
+		Text: withDoc(func(d plugin.Document) string {
+			if prose(d) && d.Buffer().LineEnding() != buffer.CRLF {
+				return ""
+			}
+			return lineEndingStatus(d.Buffer(), false)
+		}),
 		OnClick: func() { h.RunCommand("edit.toggle-line-ending") },
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
@@ -106,6 +115,10 @@ func (p *Plugin) registerStatus() {
 		}),
 		OnClick: func() { h.RunCommand("go.line") },
 	})
+}
+
+func prose(d plugin.Document) bool {
+	return d.Markdown().IsMarkdown() || d.Markdown().Language() == markdown.LanguageText
 }
 
 func lineEndingStatus(b *buffer.Buffer, mixed bool) string {

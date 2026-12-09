@@ -55,16 +55,16 @@ func TestUJBackupCommitsOnlyNotesAndPictures(t *testing.T) {
 	runPalette(tm, "Git: Set Up Vault Backup")
 	tm.WaitFor("2 notes, 1 picture in")
 	tm.Press("enter")
-	tm.WaitFor("Remote URL")
+	tm.WaitFor("Also copy your notes to another place")
 	tm.Press("enter")
-	tm.WaitFor("Vault backup is set up", 20*time.Second)
+	tm.WaitFor("Backup is set up", 20*time.Second)
 	files := strings.Fields(s.git("ls-files"))
 	want := []string{".gitignore", "a.md", "journal/b.md", "pics/cat.png"}
 	if strings.Join(files, " ") != strings.Join(want, " ") {
 		t.Fatalf("first commit holds %v, want %v", files, want)
 	}
 	runPalette(tm, "Git: Turn Off Vault Backup")
-	tm.WaitFor("Vault backup is off")
+	tm.WaitFor("Backup is off")
 	head := s.git("rev-parse", "HEAD")
 	tm.Press("ctrl+end")
 	tm.Type("more")
@@ -87,9 +87,9 @@ func TestUJBackupWorksWithoutAGitIdentity(t *testing.T) {
 	runPalette(tm, "Git: Set Up Vault Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Remote URL")
+	tm.WaitFor("Also copy your notes to another place")
 	tm.Press("enter")
-	tm.WaitFor("Vault backup is set up", 20*time.Second)
+	tm.WaitFor("Backup is set up", 20*time.Second)
 	if log := s.git("log", "--format=%an %s"); !strings.Contains(log, "MDO backup Start vault backup") {
 		t.Fatalf("first commit: %q", log)
 	}
@@ -107,9 +107,9 @@ func TestUJBackupResumesAHalfMadeRepository(t *testing.T) {
 	runPalette(tm, "Git: Set Up Vault Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Remote URL")
+	tm.WaitFor("Also copy your notes to another place")
 	tm.Press("enter")
-	tm.WaitFor("Vault backup is set up", 20*time.Second)
+	tm.WaitFor("Backup is set up", 20*time.Second)
 	if files := strings.Fields(s.git("ls-files")); strings.Join(files, " ") != ".gitignore a.md" {
 		t.Fatalf("resumed commit holds %v", files)
 	}

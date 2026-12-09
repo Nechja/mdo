@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/vault"
@@ -63,6 +64,7 @@ type Options struct {
 	PID      int
 	Alive    func(pid int) bool
 	Ceilings []string
+	History  ports.History
 }
 
 type Workspace struct {
@@ -89,6 +91,7 @@ type Workspace struct {
 	settled     map[*Document]bool
 	recoveryErr error
 	session     string
+	history     versionLog
 }
 
 func NewWorkspace(o Options) *Workspace {
@@ -102,6 +105,7 @@ func NewWorkspace(o Options) *Workspace {
 		pid:      o.PID,
 		alive:    o.Alive,
 		ceilings: o.Ceilings,
+		history:  versionLog{store: o.History},
 	}
 	if w.settings == nil {
 		w.settings = settings.Default
@@ -240,6 +244,7 @@ func (w *Workspace) Open(p string) (*Document, error) {
 	if !missing {
 		d.finalNewline = endsWithNewline(data)
 		d.disk = snapshotOf(data, info)
+		d.base = data
 	}
 	w.emitDoc(DocOpened, d)
 	return d, nil
@@ -361,6 +366,7 @@ func (w *Workspace) write(d *Document) error {
 	w.indexNote(d.path, data, info)
 	w.listings.added(d.path)
 	w.forgetRecovery(d)
+	w.keepSaved(d, data)
 	return nil
 }
 
@@ -512,10 +518,15 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 	d.disk = seen
 	if bytes.Equal(data, d.diskBytes()) {
 		w.adoptMatchingDisk(d)
+		d.base = data
 		return false
 	}
 	if !d.Modified() && !held {
-		d.load(data)
+		before := d.buf.Text()
+		w.KeepVersion(d.path, d.diskBytes(), history.BeforeReload)
+		d.loadUndoably(data)
+		d.reloadedFrom = &before
+		w.KeepVersion(d.path, data, history.Reloaded)
 		w.indexNote(d.path, data, read)
 		return false
 	}
@@ -554,7 +565,8 @@ func (w *Workspace) Reload(d *Document) error {
 	if err != nil {
 		return err
 	}
-	d.load(data)
+	w.KeepVersion(d.path, d.diskBytes(), history.BeforeReload)
+	d.loadUndoably(data)
 	d.disk = snapshotOf(data, info)
 	w.indexNote(d.path, data, info)
 	return nil

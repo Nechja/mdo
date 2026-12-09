@@ -381,7 +381,11 @@ func (d *dialog) drawFieldValue(c draw.Canvas, p palette, f *field, right int, s
 		return rowHit{valueX: right - width, valueW: width}
 	case f.kind == fieldString && len(options) > 0:
 		chevron := " " + c.Icon(icons.ChevronDown)
-		label := draw.Truncate(f.optionLabel(value.(string), options), max(4, room-draw.TextWidth(chevron)), c.Icon(icons.Ellipsis))
+		label := f.optionLabel(value.(string), options)
+		if f.key == themeKey && d.sessionTheme() {
+			label += " " + sessionThemeRemark
+		}
+		label = draw.Truncate(label, max(4, room-draw.TextWidth(chevron)), c.Icon(icons.Ellipsis))
 		width := draw.TextWidth(label + chevron)
 		c.Text(right-width, 0, label, st)
 		c.Text(right-draw.TextWidth(chevron), 0, chevron, muted)
@@ -503,9 +507,11 @@ func (d *dialog) detailText(c draw.Canvas, p palette) (string, draw.Style) {
 	case d.unsaved != "":
 		return d.unsaved, bad
 	case d.zone == zoneSearch && r == nil:
-		return "Search every page by name, key, shortcut or config.toml path.", p.muted
+		return "Search every page by name, shortcut or setting key.", p.muted
 	case r == nil:
-		return "Changes apply at once and are saved to config.toml.", p.muted
+		return "Changes apply at once and are saved.", p.muted
+	case r.kind == rowField && r.field.key == themeKey && d.sessionTheme():
+		return "F8 changed the theme for this session only. Press Enter to keep it.", p.accent
 	case r.kind == rowButton && r.enabled != nil && !r.enabled():
 		return r.unavailable, p.muted
 	case r.kind == rowPlugin && d.pluginRemark(r) != "required":

@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	prefsFooterHint  = "Open config.toml"
+	prefsFooterHint  = "Open as Text"
 	prefsPlaceholder = "Search settings, shortcuts and plugins"
 )
 
@@ -279,15 +279,16 @@ func TestPrefsTextFieldValidatesAndDrivesInsertDate(t *testing.T) {
 	tm.WaitFor("Enter save")
 	tm.Type("zzz")
 	tm.Press("esc")
-	prefsRowHas(tm, "Date format", "2006-01-02")
+	prefsRowHas(tm, "Date format", "YYYY-MM-DD")
 	tm.ExpectNoText("zzz")
 
 	tm.Press("enter")
 	tm.WaitFor("Enter save")
 	tm.Type("nonsense")
 	tm.Press("enter")
-	tm.WaitFor(`date_format = "nonsense" is not a Go time layout`)
-	prefsRowHas(tm, "Date format", "2006-01-02")
+	tm.WaitFor("Not a date format. Try YYYY-MM-DD")
+	tm.Press("esc")
+	prefsRowHas(tm, "Date format", "YYYY-MM-DD")
 
 	tm.Press("enter")
 	tm.WaitFor("Enter save")
@@ -295,7 +296,7 @@ func TestPrefsTextFieldValidatesAndDrivesInsertDate(t *testing.T) {
 	tm.Press("enter")
 	prefsRowHas(tm, "Date format", "02.01.2006 [x]")
 	prefsWaitConfig(tm, `date_format = "02.01.2006 [x]"`)
-	tm.ExpectText("Default: 2006-01-02")
+	tm.ExpectText("Default: YYYY-MM-DD")
 	prefsClose(tm)
 	tm.Press("alt+d")
 	tm.WaitFor(time.Now().Format("02.01.2006 [x]") + "---")
@@ -342,7 +343,7 @@ func TestPrefsResetSettingAndResetPage(t *testing.T) {
 	prefsRowHas(tm, "Tab width", "‹ 4 ›")
 	tm.ExpectNoText("● Tab width")
 	prefsWaitConfig(tm, "tab_width = 4")
-	tm.ExpectText("Spaces: 4")
+	tm.ExpectNoText("Spaces: 8")
 
 	prefsSearch(tm, "soft_wrap", "Word wrap")
 	prefsRowHas(tm, "● Word wrap", "[ ]")
@@ -400,7 +401,7 @@ func TestPrefsSearchFiltersAcrossPages(t *testing.T) {
 func TestPrefsOpenConfigButtonOpensTheFile(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	tm.ClickText("Open config.toml")
+	tm.ClickText("Open as Text")
 	tm.WaitGone(prefsPlaceholder)
 	tm.WaitFor("config.toml ×")
 	tm.ExpectText("reduced_motion = true")
@@ -497,7 +498,7 @@ func TestPrefsLightThemeAsciiIconsAndCellColours(t *testing.T) {
 
 	prefsSearch(tm, "date_format", "Date format")
 	s = tm.Screen()
-	x, y = find(t, s, "2006-01-02")
+	x, y = find(t, s, "YYYY-MM-DD")
 	tm.ExpectCellBg(x, y, rigColor(light.Style(theme.Input).BG))
 	tm.Press("tab")
 	s = tm.WaitFor("Reset to default")
@@ -537,7 +538,7 @@ func TestPrefsMouseDrivesEveryControl(t *testing.T) {
 
 	prefsPage(tm, "Editor", "Date format")
 	s = tm.Screen()
-	x, y = find(t, s, "2006-01-02")
+	x, y = find(t, s, "YYYY-MM-DD")
 	tm.Click(x, y)
 	tm.WaitFor("Enter save")
 	tm.Press("ctrl+a")

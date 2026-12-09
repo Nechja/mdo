@@ -10,9 +10,10 @@ import (
 const ID = "core"
 
 type Plugin struct {
-	h      plugin.Host
-	tree   *fileTree
-	recent []string
+	h         plugin.Host
+	tree      *fileTree
+	recent    []string
+	templates *templateMemory
 }
 
 func New() *Plugin { return &Plugin{} }
@@ -35,6 +36,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerFileTree()
 	p.registerFolds()
 	p.registerCompare()
+	p.h.AddDocumentListener(p.followTemplateNotes)
 }
 
 func (p *Plugin) command(id, title, category string, run func(), keys ...string) {

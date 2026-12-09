@@ -57,10 +57,10 @@ func (p *Plugin) insertImage() {
 		return append([]plugin.PickItem{typed}, vault...)
 	}
 	picker := p.h.Pick(plugin.PickOptions{
-		Title: "Insert Image", Placeholder: "Search images in the vault, or type a path like ~/Pictures/",
-		EmptyText: "No pictures in the vault yet",
+		Title: "Insert Image", Placeholder: "Search pictures in this folder, or type a path like ~/Pictures/",
+		EmptyText: "No pictures in this folder yet",
 		Actions: []plugin.PickAction{{
-			Label: "Image from Outside the Vault…", Detail: "copies it into " + assetsFolder + "/ next to the note",
+			Label: "Image from Outside This Folder…", Detail: "copies it into " + assetsFolder + "/ next to the note",
 			Icon: icons.Folder, HasIcon: true, Run: func() { p.promptOutside(d, "") },
 		}},
 		OnQuery:  func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
@@ -390,7 +390,7 @@ func (p *Plugin) linkTo(d plugin.Document, path, alt string) string {
 
 var (
 	errNotPicture    = errors.New("not a picture MDO can read")
-	errAssetsOutside = errors.New("the assets folder leads outside the vault")
+	errAssetsOutside = errors.New("the assets folder leads outside the notes folder")
 )
 
 func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, fresh bool, err error) {

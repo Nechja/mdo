@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -59,16 +60,16 @@ func TestQA2ExternalChangeDialogReplacesAnOlderReloadedStatus(t *testing.T) {
 			writeFile(t, file, "two\n")
 			tm.Blur()
 			tm.Focus()
-			tm.WaitFor("Reloaded a.md (changed on disk)")
+			tm.WaitFor("Reloaded a.md — changed outside MDO")
 			tm.Type("mine ")
 			tm.WaitFor("mine two")
 			writeFile(t, file, "three\n")
 			tm.Blur()
 			tm.Focus()
-			if s := tm.WaitFor("File changed on disk"); s.Contains("Reloaded a.md") {
+			if s := tm.WaitFor("File changed on disk"); strings.Contains(s.Line(statusRow(tm)), "Reloaded a.md") {
 				t.Fatalf("the status bar still reports the earlier reload under the conflict dialog:\n%s", s.Text())
 			}
-			tm.WaitGone("paused while you type")
+			tm.WaitGone("waiting until you stop typing")
 			tm.Type(choice.key)
 			tm.WaitGone("File changed on disk")
 			rowContains(tm, statusRow(tm), choice.status)

@@ -1,6 +1,7 @@
 package code
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -76,7 +77,7 @@ func (p *Plugin) registerGoMenu() {
 		plugin.CommandItem("code.quick-open"),
 		plugin.CommandItem("code.jump-to-bracket"),
 	)
-	nav.Visible = func() bool { return !p.codeActive() }
+	nav.Visible = func() bool { return !p.codeActive() && p.codeProject() }
 	p.h.AddMenuItems(plugin.MenuGo, 10, nav)
 }
 
@@ -106,6 +107,21 @@ func (p *Plugin) activeCode() plugin.Document {
 }
 
 func (p *Plugin) codeActive() bool { return p.activeCode() != nil }
+
+func (p *Plugin) codeProject() bool {
+	root := p.h.VaultRoot()
+	if root == "" {
+		return false
+	}
+	for _, markers := range rootMarkers {
+		for _, name := range markers {
+			if _, err := p.h.FS().Stat(filepath.Join(root, name)); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 func snapshot(d plugin.Document) []string {
 	b := d.Buffer()

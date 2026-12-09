@@ -21,17 +21,17 @@ func TestDiffViewNavigatesAndTogglesSideBySide(t *testing.T) {
 	tm.Press("n")
 	tm.WaitFor("change 2 of 2")
 	tm.Press("n")
-	tm.WaitFor("change 1 of 2")
-	tm.Press("t")
 	sc := tm.WaitFor("t inline")
 	_, y, _ := sc.Find("first LINE")
 	if !strings.Contains(sc.Line(y), "first line") {
-		t.Fatalf("side by side should pair the old and new line on one row:\n%s", sc.Text())
+		t.Fatalf("prose should open side by side, pairing the old and new line on one row:\n%s", sc.Text())
 	}
+	tm.Press("t")
+	tm.WaitFor("t side by side")
 	tm.Press("esc")
 	tm.WaitGone("change 1 of 2")
 	runPalette(tm, "Git: Open Changes")
-	tm.WaitFor("t inline")
+	tm.WaitFor("t side by side")
 }
 
 func TestBranchCreateSwitchAndDelete(t *testing.T) {
@@ -320,7 +320,7 @@ func TestDiffOpensAsATabWithARealHeaderPerHunk(t *testing.T) {
 	body := strings.Repeat("same\n", 30)
 	s := newRepo(t, map[string]string{"long.md": "first line\n" + body + "last line\n"})
 	s.write("long.md", "first LINE\n"+body+"last LINE\n")
-	tm := s.open("long.md", harness.Launch{})
+	tm := s.open("long.md", harness.Launch{Cols: 150})
 	waitStatus(tm, "main ●1")
 	runPalette(tm, "Git: Open Changes")
 	tm.WaitFor("o open as tab")

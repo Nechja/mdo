@@ -47,7 +47,7 @@ func (p *Plugin) compileFolder() {
 	}
 	p.h.Prompt(plugin.PromptOptions{
 		Title:    compileTitle,
-		Label:    "Folder to compile (vault-relative)",
+		Label:    "Folder to compile (inside the notes folder)",
 		Initial:  initial,
 		Validate: p.folderProblem,
 		OnAccept: func(value string) { p.pickChapters(p.absolute(value)) },

@@ -18,12 +18,14 @@ import (
 	"mdoffice/cmd/mdo/builtin"
 	"mdoffice/internal/adapters/clipboard"
 	"mdoffice/internal/adapters/config"
+	"mdoffice/internal/adapters/history"
 	"mdoffice/internal/adapters/osfs"
 	"mdoffice/internal/app"
 	"mdoffice/internal/core/ignore"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 	"mdoffice/internal/ui"
 )
 
@@ -94,11 +96,14 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	cfg, loadWarnings := store.LoadSettings()
 	warnings = append(warnings, warningTexts(loadWarnings)...)
 
-	root, targets, err := resolveTargets(parsed.targets, cfg)
+	root, targets, why, err := resolveTargets(parsed.targets, cfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "mdo: %v\n", err)
 		return 1
 	}
+	folderStore := config.ForFolder(store, root)
+	cfg, loadWarnings = folderStore.Adopt(cfg)
+	warnings = append(warnings, warningTexts(loadWarnings)...)
 	logger, closeLog := openLog(paths.StateDir)
 	defer closeLog()
 
@@ -116,12 +121,13 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 		FS: fsys, Root: root, StateDir: paths.StateDir, PID: os.Getpid(), Alive: processAlive,
 		Settings: func() settings.Settings { return currentSettings(model, cfg) },
 		Ceilings: ignore.Ceilings(home, os.Getenv("GIT_CEILING_DIRECTORIES")),
+		History:  versionStore(fsys, paths.StateDir),
 	})
 	workspace.RecoveryInBackground()
 	model = ui.New(ui.Options{
-		Workspace: workspace, Store: store, Settings: cfg, Themes: themes, ThemeOverride: parsed.theme,
+		Workspace: workspace, Store: folderStore, Settings: cfg, Themes: themes, ThemeOverride: parsed.theme,
 		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv, Services: builtin.Services(os.Getenv),
-		Version: Version, StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
+		Version: Version, VaultReason: why, StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
 		Logf: logger.Printf, Warnings: warnings, SessionKey: sessionKeyFor(workspace.Root(), len(sharing)),
 		DebugCommands: os.Getenv("MDO_DEBUG_COMMANDS") != "",
 		DebugFaultIn:  os.Getenv("MDO_DEBUG_PANIC_PLUGIN"),
@@ -141,6 +147,13 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func versionStore(fsys *osfs.FS, stateDir string) ports.History {
+	if stateDir == "" {
+		return nil
+	}
+	return history.New(fsys, filepath.ToSlash(stateDir))
 }
 
 func forwardSignals(program *tea.Program) (stop func()) {
@@ -252,30 +265,54 @@ func absolute(path string) (string, error) {
 	return filepath.ToSlash(abs), nil
 }
 
-func vaultOf(file, configured string) string {
+func vaultOf(file, configured string) (root, why string) {
 	dir := filepath.Dir(file)
 	if configured != "" {
 		if root, err := absolute(configured); err == nil && strings.HasPrefix(filepath.ToSlash(file), strings.TrimSuffix(root, "/")+"/") {
-			return root
+			return root, "your notes folder setting"
 		}
 	}
 	home, _ := os.UserHomeDir()
 	for at := dir; ; at = filepath.Dir(at) {
-		if isVaultMarked(at) || isRepoTop(at, home) {
-			return filepath.ToSlash(at)
+		if marker := vaultMarker(at); marker != "" {
+			return filepath.ToSlash(at), "the nearest folder with " + marker
+		}
+		if isRepoTop(at, home) {
+			return filepath.ToSlash(at), "the nearest folder with .git"
 		}
 		if filepath.Dir(at) == at {
-			return filepath.ToSlash(dir)
+			return filepath.ToSlash(dir), "the file's own folder"
 		}
 	}
 }
 
-func isVaultMarked(dir string) bool {
-	if info, err := os.Stat(filepath.Join(dir, ".obsidian")); err == nil && info.IsDir() {
-		return true
+func vaultMarker(dir string) string {
+	if _, err := os.Stat(filepath.Join(dir, ".mdo")); err == nil {
+		return ".mdo"
 	}
-	_, err := os.Stat(filepath.Join(dir, ".mdo"))
-	return err == nil
+	if info, err := os.Stat(filepath.Join(dir, ".obsidian")); err == nil && info.IsDir() {
+		return ".obsidian"
+	}
+	return ""
+}
+
+func startingRoot(cwd, configured string) (root, why string) {
+	cwd = filepath.ToSlash(filepath.Clean(cwd))
+	if configured != "" && atOrAboveHome(cwd) {
+		if abs, err := absolute(configured); err == nil {
+			return abs, "your notes folder setting, since mdo started in your home folder"
+		}
+	}
+	return cwd, "the folder you started mdo in"
+}
+
+func atOrAboveHome(dir string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return dir == "/"
+	}
+	home = filepath.ToSlash(filepath.Clean(home))
+	return dir == home || dir == "/" || strings.HasPrefix(home, strings.TrimSuffix(dir, "/")+"/")
 }
 
 func isRepoTop(dir, home string) bool {
@@ -286,36 +323,34 @@ func isRepoTop(dir, home string) bool {
 	return err == nil
 }
 
-func resolveTargets(targets []target, cfg settings.Settings) (root string, open []ui.OpenTarget, err error) {
+func resolveTargets(targets []target, cfg settings.Settings) (root string, open []ui.OpenTarget, why string, err error) {
 	for _, t := range targets {
 		abs, err := absolute(t.path)
 		if err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
 		info, statErr := os.Stat(abs)
 		switch {
 		case statErr == nil && info.IsDir():
 			if root == "" {
-				root = abs
+				root, why = abs, "the folder you named"
 			}
 		default:
 			if root == "" {
-				root = vaultOf(abs, cfg.Vault.Root)
+				root, why = vaultOf(abs, cfg.Vault.Root)
 			}
 			open = append(open, ui.OpenTarget{Path: abs, Line: t.line, Col: t.col})
 		}
 	}
 	if root == "" {
-		root = cfg.Vault.Root
-		if root == "" {
-			root = "."
+		cwd, err := absolute(".")
+		if err != nil {
+			return "", nil, "", err
 		}
-		if root, err = absolute(root); err != nil {
-			return "", nil, err
-		}
+		root, why = startingRoot(cwd, cfg.Vault.Root)
 	}
 	if info, statErr := os.Stat(root); statErr != nil || !info.IsDir() {
-		return "", nil, fmt.Errorf("%s is not a folder", root)
+		return "", nil, "", fmt.Errorf("%s is not a folder", root)
 	}
-	return root, open, nil
+	return root, open, why, nil
 }

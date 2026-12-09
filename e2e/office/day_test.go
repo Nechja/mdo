@@ -125,7 +125,11 @@ func TestADayAtTheOfficeByKeyboard(t *testing.T) {
 	tm.WaitFor("X 1, Y 0")
 	tm.Press("ctrl+e")
 	tm.WaitFor("Alt+U to paint")
+	tm.ExpectNoText("rr......")
+	tm.Press("down", "alt+}")
 	tm.WaitFor("rr......")
+	tm.Press("alt+{")
+	tm.WaitGone("rr......")
 
 	tm.Press("f9")
 	tm.WaitFor("◐ Rainbow Light")

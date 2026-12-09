@@ -84,7 +84,7 @@ func (m *Model) guardedOverlay() *overlay {
 	return o
 }
 
-const guardedTitleNote = " · paused while you type"
+const guardedTitleNote = " · waiting until you stop typing"
 
 func (m *Model) overlayTitle(o *overlay) string {
 	if m.now().Before(o.guardUntil) {

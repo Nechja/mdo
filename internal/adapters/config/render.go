@@ -22,7 +22,7 @@ var layout = []section{
 	{"", "", []entry{
 		{"version", "Schema version of this file. Leave it alone; mdo uses it to migrate\nold configs."},
 		{"theme", "Color theme. Every pride flag comes as -dark and -light:\nrainbow, progress, trans, bisexual, pansexual, lesbian, nonbinary,\nasexual, aromantic, genderfluid, genderqueer, intersex, agender.\nAlso: midnight, paper, high-contrast. Your own go in themes/*.toml."},
-		{"date_format", "How inserted dates look, as a Go layout of the reference date\nMon Jan 2 15:04:05 2006. Examples: \"2006-01-02\", \"Jan 2, 2006\",\n\"02.01.2006\"."},
+		{"date_format", "How dates look in Insert Date, {{date}} and daily-note headings.\nExamples: \"YYYY-MM-DD\", \"DD/MM/YYYY\", \"dddd D MMMM YYYY\"."},
 	}},
 	{"editor", "", []entry{
 		{"tab_width", "Width of a tab stop, 1-16."},

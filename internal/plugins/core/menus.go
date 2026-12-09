@@ -16,7 +16,7 @@ func (p *Plugin) registerMenus() {
 	h := p.h
 	h.AddMenuItems(plugin.MenuFile, 10, items("file.new", "file.open", "file.quick-open")...)
 	h.AddMenuItems(plugin.MenuFile, 10, plugin.DynamicSubmenu("Open Recent", p.recentFilesMenu))
-	h.AddMenuItems(plugin.MenuFile, 12, items("file.new-from-template")...)
+	h.AddMenuItems(plugin.MenuFile, 12, items("file.new-from-template", "file.save-as-template")...)
 	h.AddMenuItems(plugin.MenuFile, 20, items("file.save", "file.save-as", "file.save-all", "file.duplicate", "file.reload")...)
 	h.AddMenuItems(plugin.MenuFile, 90, items("file.close", "file.reopen-closed-tab", "file.quit")...)
 

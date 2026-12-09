@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,11 @@ import (
 
 type diffRequest struct {
 	title     string
+	before    string
+	after     string
+	start     int
+	empty     string
+	detail    string
 	oldRev    string
 	oldPath   string
 	newRev    string
@@ -90,16 +96,19 @@ func (p *Plugin) entryRequest(r *repoState, e gitstate.Entry, rel string, staged
 		oldPath = e.Orig
 	}
 	req := diffRequest{oldRev: headRev, oldPath: oldPath, newPath: rel, line: -1, hasOld: true, hasNew: true}
-	label := entryLabel(e, rel)
+	req.title, req.detail = rel, renamedFrom(e.Orig)
 	if staged {
-		req.newRev, req.title = "", label+" · Index ↔ HEAD"
+		req.newRev, req.before, req.after = "", lastCommit, "Staged"
 		if e.X == 'D' {
 			req.hasNew = false
 		}
 	} else {
-		req.fromDisk, req.title = true, label+" · Working Tree ↔ HEAD"
+		req.fromDisk, req.before, req.after = true, lastCommit, workingCopy
 		if !e.Conflict() {
-			req.oldRev, req.oldPath, req.title = "", rel, label+" · Working Tree ↔ Index"
+			req.oldRev, req.oldPath = "", rel
+			if e.Staged() {
+				req.before = "Staged"
+			}
 		}
 		if e.Y == 'D' {
 			req.hasNew = false
@@ -107,18 +116,23 @@ func (p *Plugin) entryRequest(r *repoState, e gitstate.Entry, rel string, staged
 	}
 	switch {
 	case e.Untracked():
-		req.hasOld, req.untracked, req.title = false, true, rel+" · Untracked"
+		req.hasOld, req.untracked, req.title, req.before = false, true, rel, "Not in git yet"
 	case staged && (e.X == 'A' || r.status.Branch.Initial):
 		req.hasOld = false
 	}
 	return req
 }
 
-func entryLabel(e gitstate.Entry, rel string) string {
-	if e.Orig != "" {
-		return e.Orig + " → " + rel
+const (
+	lastCommit  = "Last commit"
+	workingCopy = "Working copy"
+)
+
+func renamedFrom(orig string) string {
+	if orig == "" {
+		return ""
 	}
-	return rel
+	return "renamed from " + orig
 }
 
 func (p *Plugin) openActiveAtHead() {
@@ -137,7 +151,7 @@ func (p *Plugin) openRevision(r *repoState, rev, path, label string) {
 }
 
 func (p *Plugin) openCommitDiff(r *repoState, c gitstate.Commit, path string) {
-	p.openDiff(r, diffRequest{title: path + " · " + c.Short + " " + c.Subject, oldRev: c.Hash + "^", oldPath: path, newRev: c.Hash, newPath: path, line: -1, hasOld: true, hasNew: true})
+	p.openDiff(r, diffRequest{title: path, before: "Before " + c.Short, after: c.Short + " " + c.Subject, oldRev: c.Hash + "^", oldPath: path, newRev: c.Hash, newPath: path, line: -1, hasOld: true, hasNew: true})
 }
 
 type diffResult struct {
@@ -251,13 +265,21 @@ func filePosition(at, n int) string { return "file " + itoa(at+1) + " of " + ito
 
 func (o *diffOverlay) options() diffview.Options {
 	p, req, res := o.p, o.req, o.res
+	name := nonEmpty(req.newPath, req.oldPath)
+	lang := languageOf(name, res.cur.Lines, res.old.Lines)
+	prose := lang == "" || lang == markdown.LanguageMarkdown || lang == markdown.LanguageText
+	layout := diffview.LayoutFrom(p.h)
 	opts := diffview.Options{
-		Title: req.title, Old: res.old.Lines, New: res.cur.Lines, Binary: res.binary, Line: req.line,
-		Language:    languageOf(nonEmpty(req.newPath, req.oldPath), res.cur.Lines, res.old.Lines),
-		SideBySide:  p.boolOption(optionSideBySide, false),
+		Title: req.title, Before: req.before, After: req.after, Old: res.old.Lines, New: res.cur.Lines, Binary: res.binary,
+		Line: req.line, Start: req.start, Empty: req.empty, Detail: req.detail, Language: lang, Prose: prose, Path: name,
+		SideBySide:  layout.Side(prose),
 		IgnoreSpace: p.ignoreSpace,
-		OnLayout:    func(side bool) { _ = p.h.SetOption(optionSideBySide, side) },
+		OnLayout:    layout.Set,
 		OnSpace:     func(ignore bool) { p.ignoreSpace = ignore },
+		OnCopy: func(ref string) {
+			p.h.CopyText(ref)
+			p.h.Toast(plugin.ToastInfo, "Copied "+ref)
+		},
 	}
 	if opts.Old == nil {
 		opts.Old = []string{}
@@ -272,14 +294,76 @@ func (o *diffOverlay) options() diffview.Options {
 	if req.repo != nil && req.hasNew {
 		opts.OnOpenLine = func(line int) {
 			o.handle.Close()
-			p.openLine(req, line)
+			if d := p.openLine(req, line); d != nil {
+				diffview.BackFrom(p.h).Arm(d, o.reopen)
+				p.h.SetStatusMessage("Alt+Left returns to the changes")
+			}
 		}
+	}
+	if o.workingFile() {
+		opts.Actions = append(opts.Actions, diffview.Action{Key: "b", Label: "take back", Run: o.takeBack})
 	}
 	if list := req.list; list != nil && len(list.reqs) > 1 {
 		opts.Position = filePosition(req.at, len(list.reqs))
 		opts.OnStep = o.step
 	}
 	return opts
+}
+
+func (o *diffOverlay) reopen() {
+	req := o.req
+	req.line, req.start = -1, max(o.view.Current().Index, 0)
+	o.p.showDiff(req, o.res)
+}
+
+func (o *diffOverlay) workingFile() bool {
+	req := o.req
+	return req.repo != nil && req.hasNew && !req.staged && !o.res.binary && (req.fromDisk || req.current != nil) && req.newRev == "" && !req.plain
+}
+
+func (o *diffOverlay) takeBack(c diffview.Change) {
+	p, req := o.p, o.req
+	if c.Index < 0 {
+		p.h.Toast(plugin.ToastInfo, "There is no change here: press n to go to the next one.")
+		return
+	}
+	d, err := p.h.OpenDocument(req.repo.repo.Abs(req.newPath))
+	if err != nil {
+		p.h.Toast(plugin.ToastError, "Could not open "+req.newPath+": "+plugin.ErrorReason(err))
+		return
+	}
+	if !slices.Equal(textOf(gitstate.TrimCR(snapshot(d.Buffer())), false).Lines, o.res.cur.Lines) {
+		p.h.Toast(plugin.ToastWarn, d.Name()+" has edits this view does not show yet. Open the changes again first.")
+		return
+	}
+	if err := diffview.TakeBack(d, o.res.old.Lines[c.OldStart:c.OldEnd], c); err != nil {
+		p.h.Toast(plugin.ToastError, "Could not take the change back: "+plugin.ErrorReason(err))
+		return
+	}
+	undo := ""
+	if k := p.h.CommandKeys("editor.undo"); k != "" {
+		undo = " · " + k + " undoes it"
+	}
+	p.h.SetStatusMessage("Took the change back" + undo)
+	next := req
+	next.current, next.fromDisk, next.line, next.start = gitstate.TrimCR(snapshot(d.Buffer())), false, -1, c.Index
+	if next.list != nil {
+		next.list.reqs[next.at] = next
+	}
+	o.seq++
+	seq := o.seq
+	p.loadDiff(req.repo, next, func(req diffRequest, res diffResult, err error) {
+		if o.closed || seq != o.seq {
+			return
+		}
+		if err != nil {
+			p.diffFailed(req.repo, err)
+			return
+		}
+		o.req, o.res = req, res
+		o.view.Replace(o.options())
+		p.h.Redraw()
+	})
 }
 
 func (o *diffOverlay) step(delta int) {

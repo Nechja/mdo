@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 )
 
 const (
-	toastCapacity  = 4
+	toastCapacity  = 2
 	toastMaxWidth  = 50
 	toastMaxLines  = 4
 	toastMinText   = 4
@@ -19,6 +20,8 @@ const (
 
 	shortToastRunes     = 40
 	actionToastLifetime = 10 * time.Second
+	infoActionLifetime  = 5 * time.Second
+	lastActionReach     = 2 * time.Minute
 )
 
 type toast struct {
@@ -29,11 +32,13 @@ type toast struct {
 	action  string
 	hint    string
 	run     func()
+	source  string
+	place   any
 }
 
-func (t *toast) actionLine(arrow string) string {
+func (t *toast) actionLine(arrow string, keyed bool) string {
 	line := arrow + " " + t.action
-	if t.hint != "" {
+	if keyed && t.hint != "" {
 		line += "  " + t.hint
 	}
 	return line
@@ -60,6 +65,12 @@ func clampUnit(v float64) float64 { return min(1, max(0, v)) }
 
 type Toasts struct {
 	items []*toast
+	last  *toast
+}
+
+type ToastOrigin struct {
+	Source string
+	Place  any
 }
 
 func NewToasts() *Toasts { return &Toasts{} }
@@ -85,38 +96,66 @@ func (t *Toasts) PushAction(level plugin.ToastLevel, text, action, hint string, 
 	t.push(&toast{level: level, text: text, action: action, hint: hint, run: run}, now)
 }
 
+func (t *Toasts) PushFrom(origin ToastOrigin, level plugin.ToastLevel, text string, now time.Time) {
+	t.push(&toast{level: level, text: text, source: origin.Source, place: origin.Place}, now)
+}
+
+func (t *Toasts) PushActionFrom(origin ToastOrigin, level plugin.ToastLevel, text, action, hint string, run func(), now time.Time) {
+	t.push(&toast{level: level, text: text, action: action, hint: hint, run: run, source: origin.Source, place: origin.Place}, now)
+}
+
 func (t *Toasts) HasAction(now time.Time) bool {
-	for _, item := range t.items {
-		if item.run != nil && !item.leaving(now) {
-			return true
-		}
-	}
-	return false
+	return t.last != nil && now.Before(t.last.born.Add(lastActionReach))
 }
 
 func (t *Toasts) RunLatestAction(now time.Time) bool {
-	for i := len(t.items) - 1; i >= 0; i-- {
-		item := t.items[i]
-		if item.run != nil && !item.leaving(now) {
+	item := t.last
+	if !t.HasAction(now) {
+		return false
+	}
+	if !item.leaving(now) {
+		item.expires = now
+	}
+	item.run()
+	return true
+}
+
+func (t *Toasts) DismissAwayFrom(place any, now time.Time) {
+	for _, item := range t.items {
+		if item.place != nil && item.place != place && item.level == plugin.ToastInfo && item.run == nil && !item.leaving(now) {
 			item.expires = now
-			item.run()
-			return true
 		}
 	}
-	return false
 }
+
+func (t *Toasts) keyed(item *toast) bool { return item == t.last }
 
 func (t *Toasts) push(next *toast, now time.Time) {
 	lifetime := toastLifetime(next.level, next.text)
-	if next.run != nil {
+	switch {
+	case next.run == nil:
+	case next.level == plugin.ToastInfo || next.level == plugin.ToastSuccess:
+		lifetime = max(lifetime, infoActionLifetime)
+	default:
 		lifetime = max(lifetime, actionToastLifetime)
 	}
 	expires := now.Add(lifetime)
 	for _, item := range t.items {
 		if item.level == next.level && item.text == next.text && item.action == next.action && !item.leaving(now) {
 			item.expires, item.run, item.hint = expires, next.run, next.hint
+			if item.run != nil {
+				t.last = item
+			}
 			return
 		}
+	}
+	if next.source != "" && (next.level == plugin.ToastInfo || next.level == plugin.ToastSuccess) {
+		t.items = slices.DeleteFunc(t.items, func(item *toast) bool {
+			return item.source == next.source && item.level == next.level && !item.leaving(now)
+		})
+	}
+	if next.run != nil {
+		t.last = next
 	}
 	next.born, next.expires = now, expires
 	t.items = append(t.items, next)
@@ -268,8 +307,11 @@ func (t *Toasts) layout(c draw.Canvas, now time.Time, reducedMotion bool, top, b
 			textRoom = max(1, room-1)
 		}
 		lines := toastLines(c.Icons().Label(item.text), textW, textRoom, c.Icon(icons.Ellipsis))
+		if item.run != nil && room == 1 {
+			lines = nil
+		}
 		if item.run != nil && len(lines) < room {
-			lines = append(lines, clampLines([]string{item.actionLine(c.Icon(icons.ChevronRight))}, 1, textW, c.Icon(icons.Ellipsis))[0])
+			lines = append(lines, clampLines([]string{item.actionLine(c.Icon(icons.ChevronRight), t.keyed(item))}, 1, textW, c.Icon(icons.Ellipsis))[0])
 		}
 		boxW := 3 + draw.TextWidth(glyph) + widestLine(lines)
 		y := bottom - len(lines)

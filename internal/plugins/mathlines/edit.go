@@ -119,7 +119,7 @@ func (g *gridView) commitEditGrowing(grow bool) (clean bool) {
 	if !failed && grow {
 		before = g.bookLines()
 	}
-	grew := !failed && grow && g.growBelow(ed.ref.Row)
+	grew := !failed && grow && changed != nil && g.growBelow(ed.ref.Row)
 	if changed != nil || grew {
 		g.write("Edit cell")
 	}
@@ -486,7 +486,7 @@ func (g *gridView) editKey(e plugin.KeyEvent) bool {
 		if g.tabStart < 0 {
 			g.tabStart = ed.ref.Col
 		}
-		if ed.ref.Col == g.sh.Columns()-1 && strings.TrimSpace(ed.value()) != "" {
+		if ed.ref.Col == g.sh.Columns()-1 && strings.TrimSpace(ed.value()) != "" && ed.value() != ed.original {
 			start := g.tabStart
 			if g.commitEdit() {
 				g.insertColumn(true)
@@ -495,7 +495,11 @@ func (g *gridView) editKey(e plugin.KeyEvent) bool {
 			g.reveal = true
 			return true
 		}
+		last := ed.ref.Col == g.sh.Columns()-1
 		g.commitAndMove(1, 0)
+		if last {
+			g.hintLastColumn()
+		}
 		return true
 	case "shift+tab":
 		g.commitAndMove(-1, 0)
@@ -646,6 +650,10 @@ func (g *gridView) offerGrowth(ref sheet.Ref) {
 		return
 	}
 	g.hintGrowth(prefix, "insert-row-below", "row "+strconv.Itoa(ref.Row+1))
+}
+
+func (g *gridView) hintLastColumn() {
+	g.hintGrowth("Last column · Tab after typing adds one", "insert-column-right", "a column")
 }
 
 func (g *gridView) hintGrowth(prefix, command, what string) {

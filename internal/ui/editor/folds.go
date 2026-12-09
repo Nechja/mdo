@@ -17,14 +17,25 @@ func (e *Editor) foldRanges() []plugin.FoldRange {
 	return e.hooks.Folds()
 }
 
+func (e *Editor) isCollapsed(f plugin.FoldRange) bool {
+	return e.collapsed[f.Start] || f.Folded && !e.expanded[f.Start]
+}
+
+func (e *Editor) expand(f plugin.FoldRange) {
+	delete(e.collapsed, f.Start)
+	if f.Folded {
+		if e.expanded == nil {
+			e.expanded = map[int]bool{}
+		}
+		e.expanded[f.Start] = true
+	}
+}
+
 func (e *Editor) refreshFolds() {
 	e.hidden = e.hidden[:0]
-	if len(e.collapsed) == 0 {
-		return
-	}
 	last := e.buf.LineCount() - 1
 	for _, f := range e.foldRanges() {
-		if !e.collapsed[f.Start] || f.Start >= last {
+		if !e.isCollapsed(f) || f.Start >= last {
 			continue
 		}
 		span := lineSpan{f.Start + 1, min(f.End, last)}
@@ -87,7 +98,7 @@ func (e *Editor) foldStartingAt(line int) (plugin.FoldRange, bool) {
 func (e *Editor) Fold(line int) bool {
 	target, found := plugin.FoldRange{}, false
 	for _, f := range e.foldRanges() {
-		if f.Start <= line && line <= f.End && !e.collapsed[f.Start] && (!found || f.Start >= target.Start) {
+		if f.Start <= line && line <= f.End && !e.isCollapsed(f) && (!found || f.Start >= target.Start) {
 			target, found = f, true
 		}
 	}
@@ -103,6 +114,7 @@ func (e *Editor) collapse(start int) {
 		e.collapsed = map[int]bool{}
 	}
 	e.collapsed[start] = true
+	delete(e.expanded, start)
 	e.foldsChanged()
 }
 
@@ -115,42 +127,43 @@ func (e *Editor) foldsChanged() {
 }
 
 func (e *Editor) Unfold(line int) bool {
-	target, found := -1, false
-	for start := range e.collapsed {
-		f, ok := e.foldStartingAt(start)
-		if ok && f.Start <= line && line <= f.End && start > target {
-			target, found = start, true
+	target, found := plugin.FoldRange{}, false
+	for _, f := range e.foldRanges() {
+		if e.isCollapsed(f) && f.Start <= line && line <= f.End && (!found || f.Start > target.Start) {
+			target, found = f, true
 		}
 	}
 	if !found {
 		return false
 	}
-	delete(e.collapsed, target)
+	e.expand(target)
 	e.refreshFolds()
 	return true
 }
 
 func (e *Editor) ToggleFold(line int) bool {
-	if e.collapsed[line] {
-		delete(e.collapsed, line)
+	f, ok := e.foldStartingAt(line)
+	if !ok {
+		return false
+	}
+	if e.isCollapsed(f) {
+		e.expand(f)
 		e.refreshFolds()
 		return true
 	}
-	if _, ok := e.foldStartingAt(line); ok {
-		e.collapse(line)
-		return true
-	}
-	return false
+	e.collapse(line)
+	return true
 }
 
 func (e *Editor) FoldAll() bool {
 	changed := false
 	for _, f := range e.foldRanges() {
-		if !e.collapsed[f.Start] {
+		if !e.isCollapsed(f) {
 			if e.collapsed == nil {
 				e.collapsed = map[int]bool{}
 			}
 			e.collapsed[f.Start], changed = true, true
+			delete(e.expanded, f.Start)
 		}
 	}
 	if changed {
@@ -160,12 +173,17 @@ func (e *Editor) FoldAll() bool {
 }
 
 func (e *Editor) UnfoldAll() bool {
-	if len(e.collapsed) == 0 {
-		return false
+	changed := false
+	for _, f := range e.foldRanges() {
+		if e.isCollapsed(f) {
+			e.expand(f)
+			changed = true
+		}
 	}
-	clear(e.collapsed)
-	e.refreshFolds()
-	return true
+	if changed {
+		e.refreshFolds()
+	}
+	return changed
 }
 
 func (e *Editor) Folded() []int {
@@ -194,22 +212,27 @@ func (e *Editor) Collapsed(line int) bool {
 
 func (e *Editor) unfoldAround(line int) {
 	for e.isHidden(line) {
-		header := e.visibleLine(line)
-		if !e.collapsed[header] {
+		f, ok := e.foldStartingAt(e.visibleLine(line))
+		if !ok || !e.isCollapsed(f) {
 			return
 		}
-		delete(e.collapsed, header)
+		e.expand(f)
 		e.refreshFolds()
 	}
 }
 
 func (e *Editor) shiftFolds(ch buffer.Change) {
-	if len(e.collapsed) == 0 {
-		return
+	e.collapsed = shiftedStarts(e.collapsed, ch)
+	e.expanded = shiftedStarts(e.expanded, ch)
+}
+
+func shiftedStarts(starts map[int]bool, ch buffer.Change) map[int]bool {
+	if len(starts) == 0 {
+		return starts
 	}
 	delta := ch.NewLastLine - ch.OldLastLine
 	moved := map[int]bool{}
-	for start := range e.collapsed {
+	for start := range starts {
 		switch {
 		case start > ch.OldLastLine:
 			moved[start+delta] = true
@@ -217,7 +240,7 @@ func (e *Editor) shiftFolds(ch buffer.Change) {
 			moved[start] = true
 		}
 	}
-	e.collapsed = moved
+	return moved
 }
 
 func (e *Editor) skipHidden(backward, extend bool) {

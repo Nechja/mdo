@@ -480,6 +480,8 @@ func (d *dialog) activate(r *row) {
 		switch {
 		case f.kind == fieldBool:
 			d.applyField(f, !d.fieldValue(f).(bool))
+		case f.key == themeKey && d.sessionTheme():
+			d.applyField(f, d.h.Theme().ID)
 		case f.kind == fieldString && len(d.optionsFor(f)) > 0:
 			d.openDropdown(f)
 		default:
@@ -966,7 +968,7 @@ const (
 	actionKeepBoth  = "Keep both"
 	actionCancel    = "Cancel"
 	footerResetPage = "Reset page"
-	footerConfig    = "Open config.toml"
+	footerConfig    = "Open as Text"
 	footerClose     = "Close"
 )
 

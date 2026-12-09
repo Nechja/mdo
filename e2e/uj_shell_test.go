@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mdoffice/e2e/rig"
+	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/settings"
 )
 
@@ -67,14 +68,14 @@ func TestUJNewFromTemplateFillsTokens(t *testing.T) {
 	tm.WaitFor("Title for the new Invoice note")
 	tm.Type("ACME")
 	tm.Press("enter")
-	today := time.Now().Format(settings.DefaultDateFormat)
+	today := datefmt.Format(time.Now(), settings.DefaultDateFormat)
 	tm.WaitFor("Date: " + today)
 	tm.ExpectText("# ACME")
-	rowContains(tm, tabRow, "Untitled-1")
+	rowContains(tm, tabRow, "ACME.md")
 	if data, err := os.ReadFile(filepath.Join(dir, "templates", "Invoice.md")); err != nil || !strings.Contains(string(data), "{{date}}") {
 		t.Fatalf("the template itself must stay untouched: %q %v", data, err)
 	}
-	quit2(t, tm, "d")
+	quit(t, tm)
 }
 
 func TestUJNewFromTemplateWithoutTemplatesExplains(t *testing.T) {

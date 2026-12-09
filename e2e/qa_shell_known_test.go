@@ -27,7 +27,7 @@ func TestQAStatusSegmentsKeepTheirPlaceWhileCountsArrive(t *testing.T) {
 	dir := statusVault(t, files)
 	tm := start(t, launch{dir: dir, args: []string{"clean.md", "target.md"}, cols: 130, rows: 20})
 	seen := map[string]map[int]bool{}
-	anchors := []string{"LF", "Spaces: 4", "Grammar: off", "◐ Rainbow Dark", "Spelling:", "words"}
+	anchors := []string{"Grammar: off", "◐ Rainbow Dark", "Spelling:", "words"}
 	tm.WaitForFunc("the counts of target.md", func(s *rig.Screen) bool {
 		if !strings.Contains(statusLine(s), "target.md") {
 			return false
@@ -341,7 +341,7 @@ func TestQASavingAReadOnlyFileNamesTheFileNotATempPath(t *testing.T) {
 	target := filepath.Join(outside, "copy.md")
 	tm.Type(target)
 	tm.Press("enter")
-	scr = tm.WaitFor("Saved outside the vault")
+	scr = tm.WaitFor("Saved outside the notes folder")
 	if !scr.Contains("/copy.md") || !strings.Contains(statusLine(scr), filepath.Dir(outside)) {
 		t.Fatalf("the notice and the status bar spell out the real path %s:\n%s", target, scr.Text())
 	}

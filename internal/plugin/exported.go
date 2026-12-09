@@ -25,7 +25,16 @@ func DisplayPath(target string) string {
 	return shown
 }
 
+const sharedLastExport = "last-export"
+
+func lastExportSlot(h Host) *string {
+	return h.Shared(sharedLastExport, func() any { return new(string) }).(*string)
+}
+
+func LastExport(h Host) string { return *lastExportSlot(h) }
+
 func ToastExported(h Host, level ToastLevel, message, target string) {
+	*lastExportSlot(h) = target
 	h.ToastWithAction(level, message, ToastAction{Label: "Open or Copy Path", Run: func() { pickExported(h, target) }})
 }
 
@@ -40,14 +49,20 @@ func pickExported(h Host, target string) {
 		OnAccept: func(item PickItem) {
 			opened, ok := item.Data.(string)
 			if !ok {
-				h.CopyText(filepath.FromSlash(target))
-				h.SetStatusMessage("Copied the path of " + path.Base(target))
+				CopyExportedPath(h, target)
 				return
 			}
-			openExported(h, filepath.FromSlash(opened))
+			OpenExported(h, opened)
 		},
 	})
 }
+
+func CopyExportedPath(h Host, target string) {
+	h.CopyText(filepath.FromSlash(target))
+	h.SetStatusMessage("Copied the path of " + path.Base(target))
+}
+
+func OpenExported(h Host, target string) { openExported(h, filepath.FromSlash(target)) }
 
 func openExported(h Host, target string) {
 	open := h.Opener().Open

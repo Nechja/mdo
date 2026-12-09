@@ -17,12 +17,13 @@ const (
 	pageFiles      = "Files & Autosave"
 	pageSpelling   = "Spelling"
 	pageGrammar    = "Grammar/AI"
-	pageVault      = "Vault & Notes"
+	pageFolder     = "This Folder"
+	pageVault      = pageFolder
 	pageKeyboard   = "Keyboard"
 	pagePlugins    = "Plugins"
 )
 
-var pageOrder = []string{pageAppearance, pageEditor, pageFiles, pageSpelling, pageGrammar, pageVault, pageKeyboard, pagePlugins}
+var pageOrder = []string{pageAppearance, pageEditor, pageFiles, pageSpelling, pageGrammar, pageFolder, pageKeyboard, pagePlugins}
 
 type fieldKind int
 
@@ -77,7 +78,7 @@ type field struct {
 const themeKey = "theme"
 
 var known = []meta{
-	{key: themeKey, page: pageAppearance, label: "Colour theme", help: "Applies at once. F8 steps through the themes anywhere in the app."},
+	{key: themeKey, page: pageAppearance, label: "Colour theme", help: "Applies at once and is kept. F8 tries the next theme for this session only, until you keep it."},
 	{key: "ui.icons", page: pageAppearance, label: "Icon set", help: "Nerd Font needs a patched font; ASCII works everywhere.",
 		options: []option{{Value: settings.IconsUnicode, Label: "Unicode"}, {Value: settings.IconsNerd, Label: "Nerd Font"}, {Value: settings.IconsASCII, Label: "ASCII"}}},
 	{key: "ui.cursor_shape", page: pageAppearance, label: "Cursor shape",
@@ -102,7 +103,7 @@ var known = []meta{
 	{key: "editor.show_whitespace", page: pageEditor, label: "Show whitespace", help: "Draw spaces and tabs as faint marks."},
 	{key: "editor.mouse", page: pageEditor, label: "Mouse support", help: "Click, drag and scroll in the editor."},
 	{key: "editor.scroll_speed", page: pageEditor, label: "Scroll speed", help: "Lines scrolled per wheel notch.", min: 1, max: 20, step: 1},
-	{key: "date_format", page: pageEditor, label: "Date format", help: "Go time layout used by Insert Date; write the reference date, e.g. 2006-01-02."},
+	{key: "date_format", page: pageEditor, label: "Date format", help: "How dates look in Insert Date, {{date}} and daily-note headings, e.g. YYYY-MM-DD, DD/MM/YYYY or dddd D MMMM YYYY."},
 
 	{key: "autosave.mode", page: pageFiles, label: "Autosave", help: "Save modified files automatically.",
 		options: []option{{Value: settings.AutosaveOff, Label: "Off"}, {Value: settings.AutosaveAfterDelay, Label: "After a delay"}, {Value: settings.AutosaveFocusChange, Label: "On focus change"}}},
@@ -116,16 +117,16 @@ var known = []meta{
 		options: []option{{Value: settings.GrammarOff, Label: "Off"}, {Value: settings.GrammarRules, Label: "Built-in rules"}, {Value: settings.GrammarOpenAI, Label: "OpenAI-compatible"}}},
 	{key: "grammar.base_url", page: pageGrammar, label: "Base URL", help: "Address of the OpenAI-compatible server."},
 	{key: "grammar.model", page: pageGrammar, label: "Model", help: "Model name sent to the server."},
-	{key: "grammar.api_key", page: pageGrammar, label: "API key", help: "Only needed by remote servers; stored in config.toml.", secret: true},
+	{key: "grammar.api_key", page: pageGrammar, label: "API key", help: "Only needed by remote servers; stored in your settings file.", secret: true},
 	{key: "grammar.timeout_seconds", page: pageGrammar, label: "Timeout (seconds)", help: "Give up when the server sends nothing for this long; a model that is still loading gets two extra minutes.", min: 1, max: 600, step: 5},
 	{key: "grammar.check_on_save", page: pageGrammar, label: "Check on save", help: "Check the whole document whenever it is saved."},
 
-	{key: "vault.root", page: pageVault, label: "Vault folder", help: "Folder opened when mdo starts without arguments. Applies on restart.", path: true, restart: true},
+	{key: "vault.root", page: pageVault, label: "Vault folder", help: "Folder opened when mdo starts from your home folder with no arguments; anywhere else mdo opens the folder it starts in. Applies on restart.", path: true, restart: true},
 	{key: "vault.ignore", page: pageVault, label: "Ignored paths", help: "Comma-separated glob patterns left out of the vault index."},
 	{key: "vault.follow_outside_symlinks", page: pageVault, label: "Index folders linked from outside the vault", help: "Follow symlinked folders that point outside the vault when indexing notes. Files are still only written inside the vault."},
-	{key: "notes.folder", page: pageVault, label: "New notes folder", help: "Folder inside the vault for new notes; empty means the vault root. Tab completes.", path: true},
-	{key: "notes.template", page: pageVault, label: "Note template", help: "Vault file copied into a note created from a link to a missing note, and offered in New from Template. Tab completes.", path: true},
-	{key: "notes.templates_folder", page: pageVault, label: "Templates folder", help: "Folder whose notes New from Template offers; empty means templates/ (any case). Kept out of links, tags and search. Tab completes.", path: true},
+	{key: "notes.folder", page: pageFolder, label: "New notes folder", help: "Where new notes go, inside the notes folder; empty means its top level. Tab completes.", path: true},
+	{key: "notes.template", page: pageVault, label: "Note template", help: "A note copied into a note created from a link to a missing note, and offered in New from Template. Tab completes.", path: true},
+	{key: "notes.templates_folder", page: pageFolder, label: "Templates folder", help: "Folder whose notes New from Template offers; empty means templates/ (any case). Kept out of links, tags and search. Tab completes.", path: true},
 }
 
 var sectionPages = map[string]string{

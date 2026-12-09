@@ -62,7 +62,7 @@ func (p *Plugin) openFileRef(ref fileRef) {
 		return
 	}
 	p.h.Confirm(plugin.ConfirmOptions{
-		Title:   "Open file outside the vault?",
+		Title:   "Open file outside the notes folder?",
 		Message: ref.file,
 		Buttons: []plugin.Button{{Label: "Open"}, {Label: "Cancel", Default: true}},
 		OnChoice: func(choice int) {

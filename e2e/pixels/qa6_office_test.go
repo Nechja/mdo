@@ -37,7 +37,7 @@ func TestQA6ImportingAnExportedPNGGivesBackTheSameDrawingAndTheSameFile(t *testi
 	tm := openCanvas(t, artNote, harness.Launch{Cols: 120, Rows: 36, Config: "[autosave]\nmode = \"off\"\n"})
 	first := exportArt(t, tm)
 	tm.Press("I")
-	tm.WaitFor("Path of a PNG, relative to the vault")
+	tm.WaitFor("Path of a PNG, relative to the notes folder")
 	tm.Type("Art.png")
 	tm.Press("enter")
 	s := tm.WaitFor("Target size in pixels")

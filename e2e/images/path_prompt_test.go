@@ -13,9 +13,9 @@ func openPathPrompt(t *testing.T, home string) *rig.Term {
 	dir := vault(t, map[string]string{"notes/Day.md": "\n"}, map[string][]byte{"pics/a.png": flag(4, 4)})
 	tm := open(t, dir, "notes/Day.md", harness.Launch{Home: home})
 	runCommand(tm, "Insert Image from File")
-	tm.WaitFor("Search images in the vault")
+	tm.WaitFor("Search pictures in this folder")
 	tm.Type("outside")
-	tm.WaitFor("Image from Outside the Vault")
+	tm.WaitFor("Image from Outside This Folder")
 	tm.Press("enter")
 	tm.WaitFor("Path to a png, jpeg or gif")
 	return tm

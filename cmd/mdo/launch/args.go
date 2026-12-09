@@ -26,9 +26,12 @@ const usage = `mdo: Write, Mathlines, Deck and Pixels for plain Markdown files.
 Usage:
   mdo [options] [path…] [+LINE[:COL]]
 
-  mdo                    open the current folder as a vault
-  mdo notes/             open a folder as a vault
-  mdo todo.md            open a file (its folder becomes the vault)
+  mdo                    open the current folder as your notes folder (from your
+                         home folder: the notes folder set in Preferences, if any)
+  mdo notes/             open that folder
+  mdo todo.md            open a file in the notes folder set in Preferences if it
+                         holds the file, else the nearest folder above it with
+                         .mdo, .obsidian or .git, else the file's own folder
   mdo todo.md:12:4       open a file at line 12, column 4
   mdo +12 todo.md        the same, the way editors usually take it
 

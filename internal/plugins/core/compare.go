@@ -2,8 +2,10 @@ package core
 
 import (
 	"strings"
+	"time"
 
-	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/plugin"
 )
 
@@ -11,23 +13,65 @@ const (
 	compareSaved    = "compare.saved"
 	comparePrevious = "compare.previous"
 	compareNote     = "compare.note"
+	compareEarlier  = "compare.earlier"
 )
 
 func (p *Plugin) registerCompare() {
 	p.h.AddCommand(plugin.Command{
 		ID: compareSaved, Title: "Compare with Saved Version", Category: "Edit",
-		Keywords: []string{"compare", "changes", "what changed", "diff", "unsaved", "track changes"}, Enabled: p.hasSavedDocument, Run: p.compareWithSaved,
+		Keywords: []string{"compare", "changes", "what changed", "diff", "unsaved", "track changes"}, Enabled: p.hasUnsavedChanges, Run: p.compareWithSaved,
+	})
+	p.h.AddCommand(plugin.Command{
+		ID: compareEarlier, Title: "Compare with Earlier Today…", Category: "Edit",
+		Keywords: []string{"compare", "what changed today", "changes", "diff", "earlier", "this morning"}, Enabled: p.hasSavedDocument, Run: p.compareWithEarlier,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: compareNote, Title: "Compare with Another Note…", Category: "Edit",
 		Keywords: []string{"compare", "diff", "other note", "two notes", "difference"}, Enabled: p.hasSavedDocument, Run: p.compareWithNote,
 	})
-	p.h.AddMenuItems(plugin.MenuEdit, 50, plugin.Submenu("Compare", items(compareSaved, comparePrevious, compareNote)...))
+	p.h.AddMenuItems(plugin.MenuEdit, 50, plugin.Submenu("Compare", append(items(compareSaved, compareEarlier, comparePrevious, compareNote), gitCompareItem(p.h))...))
 }
 
 func (p *Plugin) hasSavedDocument() bool {
 	d := p.h.ActiveDocument()
 	return d != nil && !d.Untitled() && d.Path() != "" && p.h.VirtualKey(d) == ""
+}
+
+func (p *Plugin) hasUnsavedChanges() bool {
+	return p.hasSavedDocument() && p.h.ActiveDocument().Modified()
+}
+
+func (p *Plugin) compareWithEarlier() {
+	d := p.h.ActiveDocument()
+	if !p.hasSavedDocument() {
+		p.h.Toast(plugin.ToastInfo, "Open a saved note to see what changed in it.")
+		return
+	}
+	v, ok := p.earlierVersion(d)
+	if !ok {
+		p.h.Toast(plugin.ToastInfo, "MDO has no earlier copy of "+d.Name()+" yet: it keeps one each time the note is saved.")
+		return
+	}
+	data, err := p.h.ReadLocalVersion(d.Path(), v)
+	if err != nil {
+		p.fail("Compare", err)
+		return
+	}
+	p.h.OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: gitstate.VersionTime(time.Now(), v.At), AfterLabel: "Now", Before: string(data), Doc: d, Restore: true, UseLabel: "use this"})
+}
+
+func (p *Plugin) earlierVersion(d plugin.Document) (history.Version, bool) {
+	versions := p.h.LocalVersions(d.Path())
+	started := p.h.SessionStarted()
+	for _, v := range versions {
+		if v.At.Before(started) {
+			return v, true
+		}
+	}
+	if len(versions) == 0 {
+		return history.Version{}, false
+	}
+	return versions[len(versions)-1], true
 }
 
 func (p *Plugin) compareWithSaved() {
@@ -97,10 +141,12 @@ func (p *Plugin) compareNotes(d plugin.Document, other string) {
 	name := p.h.RelPath(other)
 	p.h.OpenCompare(plugin.CompareRequest{
 		Title: d.Name(), BeforeLabel: name, AfterLabel: d.Name(),
-		Before: string(data), After: d.Buffer().Text(),
-		OnOpenLine: func(line int) {
-			p.h.ActivateDocument(d)
-			p.h.RevealPosition(d, buffer.Pos{Line: line})
-		},
+		Before: string(data), Doc: d, UseLabel: "use this",
 	})
+}
+
+const gitCompareBranch = "git.compare-branch"
+
+func gitCompareItem(h plugin.Host) plugin.MenuItem {
+	return plugin.MenuItem{Command: gitCompareBranch, Visible: func() bool { return h.CommandEnabled(gitCompareBranch) }}
 }

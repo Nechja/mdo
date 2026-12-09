@@ -8,6 +8,7 @@ import (
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/diffview"
 	"mdoffice/internal/ui/draw"
 	"mdoffice/internal/ui/widget"
 )
@@ -394,6 +395,10 @@ func (k *panel) stageToggle(i int) {
 		}
 	}
 	k.p.saveRepoDocs(r)
+	if g == groupConflicts {
+		k.p.stageResolved(r, entryPaths(entries, false)...)
+		return
+	}
 	k.p.stagePaths(r, entryPaths(entries, false)...)
 }
 
@@ -445,6 +450,7 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 	y := 2
 	k.drawBranch(c, y, w, r)
 	y++
+	y += k.drawMerge(c, y, w, r)
 	for _, line := range k.output {
 		if y >= h-1 {
 			break
@@ -460,6 +466,19 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 
 var panelKeyHints = []string{"Space stage", "D discard", "O open", "Alt+Enter commit"}
 
+func (k *panel) keyHints() []string {
+	rw, ok := k.rowAt(k.selected)
+	r := k.repo()
+	if !ok || rw.group != groupCompare || r == nil || r.compare == nil {
+		return panelKeyHints
+	}
+	scope := []string{"Committed changes only", "include uncommitted? U"}
+	if r.compare.uncommitted {
+		scope = []string{"Uncommitted included", "U committed only"}
+	}
+	return append(scope, "Enter changes", "O open", "X close")
+}
+
 func (k *panel) drawKeyFooter(c draw.Canvas, top, w, h int, muted draw.Style) int {
 	room := 1
 	if h-top >= 10 {
@@ -468,7 +487,7 @@ func (k *panel) drawKeyFooter(c draw.Canvas, top, w, h int, muted draw.Style) in
 	if h-top < 4 {
 		return 0
 	}
-	lines := widget.HintLines(panelKeyHints, w-2, room)
+	lines := widget.HintLines(k.keyHints(), w-2, room)
 	for i, line := range lines {
 		c.TextTruncated(1, h-len(lines)+i, w-2, line, muted)
 	}
@@ -672,7 +691,7 @@ func (k *panel) drawRow(c draw.Canvas, y, width, index int, focused bool) {
 			glyph = c.Icon(icons.ChevronRight)
 		}
 		x := 1 + c.TextMax(1, y, 2, glyph, muted) + 1
-		x += c.TextMax(x, y, max(0, width-x-6), k.groupTitle(rw.group), st.With(draw.Bold))
+		x += c.TextMax(x, y, max(0, width-x-6), k.fitGroupTitle(rw.group, width-x-6), st.With(draw.Bold))
 		count := itoa(rw.count)
 		c.Text(width-1-draw.TextWidth(count), y, count, muted)
 		if selected || index == k.hoverRow {
@@ -695,6 +714,10 @@ func (k *panel) drawRow(c draw.Canvas, y, width, index int, focused bool) {
 		name = path.Base(rw.entry.Orig) + " " + c.Icon(icons.ArrowRight) + " " + name
 	}
 	right := width - 3
+	if stats := k.rowStats(rw); stats != "" && right-draw.TextWidth(stats)-1 > 3+draw.TextWidth(name) {
+		right -= draw.TextWidth(stats) + 1
+		c.Text(right+1, y, stats, muted)
+	}
 	x := 3
 	nameStyle := st
 	if state == gitstate.Deleted {
@@ -702,7 +725,7 @@ func (k *panel) drawRow(c draw.Canvas, y, width, index int, focused bool) {
 	}
 	x += c.TextTruncated(x, y, max(0, right-x), name, nameStyle)
 	if dir != "" && x+2 < right {
-		c.TextTruncated(x+1, y, max(0, right-x-1), truncateLeft(dir, right-x-1), muted)
+		c.TextTruncated(x+1, y, max(0, right-x-1), diffview.TruncateLeft(dir, right-x-1), muted)
 	}
 	c.Text(width-2, y, letter, letterStyle)
 	if selected || index == k.hoverRow {

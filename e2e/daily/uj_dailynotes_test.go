@@ -110,9 +110,12 @@ func TestUJDailyOffersObsidianSettingsOnce(t *testing.T) {
 		return s == "# "+now.Format("Monday 2 January")+"\n\nentry\n"
 	})
 	harness.Quit(t, tm)
-	config := harness.ReadFile(t, filepath.Join(home, ".config", "mdo", "config.toml"))
-	if !strings.Contains(config, `templates_folder = "Templates"`) {
-		t.Fatalf("the Obsidian templates folder was not taken over:\n%s", config)
+	folder := harness.ReadFile(t, filepath.Join(dir, ".mdo"))
+	if !strings.Contains(folder, `templates_folder = "Templates"`) || !strings.Contains(folder, `folder = "Daily"`) {
+		t.Fatalf("the Obsidian settings were not kept for this folder:\n%s", folder)
+	}
+	if config := harness.ReadFile(t, filepath.Join(home, ".config", "mdo", "config.toml")); strings.Contains(config, "Daily") {
+		t.Fatalf("one vault's Obsidian settings leaked into the global config:\n%s", config)
 	}
 	again := start(t, harness.Launch{Dir: dir, Home: home, Args: []string{"Home.md"}, Cols: 120})
 	again.WaitFor("# Home")
@@ -129,7 +132,7 @@ func TestUJDailyFileNamePreviewInPreferences(t *testing.T) {
 	tm.WaitFor("# Home")
 	tm.Press("shift+f9")
 	tm.WaitFor("Search settings, shortcuts and plugins")
-	tm.ClickText("Vault & Notes")
+	tm.ClickText("This Folder")
 	tm.WaitFor("Daily note file name")
 	tm.Press("ctrl+f", "ctrl+a")
 	tm.Type("Daily note file name")
@@ -148,7 +151,7 @@ func TestUJDailyFileNamePreviewInPreferences(t *testing.T) {
 	tm.Press("ctrl+f", "ctrl+a", "backspace")
 	tm.WaitFor("Search settings, shortcuts and plugins")
 	tm.Press("esc")
-	tm.WaitGone("Open config.toml")
+	tm.WaitGone("Open as Text")
 	harness.Quit(t, tm)
 }
 

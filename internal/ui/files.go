@@ -134,7 +134,7 @@ func (m *Model) noteOutsideVault(path, verb string) {
 	if path == "" || m.workspace.Rel(path) != path {
 		return
 	}
-	m.toast(plugin.ToastInfo, verb+" outside the vault: "+path)
+	m.toast(plugin.ToastInfo, verb+" outside the notes folder: "+path)
 }
 
 var friendlyFileErrors = []struct {
@@ -195,7 +195,7 @@ var projectMarkers = []string{"go.mod", "package.json", "Cargo.toml", "pyproject
 func (m *Model) rootNoun(t *tab) string {
 	root := m.workspace.Root()
 	if root == "" {
-		return "vault"
+		return "notes folder"
 	}
 	for _, name := range projectMarkers {
 		if _, err := m.opts.FS.Stat(filepath.Join(root, name)); err == nil {
@@ -205,7 +205,7 @@ func (m *Model) rootNoun(t *tab) string {
 	if _, err := m.opts.FS.Stat(filepath.Join(root, ".git")); err == nil && !t.doc.Markdown().IsMarkdown() {
 		return "project"
 	}
-	return "vault"
+	return "notes folder"
 }
 
 func validateFileName(value string) string {
@@ -652,7 +652,7 @@ func (m *Model) hintOutsideLinks() {
 	}
 	if links := f.OutsideLinks(); len(links) > 0 {
 		m.outsideHinted = true
-		m.setStatus("Linked folder " + terminalSafe(links[0]) + " is outside the vault and isn't indexed (Preferences ▸ Vault)")
+		m.setStatus("Linked folder " + terminalSafe(links[0]) + " is outside the notes folder and isn't indexed (Preferences ▸ This Folder)")
 	}
 }
 
@@ -695,7 +695,7 @@ func (m *Model) checkExternalChanges() {
 	flagged := m.workspace.CheckExternalChangesHolding(m.viewHoldsAnEdit)
 	for _, d := range m.workspace.Documents() {
 		if before, ok := versions[d.ID()]; ok && before != d.Buffer().Version() {
-			m.setStatus("Reloaded " + d.Name() + " (changed on disk)")
+			m.noteReloaded(d)
 		}
 		if d.DeletedOnDisk() && !deleted[d.ID()] {
 			m.toast(plugin.ToastWarn, d.Name()+" was deleted on disk. Save to write it again.")
@@ -727,26 +727,32 @@ func (m *Model) promptExternalChange(d *app.Document) {
 	}
 	m.externalPrompts[d.ID()] = true
 	m.status = statusMessage{}
+	merge := d.Buffer().Modified() && !m.viewHoldsAnEdit(d)
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "File changed on disk",
 		Message: m.externalChangeMessage(d),
-		Buttons: []plugin.Button{{Label: "Reload from disk", Danger: true}, {Label: "Save As…"}, {Label: "Keep my version", Default: true}, {Label: viewChangesLabel}},
+		Buttons: externalChangeButtons(merge),
 		OnChoice: func(index int) {
 			delete(m.externalPrompts, d.ID())
+			if !merge {
+				index++
+			}
 			switch index {
-			case 3:
+			case 0:
+				m.mergeBoth(d)
+			case 4:
 				m.externalPrompts[d.ID()] = true
 				m.compareWithDisk(d, "On disk", "Yours", func() {
 					delete(m.externalPrompts, d.ID())
 					m.promptExternalChange(d)
 				})
-			case 0:
+			case 1:
 				if err := m.workspace.Reload(d); err != nil {
 					m.toast(plugin.ToastError, "Could not reload "+d.Name()+": "+m.pathProblem(err, d.Name()))
 					return
 				}
-				m.setStatus("Reloaded " + d.Name() + " from disk")
-			case 1:
+				m.setStatus("Reloaded " + d.Name() + " from disk" + m.undoHint())
+			case 2:
 				m.promptSaveMineAs(d)
 			default:
 				m.workspace.KeepLocal(d)
@@ -754,6 +760,14 @@ func (m *Model) promptExternalChange(d *app.Document) {
 			}
 		},
 	})
+}
+
+func externalChangeButtons(merge bool) []plugin.Button {
+	buttons := []plugin.Button{{Label: "Merge Both"}, {Label: "Reload from disk", Danger: true}, {Label: "Save As…"}, {Label: "Keep This Version", Default: true}, {Label: viewChangesLabel}}
+	if !merge {
+		return buttons[1:]
+	}
+	return buttons
 }
 
 func (m *Model) externalChangeMessage(d *app.Document) string {

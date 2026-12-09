@@ -225,6 +225,7 @@ func (g *gridView) cellMenu() []plugin.MenuItem {
 	return append(menu,
 		plugin.Submenu("Insert", gridItems("insert-row-above", "insert-row-below", "insert-column-left", "insert-column-right")...),
 		plugin.Submenu("Delete", gridItems("delete-row", "delete-column")...),
+		plugin.Submenu("Sort", gridItems("sort-ascending", "sort-descending")...),
 	)
 }
 

@@ -537,9 +537,8 @@ func at(ms int) time.Time { return testEpoch.Add(time.Duration(ms) * time.Millis
 func TestToastsExpireByLevel(t *testing.T) {
 	ts := NewToasts()
 	ts.Push(plugin.ToastInfo, "an informational toast long enough to read twice", at(0))
-	ts.Push(plugin.ToastWarn, "warn", at(0))
 	ts.Push(plugin.ToastError, "error", at(0))
-	steps := []struct{ ms, want int }{{2999, 3}, {3149, 3}, {3150, 2}, {5149, 2}, {5150, 1}, {8149, 1}, {8150, 0}}
+	steps := []struct{ ms, want int }{{2999, 2}, {3149, 2}, {3150, 1}, {8149, 1}, {8150, 0}}
 	for _, step := range steps {
 		active := ts.Advance(at(step.ms))
 		if ts.Len() != step.want || active != (step.want > 0) || ts.Empty() != (step.want == 0) {
@@ -570,7 +569,7 @@ func TestToastsDedupeRefreshesTimerAndCapDropsOldest(t *testing.T) {
 	f := newFrame(40, 20)
 	ts.Draw(f.Canvas(), at(7000), false, draw.Rect{})
 	text := f.PlainText()
-	if ts.Len() != 4 || strings.Contains(text, "n1") || strings.Contains(text, "saved") || !strings.Contains(text, "n2") {
+	if ts.Len() != 2 || strings.Contains(text, "n3") || strings.Contains(text, "saved") || !strings.Contains(text, "n4") {
 		t.Fatalf("cap: %d toasts\n%s", ts.Len(), text)
 	}
 }

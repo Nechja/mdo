@@ -9,8 +9,6 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-const optionObsidianOffered = "obsidian_offered"
-
 type obsidianDaily struct {
 	Folder   string `json:"folder"`
 	Format   string `json:"format"`
@@ -27,14 +25,14 @@ func (p *Plugin) readObsidian(name string, into any) bool {
 }
 
 func (p *Plugin) offerObsidianSettings() {
-	if p.h.Options().Bool(optionObsidianOffered, false) {
+	if p.offeredHere(offerObsidian) {
 		return
 	}
 	var daily obsidianDaily
 	if !p.readObsidian("daily-notes.json", &daily) {
 		return
 	}
-	_ = p.h.SetOption(optionObsidianOffered, true)
+	p.markOffered(offerObsidian)
 	p.h.ToastWithAction(plugin.ToastInfo, "Use your Obsidian daily-note settings?", plugin.ToastAction{
 		Label: "Use Them",
 		Run:   func() { p.useObsidian(daily) },
@@ -43,13 +41,11 @@ func (p *Plugin) offerObsidianSettings() {
 
 func (p *Plugin) useObsidian(daily obsidianDaily) {
 	clean := func(s string) string { return strings.Trim(strings.ReplaceAll(strings.TrimSpace(s), "\\", "/"), "/") }
-	_ = p.h.SetOption(optionFolder, clean(daily.Folder))
-	_ = p.h.SetOption(optionFormat, strings.TrimSpace(daily.Format))
 	template := clean(daily.Template)
 	if template != "" && path.Ext(template) == "" {
 		template += ".md"
 	}
-	_ = p.h.SetOption(optionTemplate, template)
+	p.useForThisFolder(map[string]string{optionFolder: clean(daily.Folder), optionFormat: strings.TrimSpace(daily.Format), optionTemplate: template})
 	var templates obsidianTemplates
 	if p.readObsidian("templates.json", &templates) && clean(templates.Folder) != "" {
 		folder := clean(templates.Folder)

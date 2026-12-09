@@ -3,8 +3,10 @@ package export
 import (
 	"strings"
 
+	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
 )
 
 const ID = "export"
@@ -91,6 +93,16 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Enabled: p.hasDocument, Run: p.insertPageBreak,
 	})
 	h.AddMenuItems(plugin.MenuInsert, 40, plugin.CommandItem(insertPageBreakCommand))
+	exported := func() bool { return plugin.LastExport(h) != "" }
+	h.AddCommand(plugin.Command{
+		ID: "export.open-last", Title: "Open Last Export", Category: "File",
+		Enabled: exported, Run: func() { plugin.OpenExported(h, plugin.LastExport(h)) },
+	})
+	h.AddCommand(plugin.Command{
+		ID: "export.copy-last-path", Title: "Copy Path of Last Export", Category: "File",
+		Enabled: exported, Run: func() { plugin.CopyExportedPath(h, plugin.LastExport(h)) },
+	})
+	h.AddDecorator(p.decoratePageBreak)
 }
 
 const (
@@ -105,13 +117,38 @@ func (p *Plugin) insertPageBreak() {
 	}
 	b := doc.Buffer()
 	b.BreakUndo()
-	b.MoveLineEnd(false)
-	text := "\n\n" + pageBreakMarker + "\n\n"
-	if strings.TrimSpace(b.Line(b.Cursor().Line)) == "" {
-		text = pageBreakMarker + "\n\n"
+	defer b.BreakUndo()
+	at := b.Cursor()
+	line := b.Line(at.Line)
+	switch {
+	case strings.TrimSpace(line) == "":
+		b.MoveLineEnd(false)
+		b.InsertText(pageBreakMarker + "\n\n")
+	case at.Col == 0:
+		text := pageBreakMarker + "\n\n"
+		if at.Line > 0 && strings.TrimSpace(b.Line(at.Line-1)) != "" {
+			text = "\n" + text
+		}
+		b.InsertText(text)
+	default:
+		b.MoveLineEnd(false)
+		b.InsertText("\n\n" + pageBreakMarker + "\n\n")
 	}
-	b.InsertText(text)
-	b.BreakUndo()
+}
+
+func (p *Plugin) decoratePageBreak(d plugin.Document, line int) plugin.LineDecorations {
+	b := d.Buffer()
+	text := b.Line(line)
+	if b.Cursor().Line == line || strings.TrimSpace(text) != pageBreakMarker {
+		return plugin.LineDecorations{}
+	}
+	hidden := p.h.Style(theme.EditorBG)
+	hidden.FG = hidden.BG
+	hidden.Attr |= draw.Conceal
+	return plugin.LineDecorations{
+		Inline: []plugin.InlineText{{Col: 0, Text: "── page break ──", Role: theme.TextMuted}},
+		Spans:  []plugin.SpanDecoration{{Start: 0, End: len(text), Style: &hidden, Priority: plugin.LayerSearchActive + 1}},
+	}
 }
 
 func (p *Plugin) hasDocument() bool { return p.h.ActiveDocument() != nil }

@@ -84,10 +84,10 @@ func TestUJSetUpVaultBackupInitsCommitsPushesAndTurnsOnAutoCommit(t *testing.T) 
 	runPalette(tm, "Git: Set Up Vault Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Remote URL")
+	tm.WaitFor("Also copy your notes to another place")
 	tm.Type(remote)
 	tm.Press("enter")
-	tm.WaitFor("Vault backup is set up", 20*time.Second)
+	tm.WaitFor("Backup is set up", 20*time.Second)
 	if log := s.git("log", "--format=%s"); !strings.Contains(log, "Start vault backup") {
 		t.Fatalf("no first commit: %q", log)
 	}

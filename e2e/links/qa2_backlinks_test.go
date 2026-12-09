@@ -22,7 +22,7 @@ func qa2FirstMultiMention(t testing.TB, tm *rig.Term) {
 	t.Helper()
 	tm.Press("alt+b")
 	tm.WaitFor("LINKED MENTIONS")
-	tm.WaitGone("Searching the vault")
+	tm.WaitGone("Searching your notes")
 	tm.Press("end", "up", "up")
 	tm.Press("right")
 	tm.WaitFor("Enter links this mention")
@@ -64,7 +64,7 @@ func TestQA2UnlinkedMentionsLeaveTagsMathAndCommentsAlone(t *testing.T) {
 	tm.WaitFor("# Garden")
 	tm.Press("alt+b")
 	tm.WaitFor("LINKED MENTIONS")
-	s := tm.WaitGone("Searching the vault")
+	s := tm.WaitGone("Searching your notes")
 	_, y := find(t, s, "UNLINKED MENTIONS")
 	if row := strings.TrimRight(s.Line(y), " │▐"); !strings.HasSuffix(row, " 3") {
 		t.Fatalf("want 3 unlinked mentions (2 in Compost, 1 in Multi), got %q:\n%s", row, s.Text())

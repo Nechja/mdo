@@ -18,7 +18,7 @@ func TestUJVaultOfWalksUpToAMarkedFolder(t *testing.T) {
 		{"repo/docs/guide/x.md", "repo"},
 		{"nested/inner/a/x.md", "nested/inner"},
 	} {
-		if got := vaultOf(base+"/"+tc.file, ""); got != base+"/"+tc.want {
+		if got, _ := vaultOf(base+"/"+tc.file, ""); got != base+"/"+tc.want {
 			t.Errorf("vaultOf(%s) = %s, want %s", tc.file, got, base+"/"+tc.want)
 		}
 	}

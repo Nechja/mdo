@@ -47,13 +47,23 @@ type starter struct {
 
 var starters = []starter{
 	{name: "Blank", detail: "headers A to D and empty rows"},
-	{name: "Budget", detail: "planned and actual amounts with a total", rows: [][]string{
+	{name: "Budget", detail: "household costs, planned and actual, with a total", rows: [][]string{
 		{"Category", "Planned", "Actual", "Difference"},
 		{"Rent", "", "", "=B2-C2"},
 		{"Food", "", "", "=B3-C3"},
 		{"Transport", "", "", "=B4-C4"},
 		{"Fun", "", "", "=B5-C5"},
 		{"Total", "=SUM(B2:B5)", "=SUM(C2:C5)", "=SUM(D2:D5)"},
+	}, right: []int{1, 2, 3}},
+	{name: "Team Budget", detail: "office costs against the budget with a total", rows: [][]string{
+		{"Category", "Budget", "Actual", "Difference"},
+		{"Travel", "", "", "=B2-C2"},
+		{"Software", "", "", "=B3-C3"},
+		{"Equipment", "", "", "=B4-C4"},
+		{"Training", "", "", "=B5-C5"},
+		{"Catering", "", "", "=B6-C6"},
+		{"Other", "", "", "=B7-C7"},
+		{"Total", "=SUM(B2:B7)", "=SUM(C2:C7)", "=SUM(D2:D7)"},
 	}, right: []int{1, 2, 3}},
 	{name: "Gradebook", detail: "scores with a per-student average", rows: [][]string{
 		{"Name", "Quiz 1", "Quiz 2", "Test", "Average"},

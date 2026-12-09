@@ -305,7 +305,12 @@ func (r *Repo) DiffNames(ctx context.Context, base, head string) ([]gitstate.Cha
 	if err != nil {
 		return nil, err
 	}
-	return gitstate.ParseNameStatus(out), nil
+	files := gitstate.ParseNameStatus(out)
+	args[1] = "--numstat"
+	if stats, err := r.read(ctx, append(args, "--")...); err == nil {
+		gitstate.ApplyNumstat(files, stats)
+	}
+	return files, nil
 }
 
 func (r *Repo) Blame(ctx context.Context, path string, contents []byte) ([]gitstate.BlameLine, error) {
@@ -384,6 +389,11 @@ func (r *Repo) Publish(ctx context.Context, remote, branch string) error {
 func (r *Repo) MergeInProgress() bool {
 	_, err := os.Stat(filepath.Join(r.GitDir, "MERGE_HEAD"))
 	return err == nil
+}
+
+func (r *Repo) AbortMerge(ctx context.Context) error {
+	_, err := r.run(ctx, "merge", "--abort")
+	return err
 }
 
 func (r *Repo) OperationInProgress() bool {

@@ -98,7 +98,7 @@ func TestFollowFromMenuAndPaletteAndReportsWhenThereIsNoLink(t *testing.T) {
 	cursorOn(t, tm, "[[Compost]]", 3)
 	clickMenu(t, tm, "Go")
 	s := tm.WaitFor("Follow Link")
-	for _, item := range []string{"Follow Link", "Go Back", "Go Forward", "Search Vault…", "Find Note…", "Search Tags…", "Show Local Graph", "Ctrl+]", "Alt+,", "Alt+.", "Ctrl+T"} {
+	for _, item := range []string{"Follow Link", "Go Back", "Go Forward", "Search Notes…", "Find Note…", "Search Tags…", "Show Local Graph", "Ctrl+]", "Alt+,", "Alt+.", "Ctrl+T"} {
 		if !s.Contains(item) {
 			t.Errorf("the Go menu lacks %q:\n%s", item, s.Text())
 		}
@@ -281,9 +281,9 @@ func TestFileOutsideTheVaultStillFollowsLinksIntoIt(t *testing.T) {
 	tm.Press("alt+,")
 	tm.WaitFor("# Loose")
 	tm.Press("alt+b")
-	tm.WaitFor("Open a note in the vault")
+	tm.WaitFor("Open a note in this folder")
 	tm.Press("alt+r")
-	tm.WaitFor("This file is not part of the vault")
+	tm.WaitFor("This file is not in the notes folder")
 	tm.Press("ctrl+t")
 	tm.WaitFor("Find Anything")
 	tm.Type("Loose")

@@ -18,7 +18,7 @@ func TestUJCompareASheetWithItsSavedVersion(t *testing.T) {
 	tm.WaitFor("Compare with Saved Version")
 	tm.Press("enter")
 	s := tm.WaitFor("Budget.md · Saved → Now")
-	for _, want := range []string{"| Jan   |   1200 |", "999", "1 change"} {
+	for _, want := range []string{"| Jan   |   1200 |", "999", "change 1 of 1"} {
 		if !s.Contains(want) {
 			t.Fatalf("sheet compare lacks %q:\n%s", want, s.Text())
 		}

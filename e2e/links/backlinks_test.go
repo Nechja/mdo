@@ -14,7 +14,7 @@ func panelOpen(t testing.TB, tm *rig.Term) *rig.Screen {
 	t.Helper()
 	tm.Press("alt+b")
 	tm.WaitFor("LINKED MENTIONS")
-	return tm.WaitGone("Searching the vault")
+	return tm.WaitGone("Searching your notes")
 }
 
 func TestBacklinksPanelListsLinkedAndUnlinkedMentions(t *testing.T) {

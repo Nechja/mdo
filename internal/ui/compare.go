@@ -1,11 +1,15 @@
 package ui
 
 import (
+	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"mdoffice/internal/app"
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/diffview"
@@ -26,22 +30,41 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 		Title: r.Title, Before: r.BeforeLabel, After: r.AfterLabel,
 		Old: orEmpty(before.Lines), New: orEmpty(after.Lines), Binary: before.Binary || after.Binary,
 		Language: lang, Line: -1, Start: r.StartChange, Prose: prose,
-		SideBySide: prose && !h.m.diffInline,
+		SideBySide: diffview.LayoutFrom(h).Side(prose), OnLayout: diffview.LayoutFrom(h).Set,
 	}
-	if prose {
-		o.OnLayout = func(side bool) { h.m.diffInline = !side }
+	var view *diffview.View
+	reopen := func() {
+		next := r
+		next.StartChange = max(view.Current().Index, 0)
+		h.OpenCompare(next)
 	}
 	switch {
 	case r.OnOpenLine != nil:
 		o.OnOpenLine = func(line int) {
 			handle.Close()
 			r.OnOpenLine(line)
+			diffview.BackFrom(h).Arm(h.ActiveDocument(), reopen)
 		}
 	case r.Doc != nil:
 		o.OnOpenLine = func(line int) {
 			handle.Close()
 			h.ActivateDocument(r.Doc)
-			h.RevealPosition(r.Doc, buffer.Pos{Line: line})
+			h.RevealPosition(r.Doc, diffview.FirstNonBlank(r.Doc, line))
+			diffview.BackFrom(h).Arm(r.Doc, reopen)
+			h.m.setStatus("Alt+Left returns to the changes")
+		}
+	}
+	if r.Doc != nil {
+		o.Path = h.relativePath(r.Doc)
+		o.OnCopy = func(ref string) {
+			h.CopyText(ref)
+			h.Toast(plugin.ToastInfo, "Copied "+ref)
+		}
+		if !o.Binary {
+			o.OnOpenTab = func() {
+				handle.Close()
+				h.openCompareTab(r, o)
+			}
 		}
 	}
 	for _, a := range r.Actions {
@@ -54,8 +77,12 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 				h.confirmRestore(r, before, func() { handle.Close() })
 			}})
 		}
-		o.Actions = append(o.Actions, diffview.Action{Key: "b", Label: "take back", Run: func(c diffview.Change) {
-			if c.Index < 0 || !h.takeBack(r.Doc, before.Lines[c.OldStart:c.OldEnd], c) {
+		key, label, done := "b", "take back", "Took the change back"
+		if r.UseLabel != "" {
+			key, label, done = "u", r.UseLabel, "Used the text from "+r.BeforeLabel
+		}
+		o.Actions = append(o.Actions, diffview.Action{Key: key, Label: label, Run: func(c diffview.Change) {
+			if !h.onAChange(c) || !h.takeBack(r.Doc, before.Lines[c.OldStart:c.OldEnd], c, done) {
 				return
 			}
 			reopening = true
@@ -64,9 +91,23 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 			next.StartChange = c.Index
 			h.OpenCompare(next)
 		}})
+		if r.KeepLabel != "" {
+			o.Actions = append(o.Actions, diffview.Action{Key: "k", Label: r.KeepLabel, Run: func(c diffview.Change) {
+				if !h.onAChange(c) {
+					return
+				}
+				reopening = true
+				handle.Close()
+				next := r
+				next.Before = keepAfter(before, after.Lines[c.NewStart:c.NewEnd], c)
+				next.StartChange = c.Index
+				h.OpenCompare(next)
+			}})
+		}
 	}
+	view = diffview.New(o)
 	handle = h.OpenOverlay(plugin.Overlay{
-		Component: diffview.New(o), Modal: true,
+		Component: view, Modal: true,
 		Measure: func(maxW, maxH int) (int, int) { return maxW, maxH },
 		OnClose: func() {
 			if !reopening && r.OnClose != nil {
@@ -75,6 +116,23 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 		},
 	})
 	return handle
+}
+
+func (h *host) onAChange(c diffview.Change) bool {
+	if c.Index >= 0 {
+		return true
+	}
+	h.Toast(plugin.ToastInfo, "There is no change here: press n to go to the next one.")
+	return false
+}
+
+func keepAfter(before gitstate.Text, kept []string, c diffview.Change) string {
+	lines := append(append(slices.Clone(before.Lines[:c.OldStart]), kept...), before.Lines[c.OldEnd:]...)
+	text := strings.Join(lines, "\n")
+	if before.FinalNewline {
+		text += "\n"
+	}
+	return text
 }
 
 func compareLanguage(r plugin.CompareRequest, before, after []string) string {
@@ -106,25 +164,36 @@ func compareChange(c diffview.Change) plugin.CompareChange {
 	return plugin.CompareChange{Index: c.Index, BeforeStart: c.OldStart, BeforeEnd: c.OldEnd, AfterStart: c.NewStart, AfterEnd: c.NewEnd}
 }
 
-func (h *host) takeBack(d plugin.Document, lines []string, c diffview.Change) bool {
-	b := d.Buffer()
-	var err error
-	switch {
-	case c.NewEnd > c.NewStart:
-		err = d.ReplaceLines(c.NewStart, c.NewEnd-1, lines)
-	case c.NewStart < b.LineCount():
-		at := buffer.Pos{Line: c.NewStart}
-		err = d.Apply([]buffer.Edit{{Range: buffer.Range{Start: at, End: at}, Text: strings.Join(lines, "\n") + "\n"}})
-	default:
-		end := b.End()
-		err = d.Apply([]buffer.Edit{{Range: buffer.Range{Start: end, End: end}, Text: "\n" + strings.Join(lines, "\n")}})
-	}
-	if err != nil {
+func (h *host) takeBack(d plugin.Document, lines []string, c diffview.Change, done string) bool {
+	if err := diffview.TakeBack(d, lines, c); err != nil {
 		h.Toast(plugin.ToastError, "Could not take the change back: "+plugin.ErrorReason(err))
 		return false
 	}
-	h.m.setStatus("Took the change back" + h.m.undoHint())
+	h.m.setStatus(done + h.m.undoHint())
 	return true
+}
+
+func (h *host) relativePath(d plugin.Document) string {
+	if d.Path() == "" {
+		return d.Name()
+	}
+	if rel, err := filepath.Rel(h.VaultRoot(), d.Path()); err == nil && !strings.HasPrefix(rel, "..") {
+		return filepath.ToSlash(rel)
+	}
+	return d.Path()
+}
+
+func (h *host) openCompareTab(r plugin.CompareRequest, o diffview.Options) {
+	name := r.Title
+	if r.Doc != nil {
+		name = h.relativePath(r.Doc)
+	}
+	lines, _ := gitstate.UnifiedDiff(name, name, o.Old, o.New)
+	title := path.Base(name) + " · " + r.BeforeLabel + " → " + r.AfterLabel
+	h.OpenVirtualDocument(plugin.VirtualDocument{
+		Key: "compare\x00" + name + "\x00" + r.BeforeLabel, Name: title,
+		Content: strings.Join(lines, "\n") + "\n", LanguageHint: name + ".diff",
+	})
 }
 
 func (m *Model) undoHint() string {
@@ -152,6 +221,7 @@ func (h *host) confirmRestore(r plugin.CompareRequest, before gitstate.Text, clo
 			if before.FinalNewline {
 				text += "\n"
 			}
+			h.KeepVersion(d.Path(), d.Buffer().Bytes(), history.BeforeRestore)
 			if err := d.Apply([]buffer.Edit{{Range: buffer.Range{End: d.Buffer().End()}, Text: text}}); err != nil {
 				h.Toast(plugin.ToastError, "Could not restore: "+plugin.ErrorReason(err))
 				return

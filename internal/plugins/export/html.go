@@ -323,7 +323,7 @@ func (w *htmlWriter) span(s span) {
 	case spanImage:
 		src, ok := safeImage(s.href)
 		if s.broken {
-			w.b.WriteString("<span class=\"missing-picture\" title=\"Picture left out: outside the vault or not a picture\">" + esc(s.text) + "</span>")
+			w.b.WriteString("<span class=\"missing-picture\" title=\"Picture left out: outside the notes folder or not a picture\">" + esc(s.text) + "</span>")
 			return
 		}
 		if !ok {

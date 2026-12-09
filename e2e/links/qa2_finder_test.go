@@ -112,11 +112,11 @@ func TestQA2FinderOpenedWhileTheVaultIsIndexingFillsInWithoutRetyping(t *testing
 	tm.WaitFor("# Hub")
 	tm.Press("ctrl+t")
 	s := tm.WaitFor("Find Anything")
-	if s.Contains("No notes in this vault yet") {
+	if s.Contains("No notes in this folder yet") {
 		t.Fatalf("a vault that is still being read is not empty:\n%s", s.Text())
 	}
 	tm.WaitForFunc("the recent notes once the index is ready", func(s *rig.Screen) bool {
-		if s.Contains("No notes in this vault yet") {
+		if s.Contains("No notes in this folder yet") {
 			t.Fatalf("a vault that is still being read is not empty:\n%s", s.Text())
 		}
 		return s.Contains("RECENT NOTES") && s.Contains("▪ Hub")

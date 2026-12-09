@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/vault"
 )
@@ -52,6 +53,9 @@ func (w *Workspace) Rename(oldPath, newPath string) (RenameResult, error) {
 		return RenameResult{}, err
 	}
 	w.listings.moved(oldPath, newPath)
+	for _, m := range moves {
+		w.moveHistory(m.from, m.to)
+	}
 	plan := w.reindexMoves(moves)
 	w.moveRememberedFolders(oldPath, newPath)
 	w.rebindDocuments(oldPath, newPath)
@@ -257,6 +261,7 @@ func (w *Workspace) rewriteLinksOnDisk(p string, changes []lineChange) (int, err
 	}
 	rewritten, applied := rewriteLines(string(data), changes)
 	if applied > 0 {
+		w.KeepVersion(p, data, history.BeforeBulk)
 		if err = w.fs.WriteFile(p, []byte(rewritten)); err != nil {
 			rewritten, applied = string(data), 0
 		}

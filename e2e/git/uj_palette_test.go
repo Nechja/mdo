@@ -1,0 +1,237 @@
+package git_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"mdoffice/e2e/harness"
+	"mdoffice/e2e/rig"
+)
+
+func paletteRows(t testing.TB, tm *rig.Term, word string) []string {
+	t.Helper()
+	tm.Press("f1")
+	tm.WaitFor("Type a command")
+	tm.Type(word)
+	scr := tm.WaitStable(200e6)
+	_, y, ok := scr.Find("⌕ " + word)
+	if !ok {
+		t.Fatalf("palette query %q not shown:\n%s", word, scr.Text())
+	}
+	var rows []string
+	for row := y + 2; row < y+12; row++ {
+		line := scr.Line(row)
+		start := strings.Index(line, "│")
+		end := strings.LastIndex(line, "│")
+		if start < 0 || end <= start {
+			break
+		}
+		label, _, _ := strings.Cut(strings.TrimSpace(line[start+len("│"):end]), "  ")
+		if label == "" {
+			break
+		}
+		rows = append(rows, label)
+	}
+	tm.Press("esc")
+	tm.WaitGone("Type a command")
+	return rows
+}
+
+type intent struct {
+	word string
+	top  string
+}
+
+var everydayIntents = []intent{
+	{"template", "File: New from Template…"},
+	{"memo", "File: New from Template…"},
+	{"letter", "File: New from Template…"},
+	{"invoice", "File: New from Template…"},
+	{"spell", "Tools: Check Spelling…"},
+	{"spelling", "Tools: Check Spelling…"},
+	{"compare", "Edit: Compare with Previous Version…"},
+	{"changes", "Edit: Compare with Previous Version…"},
+	{"budget", "Mathlines: New Spreadsheet…"},
+	{"spreadsheet", "Mathlines: New Spreadsheet…"},
+	{"table", "Mathlines: New Spreadsheet…"},
+	{"change", "Edit: Change Indentation…"},
+	{"version", "Edit: Compare with Previous Version…"},
+	{"history", "Edit: Compare with Previous Version…"},
+	{"backup", "Git: Set Up Vault Backup…"},
+	{"export", "File: Export…"},
+	{"today", "File: Open Today's Note"},
+	{"journal", "File: Open Today's Note"},
+	{"rename", "Files: Rename…"},
+	{"search", "Links: Search Notes…"},
+	{"carry", "File: Carry Over Open Tasks"},
+}
+
+func checkIntents(t *testing.T, tm *rig.Term, intents []intent) map[string][]string {
+	t.Helper()
+	seen := map[string][]string{}
+	for _, in := range intents {
+		rows := paletteRows(t, tm, in.word)
+		seen[in.word] = rows
+		if len(rows) == 0 || rows[0] != in.top {
+			t.Errorf("%q: top command %q, want %q (rows %q)", in.word, first(rows), in.top, rows)
+		}
+	}
+	return seen
+}
+
+func first(rows []string) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	return rows[0]
+}
+
+func expectOrder(t *testing.T, word string, rows []string, want ...string) {
+	t.Helper()
+	if len(rows) < len(want) || !slices.Equal(rows[:len(want)], want) {
+		t.Errorf("%q lists %q, want it to start with %q", word, rows, want)
+	}
+}
+
+func expectAbsent(t *testing.T, word string, rows []string, label string) {
+	t.Helper()
+	for _, row := range rows {
+		if strings.Contains(row, label) {
+			t.Errorf("%q lists %q: %q", word, label, rows)
+		}
+	}
+}
+
+func TestUJPaletteIntentsInAPlainNotesFolder(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	s.write("memo.md", "# Memo\n\nHello there.\n")
+	tm := s.open("memo.md", harness.Launch{})
+	tm.WaitFor("Hello there.")
+	seen := checkIntents(t, tm, everydayIntents)
+	expectOrder(t, "template", seen["template"], "File: New from Template…", "File: Save as Template…")
+	expectOrder(t, "table", seen["table"], "Mathlines: New Spreadsheet…", "Insert: Insert Table…")
+	for _, word := range []string{"carry", "tasks", "spreadsheet", "budget"} {
+		rows := seen[word]
+		if rows == nil {
+			rows = paletteRows(t, tm, word)
+		}
+		expectAbsent(t, word, rows, "Compare with Previous Version")
+	}
+	expectAbsent(t, "export", seen["export"], "Deck:")
+	for _, word := range []string{"git", "commit", "branch", "push"} {
+		for _, row := range paletteRows(t, tm, word) {
+			if strings.HasPrefix(row, "Git: ") && row != "Git: Set Up Vault Backup…" {
+				t.Errorf("%q lists a Git tool outside a repository: %q", word, row)
+			}
+		}
+	}
+	expectAbsent(t, "symbol", paletteRows(t, tm, "symbol"), "Symbol in Project")
+	expectAbsent(t, "language server", paletteRows(t, tm, "language server"), "Restart Language Server")
+	if strings.Contains(statusLine(tm.Screen()), "LF") || strings.Contains(statusLine(tm.Screen()), "Spaces:") {
+		t.Errorf("a note shows LF and indentation in the status bar: %q", statusLine(tm.Screen()))
+	}
+	goMenuHasCodeNavigation(t, tm, false)
+	editAndCompare(t, tm, "Edit: Compare with Saved Version", "Edit: Compare with Previous Version…", "Edit: Compare with Another Note…")
+}
+
+func goMenuHasCodeNavigation(t *testing.T, tm *rig.Term, want bool) {
+	t.Helper()
+	harness.ClickMenu(t, tm, "Go")
+	menu := tm.WaitFor("Go to Line")
+	if menu.Contains("Code Navigation") != want {
+		t.Errorf("Go menu shows Code Navigation: %v, want %v:\n%s", !want, want, menu.Text())
+	}
+	tm.Press("esc")
+	tm.WaitGone("Go to Line")
+}
+
+func editAndCompare(t *testing.T, tm *rig.Term, want ...string) {
+	t.Helper()
+	tm.Press("ctrl+end")
+	tm.Type(" More.")
+	tm.WaitFor("More.")
+	expectOrder(t, "compare", paletteRows(t, tm, "compare"), want...)
+	expectOrder(t, "changes", paletteRows(t, tm, "changes"), want[:2]...)
+}
+
+func TestUJPaletteIntentsInACodeRepository(t *testing.T) {
+	t.Parallel()
+	s := newRepo(t, map[string]string{
+		"go.mod":    "module example.com/tool\n\ngo 1.22\n",
+		"main.go":   "package main\n\nfunc main() {}\n",
+		"README.md": "# Tool\n\nHow to use it.\n",
+	})
+	tm := s.open("README.md", harness.Launch{})
+	tm.WaitFor("How to use it.")
+	checkIntents(t, tm, everydayIntents)
+	goMenuHasCodeNavigation(t, tm, true)
+	editAndCompare(t, tm, "Edit: Compare with Saved Version", "Edit: Compare with Previous Version…", "Edit: Compare with Another Note…", "Git: Compare with Branch…")
+	if rows := paletteRows(t, tm, "commit"); !slices.Contains(rows, "Git: Commit…") {
+		t.Errorf("a code repository keeps the Git commands: %q", rows)
+	}
+}
+
+var backupCommands = []string{"Git: Back Up Now", "Git: Copy Backup to Another Place…", "Git: Turn Off Vault Backup"}
+
+func TestUJBackedUpFolderShowsOnlyBackup(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	s.git("init", "-q")
+	s.write("memo.md", "# Memo\n\nHello there.\n")
+	s.git("add", "-A")
+	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start vault backup")
+	s.write("memo.md", "# Memo\n\nHello there, changed.\n")
+	config := gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n" + backedUp(s.dir)
+	tm := s.open("memo.md", harness.Launch{Config: config})
+	tm.WaitFor("Hello there, changed.")
+	waitStatus(tm, "last backup")
+	sc := tm.Screen()
+	if line := statusLine(sc); strings.Contains(line, "main") {
+		t.Errorf("a backed-up notes folder shows the branch: %q", line)
+	}
+	if strings.Contains(sc.Text(), "memo.md M") || strings.Contains(sc.Text(), "memo.md  M") {
+		t.Errorf("a backed-up notes folder shows git badges in the file tree:\n%s", sc.Text())
+	}
+	if strings.Contains(sc.Line(2), "⎇") {
+		t.Errorf("a backed-up notes folder has a Source Control panel: %q", sc.Line(2))
+	}
+	expectOrder(t, "backup", paletteRows(t, tm, "backup"), "Git: Back Up Now")
+	for _, word := range []string{"commit", "branch", "push", "stage"} {
+		for _, row := range paletteRows(t, tm, word) {
+			if strings.HasPrefix(row, "Git: ") && !slices.Contains(backupCommands, row) {
+				t.Errorf("%q lists a Git tool in a backed-up notes folder: %q", word, row)
+			}
+		}
+	}
+	harness.ClickMenu(t, tm, "Git")
+	menu := tm.WaitFor("Back Up Now")
+	for _, want := range []string{"Compare with Previous Version…", "Turn Off Vault Backup", "Copy Backup to Another Place…"} {
+		if !menu.Contains(want) {
+			t.Errorf("the Git menu lacks %q:\n%s", want, menu.Text())
+		}
+	}
+	for _, gone := range []string{"Switch Branch…", "Stage All Changes", "Commit…"} {
+		if menu.Contains(gone) {
+			t.Errorf("the Git menu still has %q in a backed-up notes folder:\n%s", gone, menu.Text())
+		}
+	}
+}
+
+func TestUJShowGitToolsBringsBackTheGitClient(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	s.git("init", "-q")
+	s.write("memo.md", "# Memo\n")
+	s.git("add", "-A")
+	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start vault backup")
+	config := gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\nshow_git_tools = true\n" + backedUp(s.dir)
+	tm := s.open("memo.md", harness.Launch{Config: config})
+	waitStatus(tm, "main")
+	harness.ClickMenu(t, tm, "Git")
+	menu := tm.WaitFor("Commit…")
+	if !menu.Contains("Switch Branch…") || !menu.Contains("Stage All Changes") {
+		t.Errorf("Show Git tools keeps the Git menu whole:\n%s", menu.Text())
+	}
+}

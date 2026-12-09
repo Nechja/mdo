@@ -53,7 +53,7 @@ func TestUJExportHTMLDefaultsToLightPaperInTheExportsFolder(t *testing.T) {
 	tm.WaitFor("Open or Copy Path")
 	page := exportRead(t, tm, "exports/Note.html")
 	exportExpect(t, page, "color-scheme:light", "--bg:#ffffff;", `<a class="wikilink" href="Roadmap.html">the plan</a>`)
-	runFromPalette(tm, "Run Notification Action")
+	runFromPalette(tm, "Run Last Notification Action")
 	tm.WaitFor("Exported Note.html")
 	tm.Type("copy")
 	tm.WaitFor("Copy Path")

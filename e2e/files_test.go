@@ -156,23 +156,23 @@ func TestFileSaveKeepsMissingFinalNewline(t *testing.T) {
 
 func TestFileLineEndingSegmentTogglesAndSaves(t *testing.T) {
 	t.Parallel()
-	dir := vaultWith(t, map[string]string{"a.md": "one\ntwo\n"})
-	tm := start(t, launch{dir: dir, args: []string{"a.md"}})
+	dir := vaultWith(t, map[string]string{"a.sh": "one\ntwo\n"})
+	tm := start(t, launch{dir: dir, args: []string{"a.sh"}})
 	row := statusRow(tm)
 	rowContains(tm, row, " LF ")
 	rowLacks(tm, row, "CRLF")
 	clickOnRow(t, tm, row, "LF")
 	rowContains(tm, row, "CRLF")
-	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
+	rowContains(tm, tabRow, "a.sh "+dirtyGlyph)
 	tm.Press("ctrl+s")
-	tm.ExpectText("Saved a.md")
-	expectFile(t, filepath.Join(dir, "a.md"), "one\r\ntwo\r\n")
+	tm.ExpectText("Saved a.sh")
+	expectFile(t, filepath.Join(dir, "a.sh"), "one\r\ntwo\r\n")
 	clickOnRow(t, tm, row, "CRLF")
 	rowLacks(tm, row, "CRLF")
-	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
+	rowContains(tm, tabRow, "a.sh "+dirtyGlyph)
 	tm.Press("ctrl+s")
-	rowContains(tm, tabRow, "a.md "+closeGlyph)
-	expectFile(t, filepath.Join(dir, "a.md"), "one\ntwo\n")
+	rowContains(tm, tabRow, "a.sh "+closeGlyph)
+	expectFile(t, filepath.Join(dir, "a.sh"), "one\ntwo\n")
 	quit(t, tm)
 }
 
@@ -468,7 +468,7 @@ func externalConflict(t *testing.T) (*rig.Term, string) {
 	writeFile(t, filepath.Join(dir, "a.md"), "theirs\n")
 	tm.WaitFor("File changed on disk", slowWait)
 	tm.ExpectText("Reload from disk")
-	tm.ExpectText("Keep my version")
+	tm.ExpectText("Keep This Version")
 	return tm, filepath.Join(dir, "a.md")
 }
 

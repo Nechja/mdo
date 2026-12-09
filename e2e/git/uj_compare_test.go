@@ -25,13 +25,13 @@ func TestUJCompareWithPreviousVersionRestoresAnUndoableBackup(t *testing.T) {
 
 	runPalette(tm, "Compare with Previous Version")
 	sc := tm.WaitFor("Compare letter.md with")
-	for _, want := range []string{"Initial notes", "Backed up"} {
+	for _, want := range []string{"Initial notes", "backed up"} {
 		if !sc.Contains(want) {
 			t.Fatalf("version picker lacks %q:\n%s", want, sc.Text())
 		}
 	}
 	tm.Type("Initial")
-	tm.WaitForFunc("one version left", func(sc *rig.Screen) bool { return !sc.Contains("Backed up") })
+	tm.WaitForFunc("one version left", func(sc *rig.Screen) bool { return !sc.Contains("backed up") })
 	tm.Press("enter")
 	sc = tm.WaitFor("→ Now")
 	if !sc.Contains("lovely") || !sc.Contains("beautiful") || !sc.Contains("r restore") {

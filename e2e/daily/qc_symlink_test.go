@@ -22,7 +22,7 @@ func TestADailyFolderThatLinksOutOfTheVaultIsRefused(t *testing.T) {
 	tm := start(t, harness.Launch{Dir: dir, Args: []string{"Home.md"}, Config: "[plugins.daily]\nfolder = \"journal\"\n"})
 	tm.WaitFor("# Home")
 	palette(tm, "Open Today's Note")
-	tm.WaitFor("outside the vault")
+	tm.WaitFor("outside the notes folder")
 	entries, err := os.ReadDir(outside)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("a daily note was written outside the vault: %v %v", entries, err)

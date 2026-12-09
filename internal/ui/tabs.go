@@ -193,6 +193,7 @@ func (m *Model) activateTab(i int) {
 	}
 	m.active = i
 	m.activated = m.tabs[i]
+	m.toasts.DismissAwayFrom(m.activated, m.now())
 	m.noteTabUsed(m.tabs[i])
 	m.setFocus(focusTarget{})
 	m.hideCompletion(true)

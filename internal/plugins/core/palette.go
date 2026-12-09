@@ -39,7 +39,13 @@ func commandLabel(c plugin.Command) string {
 	return c.Category + ": " + c.Title
 }
 
-func (p *Plugin) paletteItems() []plugin.PickItem {
+type paletteEntry struct {
+	command plugin.Command
+	hint    string
+	section string
+}
+
+func (p *Plugin) paletteEntries() []paletteEntry {
 	byID := map[string]plugin.Command{}
 	var ordered []plugin.Command
 	for _, c := range p.h.Commands() {
@@ -49,41 +55,83 @@ func (p *Plugin) paletteItems() []plugin.PickItem {
 		byID[c.ID] = c
 		ordered = append(ordered, c)
 	}
-	var items []plugin.PickItem
+	var entries []paletteEntry
 	used := map[string]bool{}
 	for _, id := range p.recent {
 		if c, ok := byID[id]; ok {
 			used[id] = true
-			items = append(items, paletteItem(c, p.h.CommandKeys(id), "Recently used"))
+			entries = append(entries, paletteEntry{c, p.h.CommandKeys(id), "Recently used"})
 		}
 	}
 	slices.SortStableFunc(ordered, func(a, b plugin.Command) int { return strings.Compare(commandLabel(a), commandLabel(b)) })
 	for _, c := range ordered {
 		if !used[c.ID] {
-			items = append(items, paletteItem(c, p.h.CommandKeys(c.ID), "Commands"))
+			entries = append(entries, paletteEntry{c, p.h.CommandKeys(c.ID), "Commands"})
 		}
+	}
+	return entries
+}
+
+func paletteItems(entries []paletteEntry, query string) []plugin.PickItem {
+	terms := strings.Fields(strings.ToLower(query))
+	titles := make([]string, len(entries))
+	for i, e := range entries {
+		titles[i] = e.command.Title
+	}
+	intents := intendedCommands(query, titles)
+	items := make([]plugin.PickItem, 0, len(entries))
+	for _, e := range entries {
+		if intents != nil && unsuited(e.command) {
+			continue
+		}
+		items = append(items, paletteItem(e.command, e.hint, e.section, terms, intents))
 	}
 	return items
 }
 
+func unsuited(c plugin.Command) bool { return c.Preferred != nil && !c.Preferred() }
+
 const viewCommandBoost = 16
 
-func paletteItem(c plugin.Command, hint, section string) plugin.PickItem {
+func paletteItem(c plugin.Command, hint, section string, terms []string, intents []string) plugin.PickItem {
 	item := plugin.PickItem{Label: commandLabel(c), Hint: hint, Section: section, Data: c.ID}
-	if len(c.Keywords) > 0 {
-		item.FilterText = item.Label + " " + strings.Join(c.Keywords, " ")
+	var matched []string
+	for _, keyword := range c.Keywords {
+		if startsAWord(keyword, terms) {
+			matched = append(matched, keyword)
+		}
+	}
+	if rank := slices.Index(intents, c.ID); rank >= 0 {
+		matched = append(matched, terms...)
+		item.Boost += intentBonus - rank*intentStep
+	}
+	if len(matched) > 0 {
+		item.FilterText = item.Label + " " + strings.Join(matched, " ")
 	}
 	if c.Scope == plugin.ScopeView || c.Preferred != nil && c.Preferred() {
-		item.Boost = viewCommandBoost
+		item.Boost += viewCommandBoost
 	}
 	return item
 }
 
+func startsAWord(phrase string, terms []string) bool {
+	for _, word := range strings.Fields(strings.ToLower(phrase)) {
+		for _, term := range terms {
+			if len(term) > 1 && strings.HasPrefix(word, term) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (p *Plugin) commandPalette() {
+	entries := p.paletteEntries()
 	p.h.Pick(plugin.PickOptions{
 		Title:       "Command Palette",
 		Placeholder: "Type a command",
-		Items:       p.paletteItems(),
+		Items:       paletteItems(entries, ""),
+		OnQuery:     func(query string, picker plugin.Picker) { picker.SetItems(paletteItems(entries, query)) },
 		EmptyText:   "No matching commands",
 		OnAccept: func(item plugin.PickItem) {
 			id := item.Data.(string)

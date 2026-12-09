@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	ErrOutside    = errors.New("outside the vault")
+	ErrOutside    = errors.New("outside the notes folder")
 	ErrSymlink    = errors.New("a symbolic link")
 	ErrNotPicture = errors.New("not a picture")
 	ErrTooLarge   = errors.New("too large")

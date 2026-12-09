@@ -151,7 +151,7 @@ func TestUJAFileThatIsOnlyATableHintsAtTheSheetOnOpen(t *testing.T) {
 func TestUJNewSpreadsheetOffersABlankSheetAndStarters(t *testing.T) {
 	t.Parallel()
 	tm := start(t, setup{config: autosaveOff})
-	tm.WaitFor("Spreadsheets in markdown tables")
+	tm.WaitFor("Spreadsheets with formulas")
 	harness.RunPalette(tm, "new spreadsheet", "New Spreadsheet…")
 	tm.WaitFor("What kind of sheet?")
 	for _, name := range []string{"Blank", "Budget", "Gradebook", "Inventory"} {
@@ -166,7 +166,7 @@ func TestUJNewSpreadsheetOffersABlankSheetAndStarters(t *testing.T) {
 	quitDiscarding(t, tm)
 
 	tm = start(t, setup{config: autosaveOff})
-	tm.WaitFor("Spreadsheets in markdown tables")
+	tm.WaitFor("Spreadsheets with formulas")
 	harness.RunPalette(tm, "new spreadsheet", "New Spreadsheet…")
 	tm.WaitFor("What kind of sheet?")
 	tm.Type("gradebook")

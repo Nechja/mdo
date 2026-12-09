@@ -438,12 +438,12 @@ func TestSlidesPanelSmallLightAndASCII(t *testing.T) {
 func TestNewPresentationFromPaletteMenuAndWelcome(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{files: map[string]string{"other.md": "x\n"}, open: "-"})
-	s := tm.WaitFor("Slides separated by --- lines")
+	s := tm.WaitFor("Slide shows you can present")
 	tm.SnapshotPNG("welcome")
 	if !s.Contains("Deck") {
 		t.Fatalf("Deck is not in the welcome app list:\n%s", s.Text())
 	}
-	tm.ClickText("Slides separated by --- lines")
+	tm.ClickText("Slide shows you can present")
 	s = tm.WaitFor("# Presentation title")
 	if !s.Contains("Slide 1/3") || !s.Contains("Untitled-1") {
 		t.Fatalf("starter deck:\n%s", s.Text())

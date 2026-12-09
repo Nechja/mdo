@@ -56,7 +56,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddSettingsListener(func(settings.Settings) { p.optionsChanged() })
 	p.registerInline()
 	h.AddView(plugin.ViewSpec{
-		ID: viewID, Name: "Mathlines", Description: "Spreadsheets in markdown tables", Icon: icons.Sheet,
+		ID: viewID, Name: "Mathlines", Description: "Spreadsheets with formulas", Icon: icons.Sheet,
 		NewCommand: commandNewDocument,
 		Available:  p.viewAvailable,
 		Open:       p.openGrid,

@@ -49,6 +49,7 @@ var (
 func start(t testing.TB, l harness.Launch) *rig.Term {
 	t.Helper()
 	l.Cmd = pixelsBinary
+	l.Config = withSourceShown(l.Config, "pixels")
 	return harness.Start(t, l)
 }
 
@@ -260,4 +261,15 @@ func unhover(tm *rig.Term, g geometry) {
 	tm.WaitFor("X 0, Y 0")
 	park(tm, g)
 	tm.WaitGone("X 0, Y 0")
+}
+
+func withSourceShown(config, plugin string) string {
+	table := "[plugins." + plugin + "]\n"
+	switch {
+	case strings.Contains(config, "fold_source"):
+		return config
+	case strings.Contains(config, table):
+		return strings.Replace(config, table, table+"fold_source = false\n", 1)
+	}
+	return config + "\n" + table + "fold_source = false\n"
 }

@@ -1,0 +1,121 @@
+package daily
+
+import (
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+
+	"mdoffice/internal/core/dailyguess"
+	"mdoffice/internal/core/settings"
+	"mdoffice/internal/plugin"
+)
+
+const (
+	offersFile    = "daily-offers"
+	offerExisting = "existing"
+	offerObsidian = "obsidian"
+)
+
+func (p *Plugin) offersPath() string {
+	if dir := p.h.StateDir(); dir != "" {
+		return path.Join(dir, offersFile)
+	}
+	return ""
+}
+
+func (p *Plugin) offerKey(kind string) string { return kind + " " + p.h.VaultRoot() }
+
+func (p *Plugin) offeredHere(kind string) bool {
+	file := p.offersPath()
+	if file == "" {
+		return false
+	}
+	data, err := p.h.FS().ReadFile(file)
+	return err == nil && slices.Contains(strings.Split(string(data), "\n"), p.offerKey(kind))
+}
+
+func (p *Plugin) markOffered(kind string) {
+	file := p.offersPath()
+	if file == "" || p.offeredHere(kind) {
+		return
+	}
+	data, _ := p.h.FS().ReadFile(file)
+	fsys := p.h.FS()
+	if err := fsys.MkdirAll(path.Dir(file)); err == nil {
+		if err := fsys.WriteFile(file, append(data, []byte(p.offerKey(kind)+"\n")...)); err != nil {
+			p.h.Logf("daily: %v", err)
+		}
+	}
+}
+
+func (p *Plugin) existingNotes() (dailyguess.Guess, bool) {
+	if days, _ := p.notes(); len(days) > 0 {
+		return dailyguess.Guess{}, false
+	}
+	var files []string
+	for _, file := range p.h.Files() {
+		if rel := p.h.RelPath(file); !strings.HasPrefix(rel, "/") {
+			files = append(files, rel)
+		}
+	}
+	g, ok := dailyguess.Find(files)
+	if !ok || g.Folder == p.folder() && dailyLayout(g.Format, "") == p.format() {
+		return g, false
+	}
+	return g, true
+}
+
+func (p *Plugin) openTodayOrOffer() {
+	if p.offeredHere(offerExisting) {
+		p.openToday()
+		return
+	}
+	g, found := p.existingNotes()
+	if !found {
+		p.openToday()
+		return
+	}
+	use, keep := "Use "+folderName(g.Folder), "Keep "+folderName(p.folder())
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Daily Notes",
+		Message: fmt.Sprintf("%s (%d notes, %s)?\nThis folder already has daily notes there; mdo can keep using them.", use, g.Count, g.Format),
+		Buttons: []plugin.Button{{Label: use, Default: true}, {Label: keep}},
+		OnChoice: func(index int) {
+			if index >= 0 {
+				p.markOffered(offerExisting)
+			}
+			switch index {
+			case 0:
+				p.useForThisFolder(map[string]string{optionFolder: g.Folder, optionFormat: g.Format})
+				p.openToday()
+			case 1:
+				p.openToday()
+			}
+		},
+	})
+}
+
+func folderName(folder string) string {
+	if folder == "" {
+		return "the top folder"
+	}
+	return folder + "/"
+}
+
+func (p *Plugin) ensureFolderFile() {
+	file := path.Join(p.h.VaultRoot(), settings.FolderFile)
+	if _, err := p.h.FS().Stat(file); err == nil {
+		return
+	}
+	p.fail("Could not write "+settings.FolderFile, p.h.FS().WriteFile(file, []byte(settings.Folder{}.TOML())))
+}
+
+func (p *Plugin) useForThisFolder(options map[string]string) {
+	p.ensureFolderFile()
+	for _, key := range []string{optionFolder, optionFormat, optionTemplate} {
+		if v, ok := options[key]; ok {
+			p.fail("Settings", p.h.SetOption(key, v))
+		}
+	}
+}

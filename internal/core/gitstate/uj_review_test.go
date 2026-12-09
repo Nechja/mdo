@@ -7,7 +7,7 @@ import (
 
 func TestUJParseNameStatusKeepsRenames(t *testing.T) {
 	got := ParseNameStatus([]byte("M\x00a.go\x00R087\x00old.go\x00new.go\x00A\x00b.md\x00D\x00gone.txt\x00"))
-	want := []ChangedFile{{'M', "a.go", ""}, {'R', "new.go", "old.go"}, {'A', "b.md", ""}, {'D', "gone.txt", ""}}
+	want := []ChangedFile{{Status: 'M', Path: "a.go"}, {Status: 'R', Path: "new.go", Orig: "old.go", Similarity: 87}, {Status: 'A', Path: "b.md"}, {Status: 'D', Path: "gone.txt"}}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
 	}

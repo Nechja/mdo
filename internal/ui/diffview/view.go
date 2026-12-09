@@ -1,6 +1,7 @@
 package diffview
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -32,6 +33,10 @@ type Options struct {
 	After       string
 	Start       int
 	Actions     []Action
+	Path        string
+	OnCopy      func(ref string)
+	Empty       string
+	Detail      string
 }
 
 type Action struct {
@@ -441,12 +446,18 @@ func (v *View) HandleKey(e plugin.KeyEvent) bool {
 		v.toggleSpace()
 	case "]", "[":
 		return v.stepFile(e)
-	case "g":
+	case "g", "f12":
 		if v.o.OnOpenLine == nil || v.m == nil {
 			return false
 		}
 		v.rebuild()
 		v.o.OnOpenLine(v.currentLine())
+	case "y":
+		if v.o.OnCopy == nil || v.o.Path == "" || v.m == nil {
+			return false
+		}
+		v.rebuild()
+		v.o.OnCopy(v.o.Path + ":" + strconv.Itoa(v.currentLine()+1))
 	case "enter":
 		v.expandNearest()
 	default:
@@ -527,7 +538,7 @@ func (v *View) Draw(c draw.Canvas, focused bool) {
 		body.TextCentered(draw.Rect{W: w, H: v.height}, "Binary file "+c.Icon(icons.Dash)+" no text diff", pal.sign)
 		return
 	case v.m == nil || !v.o.Plain && len(v.m.hunks) == 0:
-		body.TextCentered(draw.Rect{W: w, H: v.height}, "No changes", pal.sign)
+		body.TextCentered(draw.Rect{W: w, H: v.height}, capitalize(v.emptyText()), pal.sign)
 		return
 	}
 	bar := draw.Scrollbar{Total: len(v.rows), Visible: v.height, Offset: v.top, WheelStep: wheelStep}
@@ -555,82 +566,85 @@ type hint struct {
 	rank int
 }
 
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return strconv.Itoa(n) + " " + word + "s"
+func (v *View) diffing() bool { return !v.o.Plain && !v.o.Binary && v.m != nil }
+
+func (v *View) onlySpaceHidden() bool {
+	return v.diffing() && v.o.IgnoreSpace && v.ChangeCount() == 0 && !slices.Equal(v.o.Old, v.o.New)
 }
 
-func (v *View) proseHints() []hint {
-	var out []hint
-	switch n := v.ChangeCount(); {
-	case n == 0:
-		out = append(out, hint{"no changes", 0})
-	case v.moved:
-		out = append(out, hint{"change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n), 0}, hint{"n/p next/prev", 2})
-	default:
-		out = append(out, hint{plural(n, "change"), 0}, hint{"n/p next/prev", 2})
+func (v *View) emptyText() string {
+	switch {
+	case v.onlySpaceHidden():
+		return onlySpaceText
+	case v.o.Empty != "":
+		return v.o.Empty
 	}
-	for _, a := range v.o.Actions {
-		if a.Label != "" {
-			out = append(out, hint{a.Key + " " + a.Label, 4})
-		}
-	}
-	mode := "side by side"
-	if v.sideActive() {
-		mode = "inline"
-	}
-	out = append(out, hint{"t " + mode, 3})
-	return append(out, hint{"Esc close", 1})
+	return "no changes"
 }
+
+const onlySpaceText = "no changes except whitespace · w shows them"
 
 func (v *View) hints() []hint {
 	if v.notice != "" {
 		return []hint{{v.stepHint(), 0}, {"Esc close", 1}}
 	}
-	if v.o.Prose {
-		return v.proseHints()
-	}
 	var out []hint
-	if n := v.ChangeCount(); n > 0 {
+	spaceOnly := false
+	switch n := v.ChangeCount(); {
+	case n > 0:
 		status := "change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n)
-		if v.SpaceOnly(max(v.change, 0)) {
+		if spaceOnly = v.SpaceOnly(max(v.change, 0)); spaceOnly {
 			status += " (whitespace only)"
 		}
 		out = append(out, hint{status, 0}, hint{"n/p next/prev", 2})
-	} else if !v.o.Plain && !v.o.Binary {
-		out = append(out, hint{"no changes", 0})
+	case v.diffing():
+		out = append(out, hint{v.emptyText(), 0})
+	}
+	if v.o.Detail != "" {
+		out = append(out, hint{v.o.Detail, 2})
 	}
 	if v.o.OnStep != nil {
 		out = append(out, hint{v.stepHint(), 3})
 	}
-	if !v.o.Plain && !v.o.Binary {
-		space := "w ignore whitespace"
-		if v.o.IgnoreSpace {
-			space = "w show whitespace"
-		}
-		out = append(out, hint{space, 7})
-	}
-	if v.o.OnOpenLine != nil {
-		out = append(out, hint{"g go to line", 6})
-	}
-	if !v.o.Plain && !v.o.Binary {
-		mode := "side-by-side"
+	if v.diffing() {
+		mode := "side by side"
 		if v.sideActive() {
 			mode = "inline"
 		}
-		out = append(out, hint{"t " + mode, 5})
+		out = append(out, hint{"t " + mode, 4})
 	}
-	if v.o.OnOpenTab != nil {
-		out = append(out, hint{"o open as tab", 4})
+	if v.o.OnOpenLine != nil {
+		out = append(out, hint{"g go to line", 4})
 	}
 	for _, a := range v.o.Actions {
 		if a.Label != "" {
-			out = append(out, hint{a.Key + " " + a.Label, 4})
+			out = append(out, hint{a.Key + " " + a.Label, 3})
+		}
+	}
+	if v.o.OnOpenTab != nil {
+		out = append(out, hint{"o open as tab", 6})
+	}
+	if v.o.OnCopy != nil && v.o.Path != "" {
+		out = append(out, hint{"y copy location", 7})
+	}
+	if v.diffing() && !v.onlySpaceHidden() {
+		switch {
+		case spaceOnly:
+			out = append(out, hint{"w ignore whitespace", 1})
+		case v.o.IgnoreSpace:
+			out = append(out, hint{"w show whitespace", 7})
+		case !v.o.Prose:
+			out = append(out, hint{"w ignore whitespace", 7})
 		}
 	}
 	return append(out, hint{"Esc close", 1})
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func (v *View) stepHint() string {
@@ -674,24 +688,37 @@ func fitHints(hints []hint, budget int, sep string) string {
 	return text
 }
 
+const (
+	hintSep       = " · "
+	titleFloor    = 24
+	titleMinRoom  = 8
+	headerPadding = 4
+)
+
 func (v *View) drawHeader(c draw.Canvas, pal palette) {
 	w := c.Width()
-	bg := c.Style(theme.Dialog)
-	c.Clear(bg)
-	name, sep := v.o.Title, "  "
-	if v.o.Prose {
-		sep = " · "
-	}
+	c.Clear(c.Style(theme.Dialog))
+	labels := ""
 	if v.o.Before != "" || v.o.After != "" {
-		name += " · " + v.o.Before + " → " + v.o.After
+		labels = hintSep + v.o.Before + " → " + v.o.After
 	}
-	title := min(draw.TextWidth(name), max(w/3, 20))
-	right := fitHints(v.hints(), w-title-4, sep)
-	rw := draw.TextWidth(right)
-	c.TextTruncated(1, 0, max(0, w-rw-3), name, pal.header)
+	floor := min(draw.TextWidth(v.o.Title+labels), max(titleFloor, draw.TextWidth(labels)+titleMinRoom))
+	right := fitHints(v.hints(), w-floor-headerPadding, hintSep)
+	room := max(0, w-draw.TextWidth(right)-headerPadding)
+	c.TextTruncated(1, 0, room, fitTitle(v.o.Title, labels, room), pal.header)
 	if right != "" {
 		c.TextRight(w-1, 0, right, pal.headerMuted)
 	}
+}
+
+func fitTitle(title, labels string, room int) string {
+	if draw.TextWidth(title+labels) <= room {
+		return title + labels
+	}
+	if keep := room - draw.TextWidth(labels); keep >= titleMinRoom {
+		return TruncateLeft(title, keep) + labels
+	}
+	return TruncateLeft(title, room)
 }
 
 func (v *View) rowStyle(k kind, pal palette) (line, word draw.Style, sign string) {

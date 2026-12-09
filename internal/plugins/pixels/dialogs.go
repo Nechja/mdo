@@ -464,7 +464,7 @@ func (v *canvasView) resolvePath(value string) string {
 func (v *canvasView) promptImport() {
 	fs := v.p.h.FS()
 	v.p.h.Prompt(plugin.PromptOptions{
-		Title: "Import PNG", Label: "Path of a PNG, relative to the vault. It replaces this drawing.", Placeholder: "assets/sprite.png",
+		Title: "Import PNG", Label: "Path of a PNG, relative to the notes folder. It replaces this drawing.", Placeholder: "assets/sprite.png",
 		Complete: v.pngFiles,
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {

@@ -399,7 +399,7 @@ func (b *browser) export() {
 
 func (b *browser) importTheme() {
 	b.s.h.Prompt(plugin.PromptOptions{
-		Title: "Import Theme", Label: "Path of a theme .toml file (relative paths start at the vault).", Placeholder: "~/Downloads/my-flag.toml",
+		Title: "Import Theme", Label: "Path of a theme .toml file (relative paths start at the notes folder).", Placeholder: "~/Downloads/my-flag.toml",
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {
 				return "Enter the path of a .toml file"

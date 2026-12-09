@@ -43,7 +43,7 @@ func (p *Plugin) registerGraph() {
 func (p *Plugin) showGraph() {
 	d, ok := p.activeNote()
 	if !ok {
-		p.h.Toast(plugin.ToastInfo, "This file is not part of the vault")
+		p.h.Toast(plugin.ToastInfo, "This file is not in the notes folder")
 		return
 	}
 	model := buildGraph(p.h.Vault(), d.Path(), 1)

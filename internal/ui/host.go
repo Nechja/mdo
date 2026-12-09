@@ -16,6 +16,7 @@ import (
 	"mdoffice/internal/ports"
 	"mdoffice/internal/ui/draw"
 	"mdoffice/internal/ui/keys"
+	"mdoffice/internal/ui/widget"
 )
 
 type host struct {
@@ -453,16 +454,20 @@ func (h *host) Toast(level plugin.ToastLevel, text string) {
 	if level == plugin.ToastError && h.m.refusalPending() {
 		return
 	}
-	h.m.toast(level, text)
+	h.m.toastFrom(widget.ToastOrigin{Source: h.Owner}, level, text)
+}
+
+func (h *host) ToastHere(level plugin.ToastLevel, text string) {
+	h.m.toastFrom(widget.ToastOrigin{Source: h.Owner, Place: h.m.activated}, level, text)
 }
 
 func (h *host) ToastWithAction(level plugin.ToastLevel, text string, action plugin.ToastAction) {
 	if action.Label == "" || action.Run == nil {
-		h.m.toast(level, text)
+		h.Toast(level, text)
 		return
 	}
 	owner, run := h.Owner, action.Run
-	h.m.toastWithAction(level, text, action.Label, func() { h.m.registry.Guard(owner, run) })
+	h.m.toastWithActionFrom(owner, level, text, action.Label, func() { h.m.registry.Guard(owner, run) })
 }
 
 func (h *host) Busy(label string) (done func()) { return h.m.startBusy(h.Owner, label) }
@@ -593,6 +598,9 @@ func (h *host) CreateFolder(path string) error {
 
 func (h *host) RenamePath(oldPath, newPath string) (int, error) {
 	result, err := h.m.workspace.Rename(h.m.absPath(oldPath), h.m.absPath(newPath))
+	if err == nil {
+		h.m.followRenamedFolder(h.m.absPath(oldPath), h.m.absPath(newPath))
+	}
 	h.m.registry.NotifyVault()
 	return result.UpdatedLinks, err
 }

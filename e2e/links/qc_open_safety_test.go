@@ -33,9 +33,9 @@ func TestUnusualLinkSchemesAndFilesOutsideTheVaultAskBeforeOpening(t *testing.T)
 
 	cursorOn(t, tm, "[secret]", 2)
 	tm.Press("ctrl+]")
-	tm.WaitFor("Open file outside the vault?")
+	tm.WaitFor("Open file outside the notes folder?")
 	tm.Press("esc")
-	tm.WaitGone("Open file outside the vault?")
+	tm.WaitGone("Open file outside the notes folder?")
 	if got := harness.ReadFile(t, log); got != "mailto:a@example.org\n" {
 		t.Fatalf("declining still opened something: %q", got)
 	}
@@ -70,7 +70,7 @@ func TestANewNoteThroughALinkedFolderOutsideTheVaultIsRefused(t *testing.T) {
 	tm := openNote(t, harness.Launch{Dir: dir, Config: bare(darkTheme)}, "Escape.md", "# Escape")
 	cursorOn(t, tm, "[[out/Planted]]", 4)
 	tm.Press("ctrl+]")
-	tm.WaitFor("outside the vault")
+	tm.WaitFor("outside the notes folder")
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
 		t.Fatalf("a note was created outside the vault: %v", entries)
 	}

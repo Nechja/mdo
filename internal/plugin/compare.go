@@ -9,6 +9,8 @@ type CompareRequest struct {
 	Language    string
 	Doc         Document
 	Restore     bool
+	UseLabel    string
+	KeepLabel   string
 	StartChange int
 	OnOpenLine  func(line int)
 	Actions     []CompareAction

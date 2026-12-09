@@ -118,7 +118,7 @@ func (p *Plugin) requireFile(value string) string {
 func (p *Plugin) openFilePrompt() {
 	p.h.Prompt(plugin.PromptOptions{
 		Title:       "Open File",
-		Label:       "Path, relative to the vault. Tab completes; a new name creates the file.",
+		Label:       "Path, relative to the notes folder. Tab completes; a new name creates the file.",
 		Placeholder: "notes/idea.md",
 		Validate:    p.requireFile,
 		Complete:    p.completePath,

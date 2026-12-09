@@ -31,7 +31,7 @@ func TestAFolderLinkedFromOutsideIsNotIndexedButTheUserIsTold(t *testing.T) {
 	t.Parallel()
 	dir := outsideLinkedVault(t)
 	tm := openNote(t, harness.Launch{Dir: dir, Config: bare(darkTheme)}, "Home.md", "# Home")
-	tm.WaitFor("Linked folder library is outside the vault and isn't indexed")
+	tm.WaitFor("Linked folder library is outside the notes folder and isn't indexed")
 	searchVault(tm)
 	s := tm.WaitFor("zephyr")
 	if s.Contains("Zephyrine") {

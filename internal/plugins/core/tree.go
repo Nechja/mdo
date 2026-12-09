@@ -358,7 +358,7 @@ func (t *fileTree) promptCreate(folder bool) {
 	}
 	where := t.p.h.RelPath(dir)
 	if dir == t.p.h.VaultRoot() {
-		where = "the vault root"
+		where = "the top of the notes folder"
 	}
 	t.p.h.Prompt(plugin.PromptOptions{
 		Title: title, Label: "Create in " + where, Placeholder: placeholder,
@@ -383,7 +383,7 @@ func (t *fileTree) promptCreate(folder bool) {
 	})
 }
 
-const outsideVault = "That would put it outside the vault"
+const outsideVault = "That would put it outside the notes folder"
 
 func entryKind(folder bool) string {
 	if folder {

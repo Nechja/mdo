@@ -117,9 +117,13 @@ func (p *Plugin) pickNewDocument() {
 }
 
 func (p *Plugin) newDocument(s starter) {
-	content := strings.Join(s.lines(), "\n") + "\n"
+	var heading []string
+	if s.rows != nil {
+		heading = []string{"# " + s.name, ""}
+	}
+	content := strings.Join(append(heading, s.lines()...), "\n") + "\n"
 	p.startAtHeader = true
-	p.openFresh(p.h.NewDocument(content), 0)
+	p.openFresh(p.h.NewDocument(content), len(heading))
 	p.startAtHeader = false
 }
 

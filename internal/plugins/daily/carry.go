@@ -2,16 +2,19 @@ package daily
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/plugin"
 )
 
 type taskAt struct {
 	line, col int
+	heading   string
 }
 
 type carry struct {
@@ -57,7 +60,7 @@ func (p *Plugin) carryOver() {
 		p.h.SetStatusMessage("No open tasks in " + p.h.RelPath(source))
 		return
 	}
-	if err := p.appendTasks(today, c.carriedLines()); err != nil {
+	if err := p.appendTasks(today, c); err != nil {
 		p.fail("Could not add the tasks to "+p.h.RelPath(today.Path()), err)
 		return
 	}
@@ -109,34 +112,105 @@ func (p *Plugin) read(file string) (carry, error) {
 		c.lines = strings.Split(string(data), "\n")
 	}
 	spans := markdown.NewCache(markdown.Lines(c.lines))
-	for i := range c.lines {
+	heading := ""
+	for i, line := range c.lines {
+		if info := spans.Info(i); info.Block == markdown.BlockHeading {
+			heading = ""
+			if info.Level > 1 {
+				heading = strings.TrimSpace(line)
+			}
+		}
 		for _, span := range spans.Line(i) {
-			if span.Kind == markdown.KindTaskUnchecked {
-				c.tasks = append(c.tasks, taskAt{line: i, col: span.Start})
+			if span.Kind == markdown.KindTaskUnchecked && strings.TrimSpace(line[min(len(line), span.Start+3):]) != "" {
+				c.tasks = append(c.tasks, taskAt{line: i, col: span.Start, heading: heading})
 			}
 		}
 	}
 	return c, nil
 }
 
-func (p *Plugin) appendTasks(d plugin.Document, tasks []string) error {
+func (p *Plugin) appendTasks(d plugin.Document, c carry) error {
 	b := d.Buffer()
-	last := b.LineCount() - 1
-	end := last
-	for end >= 0 && strings.TrimSpace(b.Line(end)) == "" {
-		end--
+	old := make([]string, b.LineCount())
+	for i := range old {
+		old[i] = b.Line(i)
 	}
-	lines := append(append([]string{}, tasks...), "")
+	lines := old
+	carried := c.carriedLines()
+	for start := 0; start < len(carried); {
+		end := start + 1
+		for end < len(carried) && c.tasks[end].heading == c.tasks[start].heading {
+			end++
+		}
+		lines = placeTasks(lines, c.tasks[start].heading, carried[start:end])
+		start = end
+	}
 	first := 0
-	if end >= 0 {
-		first = end
-		lines = append([]string{b.Line(end), ""}, lines...)
+	for first < len(old)-1 && first < len(lines)-1 && old[first] == lines[first] {
+		first++
 	}
-	return p.changeAndSave(d, func() error { return d.ReplaceLines(first, last, lines) })
+	return p.changeAndSave(d, func() error { return d.ReplaceLines(first, len(old)-1, lines[first:]) })
+}
+
+func placeTasks(lines []string, heading string, tasks []string) []string {
+	at := slices.IndexFunc(lines, func(line string) bool { return heading != "" && strings.TrimSpace(line) == heading })
+	if at < 0 {
+		out := slices.Clone(lines[:lastFilled(lines, 0, len(lines))+1])
+		if len(out) > 0 {
+			out = append(out, "")
+		}
+		if heading != "" {
+			out = append(out, heading, "")
+		}
+		return append(append(out, tasks...), "")
+	}
+	next := at + 1
+	for next < len(lines) && (headingLevel(lines[next]) == 0 || headingLevel(lines[next]) > headingLevel(heading)) {
+		next++
+	}
+	anchor := max(at, lastFilled(lines, at+1, next))
+	out := slices.Clone(lines[:anchor+1])
+	if anchor == at || !listItem(lines[anchor]) {
+		out = append(out, "")
+	}
+	out = append(out, tasks...)
+	if next < len(lines) {
+		out = append(append(out, ""), lines[next:]...)
+	} else {
+		out = append(out, "")
+	}
+	return out
+}
+
+func lastFilled(lines []string, from, to int) int {
+	for i := to - 1; i >= from; i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			return i
+		}
+	}
+	return -1
+}
+
+func listItem(line string) bool {
+	trimmed := strings.TrimLeft(line, " \t")
+	if strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") || strings.HasPrefix(trimmed, "+ ") {
+		return true
+	}
+	digits := len(trimmed) - len(strings.TrimLeft(trimmed, "0123456789"))
+	return digits > 0 && (strings.HasPrefix(trimmed[digits:], ". ") || strings.HasPrefix(trimmed[digits:], ") "))
+}
+
+func headingLevel(line string) int {
+	n := len(line) - len(strings.TrimLeft(line, "#"))
+	if n == 0 || n > 6 || (n < len(line) && line[n] != ' ') {
+		return 0
+	}
+	return n
 }
 
 func (p *Plugin) markMoved(c carry) error {
 	if c.doc != nil {
+		p.h.KeepVersion(c.doc.Path(), c.doc.Buffer().Bytes(), history.BeforeBulk)
 		edits := make([]buffer.Edit, len(c.tasks))
 		for i, t := range c.tasks {
 			edits[i] = buffer.Edit{Range: buffer.Range{Start: buffer.Pos{Line: t.line, Col: t.col + 1}, End: buffer.Pos{Line: t.line, Col: t.col + 2}}, Text: ">"}
@@ -151,6 +225,7 @@ func (p *Plugin) markMoved(c carry) error {
 		lines[t.line] = lines[t.line][:t.col+1] + ">" + lines[t.line][t.col+2:]
 	}
 	content := strings.Join(lines, "\n")
+	p.h.KeepVersion(c.file, []byte(strings.Join(c.lines, "\n")), history.BeforeBulk)
 	if err := p.h.FS().WriteFile(c.file, []byte(content)); err != nil {
 		return err
 	}

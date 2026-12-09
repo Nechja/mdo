@@ -36,7 +36,7 @@ func (p *Plugin) duplicate(file string) {
 	})
 	p.h.Prompt(plugin.PromptOptions{
 		Title:   "Duplicate As",
-		Label:   "Name for the copy of " + path.Base(file) + ", relative to the vault.",
+		Label:   "Name for the copy of " + path.Base(file) + ", relative to the notes folder.",
 		Initial: p.h.RelPath(suggested),
 		Validate: func(value string) string {
 			if problem := p.requireFile(value); problem != "" {

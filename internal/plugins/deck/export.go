@@ -160,7 +160,7 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 		p.exported[target] = true
 		var warnings []string
 		if n := len(notes.refused); n > 0 {
-			warnings = append(warnings, plural(n, "picture")+" left out: outside the vault or not a picture")
+			warnings = append(warnings, plural(n, "picture")+" left out: outside the notes folder or not a picture")
 		}
 		if e.offline && notes.web {
 			warnings = append(warnings, "web pictures not loaded")

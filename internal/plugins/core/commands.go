@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
@@ -17,7 +18,7 @@ const sidebarPanel = "core.files"
 
 func (p *Plugin) registerEditCommands() {
 	p.documentCommand("edit.insert-date", "Insert Date", "Insert", func(d plugin.Document) {
-		d.Buffer().InsertText(time.Now().Format(p.h.Settings().DateFormat))
+		d.Buffer().InsertText(datefmt.Format(time.Now(), p.h.Settings().DateFormat))
 	}, "alt+d")
 	p.documentCommand("edit.insert-rule", "Insert Horizontal Rule", "Insert", func(d plugin.Document) {
 		insertBlock(d, "---")
@@ -145,7 +146,7 @@ func (p *Plugin) cycleTheme(direction int) {
 	if direction < 0 {
 		undo = "view.next-theme"
 	}
-	text := "Session theme"
+	text := next.Name + " for this session only"
 	if back := p.h.CommandKeys(undo); back != "" {
 		text += " · " + back + " goes back"
 	}

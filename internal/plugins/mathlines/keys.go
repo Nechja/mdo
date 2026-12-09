@@ -51,7 +51,7 @@ func (g *gridView) navigate(key string) bool {
 		} else {
 			g.tabStart = tabStart
 			if g.cur.Col == last.Col {
-				g.hintGrowth("This is the last column", "insert-column-right", "a column")
+				g.hintLastColumn()
 			}
 			g.move(1, 0, false)
 		}
@@ -118,7 +118,14 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 	}
 	switch key {
 	case "enter":
-		g.editCurrent()
+		if g.tabStart < 0 {
+			g.editCurrent()
+			break
+		}
+		start := g.tabStart
+		g.tabStart = -1
+		g.addRowBelow(g.cur.Row)
+		g.moveTo(g.clampRef(sheet.Ref{Col: start, Row: g.cur.Row + 1}), false)
 	case "backspace":
 		g.clearSelection()
 	case "esc":
@@ -130,7 +137,7 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 		default:
 			g.p.h.CloseView(g.doc)
 			if reopen := g.p.h.CommandKeys(commandOpen); reopen != "" {
-				g.p.h.Toast(plugin.ToastInfo, "Back to editing text · "+reopen+" reopens the sheet")
+				g.p.h.ToastHere(plugin.ToastInfo, "Back to editing text · "+reopen+" reopens the sheet")
 			}
 		}
 	case "ctrl+shift+z":

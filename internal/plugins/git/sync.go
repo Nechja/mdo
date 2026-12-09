@@ -261,7 +261,7 @@ func (p *Plugin) vaultOpened(r *repoState) {
 
 func (p *Plugin) autoCommitNow() {
 	if p.vault == nil || p.vault.repo == nil {
-		p.offerSetUp("The vault folder is not a git repository.")
+		p.offerSetUp("This notes folder does not keep versions yet.")
 		return
 	}
 	p.autoCommitVault(false)
@@ -288,7 +288,7 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		switch {
 		case err == errNothing:
 			if !quiet {
-				p.h.Toast(plugin.ToastInfo, "Nothing to commit: the vault is clean.")
+				p.h.Toast(plugin.ToastInfo, "Nothing new to save: no notes changed since the last version.")
 			}
 		case err == errUnfinished:
 			p.h.Toast(plugin.ToastWarn, "Vault not committed: finish or abort the merge, rebase or cherry-pick first.")
@@ -298,7 +298,7 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 			p.fail(r, "commit", err)
 		default:
 			p.auto.last = now
-			p.h.SetStatusMessage("Vault committed")
+			p.h.SetStatusMessage("Version saved")
 			if push && r.status.Branch.Upstream != "" {
 				p.later(func() { p.pushRepo(r, true) })
 			}

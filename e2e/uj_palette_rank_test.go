@@ -8,10 +8,11 @@ import (
 func TestUJPaletteRanksExactTitlesAndCompareKeywords(t *testing.T) {
 	t.Parallel()
 	dir := vaultWith(t, map[string]string{"trip.md": "# Trip\n\nPack light.\n"})
-	tm := start(t, launch{dir: dir, args: []string{"trip.md"}, cols: 120, rows: 40})
+	tm := start(t, launch{dir: dir, args: []string{"trip.md"}, cols: 120, rows: 40, config: autosaveOff})
 	tm.WaitFor("Pack light.")
+	tm.Type("Unsaved ")
+	tm.WaitFor("Unsaved # Trip")
 	for query, want := range map[string]string{
-		"Git: Open Changes":          "Git: Open Changes ",
 		"versions":                   "Edit: Compare with Previous Version…",
 		"unsaved":                    "Edit: Compare with Saved Version",
 		"Compare with Saved Version": "Edit: Compare with Saved Version",
@@ -31,9 +32,9 @@ func TestUJPaletteRanksExactTitlesAndCompareKeywords(t *testing.T) {
 	paletteOpen(tm)
 	tm.Type("compare")
 	tm.WaitFor("⌕ compare")
-	for _, title := range []string{"Edit: Compare with Saved Version", "Edit: Compare with Previous Version…", "Edit: Compare with Another Note…", "Git: Compare with Branch…"} {
+	for _, title := range []string{"Edit: Compare with Saved Version", "Edit: Compare with Previous Version…", "Edit: Compare with Another Note…"} {
 		tm.WaitFor(title)
 	}
 	tm.Press("esc")
-	quit(t, tm)
+	quitDiscardingAll(t, tm)
 }

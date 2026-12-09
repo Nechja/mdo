@@ -100,7 +100,7 @@ func (p *Plugin) follow(d plugin.Document, tag linkTag) {
 	case tag.target.CreatePath != "":
 		p.offerCreate(tag.target.CreatePath, link.Target)
 	default:
-		p.h.Toast(plugin.ToastWarn, "“"+link.Target+"” points outside the vault")
+		p.h.Toast(plugin.ToastWarn, "“"+link.Target+"” points outside the notes folder")
 	}
 }
 
@@ -156,7 +156,7 @@ func (p *Plugin) openAsset(d plugin.Document, link mdlink.Link) {
 		return
 	}
 	if p.h.CheckDerivedWrite(file) != nil {
-		p.confirmOpen("Open file outside the vault?", "“"+link.Target+"” is outside the vault:\n"+file, file)
+		p.confirmOpen("Open file outside the notes folder?", "“"+link.Target+"” is outside the notes folder:\n"+file, file)
 		return
 	}
 	if mdlink.IsPicture(file) && p.h.CommandEnabled(viewPictureCommand) && p.h.RunCommand(viewPictureCommand) {
@@ -279,7 +279,7 @@ func (p *Plugin) templateFor(file string) string {
 
 func (p *Plugin) createNote(file string) error {
 	if !strings.HasPrefix(file, p.h.VaultRoot()+"/") {
-		return errors.New("the note would be outside the vault")
+		return errors.New("the note would be outside the notes folder")
 	}
 	if err := p.h.CheckDerivedWrite(file); err != nil {
 		return err

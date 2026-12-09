@@ -11,28 +11,31 @@ import (
 )
 
 type repoState struct {
-	p         *Plugin
-	repo      gitstate.Repo
-	opening   bool
-	failed    string
-	status    gitstate.Status
-	loaded    bool
-	loading   bool
-	stale     bool
-	gen       int
-	cancel    context.CancelFunc
-	refresh   func()
-	watcher   gitstate.Watcher
-	stamp     string
-	baseGen   int
-	badges    map[string]plugin.TreeBadge
-	badgesGen int
-	statusSeq int
-	op        string
-	opCancel  context.CancelFunc
-	output    string
-	closed    bool
-	compare   *comparison
+	p                *Plugin
+	repo             gitstate.Repo
+	opening          bool
+	failed           string
+	status           gitstate.Status
+	loaded           bool
+	loading          bool
+	stale            bool
+	gen              int
+	cancel           context.CancelFunc
+	refresh          func()
+	watcher          gitstate.Watcher
+	stamp            string
+	baseGen          int
+	badges           map[string]plugin.TreeBadge
+	badgesGen        int
+	statusSeq        int
+	op               string
+	opCancel         context.CancelFunc
+	output           string
+	closed           bool
+	compare          *comparison
+	merging          bool
+	announceResolved bool
+	history          authorship
 }
 
 const statusTimeout = 2 * time.Minute
@@ -76,6 +79,7 @@ func (r *repoState) load() {
 		}
 		r.failed = ""
 		r.status, r.loaded = s, true
+		r.p.mergeState(r, repo.MergeInProgress())
 		r.statusSeq++
 		stamp := r.indexStamp()
 		if stamp != r.stamp {

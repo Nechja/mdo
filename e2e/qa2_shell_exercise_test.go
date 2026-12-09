@@ -80,8 +80,11 @@ func TestQA2ToastsStackNewestAtTheBottomAndAClickDismissesOne(t *testing.T) {
 	tm.WaitFor("sample vault")
 	pluginRun(tm, "testplugin.toasts")
 	s := tm.WaitFor("Error toast")
+	if s.Contains("Info toast") || s.Contains("Success toast") {
+		t.Fatalf("at most two toasts show at once:\n%s", s.Text())
+	}
 	last := -1
-	for _, text := range []string{"Info toast", "Success toast", "Warning toast", "Error toast"} {
+	for _, text := range []string{"Warning toast", "Error toast"} {
 		_, y, ok := s.Find(text)
 		if !ok || y <= last {
 			t.Fatalf("toasts stack oldest at the top, newest at the bottom: %q at row %d after %d\n%s", text, y, last, s.Text())

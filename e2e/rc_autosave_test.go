@@ -119,7 +119,7 @@ func TestAutosaveFailureToastOffersSaveAsByKeyAndClick(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const action, saveAsLabel = "Save As…  Alt+Shift+A", "File name, relative to the vault"
+	const action, saveAsLabel = "Save As…  Alt+Shift+A", "File name, relative to the notes folder"
 	tm := start(t, launch{dir: dir, args: []string{"locked.md", "sealed.md", "other.md"}, config: "[autosave]\ndelay_ms = 250\n"})
 	expectActive(tm, "other.md", "other")
 	tm.Press("alt+1")
@@ -162,8 +162,8 @@ func TestAutosaveAfterKeepingMyVersionWaitsForAnExplicitSave(t *testing.T) {
 	tm.Type("mine ")
 	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
 	writeFile(t, filepath.Join(dir, "a.md"), "theirs\n")
-	tm.WaitFor("Keep my version")
-	tm.ClickText("Keep my version")
+	tm.WaitFor("Keep This Version")
+	tm.ClickText("Keep This Version")
 	tm.WaitGone("File changed on disk")
 	tm.Type("more ")
 	tm.ExpectText("mine more alpha")

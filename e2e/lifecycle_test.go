@@ -333,7 +333,7 @@ func TestLifecycleWelcomeTabKeyboardAndLogo(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Type a command")
 	tm.ClickText("Open File…")
-	tm.WaitFor("Path, relative to the vault")
+	tm.WaitFor("Path, relative to the notes folder")
 	tm.Press("esc")
 	quit2(t, tm, "d")
 }
@@ -444,7 +444,7 @@ func TestLifecycleWelcomeListsTheFourAppsAndCreatesWithKeyboardAndMouse(t *testi
 			tm.WaitFor("# Presentation title")
 			clickTitleMark(tm)
 			tm.WaitFor("Color Theme…")
-			tm.ClickText("Spreadsheets in")
+			tm.ClickText("Spreadsheets wit")
 			tm.WaitFor("What kind of sheet?")
 			tm.Press("enter")
 			tm.WaitFor("Cell A1")

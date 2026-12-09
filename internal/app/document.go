@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"io/fs"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,6 +60,9 @@ type Document struct {
 	recoveryVersion   uint64
 	autosaving        bool
 	autosaveHeld      bool
+	base              []byte
+	historyStarted    bool
+	reloadedFrom      *string
 
 	unsubscribe func()
 }
@@ -178,9 +182,42 @@ func (d *Document) load(data []byte) {
 	d.buf.Load(data)
 	d.buf.MoveTo(cursor, false)
 	d.buf.BreakUndo()
+	d.loaded(data)
+}
+
+func (d *Document) loadUndoably(data []byte) {
+	fresh := buffer.NewFromBytes(data, d.buf.Options())
+	if d.buf.HasByteOrderMark() != fresh.HasByteOrderMark() || d.buf.LineEnding() != fresh.LineEnding() || d.buf.MixedLineEndings() || fresh.MixedLineEndings() || d.buf.ReadOnly() {
+		d.load(data)
+		return
+	}
+	cursor := d.buf.Cursor()
+	d.buf.BreakUndo()
+	if d.replaceAll(fresh.Text()) != nil {
+		d.load(data)
+		return
+	}
+	d.buf.MoveTo(d.buf.Clamp(cursor), false)
+	d.buf.MarkSaved()
+	d.loaded(data)
+}
+
+func (d *Document) loaded(data []byte) {
 	d.finalNewline = endsWithNewline(data)
+	d.base = slices.Clone(data)
 	d.markInSyncWithDisk()
 }
+
+func (d *Document) TakeReloadedFrom() (string, bool) {
+	if d.reloadedFrom == nil {
+		return "", false
+	}
+	text := *d.reloadedFrom
+	d.reloadedFrom = nil
+	return text, true
+}
+
+func (d *Document) Base() string { return string(d.base) }
 
 func (d *Document) markInSyncWithDisk() {
 	d.autosaveHeld = false

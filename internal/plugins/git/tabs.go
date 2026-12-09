@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	hunkContext  = 3
 	diffTabKey   = "git-diff\x00"
 	revisionKind = "git-rev\x00"
 )
@@ -23,79 +22,9 @@ type unified struct {
 	words map[int][]gitstate.Span
 }
 
-func hunkRange(start, count int) string {
-	switch count {
-	case 0:
-		return strconv.Itoa(start) + ",0"
-	case 1:
-		return strconv.Itoa(start + 1)
-	}
-	return strconv.Itoa(start+1) + "," + strconv.Itoa(count)
-}
-
-func groupHunks(hunks []gitstate.Hunk) [][]gitstate.Hunk {
-	var out [][]gitstate.Hunk
-	for i, h := range hunks {
-		if i > 0 {
-			last := out[len(out)-1]
-			prev := last[len(last)-1]
-			if h.OldStart-(prev.OldStart+prev.OldCount) <= 2*hunkContext {
-				out[len(out)-1] = append(last, h)
-				continue
-			}
-		}
-		out = append(out, []gitstate.Hunk{h})
-	}
-	return out
-}
-
 func unifiedDiff(oldName, newName string, old, cur []string) unified {
-	u := unified{words: map[int][]gitstate.Span{}}
-	u.lines = append(u.lines, "--- a/"+oldName, "+++ b/"+newName)
-	for _, g := range groupHunks(gitstate.DiffLines(old, cur)) {
-		first, last := g[0], g[len(g)-1]
-		lead := min(first.OldStart, hunkContext)
-		oldEnd := min(last.OldStart+last.OldCount+hunkContext, len(old))
-		trail := oldEnd - (last.OldStart + last.OldCount)
-		os, ns := first.OldStart-lead, first.NewStart-lead
-		ne := last.NewStart + last.NewCount + trail
-		u.lines = append(u.lines, "@@ -"+hunkRange(os, oldEnd-os)+" +"+hunkRange(ns, ne-ns)+" @@")
-		bi := ns
-		for _, h := range g {
-			for ; bi < h.NewStart; bi++ {
-				u.lines = append(u.lines, " "+cur[bi])
-			}
-			removed := len(u.lines)
-			for i := range h.OldCount {
-				u.lines = append(u.lines, "-"+old[h.OldStart+i])
-			}
-			added := len(u.lines)
-			for i := range h.NewCount {
-				u.lines = append(u.lines, "+"+cur[h.NewStart+i])
-			}
-			for i := 0; i < min(h.OldCount, h.NewCount); i++ {
-				o, c := old[h.OldStart+i], cur[h.NewStart+i]
-				if len(o)+len(c) > 4000 {
-					continue
-				}
-				ow, cw := gitstate.WordDiff(o, c)
-				u.words[removed+i], u.words[added+i] = shift(ow), shift(cw)
-			}
-			bi = h.NewStart + h.NewCount
-		}
-		for ; bi < ne; bi++ {
-			u.lines = append(u.lines, " "+cur[bi])
-		}
-	}
-	return u
-}
-
-func shift(spans []gitstate.Span) []gitstate.Span {
-	out := make([]gitstate.Span, len(spans))
-	for i, s := range spans {
-		out[i] = gitstate.Span{Start: s.Start + 1, End: s.End + 1}
-	}
-	return out
+	lines, words := gitstate.UnifiedDiff(oldName, newName, old, cur)
+	return unified{lines: lines, words: words}
 }
 
 type diffTab struct {
@@ -227,7 +156,7 @@ func (p *Plugin) openDiffTab(req diffRequest, res diffResult) {
 	} else {
 		u = unifiedDiff(nonEmpty(req.oldPath, name), name, res.old.Lines, res.cur.Lines)
 	}
-	key := diffTabKey + repoRoot(req.repo) + "\x00" + req.title
+	key := diffTabKey + repoRoot(req.repo) + "\x00" + req.title + "\x00" + req.before + "\x00" + req.after
 	d := p.showVirtual(plugin.VirtualDocument{
 		Key: key, Name: title, Content: strings.Join(u.lines, "\n") + "\n", LanguageHint: name + ".diff",
 	}, req.refresh)

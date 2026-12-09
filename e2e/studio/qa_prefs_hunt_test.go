@@ -367,26 +367,18 @@ func TestQAPrefsKeyboardPageFindsCommandsByTheirKey(t *testing.T) {
 	tm.WaitFor(first)
 }
 
-func TestQAPrefsLetterStyleDateFormatIsExplainedWithTheLayoutToType(t *testing.T) {
+func TestQAPrefsLetterStyleDateFormatIsKeptAsTyped(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
 	prefsSearch(tm, "date_format", "Date format")
 	tm.Press("enter")
 	tm.WaitFor("Enter save")
+	tm.Press("ctrl+a")
 	tm.Type("DD/MM/YYYY")
 	tm.Press("enter")
-	s := tm.WaitFor(`"02/01/2006");`)
-	if !s.Contains("is not a Go time layout (write the reference date") {
-		t.Fatalf("the rejection is not explained:\n%s", s.Text())
-	}
-	prefsRowHas(tm, "Date format", "2006-01-02")
-	tm.Press("enter")
-	tm.WaitFor("Enter save")
-	tm.Type("02/01/2006")
-	tm.Press("enter")
-	tm.WaitGone("is not a Go time layout")
-	prefsRowHas(tm, "● Date format", "02/01/2006")
-	prefsWaitConfig(tm, `date_format = "02/01/2006"`)
+	prefsRowHas(tm, "● Date format", "DD/MM/YYYY")
+	prefsWaitConfig(tm, `date_format = "DD/MM/YYYY"`)
+	tm.ExpectNoText("Go time layout")
 }
 
 func TestQAPrefsAutosaveOnFocusChangeSavesWhenTheWindowLosesFocus(t *testing.T) {

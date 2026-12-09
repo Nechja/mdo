@@ -39,7 +39,7 @@ func TestStatusSegmentsDropWholeInPriorityOrderAsTheWindowNarrows(t *testing.T) 
 		cols int
 		want string
 	}{
-		{120, "en  LF  Spaces: 4  Grammar: off  ◐ Rainbow Dark  ↗ 1 backlink   Spelling: 1   6 words  Ln 1, Col 1"},
+		{120, "Markdown  en  Grammar: off  ◐ Rainbow Dark  ↗ 1 backlink   Spelling: 1   6 words  Ln 1, Col 1"},
 		{80, "↗ 1 backlink   Spelling: 1   6 words  Ln 1, Col 1"},
 		{60, "Spelling: 1   6 words  Ln 1, Col 1"},
 		{40, "Ln 1, Col 1"},
@@ -71,7 +71,7 @@ func TestStatusSegmentsShowFileAndDocumentState(t *testing.T) {
 	if !strings.HasPrefix(line, " notes/deep/plan.md  ") {
 		t.Fatalf("the left segment is the vault-relative path: %q", line)
 	}
-	if got, want := statusAfterFile(line, "notes/deep/plan.md"), "en  LF  Spaces: 4  Grammar: off  ◐ Rainbow Dark  ↗ 0 backlinks  Spelling: OK  5 words  Ln 1, Col 1"; got != want {
+	if got, want := statusAfterFile(line, "notes/deep/plan.md"), "Markdown  en  Grammar: off  ◐ Rainbow Dark  ↗ 0 backlinks  Spelling: OK  5 words  Ln 1, Col 1"; got != want {
 		t.Fatalf("right segments: got %q want %q", got, want)
 	}
 	cols, rows := scr.Size()
@@ -163,8 +163,8 @@ func TestStatusWordCountUpdatesAndOpensStatistics(t *testing.T) {
 
 func TestStatusIndentationSegmentOpensPickerAndPersists(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"indent.md": "line\n"})
-	tm := start(t, launch{dir: dir, args: []string{"indent.md"}})
+	dir := statusVault(t, map[string]string{"indent.sh": "line\n"})
+	tm := start(t, launch{dir: dir, args: []string{"indent.sh"}})
 	scr := chromeStatusSettled(tm, "Spaces: 4")
 	row := chromeLastRow(tm)
 	tm.Click(chromeFindOnRow(t, scr, row, "Spaces: 4")+4, row)
@@ -182,16 +182,16 @@ func TestStatusIndentationSegmentOpensPickerAndPersists(t *testing.T) {
 	tm.Press("tab")
 	tm.Type("x")
 	tm.Press("ctrl+s")
-	tm.ExpectText("Saved indent.md")
-	if got := readFile(t, filepath.Join(dir, "indent.md")); got != "\txline\n" {
+	tm.ExpectText("Saved indent.sh")
+	if got := readFile(t, filepath.Join(dir, "indent.sh")); got != "\txline\n" {
 		t.Fatalf("Tab must insert a real tab now, file is %q", got)
 	}
 	scr = chromeStatusHas(tm, "Ln 1, Col 3")
-	if scr.Cursor.X-chromeFindOnRow(t, scr, 2, "x") != 1 {
+	if scr.Cursor.X-chromeFindOnRow(t, scr, 3, "x") != 1 {
 		t.Fatalf("the cursor sits right after x")
 	}
-	x := chromeFindOnRow(t, scr, 2, "xline")
-	gutterEnd := chromeFindOnRow(t, scr, 2, "1 ") + 2
+	x := chromeFindOnRow(t, scr, 3, "xline")
+	gutterEnd := chromeFindOnRow(t, scr, 3, "1 ") + 2
 	if x-gutterEnd != 8 {
 		t.Fatalf("a tab is 8 cells wide now, x is %d cells after the gutter", x-gutterEnd)
 	}

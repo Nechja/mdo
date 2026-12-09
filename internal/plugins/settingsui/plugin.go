@@ -35,6 +35,11 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Keywords: []string{"keybindings", "rebind", "hotkeys"},
 		Run:      p.openKeyboard,
 	})
+	h.AddCommand(plugin.Command{
+		ID: folderCommand, Title: "Set Up This Folder…", Category: "File",
+		Keywords: []string{"vault", "daily notes", "templates", "folder settings", ".mdo"},
+		Run:      p.openFolder,
+	})
 	h.AddMenuItems(plugin.MenuFile, 80, plugin.CommandItem(openCommand))
 }
 

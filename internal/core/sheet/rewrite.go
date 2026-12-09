@@ -434,10 +434,38 @@ func (s *Sheet) FillFormulasFromAbove(row int) {
 
 func (s *Sheet) SortableRows() (first, last int) {
 	last = len(s.cells) - 1
-	for last > 1 && s.AggregatesRowsAbove(last) {
+	for last > 1 && s.totalRow(last) {
 		last--
 	}
 	return 1, last
+}
+
+func (s *Sheet) totalRow(row int) bool {
+	for col := 0; col < s.columns; col++ {
+		if s.summarisesRowsAbove(Ref{Col: col, Row: row}) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Sheet) summarisesRowsAbove(ref Ref) bool {
+	if !s.IsFormula(ref) {
+		return false
+	}
+	if _, failed := s.FormulaError(ref); failed {
+		return false
+	}
+	rows := map[int]struct{}{}
+	for _, precedent := range s.Precedents(ref) {
+		switch {
+		case precedent.Row >= ref.Row:
+			return false
+		case precedent.Row > 0:
+			rows[precedent.Row] = struct{}{}
+		}
+	}
+	return len(rows) >= 2
 }
 
 func (s *Sheet) SortRowRange(column int, descending bool, first, last int) error {

@@ -7,9 +7,44 @@ import (
 )
 
 type ChangedFile struct {
-	Status byte
-	Path   string
-	Orig   string
+	Status     byte
+	Path       string
+	Orig       string
+	Similarity int
+	Added      int
+	Deleted    int
+	Binary     bool
+}
+
+func (f ChangedFile) Identical() bool { return f.Status == 'R' && f.Similarity == 100 }
+
+func ApplyNumstat(files []ChangedFile, data []byte) {
+	at := map[string]int{}
+	for i, f := range files {
+		at[f.Path] = i
+	}
+	fields := bytes.Split(bytes.TrimRight(data, "\x00"), []byte{0})
+	for i := 0; i < len(fields); i++ {
+		parts := strings.SplitN(string(fields[i]), "\t", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		name := parts[2]
+		if name == "" && i+2 < len(fields) {
+			name = string(fields[i+2])
+			i += 2
+		}
+		k, ok := at[name]
+		if !ok {
+			continue
+		}
+		if parts[0] == "-" {
+			files[k].Binary = true
+			continue
+		}
+		files[k].Added, _ = strconv.Atoi(parts[0])
+		files[k].Deleted, _ = strconv.Atoi(parts[1])
+	}
 }
 
 func (f ChangedFile) Label() string {
@@ -28,6 +63,7 @@ func ParseNameStatus(data []byte) []ChangedFile {
 			continue
 		}
 		f := ChangedFile{Status: code[0]}
+		f.Similarity, _ = strconv.Atoi(code[1:])
 		switch f.Status {
 		case 'R', 'C':
 			if i+2 >= len(fields) {

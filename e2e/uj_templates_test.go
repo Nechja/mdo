@@ -25,10 +25,8 @@ func TestUJTemplateAsksForTitleAndPlacesTheCaret(t *testing.T) {
 	tm.WaitFor("Written " + now.Format("02.01.2006") + " on " + now.Format("Monday"))
 	tm.Type("halves")
 	tm.WaitFor("Goal: halves")
-	tm.Press("f12")
-	tm.WaitFor("Save As")
-	tm.WaitFor("Fractions Lesson Plan.md")
-	tm.Press("esc")
+	tm.WaitFor("Fractions Lesson Plan.md ")
+	expectFile(t, filepath.Join(dir, "Fractions Lesson Plan.md"), "# Fractions Lesson Plan\n\nWritten "+now.Format("02.01.2006")+" on "+now.Format("Monday")+"\n\nGoal: \n")
 	quit2(t, tm, "d")
 }
 

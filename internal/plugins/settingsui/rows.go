@@ -4,7 +4,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
+	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/settings"
 	corespell "mdoffice/internal/core/spell"
 	"mdoffice/internal/core/theme"
@@ -60,7 +62,7 @@ type page struct {
 
 var pageIcons = map[string]icons.Name{
 	pageAppearance: icons.Palette, pageEditor: icons.Write, pageFiles: icons.File, pageSpelling: icons.Text,
-	pageGrammar: icons.Info, pageVault: icons.Folder, pageKeyboard: icons.Keyboard, pagePlugins: icons.Plugin,
+	pageGrammar: icons.Info, pageFolder: icons.Folder, pageKeyboard: icons.Keyboard, pagePlugins: icons.Plugin,
 }
 
 var lockedPlugins = []string{"core", ID}
@@ -82,7 +84,11 @@ func (d *dialog) buildPages() {
 				text: func() string { return "switched off" }})
 		}
 	}
+	d.addFolderRows(add)
 	for _, f := range discoverFields() {
+		if f.key == "date_format" {
+			f.option.Preview = previewDate
+		}
 		add(f.page, &row{kind: rowField, label: f.label, help: f.help, field: f})
 	}
 	if d.commandExists(studioCommand) {
@@ -91,7 +97,7 @@ func (d *dialog) buildPages() {
 	}
 	add(pageFiles, &row{kind: rowInfo, label: "Settings file", help: "Everything here is stored in this file; unknown keys are kept.",
 		text: d.h.SettingsPath})
-	add(pageFiles, &row{kind: rowButton, label: "Open config.toml", help: "Edit the settings file in a tab.", run: d.openConfig})
+	add(pageFiles, &row{kind: rowButton, label: "Open Settings File", help: "Edit the settings file in a tab.", run: d.openConfig})
 	add(pageGrammar, &row{kind: rowInfo, label: "Now using", help: "The provider, server and model grammar checks run against.", text: d.grammarSummary})
 	add(pageGrammar, &row{kind: rowButton, label: d.h.Icons().Label("Run grammar setup…"), help: "Detect a local model server and pick a model.",
 		unavailable: "No grammar plugin is active, so there is nothing to set up. Enable it on the Plugins page.",
@@ -108,9 +114,10 @@ func (d *dialog) buildPages() {
 		add(pagePlugins, &row{kind: rowPlugin, label: name, help: status.Manifest.Description, status: status})
 	}
 	d.addOptionRows(add)
+	d.orderFolderPage(index[pageFolder])
 }
 
-var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageVault}
+var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageFolder}
 
 const backupSection = "Backup"
 
@@ -274,6 +281,17 @@ func (d *dialog) fieldValue(f *field) any {
 	return f.get(d.h.Settings())
 }
 
+const sessionThemeRemark = "(this session — Keep?)"
+
+func (d *dialog) sessionTheme() bool { return d.h.Theme().ID != d.h.Settings().Theme }
+
+func previewDate(value string) (string, bool) {
+	if !datefmt.Valid(value) {
+		return "Not a date format. Try YYYY-MM-DD, DD/MM/YYYY or dddd D MMMM YYYY.", false
+	}
+	return "Insert Date gives " + datefmt.Format(time.Now(), value), true
+}
+
 func (d *dialog) fieldIsDefault(f *field) bool {
 	if f.key == themeKey {
 		return d.h.Theme().ID == theme.DefaultID
@@ -357,6 +375,12 @@ func (d *dialog) refreshRows() {
 	}
 	if d.selected < 0 {
 		d.selected = d.nextSelectable(0, 1)
+	}
+	query := strings.TrimSpace(d.search.Value())
+	for i, r := range d.rows {
+		if r.kind == rowField && r.field.key == query {
+			d.selected = i
+		}
 	}
 	d.reveal = true
 }

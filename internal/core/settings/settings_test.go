@@ -29,7 +29,7 @@ func TestValidateClampsAndExplains(t *testing.T) {
 	s.Grammar.BaseURL = "localhost:11434"
 	s.Grammar.TimeoutSeconds = -3
 	s.Theme = "  "
-	s.DateFormat = "YYYY-MM-DD"
+	s.DateFormat = "no date here"
 	s.Notes.Folder = "../outside"
 
 	notes := s.Validate()
@@ -141,29 +141,22 @@ func TestSessionRecentAndVaults(t *testing.T) {
 	}
 }
 
-func TestLetterStyleDateFormatsGetTheMatchingLayoutAsAHint(t *testing.T) {
-	for format, hint := range map[string]string{
-		"YYYY-MM-DD":       `"2006-01-02"`,
-		"dd.mm.yyyy":       `"02.04.2006"`,
-		"DD MMM YYYY":      `"02 Jan 2006"`,
-		"YYYY-01-02":       `"2006-01-02"`,
-		"YYYY-MM-DD HH:mm": `"2006-01-02 15:04"`,
-	} {
+func TestLetterStyleDateFormatsAreKeptAsTyped(t *testing.T) {
+	for _, format := range []string{"YYYY-MM-DD", "DD/MM/YYYY", "DD MMM YYYY", "dddd D MMMM YYYY", "YYYY-MM-DD HH:mm", "Monday, 2 January 2006", "02.01.2006"} {
 		s := Default()
 		s.DateFormat = format
-		notes := strings.Join(s.Validate(), "\n")
-		if !strings.Contains(notes, "instead of letters: "+hint) || s.DateFormat != DefaultDateFormat {
+		if notes := s.Validate(); len(notes) != 0 || s.DateFormat != format {
 			t.Errorf("%q: notes %q, format kept as %q", format, notes, s.DateFormat)
 		}
 	}
 	s := Default()
 	s.DateFormat = "nonsense"
-	if notes := strings.Join(s.Validate(), "\n"); strings.Contains(notes, "instead of letters") || !strings.Contains(notes, `e.g. "2006-01-02"`) {
-		t.Errorf("prose got a letter hint: %q", notes)
+	notes := strings.Join(s.Validate(), "\n")
+	if !strings.Contains(notes, `date_format = "nonsense" is not a date format (try YYYY-MM-DD or DD/MM/YYYY)`) || s.DateFormat != DefaultDateFormat {
+		t.Errorf("nonsense: notes %q, format %q", notes, s.DateFormat)
 	}
-	s.DateFormat = "Monday, 2 January 2006"
-	if notes := s.Validate(); len(notes) != 0 {
-		t.Errorf("a valid layout was rejected: %q", notes)
+	if strings.Contains(notes, "Go") || DefaultDateFormat != "YYYY-MM-DD" {
+		t.Errorf("the default or the note talks in Go layouts: %q %q", DefaultDateFormat, notes)
 	}
 }
 

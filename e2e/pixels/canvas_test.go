@@ -188,7 +188,7 @@ func TestImportPNGReplacesTheDrawingInOneUndoStep(t *testing.T) {
 	tm.Press("alt+u")
 	tm.WaitFor("8×6 px")
 	tm.Press("I")
-	tm.WaitFor("Path of a PNG, relative to the vault")
+	tm.WaitFor("Path of a PNG, relative to the notes folder")
 	tm.Type("missing.png")
 	tm.WaitFor("No such file")
 	tm.Press("ctrl+a")

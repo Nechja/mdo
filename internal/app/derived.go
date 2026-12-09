@@ -5,7 +5,7 @@ import (
 	"io/fs"
 )
 
-var ErrOutsideVault = errors.New("that path leads outside the vault")
+var ErrOutsideVault = errors.New("that path leads outside the notes folder")
 
 type pathResolver interface {
 	Resolve(path string) (string, error)

@@ -45,7 +45,7 @@ func TestUJCompareWithSavedVersionReadsLikeProse(t *testing.T) {
 	editSunday(tm)
 	runCompare(tm, "what changed", "Compare with Saved Version")
 	s := tm.WaitFor("trip.md · Saved → Now")
-	for _, want := range []string{"1 change", "n/p next/prev", "t inline", "Esc close", "Friday", "Sunday", "b take back", "r restore"} {
+	for _, want := range []string{"change 1 of 1", "n/p next/prev", "t inline", "Esc close", "Friday", "Sunday", "b take back", "r restore"} {
 		if !s.Contains(want) {
 			t.Fatalf("compare lacks %q:\n%s", want, s.Text())
 		}
@@ -124,9 +124,9 @@ func TestUJFileChangedOnDiskCanShowTheChanges(t *testing.T) {
 	tm.Focus()
 	tm.Press("esc")
 	tm.WaitFor("File changed on disk")
-	tm.ClickText("Keep my version")
+	tm.ClickText("Keep This Version")
 	tm.WaitGone("File changed on disk")
-	tm.ExpectNoText("Keep my version")
+	tm.ExpectNoText("Keep This Version")
 	tm.ExpectText("mine one")
 	expectFile(t, file, "theirs\n")
 	quitDiscardingAll(t, tm)
@@ -191,7 +191,7 @@ func TestUJCompareADeckOnItsMarkdown(t *testing.T) {
 	tm.WaitFor("Three slides")
 	runCompare(tm, "compare with saved", "Compare with Saved Version")
 	s := tm.WaitFor("Week 1.md · Saved → Now")
-	if !s.Contains("# One") || !s.Contains("Three slides") || !s.Contains("1 change") {
+	if !s.Contains("# One") || !s.Contains("Three slides") || !s.Contains("change 1 of 1") {
 		t.Fatalf("deck compare:\n%s", s.Text())
 	}
 	tm.Press("esc")

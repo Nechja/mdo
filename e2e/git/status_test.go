@@ -55,8 +55,13 @@ func TestPlainFolderShowsNoGitChrome(t *testing.T) {
 	if strings.Contains(sc.Line(0), "Git") || sc.Contains("Source Control") || strings.Contains(statusLine(sc), "git") {
 		t.Fatalf("git chrome outside a repository:\n%s", sc.Text())
 	}
-	runPalette(tm, "Git: Commit")
-	tm.WaitFor("not a git repository")
+	tm.Press("f1")
+	tm.WaitFor("Type a command")
+	tm.Type("Git: Commit")
+	tm.WaitFor("⌕ Git: Commit")
+	tm.ExpectNoText("Git: Commit…")
+	tm.Press("esc")
+	tm.WaitGone("Type a command")
 }
 
 func TestMissingGitHidesFeaturesWithOneNote(t *testing.T) {
@@ -68,8 +73,15 @@ func TestMissingGitHidesFeaturesWithOneNote(t *testing.T) {
 	if strings.Contains(sc.Line(0), "Git") || strings.Contains(statusLine(sc), "main") {
 		t.Fatalf("git chrome without git:\n%s", sc.Text())
 	}
-	runPalette(tm, "Git: Push")
-	tm.WaitFor("git is not installed")
+	tm.Press("f1")
+	tm.WaitFor("Type a command")
+	tm.Type("Git: Push")
+	sc = tm.WaitStable(300e6)
+	if n := len(sc.FindAll("Git: Push")); n != 1 {
+		t.Fatalf("the palette offers Git: Push without git:\n%s", sc.Text())
+	}
+	tm.Press("esc")
+	tm.WaitGone("Type a command")
 }
 
 func TestBareRepositoryIsShownNotBroken(t *testing.T) {

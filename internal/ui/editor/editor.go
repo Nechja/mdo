@@ -34,6 +34,7 @@ type Editor struct {
 	decos            map[int]plugin.LineDecorations
 	hasBlocks        bool
 	collapsed        map[int]bool
+	expanded         map[int]bool
 	hidden           []lineSpan
 	gutterHover      int
 	sticky           []int
@@ -97,11 +98,11 @@ type snapshot struct {
 	version           uint64
 	sel               buffer.Selection
 	top, topRow, left int
-	folds             int
+	folds, expanded   int
 }
 
 func (e *Editor) snapshot() snapshot {
-	return snapshot{e.buf.Version(), e.buf.Selection(), e.top, e.topRow, e.left, len(e.collapsed)}
+	return snapshot{e.buf.Version(), e.buf.Selection(), e.top, e.topRow, e.left, len(e.collapsed), len(e.expanded)}
 }
 
 func (e *Editor) Exec(a Action) bool {

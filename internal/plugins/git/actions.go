@@ -238,7 +238,7 @@ func (p *Plugin) commit(r *repoState, message string, amend bool) {
 		}
 	}
 	switch {
-	case staged || amend:
+	case staged || amend || r.merging:
 		p.runCommit(r, gitstate.CommitOptions{Message: message, Amend: amend})
 	case !changes:
 		p.h.Toast(plugin.ToastInfo, "Nothing to commit: the working tree is clean.")
@@ -544,7 +544,7 @@ func (p *Plugin) markResolved() {
 	if !p.saveFirst(ds.doc) {
 		return
 	}
-	p.stagePaths(r, ds.rel)
+	p.stageResolved(r, ds.rel)
 	p.h.SetStatusMessage("Marked " + ds.doc.Name() + " as resolved")
 }
 

@@ -22,7 +22,8 @@ const (
 	category       = AppName
 	editKey        = "alt+shift+m"
 
-	optionPreviews = "write_previews"
+	optionPreviews   = "write_previews"
+	optionFoldSource = "fold_source"
 )
 
 type Plugin struct {
@@ -48,7 +49,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	h.AddView(plugin.ViewSpec{
-		ID: viewID, Name: AppName, Description: "Mermaid diagrams drawn as boxes and arrows", Icon: icons.Diagram,
+		ID: viewID, Name: AppName, Description: "Flowcharts and diagrams", Icon: icons.Diagram,
 		NewCommand: newDocument, Available: p.viewAvailable, Open: p.openView,
 	})
 	h.AddCommand(plugin.Command{ID: editCommand, Title: "Edit Diagram", Category: category, Keys: []string{editKey}, Run: p.editDiagram})
@@ -62,6 +63,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(newDocument))
 	h.AddMenuItems(plugin.MenuTools, 31, plugin.CommandItem(editCommand))
 	h.AddDecorator(p.decorate)
+	h.AddFoldProvider(p.foldProvider())
 	h.AddHoverProvider(p.hover)
 	h.AddDocumentListener(p.documentEvent)
 	p.watchOptions()
@@ -199,6 +201,9 @@ func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(plugin.OptionSpec{
 		Key: optionPreviews, Label: "Diagrams in Write", Kind: plugin.OptionBool, Default: true,
 		Description: "Draw each mermaid block as a diagram beside its text while writing.",
+	}, plugin.OptionSpec{
+		Key: optionFoldSource, Label: "Fold diagram text in Write", Kind: plugin.OptionBool, Default: true,
+		Description: "Show just the diagram and fold away its mermaid text. The Unfold key, or moving into it, shows it.",
 	})
 }
 

@@ -124,7 +124,7 @@ func TestQAPrefsClickOutsideClosesAfterLeavingAnOpenControl(t *testing.T) {
 	prefsRowHas(tm, "Cursor shape", "Bar")
 
 	prefsPage(tm, "Editor", "Date format")
-	x, y = find(t, tm.Screen(), "2006-01-02")
+	x, y = find(t, tm.Screen(), "YYYY-MM-DD")
 	tm.Click(x, y)
 	tm.WaitFor("Enter save")
 	tm.Press("ctrl+a")
@@ -144,12 +144,13 @@ func TestQAPrefsClickOutsideClosesAfterLeavingAnOpenControl(t *testing.T) {
 func TestQAPrefsVaultFolderRowSaysItAppliesOnRestart(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	prefsPage(tm, "Vault & Notes", "Vault folder")
+	prefsPage(tm, "This Folder", "Vault folder")
 	if line := qaPrefsLine(tm.Screen(), "Vault folder"); !strings.Contains(line, "applies on restart") {
 		t.Fatalf("the row does not say when the vault folder applies: %q", line)
 	}
 	root := tm.Dir()
-	tm.Press("right", "enter")
+	prefsSearch(tm, "vault.root", "Vault folder")
+	tm.Press("enter")
 	tm.WaitFor("Enter save")
 	tm.Type(filepath.Join(root, "projects"))
 	tm.Press("enter")
@@ -159,7 +160,7 @@ func TestQAPrefsVaultFolderRowSaysItAppliesOnRestart(t *testing.T) {
 	prefsClose(tm)
 	harness.Quit(t, tm)
 
-	again := start(t, harness.Launch{Home: tm.Home(), Dir: root})
+	again := start(t, harness.Launch{Home: tm.Home(), Dir: tm.Home()})
 	again.WaitFor("Budget.md")
 	again.ExpectNoText("▸ journal")
 }

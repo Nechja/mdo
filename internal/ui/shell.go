@@ -36,6 +36,7 @@ type Options struct {
 	Getenv        ports.Env
 	Services      ports.Services
 	Version       string
+	VaultReason   string
 	StateDir      string
 	SettingsPath  string
 	Logf          func(format string, args ...any)
@@ -66,7 +67,6 @@ type Model struct {
 	theme        *theme.Theme
 	preview      *theme.Theme
 	previewOwner string
-	diffInline   bool
 	icons        icons.Set
 	session      settings.Session
 
@@ -347,16 +347,20 @@ func (m *Model) flush() tea.Cmd {
 }
 
 func (m *Model) toast(level plugin.ToastLevel, text string) {
-	m.toasts.Push(level, text, m.now())
+	m.toastFrom(widget.ToastOrigin{Source: shellOwner}, level, text)
+}
+
+func (m *Model) toastFrom(origin widget.ToastOrigin, level plugin.ToastLevel, text string) {
+	m.toasts.PushFrom(origin, level, text, m.now())
 	m.ensureTicking()
 }
 
 func (m *Model) toastWithAction(level plugin.ToastLevel, text, label string, run func()) {
-	hint := ""
-	if keys := m.shownKeys(toastActionCommand); len(keys) > 0 {
-		hint = keys
-	}
-	m.toasts.PushAction(level, text, label, hint, run, m.now())
+	m.toastWithActionFrom(shellOwner, level, text, label, run)
+}
+
+func (m *Model) toastWithActionFrom(source string, level plugin.ToastLevel, text, label string, run func()) {
+	m.toasts.PushActionFrom(widget.ToastOrigin{Source: source}, level, text, label, m.shownKeys(toastActionCommand), run, m.now())
 	m.ensureTicking()
 }
 

@@ -28,7 +28,7 @@ type Plugin struct {
 func New() *Plugin { return &Plugin{} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{ID: ID, Name: "Links", Description: "Wikilinks, backlinks, vault search and the local graph"}
+	return plugin.Manifest{ID: ID, Name: "Links", Description: "Wikilinks, backlinks, note search and the local graph"}
 }
 
 func (p *Plugin) Activate(h plugin.Host) {

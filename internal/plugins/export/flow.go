@@ -359,7 +359,7 @@ func (p *Plugin) problem(value string, j job) string {
 func (p *Plugin) askPath(j job, initial string) {
 	p.h.Prompt(plugin.PromptOptions{
 		Title:    j.format.title,
-		Label:    "Save to (vault-relative or absolute path)",
+		Label:    "Save to (a path inside the notes folder, or a full path)",
 		Initial:  initial,
 		Validate: func(value string) string { return p.problem(value, j) },
 		OnAccept: func(value string) { p.confirmTarget(j, p.target(value, j.format)) },
@@ -454,7 +454,7 @@ func rebaser(fromDir, toDir string, absoluteImages bool) func(string, bool) stri
 
 func (p *Plugin) write(j job, target string) {
 	if p.h.VaultFiles().IsLink(target) || p.h.VaultFiles().Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
-		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.display(target)+": that path leads outside the vault")
+		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.display(target)+": that path leads outside the notes folder")
 		return
 	}
 	j = j.placedAt(target)
@@ -478,7 +478,7 @@ func (p *Plugin) write(j job, target string) {
 		}
 		var warnings []string
 		if n := len(j.notes.refused); n > 0 {
-			warnings = append(warnings, fmt.Sprintf("%d %s left out: outside the vault or not a picture", n, plural(n, "picture")))
+			warnings = append(warnings, fmt.Sprintf("%d %s left out: outside the notes folder or not a picture", n, plural(n, "picture")))
 		}
 		if j.format.kind == formatPDF && !j.remote && j.notes.web {
 			offline := "printed offline, web pictures not loaded"

@@ -158,9 +158,9 @@ func TestOpenSheetCreatesOneWhenTheDocumentHasNone(t *testing.T) {
 func TestNewSpreadsheetFromTheWelcomeScreen(t *testing.T) {
 	t.Parallel()
 	tm := start(t, setup{config: autosaveOff})
-	s := tm.WaitFor("Spreadsheets in markdown tables")
+	s := tm.WaitFor("Spreadsheets with formulas")
 	tm.SnapshotPNG("welcome")
-	_, y := find(t, s, "Spreadsheets in markdown tables")
+	_, y := find(t, s, "Spreadsheets with formulas")
 	if line := s.Line(y); !strings.Contains(line, "Mathlines") || !strings.Contains(line, "New Spreadsheet") {
 		t.Fatalf("the welcome app row does not offer a new spreadsheet: %q", line)
 	}
@@ -190,7 +190,7 @@ func TestNewSpreadsheetFromTheWelcomeScreen(t *testing.T) {
 func TestOpenSheetOnTheWelcomeScreen(t *testing.T) {
 	t.Parallel()
 	tm := start(t, setup{config: autosaveOff})
-	tm.WaitFor("Spreadsheets in markdown tables")
+	tm.WaitFor("Spreadsheets with formulas")
 	tm.Press("alt+a")
 	tm.WaitFor("Cell A1")
 	tm.WaitFor("5 rows × 4 columns")

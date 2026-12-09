@@ -216,7 +216,7 @@ func (p *Plugin) gutterClick(c plugin.GutterClick) bool {
 		p.later(func() { p.resolvePicker(c.Doc, c.Line) })
 		return true
 	}
-	if c.Line >= len(ds.marks) || ds.marks[c.Line] == gitstate.NoMark {
+	if c.Line >= len(ds.marks) || ds.marks[c.Line] == gitstate.NoMark || !p.gitTools() {
 		return false
 	}
 	p.later(func() { p.peekAt(c.Doc, c.Line) })
@@ -239,6 +239,9 @@ func treeRole(s gitstate.FileState) theme.Role {
 
 func (p *Plugin) treeBadges() map[string]plugin.TreeBadge {
 	var out map[string]plugin.TreeBadge
+	if p.notesOnly() {
+		return nil
+	}
 	for _, r := range p.repos {
 		if r.repo == nil || r.repo.Bare() || !r.loaded {
 			continue

@@ -162,6 +162,7 @@ type GraphicsCaps struct {
 
 type FoldRange struct {
 	Start, End int
+	Folded     bool
 }
 
 type FoldProvider func(d Document) []FoldRange
