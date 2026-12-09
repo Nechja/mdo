@@ -2,4 +2,4 @@
 
 package config
 
-func lockFile(string) (unlock func()) { return func() {} }
+func lockFile(string) (unlock func(), err error) { return func() {}, nil }

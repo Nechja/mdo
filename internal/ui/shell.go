@@ -208,6 +208,8 @@ func (m *Model) SetProgram(p *tea.Program) { m.program = p }
 
 func (m *Model) RecoveryFiles() []string { return m.recoveryPath }
 
+func (m *Model) RecoveryError() error { return m.workspace.RecoveryError() }
+
 func (m *Model) resolveInitialTheme() *theme.Theme {
 	if id := m.opts.ThemeOverride; id != "" {
 		if t, ok := m.themes.Get(theme.NormalizeID(id)); ok {

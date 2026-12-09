@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +27,7 @@ type Recovery struct {
 	SavedAt      time.Time
 	Vault        string
 	pid          int
+	session      string
 }
 
 type recoveryRecord struct {
@@ -32,6 +35,7 @@ type recoveryRecord struct {
 	SavedAt string `json:"saved_at"`
 	PID     int    `json:"pid,omitempty"`
 	Vault   string `json:"vault,omitempty"`
+	Session string `json:"session,omitempty"`
 }
 
 func (w *Workspace) recoveryDir() string {
@@ -48,7 +52,7 @@ func (w *Workspace) recoveryFileFor(d *Document) string {
 		identity = fmt.Sprintf("untitled:%d:%d", w.started.UnixNano(), d.id)
 	}
 	if w.pid != 0 {
-		identity += fmt.Sprintf("\x00%d", w.pid)
+		identity += fmt.Sprintf("\x00%d\x00%s", w.pid, w.session)
 	}
 	hash := pathHash(identity)
 	name := sanitiseRecoveryName(strings.TrimSuffix(d.Name(), recoveryTextSuffix))
@@ -79,14 +83,35 @@ func (w *Workspace) WriteRecovery() (written []string) {
 	if w.stateDir == "" {
 		return nil
 	}
+	w.recoveryErr = nil
+	var docs []*Document
 	for _, d := range slices.Clone(w.docs) {
 		if file, ok := w.writeRecoveryFor(d); ok {
 			written = append(written, file)
+			docs = append(docs, d)
+		} else if d.Modified() && w.recoveryErr == nil {
+			w.recoveryErr = fmt.Errorf("could not keep %s", d.Name())
 		}
 	}
 	w.FlushRecovery()
-	return written
+	if w.queue == nil {
+		return written
+	}
+	kept := written[:0]
+	for i, file := range written {
+		if err := w.queue.failure(file, recoveryRecordFile(file)); err != nil {
+			if w.recoveryErr == nil {
+				w.recoveryErr = err
+			}
+			docs[i].recoveryFile, docs[i].recoveryVersion = "", 0
+			continue
+		}
+		kept = append(kept, file)
+	}
+	return kept
 }
+
+func (w *Workspace) RecoveryError() error { return w.recoveryErr }
 
 func (w *Workspace) SnapshotRecovery() (written []string) {
 	defer func() { recover() }()
@@ -145,19 +170,22 @@ func (w *Workspace) writeRecoveryFor(d *Document) (file string, ok bool) {
 		return "", false
 	}
 	file = w.recoveryFileFor(d)
-	record, err := json.Marshal(recoveryRecord{Path: d.path, SavedAt: w.now().Format(time.RFC3339), PID: w.pid, Vault: w.root})
+	record, err := json.Marshal(recoveryRecord{Path: d.path, SavedAt: w.now().Format(time.RFC3339), PID: w.pid, Vault: w.root, Session: w.session})
 	if err != nil {
 		return "", false
 	}
 	if err := w.fs.MkdirAll(w.recoveryDir()); err != nil {
+		w.recoveryErr = err
 		return "", false
 	}
 	if w.queue == nil {
 		if err := w.fs.WriteFile(file, d.buf.Bytes()); err != nil {
+			w.recoveryErr = err
 			return "", false
 		}
 		if err := w.fs.WriteFile(recoveryRecordFile(file), record); err != nil {
 			w.fs.Remove(file)
+			w.recoveryErr = err
 			return "", false
 		}
 	} else {
@@ -200,14 +228,17 @@ func (w *Workspace) readRecovery(recordFile string) (Recovery, bool) {
 		return Recovery{}, false
 	}
 	savedAt, _ := time.Parse(time.RFC3339, record.SavedAt)
-	return Recovery{File: textFile, OriginalPath: record.Path, SavedAt: savedAt, Vault: record.Vault, pid: record.PID}, true
+	return Recovery{File: textFile, OriginalPath: record.Path, SavedAt: savedAt, Vault: record.Vault, pid: record.PID, session: record.Session}, true
 }
 
 func (w *Workspace) liveElsewhere(r Recovery) bool {
 	if r.pid == 0 || w.pid == 0 {
 		return false
 	}
-	return r.pid == w.pid || (w.alive != nil && w.alive(r.pid))
+	if r.pid == w.pid {
+		return r.session == "" || r.session == w.session
+	}
+	return w.alive != nil && w.alive(r.pid)
 }
 
 func (w *Workspace) RecoveryFor(p string) (Recovery, bool) {
@@ -268,4 +299,12 @@ func (w *Workspace) forgetRecovery(d *Document) {
 	if w.stateDir != "" {
 		w.discardRecoveryFile(w.recoveryFileFor(d))
 	}
+}
+
+func newSessionID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(b[:])
 }

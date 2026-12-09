@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image/color"
 	"io/fs"
+	"mdoffice/internal/plugins/export/vaultfile"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -317,16 +318,35 @@ func (p *Plugin) linkTo(d plugin.Document, path, alt string) string {
 	return "![" + alt + "](" + mdlink.EncodeDest(filepath.ToSlash(rel)) + ")"
 }
 
+var (
+	errNotPicture    = errors.New("not a picture MDO can read")
+	errAssetsOutside = errors.New("the assets folder leads outside the vault")
+)
+
 func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, fresh bool, err error) {
 	src := p.h.FS()
+	info, err := src.Stat(from)
+	if err != nil {
+		return "", false, err
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return "", false, errNotPicture
+	}
+	if info.Size() > imagecell.MaxFileBytes {
+		return "", false, imagecell.ErrTooLarge
+	}
 	data, err := src.ReadFile(from)
 	if err != nil {
 		return "", false, err
 	}
-	if len(data) > imagecell.MaxFileBytes {
-		return "", false, imagecell.ErrTooLarge
+	if _, _, _, err := imagecell.DecodeConfig(bytes.NewReader(data)); err != nil {
+		return "", false, errNotPicture
 	}
+	root := vaultfile.Root(p.h.VaultRoot(), d.Path())
 	dir := filepath.Join(p.noteDir(d), assetsFolder)
+	if err := vaultfile.Target(root, filepath.Join(dir, filepath.Base(from))); errors.Is(err, vaultfile.ErrOutside) {
+		return "", false, errAssetsOutside
+	}
 	if err := src.MkdirAll(dir); err != nil {
 		return "", false, err
 	}
@@ -339,6 +359,12 @@ func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, 
 			candidate = stem + "-" + strconv.Itoa(i) + ext
 		}
 		target = filepath.Join(dir, candidate)
+		if err := vaultfile.Target(root, target); err != nil {
+			if errors.Is(err, vaultfile.ErrOutside) {
+				return "", false, errAssetsOutside
+			}
+			continue
+		}
 		existing, err := src.ReadFile(target)
 		switch {
 		case err == nil && bytes.Equal(existing, data):

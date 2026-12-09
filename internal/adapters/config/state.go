@@ -41,10 +41,34 @@ func (s *Store) UpdateSession(change func(disk settings.Session) settings.Sessio
 	if err := os.MkdirAll(filepath.Dir(s.paths.SessionFile()), 0o700); err != nil {
 		return err
 	}
-	unlock := lockFile(s.paths.SessionFile() + ".lock")
+	unlock, err := lockFile(s.paths.SessionFile() + ".lock")
+	if err != nil {
+		return err
+	}
 	defer unlock()
-	disk, _ := s.LoadSession()
+	disk, warnings := s.LoadSession()
+	if len(warnings) > 0 {
+		s.keepCorruptSession()
+		return &fs.PathError{Op: "update", Path: s.paths.SessionFile(), Err: ErrUnreadableSession}
+	}
 	return s.SaveSession(change(disk))
+}
+
+var (
+	ErrLocked            = errors.New("another mdo is holding the session file")
+	ErrUnreadableSession = errors.New("the session file could not be read, so it was left alone (a copy is in session.toml.bak)")
+)
+
+func (s *Store) keepCorruptSession() {
+	path := s.paths.SessionFile()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	if old, err := os.ReadFile(path + ".bak"); err == nil && bytes.Equal(old, data) {
+		return
+	}
+	writeAtomic(path+".bak", data, 0o600)
 }
 
 func (s *Store) SaveSession(sess settings.Session) error {

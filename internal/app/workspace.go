@@ -75,15 +75,17 @@ type Workspace struct {
 	alive    func(pid int) bool
 	queue    *writeQueue
 
-	vault     *vault.Vault
-	docs      []*Document
-	nextID    int
-	listeners []func(Event)
-	folders   map[string]struct{}
-	autosaves  sync.WaitGroup
-	autosaveMu sync.Mutex
-	finished   map[*Document]AutosaveResult
-	settled    map[*Document]bool
+	vault       *vault.Vault
+	docs        []*Document
+	nextID      int
+	listeners   []func(Event)
+	folders     map[string]struct{}
+	autosaves   sync.WaitGroup
+	autosaveMu  sync.Mutex
+	finished    map[*Document]AutosaveResult
+	settled     map[*Document]bool
+	recoveryErr error
+	session     string
 }
 
 func NewWorkspace(o Options) *Workspace {
@@ -104,6 +106,7 @@ func NewWorkspace(o Options) *Workspace {
 		w.stateDir = cleanPath(o.StateDir)
 	}
 	w.started = w.now()
+	w.session = newSessionID()
 	w.vault = vault.New(w.fs, w.root)
 	return w
 }

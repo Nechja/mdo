@@ -5,7 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 )
 
 const syncDelay = 150 * time.Millisecond
@@ -14,6 +16,19 @@ type indexJob struct {
 	path     string
 	text     string
 	fromDisk bool
+	stamp    uint64
+}
+
+type restamps map[string]map[uint64]uint64
+
+func (r restamps) rebase(job *indexJob) {
+	for {
+		to, ok := r[job.path][job.stamp]
+		if !ok {
+			return
+		}
+		job.stamp = to
+	}
 }
 
 type vaultSync struct {
@@ -65,7 +80,7 @@ func (p *Plugin) syncDocument(e plugin.DocumentEvent) {
 		delete(s.dirty, id)
 		if file, pushed := s.unsaved[id]; pushed {
 			delete(s.unsaved, id)
-			s.queue = append(s.queue, indexJob{path: file, fromDisk: true})
+			s.queue = append(s.queue, indexJob{path: file, fromDisk: true, stamp: p.h.Vault().Stamp(file)})
 			p.runIndexJobs()
 		}
 	}
@@ -81,13 +96,14 @@ func (p *Plugin) markDirty(d plugin.Document) {
 
 func (p *Plugin) pushDirty() {
 	s := p.sync
+	v := p.h.Vault()
 	for id, d := range s.dirty {
 		delete(s.dirty, id)
 		if !p.inVault(d.Path()) {
 			continue
 		}
 		s.unsaved[id] = d.Path()
-		s.queue = append(s.queue, indexJob{path: d.Path(), text: d.Buffer().Text()})
+		s.queue = append(s.queue, indexJob{path: d.Path(), text: d.Buffer().Text(), stamp: v.Stamp(d.Path())})
 	}
 	p.runIndexJobs()
 }
@@ -102,24 +118,39 @@ func (p *Plugin) runIndexJobs() {
 	s.running = true
 	v, files := p.h.Vault(), p.h.FS()
 	p.h.Go(func() any {
-		for _, job := range jobs {
-			if !job.fromDisk {
-				v.Update(job.path, job.text)
-				continue
-			}
-			data, err := files.ReadFile(job.path)
-			if err != nil {
-				v.Remove(job.path)
-				continue
-			}
-			v.Update(job.path, strings.ReplaceAll(string(data), "\r\n", "\n"))
-		}
-		return nil
-	}, func(any) {
+		return indexBatch(v, files, jobs)
+	}, func(out any) {
 		s.running = false
+		written := out.(restamps)
+		for i := range s.queue {
+			written.rebase(&s.queue[i])
+		}
 		p.indexChanged()
 		p.runIndexJobs()
 	})
+}
+
+func indexBatch(v *vault.Vault, files ports.FS, jobs []indexJob) restamps {
+	written := restamps{}
+	for _, job := range jobs {
+		written.rebase(&job)
+		var to uint64
+		var ok bool
+		if !job.fromDisk {
+			to, ok = v.UpdateAt(job.path, job.text, job.stamp)
+		} else if data, err := files.ReadFile(job.path); err != nil {
+			to, ok = v.RemoveAt(job.path, job.stamp)
+		} else {
+			to, ok = v.UpdateAt(job.path, strings.ReplaceAll(string(data), "\r\n", "\n"), job.stamp)
+		}
+		if ok {
+			if written[job.path] == nil {
+				written[job.path] = map[uint64]uint64{}
+			}
+			written[job.path][job.stamp] = to
+		}
+	}
+	return written
 }
 
 func (p *Plugin) activeNoteInVault() bool {

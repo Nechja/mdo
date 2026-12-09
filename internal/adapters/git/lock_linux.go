@@ -26,7 +26,7 @@ func runningGitIn(dirs []string) bool {
 		}
 		cwd, err := os.Readlink(filepath.Join("/proc", pid, "cwd"))
 		if err != nil {
-			return true
+			continue
 		}
 		for _, d := range dirs {
 			if d != "" && (cwd == d || strings.HasPrefix(cwd, d+string(filepath.Separator))) {

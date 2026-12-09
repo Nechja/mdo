@@ -171,6 +171,9 @@ func reportCrash(stderr io.Writer, model *ui.Model, err error) {
 
 func reportKept(stderr io.Writer, headline string, model *ui.Model) {
 	fmt.Fprintln(stderr, headline)
+	if err := model.RecoveryError(); err != nil {
+		fmt.Fprintln(stderr, "Some unsaved changes could not be kept: "+err.Error())
+	}
 	files := model.RecoveryFiles()
 	if len(files) == 0 {
 		return

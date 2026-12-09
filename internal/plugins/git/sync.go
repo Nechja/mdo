@@ -141,7 +141,6 @@ func (p *Plugin) quitting(done func()) {
 		done()
 		return
 	}
-	p.saveRepoDocs(r)
 	repo, now := r.repo, p.now()
 	p.h.Go(func() any {
 		finished := make(chan struct{})

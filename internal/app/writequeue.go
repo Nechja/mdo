@@ -1,6 +1,9 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"slices"
 	"sync"
 
@@ -13,13 +16,19 @@ type fileJob struct {
 	remove bool
 }
 
-func (j fileJob) run(fsys ports.FS) {
-	defer func() { recover() }()
+func (j fileJob) run(fsys ports.FS) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("write %s: %v", j.path, r)
+		}
+	}()
 	if j.remove {
-		fsys.Remove(j.path)
-		return
+		if err := fsys.Remove(j.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
 	}
-	fsys.WriteFile(j.path, j.data)
+	return fsys.WriteFile(j.path, j.data)
 }
 
 type writeQueue struct {
@@ -28,6 +37,7 @@ type writeQueue struct {
 	idle    *sync.Cond
 	pending []fileJob
 	running bool
+	failed  map[string]error
 }
 
 func newWriteQueue(fsys ports.FS) *writeQueue {
@@ -64,8 +74,29 @@ func (q *writeQueue) drain() {
 		job := q.pending[0]
 		q.pending = q.pending[1:]
 		q.mu.Unlock()
-		job.run(q.fs)
+		err := job.run(q.fs)
+		q.mu.Lock()
+		if err != nil {
+			if q.failed == nil {
+				q.failed = map[string]error{}
+			}
+			q.failed[job.path] = err
+		} else {
+			delete(q.failed, job.path)
+		}
+		q.mu.Unlock()
 	}
+}
+
+func (q *writeQueue) failure(paths ...string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, p := range paths {
+		if err := q.failed[p]; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (q *writeQueue) wait() {

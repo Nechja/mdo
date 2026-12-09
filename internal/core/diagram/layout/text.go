@@ -44,12 +44,14 @@ func clean(s string) string {
 	return b.String()
 }
 
+const maxLabelWidth = 400
+
 func WrapLabel(label string, limit int) []string {
 	if limit < 4 {
 		limit = 4
 	}
 	var out []string
-	for _, para := range strings.Split(clean(label), "\n") {
+	for _, para := range strings.Split(truncate(clean(label), maxLabelWidth), "\n") {
 		words := strings.Fields(para)
 		if len(words) == 0 {
 			if len(out) > 0 || para != "" {
@@ -59,14 +61,14 @@ func WrapLabel(label string, limit int) []string {
 		}
 		line := ""
 		for _, word := range words {
-			for Width(word) > limit {
-				head, tail := splitAt(word, limit)
+			if Width(word) > limit {
+				pieces := splitWord(word, limit)
 				if line != "" {
 					out = append(out, line)
 					line = ""
 				}
-				out = append(out, head)
-				word = tail
+				out = append(out, pieces[:len(pieces)-1]...)
+				word = pieces[len(pieces)-1]
 			}
 			switch {
 			case line == "":
@@ -88,19 +90,19 @@ func WrapLabel(label string, limit int) []string {
 	return out
 }
 
-func splitAt(word string, limit int) (string, string) {
-	w := 0
-	for i, g := range Graphemes(word) {
-		if w+g.Width > limit {
-			n := 0
-			for _, h := range Graphemes(word)[:i] {
-				n += len(h.Text)
-			}
-			return word[:n], word[n:]
+func splitWord(word string, limit int) []string {
+	var out []string
+	start, w := 0, 0
+	at := 0
+	for _, g := range Graphemes(word) {
+		if w+g.Width > limit && at > start {
+			out = append(out, word[start:at])
+			start, w = at, 0
 		}
 		w += g.Width
+		at += len(g.Text)
 	}
-	return word, ""
+	return append(out, word[start:])
 }
 
 func widest(lines []string) int {
