@@ -220,7 +220,7 @@ func repoRoot(r *repoState) string {
 	if r == nil {
 		return ""
 	}
-	return r.repo.Root
+	return r.repo.Root()
 }
 
 func nonEmpty(a, b string) string {

@@ -30,10 +30,6 @@ var defaultViewGlobs = []string{
 }
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
 	specs := []plugin.OptionSpec{
 		{Key: optionServers, Label: "Language servers", Kind: plugin.OptionBool, Default: true,
 			Description: "Start gopls, rust-analyzer, pyright, typescript-language-server or clangd when they are on PATH."},
@@ -48,17 +44,11 @@ func (p *Plugin) declareOptions() {
 		specs = append(specs, plugin.OptionSpec{Key: l.key, Label: l.label + " server", Kind: plugin.OptionText, Default: "",
 			Description: "Command line for the " + l.label + " language server. Empty finds one on PATH; off disables it."})
 	}
-	declarer.DeclareOptions(specs...)
+	p.h.DeclareOptions(specs...)
 }
 
 func (p *Plugin) option(key string) (any, bool) {
-	if v, ok := p.h.Option(key); ok {
-		return v, true
-	}
-	if r, ok := p.h.(plugin.OptionReader); ok {
-		return r.PluginOption(ID, key)
-	}
-	return nil, false
+	return p.h.OptionsOf(ID).Value(key)
 }
 
 func (p *Plugin) boolOption(key string, def bool) bool {

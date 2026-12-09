@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"mdoffice/e2e/harness"
@@ -109,16 +108,9 @@ func (s *sandbox) open(file string, l harness.Launch) *rig.Term {
 	return tm
 }
 
-func statusLine(s *rig.Screen) string {
-	_, rows := s.Size()
-	return s.Line(rows - 1)
-}
+var statusLine = harness.StatusLine
 
-func waitStatus(tm *rig.Term, text string) *rig.Screen {
-	return tm.WaitForFunc("status bar to show "+text, func(s *rig.Screen) bool {
-		return strings.Contains(statusLine(s), text)
-	})
-}
+var waitStatus = harness.WaitStatus
 
 func runPalette(tm *rig.Term, title string) {
 	tm.Press("f1")
@@ -132,10 +124,7 @@ func runPalette(tm *rig.Term, title string) {
 	tm.WaitGone("Type a command")
 }
 
-func colorOf(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var colorOf = harness.Color
 
 func role(r theme.Role) rig.Color {
 	return colorOf(theme.NewRegistry().GetOrDefault(darkTheme).Style(r).FG)

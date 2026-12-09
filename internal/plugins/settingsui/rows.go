@@ -114,10 +114,7 @@ func (d *dialog) buildPages() {
 var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor}
 
 func (d *dialog) addOptionRows(add func(title string, r *row)) {
-	directory, ok := d.h.(plugin.OptionDirectory)
-	if !ok {
-		return
-	}
+	directory := d.h
 	statuses := map[string]plugin.PluginStatus{}
 	for _, status := range d.pluginStatuses() {
 		statuses[status.Manifest.ID] = status
@@ -195,10 +192,7 @@ func (d *dialog) sortedCommands() []plugin.Command {
 }
 
 func (d *dialog) pluginStatuses() []plugin.PluginStatus {
-	if directory, ok := d.h.(plugin.PluginDirectory); ok {
-		return directory.PluginStatuses()
-	}
-	return nil
+	return d.h.PluginStatuses()
 }
 
 func (d *dialog) grammarSetupCommand() string {

@@ -107,25 +107,11 @@ func (p *Plugin) interceptReplaceKey(d plugin.Document, e plugin.KeyEvent) bool 
 }
 
 func (p *Plugin) boolOption(key string, fallback bool) bool {
-	if v, ok := p.h.Option(key); ok {
-		if b, ok := v.(bool); ok {
-			return b
-		}
-	}
-	return fallback
+	return p.h.Options().Bool(key, fallback)
 }
 
 func (p *Plugin) historyLimit() int {
-	v, _ := p.h.Option(optionHistory)
-	switch n := v.(type) {
-	case int64:
-		return max(1, int(n))
-	case int:
-		return max(1, n)
-	case float64:
-		return max(1, int(n))
-	}
-	return defaultHistory
+	return max(1, p.h.Options().Int(optionHistory, defaultHistory))
 }
 
 func (p *Plugin) wraps() bool { return p.boolOption(optionWrap, true) }

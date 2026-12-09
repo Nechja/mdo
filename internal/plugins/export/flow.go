@@ -4,17 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"mdoffice/internal/plugins/export/vaultfile"
+	"mdoffice/internal/adapters/vaultfile"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
+	"mdoffice/internal/adapters/printer"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
-	"mdoffice/internal/plugins/export/printer"
 )
 
 type job struct {

@@ -2,12 +2,10 @@ package mathlines_test
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
-	"mdoffice/internal/core/theme"
 )
 
 const binary = "./cmd/mdo"
@@ -44,9 +42,7 @@ type setup struct {
 func start(t testing.TB, s setup) *rig.Term {
 	t.Helper()
 	dir := t.TempDir()
-	for name, content := range s.files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
+	harness.WriteTree(t, dir, s.files)
 	config := s.config
 	if s.theme != "" {
 		config = "theme = \"" + s.theme + "\"\n[ui]\n" + config
@@ -71,13 +67,7 @@ func openBudget(t testing.TB, s setup) *rig.Term {
 	return tm
 }
 
-func gotoLine(tm *rig.Term, line string) {
-	tm.Press("ctrl+g")
-	tm.WaitFor("Go to Line")
-	tm.Type(line)
-	tm.Press("enter")
-	tm.WaitGone("Go to Line")
-}
+var gotoLine = harness.GoToLine
 
 func openGrid(t testing.TB, s setup) *rig.Term {
 	t.Helper()
@@ -88,31 +78,13 @@ func openGrid(t testing.TB, s setup) *rig.Term {
 	return tm
 }
 
-func color(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var color = harness.Color
 
-func themeOf(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var themeOf = harness.Theme
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
-func clickMenu(t testing.TB, tm *rig.Term, title string) {
-	t.Helper()
-	line := tm.Screen().Line(0)
-	x := strings.Index(line, " "+title+" ")
-	if x < 0 {
-		t.Fatalf("menu %q is not in the menu bar %q", title, line)
-	}
-	tm.Click(len([]rune(line[:x]))+2, 0)
-}
+var clickMenu = harness.ClickMenu
 
 func palette(tm *rig.Term, command string) {
 	tm.Press("f1")

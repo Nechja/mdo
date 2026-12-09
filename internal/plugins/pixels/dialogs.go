@@ -3,6 +3,7 @@ package pixels
 import (
 	"errors"
 	"fmt"
+	"mdoffice/internal/icons"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -188,7 +189,7 @@ func (d *resizeDialog) Draw(c draw.Canvas, focused bool) {
 	c.Text(19, 0, "pixels, now "+d.v.sizeLabel(current.Width(), current.Height()), muted)
 	c.Text(1, 3, "Anchor", muted)
 	d.grid = draw.Rect{X: 9, Y: 3, W: 9, H: 3}
-	on, off := localGlyph(c.Icons(), glyphAnchor), localGlyph(c.Icons(), glyphAnchorOff)
+	on, off := c.Icons().Glyph(icons.Anchor), c.Icons().Glyph(icons.MiddleDot)
 	for i := 0; i < 9; i++ {
 		cell := draw.Rect{X: d.grid.X + (i%3)*3, Y: d.grid.Y + i/3, W: 3, H: 1}
 		st, glyph := c.Style(theme.Button), off

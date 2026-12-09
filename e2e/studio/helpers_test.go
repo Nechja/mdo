@@ -9,7 +9,6 @@ import (
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
-	"mdoffice/internal/core/theme"
 )
 
 const (
@@ -28,46 +27,19 @@ func start(t testing.TB, l harness.Launch) *rig.Term {
 func vaultWith(t testing.TB, files map[string]string) string {
 	t.Helper()
 	dir := harness.SampleVault(t)
-	for name, content := range files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
+	harness.WriteTree(t, dir, files)
 	return dir
 }
 
-func rigColor(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var rigColor = harness.Color
 
-func builtinTheme(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var builtinTheme = harness.Theme
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
-func runFromPalette(tm *rig.Term, title string) {
-	tm.Press("f1")
-	tm.WaitFor("Type a command")
-	tm.Type(title)
-	tm.WaitFor(title)
-	tm.Press("enter")
-	tm.WaitGone("─ Command Palette ─")
-}
+var runFromPalette = harness.RunCommand
 
-func clickMenu(t testing.TB, tm *rig.Term, title string) {
-	t.Helper()
-	line := tm.Screen().Line(0)
-	x := strings.Index(line, " "+title+" ")
-	if x < 0 {
-		t.Fatalf("menu %q is not in the menu bar %q", title, line)
-	}
-	tm.Click(len([]rune(line[:x]))+2, 0)
-}
+var clickMenu = harness.ClickMenu
 
 func configFile(t testing.TB, tm *rig.Term) string {
 	t.Helper()

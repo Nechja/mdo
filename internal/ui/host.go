@@ -476,6 +476,12 @@ func (h *host) Option(key string) (any, bool) {
 	return v, ok
 }
 
+func (h *host) Options() plugin.Options { return plugin.NewOptions(h.Option) }
+
+func (h *host) OptionsOf(owner string) plugin.Options {
+	return plugin.NewOptions(func(key string) (any, bool) { return h.PluginOption(owner, key) })
+}
+
 func (h *host) PluginOption(owner, key string) (any, bool) {
 	if p, ok := h.m.settings.Plugins[owner]; ok {
 		if v, ok := p.Options[key]; ok {

@@ -3,11 +3,7 @@ package export
 import "mdoffice/internal/plugin"
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
-	declarer.DeclareOptions(
+	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: "wrap", Label: "Plain text width", Kind: plugin.OptionInt, Default: 80, Min: minWrapWidth, Max: 400,
 			Description: "Column at which plain-text exports wrap."},
 		plugin.OptionSpec{Key: "link_extension", Label: "Wikilink target", Kind: plugin.OptionChoice, Default: "html", Choices: []string{"html", "md"},

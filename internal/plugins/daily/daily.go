@@ -46,11 +46,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 }
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
-	declarer.DeclareOptions(
+	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionFolder, Label: "Folder", Kind: plugin.OptionText, Default: defaultFolder,
 			Description: "Where daily notes live, relative to the vault. Empty means the vault root."},
 		plugin.OptionSpec{Key: optionFormat, Label: "File name format", Kind: plugin.OptionText, Default: "",
@@ -61,7 +57,7 @@ func (p *Plugin) declareOptions() {
 }
 
 func (p *Plugin) text(key, fallback string) string {
-	if v, ok := p.h.Option(key); ok {
+	if v, ok := p.h.Options().Value(key); ok {
 		if s, ok := v.(string); ok {
 			return strings.TrimSpace(s)
 		}

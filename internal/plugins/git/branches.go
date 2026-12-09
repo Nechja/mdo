@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/plugin"
 )
@@ -153,7 +152,7 @@ func (p *Plugin) confirmDelete(r *repoState, name string) {
 				return
 			}
 			r.run("Deleting "+name+"…", localTimeout, func(ctx context.Context) error { return repo.DeleteBranch(ctx, name, false) }, func(err error) {
-				if gitcli.KindOf(err) == gitstate.FailNotFullyMerged {
+				if gitstate.KindOf(err) == gitstate.FailNotFullyMerged {
 					p.confirmDeleteUnmerged(r, name)
 					return
 				}

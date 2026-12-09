@@ -8,11 +8,7 @@ import (
 const optionDecorations = "write_previews"
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
-	declarer.DeclareOptions(plugin.OptionSpec{
+	p.h.DeclareOptions(plugin.OptionSpec{
 		Key: optionDecorations, Label: "Pictures in Write", Kind: plugin.OptionBool, Default: true,
 		Description: "Draw each pixels block as a picture beside its text while writing.",
 	})
@@ -20,11 +16,7 @@ func (p *Plugin) declareOptions() {
 
 func (p *Plugin) readOptions() {
 	p.decorations = true
-	if v, ok := p.h.Option(optionDecorations); ok {
-		if enabled, isBool := v.(bool); isBool {
-			p.decorations = enabled
-		}
-	}
+	p.decorations = p.h.Options().Bool(optionDecorations, p.decorations)
 }
 
 func (p *Plugin) watchOptions() {

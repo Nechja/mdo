@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
 	"mdoffice/internal/core/theme"
 )
@@ -107,12 +108,9 @@ func (e *editorRig) expectNoSelectionBg(col, row int) {
 	})
 }
 
-func themeOf(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var themeOf = harness.Theme
 
-func rigColor(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var rigColor = harness.Color
 
 func themeFg(role theme.Role) rig.Color { return rigColor(themeOf(editorTheme).Style(role).FG) }
 

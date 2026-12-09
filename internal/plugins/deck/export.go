@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mdoffice/internal/adapters/printer"
+	"mdoffice/internal/adapters/vaultfile"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
-	"mdoffice/internal/plugins/export/printer"
-	"mdoffice/internal/plugins/export/vaultfile"
 )
 
 func exportPath(documentPath, ext string) string {
@@ -39,11 +39,7 @@ func (p *Plugin) exportPDF(d plugin.Document) {
 }
 
 func (p *Plugin) exportOption(key string) any {
-	reader, ok := p.h.(plugin.OptionReader)
-	if !ok {
-		return nil
-	}
-	value, _ := reader.PluginOption("export", key)
+	value, _ := p.h.OptionsOf("export").Value(key)
 	return value
 }
 

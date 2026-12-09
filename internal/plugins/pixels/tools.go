@@ -21,66 +21,25 @@ const (
 )
 
 type toolSpec struct {
-	id                   string
-	name                 string
-	key                  string
-	nerd, unicode, ascii string
+	id   string
+	name string
+	key  string
+	icon icons.Name
 }
 
 var toolSpecs = [toolCount]toolSpec{
-	toolPencil:    {"pencil", "Pencil", "p", "", "✎", "*"},
-	toolEraser:    {"eraser", "Eraser", "e", "", "⌫", "x"},
-	toolLine:      {"line", "Line", "l", "", "╱", "/"},
-	toolRectangle: {"rectangle", "Rectangle", "r", "", "▭", "#"},
-	toolEllipse:   {"ellipse", "Ellipse", "o", "", "○", "o"},
-	toolFill:      {"fill", "Fill", "f", "", "▧", "%"},
-	toolPicker:    {"picker", "Picker", "i", "", "⌖", "?"},
-	toolSelect:    {"select", "Select", "s", "", "⬚", ":"},
-	toolPan:       {"pan", "Pan", "h", "", "✥", "+"},
+	toolPencil:    {"pencil", "Pencil", "p", icons.ToolPencil},
+	toolEraser:    {"eraser", "Eraser", "e", icons.ToolEraser},
+	toolLine:      {"line", "Line", "l", icons.ToolLine},
+	toolRectangle: {"rectangle", "Rectangle", "r", icons.ToolRectangle},
+	toolEllipse:   {"ellipse", "Ellipse", "o", icons.ToolEllipse},
+	toolFill:      {"fill", "Fill", "f", icons.ToolFill},
+	toolPicker:    {"picker", "Picker", "i", icons.ToolPicker},
+	toolSelect:    {"select", "Select", "s", icons.ToolSelect},
+	toolPan:       {"pan", "Pan", "h", icons.ToolPan},
 }
 
-type glyphName int
-
-const (
-	glyphSwap glyphName = iota
-	glyphUpperHalf
-	glyphLowerHalf
-	glyphTimes
-	glyphDot
-	glyphAnchor
-	glyphAnchorOff
-	glyphPen
-	glyphCount
-)
-
-var localGlyphs = [glyphCount][2]string{
-	glyphSwap:      {"⇄", "<>"},
-	glyphUpperHalf: {"▀", "upper"},
-	glyphLowerHalf: {"▄", "lower"},
-	glyphTimes:     {"×", "x"},
-	glyphDot:       {"·", "-"},
-	glyphAnchor:    {"●", "#"},
-	glyphAnchorOff: {"·", "."},
-	glyphPen:       {"▼", "v"},
-}
-
-func localGlyph(set icons.Set, name glyphName) string {
-	if set.Kind() == icons.KindASCII {
-		return localGlyphs[name][1]
-	}
-	return localGlyphs[name][0]
-}
-
-func toolGlyph(set icons.Set, t tool) string {
-	spec := toolSpecs[t]
-	switch set.Kind() {
-	case icons.KindNerd:
-		return spec.nerd
-	case icons.KindASCII:
-		return spec.ascii
-	}
-	return spec.unicode
-}
+func toolGlyph(set icons.Set, t tool) string { return set.Glyph(toolSpecs[t].icon) }
 
 func (t tool) paints() bool { return t == toolPencil || t == toolEraser }
 

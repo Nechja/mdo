@@ -91,7 +91,7 @@ func (p *Plugin) attach(d plugin.Document) {
 		p.docs[d.ID()] = ds
 	}
 	ds.repo = r
-	if r.repo == nil || r.repo.Bare {
+	if r.repo == nil || r.repo.Bare() {
 		return
 	}
 	rel, inside := r.repo.Rel(d.Path())

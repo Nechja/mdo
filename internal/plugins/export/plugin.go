@@ -3,9 +3,9 @@ package export
 import (
 	"strings"
 
+	"mdoffice/internal/adapters/printer"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
-	"mdoffice/internal/plugins/export/printer"
 )
 
 const ID = "export"
@@ -94,25 +94,15 @@ func (p *Plugin) available(f format) bool {
 func (p *Plugin) browser() string { return printer.Find(p.stringOption("browser", "")) }
 
 func (p *Plugin) stringOption(key, fallback string) string {
-	if v, ok := p.h.Option(key); ok {
-		if s, ok := v.(string); ok {
-			return s
-		}
-	}
-	return fallback
+	return p.h.Options().String(key, fallback)
 }
 
 func (p *Plugin) boolOption(key string, fallback bool) bool {
-	if v, ok := p.h.Option(key); ok {
-		if b, ok := v.(bool); ok {
-			return b
-		}
-	}
-	return fallback
+	return p.h.Options().Bool(key, fallback)
 }
 
 func (p *Plugin) intOption(key string, fallback, lo, hi int) int {
-	v, ok := p.h.Option(key)
+	v, ok := p.h.Options().Value(key)
 	if !ok {
 		return fallback
 	}

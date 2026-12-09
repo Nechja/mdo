@@ -212,11 +212,11 @@ func (p *Plugin) pickDrawing(d plugin.Document, lines []string, blocks []px.Bloc
 }
 
 func (p *Plugin) sizeLabel(width, height int) string {
-	return fmt.Sprintf("%d%s%d", width, localGlyph(p.h.Icons(), glyphTimes), height)
+	return fmt.Sprintf("%d%s%d", width, p.h.Icons().Glyph(icons.Times), height)
 }
 
 func (p *Plugin) describeCanvas(c *px.Canvas) string {
-	return fmt.Sprintf("%s %s %s", p.sizeLabel(c.Width(), c.Height()), localGlyph(p.h.Icons(), glyphDot), plural(visibleColours(c), "colour"))
+	return fmt.Sprintf("%s %s %s", p.sizeLabel(c.Width(), c.Height()), p.h.Icons().Glyph(icons.Separator), plural(visibleColours(c), "colour"))
 }
 
 func visibleColours(c *px.Canvas) int {

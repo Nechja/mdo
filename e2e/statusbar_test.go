@@ -6,14 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
 	"mdoffice/internal/core/theme"
 )
 
-func statusLine(s *rig.Screen) string {
-	_, rows := s.Size()
-	return s.Line(rows - 1)
-}
+var statusLine = harness.StatusLine
 
 func statusVault(t testing.TB, files map[string]string) string {
 	t.Helper()

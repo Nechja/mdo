@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/plugin"
 )
@@ -27,7 +26,7 @@ const (
 
 type Plugin struct {
 	h          plugin.Host
-	client     *gitcli.Client
+	client     gitstate.Git
 	repos      map[string]*repoState
 	dirs       map[string]*repoState
 	docs       map[int]*docState
@@ -43,9 +42,7 @@ type Plugin struct {
 	auto       autoCommit
 }
 
-func New() *Plugin { return NewWith(gitcli.New()) }
-
-func NewWith(c *gitcli.Client) *Plugin {
+func New(c gitstate.Git) *Plugin {
 	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, diffTabs: map[int]*diffTab{}, revTabs: map[int]*revTab{}, now: time.Now}
 }
 
@@ -125,19 +122,19 @@ func (p *Plugin) discover(dir string) *repoState {
 	}
 	pending := &repoState{p: p, opening: true}
 	p.dirs[dir] = pending
-	plugin.Async(p.h, func() (*gitcli.Repo, error) {
+	plugin.Async(p.h, func() (gitstate.Repo, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return p.client.Open(ctx, dir)
-	}, func(repo *gitcli.Repo, err error) { p.opened(dir, pending, repo, err) })
+	}, func(repo gitstate.Repo, err error) { p.opened(dir, pending, repo, err) })
 	return pending
 }
 
-func (p *Plugin) opened(dir string, pending *repoState, repo *gitcli.Repo, err error) {
+func (p *Plugin) opened(dir string, pending *repoState, repo gitstate.Repo, err error) {
 	pending.opening = false
 	if err != nil {
 		p.dirs[dir] = nil
-		if !errors.Is(err, gitcli.ErrNotRepo) {
+		if !errors.Is(err, gitstate.ErrNotRepo) {
 			pending.failed = friendlyOpenError(err)
 			p.h.Logf("git: open %s: %v", dir, err)
 		}
@@ -147,7 +144,7 @@ func (p *Plugin) opened(dir string, pending *repoState, repo *gitcli.Repo, err e
 		p.forgetDocsOf(pending)
 		return
 	}
-	if existing, ok := p.repos[repo.Root]; ok {
+	if existing, ok := p.repos[repo.Root()]; ok {
 		p.dirs[dir] = existing
 		if p.vault == pending {
 			p.vault = existing
@@ -157,7 +154,7 @@ func (p *Plugin) opened(dir string, pending *repoState, repo *gitcli.Repo, err e
 		return
 	}
 	pending.repo = repo
-	p.repos[repo.Root] = pending
+	p.repos[repo.Root()] = pending
 	pending.refresh = p.h.Debounce(refreshDelay, pending.load)
 	p.ensureRegistered()
 	pending.watch()
@@ -170,7 +167,7 @@ func (p *Plugin) opened(dir string, pending *repoState, repo *gitcli.Repo, err e
 }
 
 func friendlyOpenError(err error) string {
-	text := gitcli.Output(err)
+	text := gitstate.Output(err)
 	if strings.Contains(text, "dubious ownership") {
 		return "git refuses this folder because another user owns it (safe.directory)."
 	}
@@ -284,7 +281,7 @@ func (p *Plugin) requireWorkTree() (*repoState, bool) {
 	if !ok {
 		return nil, false
 	}
-	if r.repo.Bare {
+	if r.repo.Bare() {
 		p.h.Toast(plugin.ToastInfo, "This is a bare repository: it has no working tree to change.")
 		return nil, false
 	}
@@ -295,9 +292,9 @@ func (p *Plugin) fail(op string, err error) {
 	if err == nil {
 		return
 	}
-	kind := gitcli.KindOf(err)
+	kind := gitstate.KindOf(err)
 	switch {
-	case errors.Is(err, gitcli.ErrNoGit):
+	case errors.Is(err, gitstate.ErrNoGit):
 		p.h.Toast(plugin.ToastError, "git is not installed or not on PATH.")
 		return
 	case errors.Is(err, context.Canceled):
@@ -309,7 +306,7 @@ func (p *Plugin) fail(op string, err error) {
 	}
 	message := gitstate.Friendly(kind, op)
 	if kind == gitstate.FailUnknown || kind == gitstate.FailHook {
-		if detail := lastLine(gitcli.Output(err)); detail != "" {
+		if detail := lastLine(gitstate.Output(err)); detail != "" {
 			message += " " + detail
 		}
 	}
@@ -334,7 +331,7 @@ func (p *Plugin) offerUnlock(r *repoState) {
 		}
 		p.h.Confirm(plugin.ConfirmOptions{
 			Title:   "Stale Git Lock",
-			Message: "An old index.lock in " + filepath.Base(repo.Root) + " is blocking git, and no git process is using it. Remove the lock?",
+			Message: "An old index.lock in " + filepath.Base(repo.Root()) + " is blocking git, and no git process is using it. Remove the lock?",
 			Buttons: []plugin.Button{{Label: "Remove Lock", Danger: true}, {Label: "Keep", Default: true}},
 			OnChoice: func(i int) {
 				if i != 0 {

@@ -6,14 +6,13 @@ import (
 	"path/filepath"
 	"time"
 
-	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/plugin"
 )
 
 type repoState struct {
 	p         *Plugin
-	repo      *gitcli.Repo
+	repo      gitstate.Repo
 	opening   bool
 	failed    string
 	status    gitstate.Status
@@ -23,7 +22,7 @@ type repoState struct {
 	gen       int
 	cancel    context.CancelFunc
 	refresh   func()
-	watcher   *gitcli.Watcher
+	watcher   gitstate.Watcher
 	stamp     string
 	baseGen   int
 	badges    map[string]plugin.TreeBadge
@@ -47,7 +46,7 @@ func (r *repoState) load() {
 	if r.closed {
 		return
 	}
-	if r.repo == nil || r.repo.Bare {
+	if r.repo == nil || r.repo.Bare() {
 		r.loaded = r.repo != nil
 		return
 	}
@@ -70,7 +69,7 @@ func (r *repoState) load() {
 		if err != nil {
 			if ctx.Err() == nil {
 				r.p.h.Logf("git status: %v", err)
-				r.failed = lastLine(gitcli.Output(err))
+				r.failed = lastLine(gitstate.Output(err))
 			}
 			return
 		}
@@ -89,7 +88,7 @@ func (r *repoState) load() {
 func (r *repoState) indexStamp() string {
 	var out []byte
 	for _, name := range []string{"index", "HEAD", "MERGE_HEAD"} {
-		if info, err := os.Stat(filepath.Join(r.repo.GitDir, name)); err == nil {
+		if info, err := os.Stat(filepath.Join(r.repo.GitDir(), name)); err == nil {
 			out = append(out, info.ModTime().String()...)
 			out = append(out, byte(info.Size()))
 		}
@@ -99,7 +98,7 @@ func (r *repoState) indexStamp() string {
 }
 
 func (r *repoState) checkStat() {
-	if r.repo == nil || r.repo.Bare {
+	if r.repo == nil || r.repo.Bare() {
 		return
 	}
 	if r.watcher == nil || r.indexStamp() != r.stamp {
@@ -108,13 +107,13 @@ func (r *repoState) checkStat() {
 }
 
 func (r *repoState) watch() {
-	if r.repo.Bare {
+	if r.repo.Bare() {
 		return
 	}
-	repo := r.repo
-	plugin.Async(r.p.h, func() (*gitcli.Watcher, error) {
-		return gitcli.Watch(repo.WatchPaths(), repo.Root)
-	}, func(w *gitcli.Watcher, err error) {
+	repo, client := r.repo, r.p.client
+	plugin.Async(r.p.h, func() (gitstate.Watcher, error) {
+		return client.Watch(repo.WatchPaths(), repo.Root())
+	}, func(w gitstate.Watcher, err error) {
 		if err != nil {
 			r.p.h.Logf("git watch: %v", err)
 			return

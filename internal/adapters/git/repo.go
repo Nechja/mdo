@@ -11,7 +11,7 @@ import (
 	"mdoffice/internal/core/gitstate"
 )
 
-var ErrNotRepo = errors.New("not a git repository")
+var ErrNotRepo = gitstate.ErrNotRepo
 
 type Repo struct {
 	c         *Client
@@ -196,11 +196,7 @@ func (r *Repo) WriteIndex(ctx context.Context, path string, content []byte) erro
 	return err
 }
 
-type CommitOptions struct {
-	Message string
-	Amend   bool
-	All     bool
-}
+type CommitOptions = gitstate.CommitOptions
 
 func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
 	args := []string{"commit", "--cleanup=strip", "-F", "-"}

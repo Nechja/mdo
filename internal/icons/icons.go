@@ -74,6 +74,20 @@ const (
 	More
 	GitBranch
 	Diagram
+	ToolPencil
+	ToolEraser
+	ToolLine
+	ToolRectangle
+	ToolEllipse
+	ToolFill
+	ToolPicker
+	ToolSelect
+	ToolPan
+	UpperHalf
+	LowerHalf
+	Separator
+	Anchor
+	PenDown
 	nameCount
 )
 
@@ -99,6 +113,8 @@ var unicodeGlyphs = [nameCount]string{
 	JunctionTop: "┬", ScrollThumb: "▐", Stripe: "▌", Block: "█", Overline: "▔", MiddleDot: "·", VisibleTab: "→", Times: "×", Dash: "—",
 	ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", More: "»",
 	GitBranch: "⎇", Diagram: "◇",
+	ToolPencil: "✎", ToolEraser: "⌫", ToolLine: "╱", ToolRectangle: "▭", ToolEllipse: "○", ToolFill: "▧", ToolPicker: "⌖", ToolSelect: "⬚", ToolPan: "✥",
+	UpperHalf: "▀", LowerHalf: "▄", Separator: "·", Anchor: "●", PenDown: "▼",
 }
 
 var asciiGlyphs = [nameCount]string{
@@ -112,6 +128,8 @@ var asciiGlyphs = [nameCount]string{
 	JunctionTop: "+", ScrollThumb: "#", Stripe: "|", Block: "#", Overline: "-", MiddleDot: ".", VisibleTab: ">", Times: "x", Dash: "-",
 	ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", More: ">>",
 	GitBranch: "Y", Diagram: "<>",
+	ToolPencil: "*", ToolEraser: "x", ToolLine: "/", ToolRectangle: "#", ToolEllipse: "o", ToolFill: "%", ToolPicker: "?", ToolSelect: ":", ToolPan: "+",
+	UpperHalf: "upper", LowerHalf: "lower", Separator: "-", Anchor: "#", PenDown: "v",
 }
 
 var nerdGlyphs = [nameCount]string{
@@ -125,6 +143,8 @@ var nerdGlyphs = [nameCount]string{
 	JunctionTop: "┬", ScrollThumb: "▐", Stripe: "▌", Block: "█", Overline: "▔", MiddleDot: "·", VisibleTab: "→", Times: "×", Dash: "—",
 	ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", More: "»",
 	GitBranch: "", Diagram: "",
+	ToolPencil: "\uf040", ToolEraser: "\uf12d", ToolLine: "\uf068", ToolRectangle: "\uf096", ToolEllipse: "\uf10c", ToolFill: "\uf043", ToolPicker: "\uf1fb", ToolSelect: "\uf247", ToolPan: "\uf256",
+	UpperHalf: "▀", LowerHalf: "▄", Separator: "·", Anchor: "●", PenDown: "▼",
 }
 
 func New(kind string) Set {

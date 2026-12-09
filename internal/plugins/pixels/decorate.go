@@ -242,13 +242,13 @@ func (p *Plugin) fenceAnnotation(c *px.Canvas, problems int) plugin.Annotation {
 	if problems > 0 {
 		text := plural(problems, "problem")
 		if keys := p.h.CommandKeys(editCommand); keys != "" {
-			text += " " + localGlyph(p.h.Icons(), glyphDot) + " " + keys + " to fix"
+			text += " " + p.h.Icons().Glyph(icons.Separator) + " " + keys + " to fix"
 		}
 		return plugin.Annotation{Text: text, Role: theme.GutterError}
 	}
 	text := p.describeCanvas(c)
 	if keys := p.h.CommandKeys(editCommand); keys != "" {
-		text += " " + localGlyph(p.h.Icons(), glyphDot) + " " + keys + " to paint"
+		text += " " + p.h.Icons().Glyph(icons.Separator) + " " + keys + " to paint"
 	}
 	return plugin.Annotation{Text: text, Role: theme.TextMuted}
 }

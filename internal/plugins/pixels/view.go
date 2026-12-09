@@ -3,6 +3,7 @@ package pixels
 import (
 	"fmt"
 	"hash/fnv"
+	"mdoffice/internal/icons"
 	"slices"
 	"time"
 
@@ -379,7 +380,7 @@ func (v *canvasView) animateAnts() {
 	})
 }
 
-func (v *canvasView) times() string { return localGlyph(v.p.h.Icons(), glyphTimes) }
+func (v *canvasView) times() string { return v.p.h.Icons().Glyph(icons.Times) }
 
 func (v *canvasView) sizeLabel(width, height int) string {
 	return fmt.Sprintf("%d%s%d", width, v.times(), height)

@@ -21,16 +21,9 @@ func start(t testing.TB, l harness.Launch) *rig.Term {
 	return harness.Start(t, l)
 }
 
-func statusLine(s *rig.Screen) string {
-	_, rows := s.Size()
-	return s.Line(rows - 1)
-}
+var statusLine = harness.StatusLine
 
-func waitStatus(tm *rig.Term, text string) *rig.Screen {
-	return tm.WaitForFunc("status bar shows "+text, func(s *rig.Screen) bool {
-		return strings.Contains(statusLine(s), text)
-	})
-}
+var waitStatus = harness.WaitStatus
 
 func palette(tm *rig.Term, title string) {
 	tm.Press("f1")

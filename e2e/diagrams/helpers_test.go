@@ -8,7 +8,6 @@ import (
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
-	"mdoffice/internal/core/theme"
 )
 
 const (
@@ -96,14 +95,7 @@ func note(blocks ...string) string {
 	return "# Notes\n\nBefore the diagram.\n\n" + strings.Join(blocks, "\nBetween.\n\n") + "\nAfter the diagram.\n"
 }
 
-func vaultWith(t testing.TB, files map[string]string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for name, content := range files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
-	return dir
-}
+var vaultWith = harness.VaultWith
 
 func open(t testing.TB, content string, l harness.Launch) *rig.Term {
 	t.Helper()
@@ -133,27 +125,10 @@ func save(t testing.TB, tm *rig.Term) string {
 	return harness.ReadFile(t, notesPath(tm))
 }
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
-func rigColor(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var rigColor = harness.Color
 
-func builtinTheme(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var builtinTheme = harness.Theme
 
-func runFromPalette(tm *rig.Term, title string) {
-	tm.Press("f1")
-	tm.WaitFor("Type a command")
-	tm.Type(title)
-	tm.WaitFor(title)
-	tm.Press("enter")
-	tm.WaitGone("─ Command Palette ─")
-}
+var runFromPalette = harness.RunCommand

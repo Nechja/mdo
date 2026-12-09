@@ -71,7 +71,7 @@ func (k *panel) refresh() {
 		keep, keepGroup = k.rows[k.selected].entry.Path, k.rows[k.selected].group
 	}
 	k.rows = nil
-	if r == nil || !r.loaded || r.repo == nil || r.repo.Bare {
+	if r == nil || !r.loaded || r.repo == nil || r.repo.Bare() {
 		k.selected = -1
 		return
 	}
@@ -449,7 +449,7 @@ func (k *panel) emptyMessage(r *repoState) []string {
 		return []string{"Not a git repository."}
 	case r.opening || r.repo == nil:
 		return []string{k.p.h.Icons().Label("Opening repository…")}
-	case r.repo.Bare:
+	case r.repo.Bare():
 		return []string{"Bare repository:", "there is no working tree", "to show changes for."}
 	case !r.loaded && r.failed != "":
 		return []string{"git status failed:", r.failed}

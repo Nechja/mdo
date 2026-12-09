@@ -72,20 +72,12 @@ func optionInt(value any, fallback int) int {
 
 func (p *Plugin) readOptions() {
 	p.inline, p.maxDecimals, p.maxColumnWidth, p.traceByDefault = true, sheet.DefaultMaxDecimals, defaultMaxColumn, true
-	if v, ok := p.h.Option(optionInlineValues); ok {
-		if enabled, isBool := v.(bool); isBool {
-			p.inline = enabled
-		}
-	}
-	if v, ok := p.h.Option(optionTrace); ok {
-		if enabled, isBool := v.(bool); isBool {
-			p.traceByDefault = enabled
-		}
-	}
-	if v, ok := p.h.Option(optionMaxDecimals); ok {
+	p.inline = p.h.Options().Bool(optionInlineValues, p.inline)
+	p.traceByDefault = p.h.Options().Bool(optionTrace, p.traceByDefault)
+	if v, ok := p.h.Options().Value(optionMaxDecimals); ok {
 		p.maxDecimals = min(max(0, optionInt(v, p.maxDecimals)), 10)
 	}
-	if v, ok := p.h.Option(optionMaxColumnWidth); ok {
+	if v, ok := p.h.Options().Value(optionMaxColumnWidth); ok {
 		p.maxColumnWidth = min(max(minColumnWidth, optionInt(v, p.maxColumnWidth)), maxManualColumn)
 	}
 }

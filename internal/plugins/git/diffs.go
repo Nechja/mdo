@@ -107,7 +107,7 @@ func (p *Plugin) openRevision(r *repoState, rev, path, label string) {
 	if label == "" {
 		label = rev
 	}
-	p.openDiff(r, diffRequest{title: path + " @ " + label, key: r.repo.Root + "\x00" + rev + "\x00" + path, newRev: rev, newPath: path, plain: true, line: 0, hasNew: true})
+	p.openDiff(r, diffRequest{title: path + " @ " + label, key: r.repo.Root() + "\x00" + rev + "\x00" + path, newRev: rev, newPath: path, plain: true, line: 0, hasNew: true})
 }
 
 func (p *Plugin) openCommitDiff(r *repoState, c gitstate.Commit, path string) {

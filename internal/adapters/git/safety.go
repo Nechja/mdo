@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"mdoffice/internal/core/gitstate"
 )
 
 var readGuards = []string{"-c", "core.untrackedCache=false", "-c", "core.hooksPath=" + os.DevNull}
@@ -117,7 +119,7 @@ func (r *Repo) repoCommands(ctx context.Context) ([]override, error) {
 	return args, nil
 }
 
-var ErrRepoRemoteCommands = errors.New("this repository's own config sets commands for remote access")
+var ErrRepoRemoteCommands = gitstate.ErrRepoRemoteCommands
 
 const remoteCommandKeys = `^(core\.(sshcommand|gitproxy|askpass)|credential\..*|remote\..*\.(uploadpack|receivepack|proxy)|url\..*|protocol\..*|http\..*|ssh\..*|gpg\..*)$`
 

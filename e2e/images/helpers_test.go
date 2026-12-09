@@ -76,9 +76,7 @@ func writeBytes(t testing.TB, path string, data []byte) {
 func vault(t testing.TB, notes map[string]string, pictures map[string][]byte) string {
 	t.Helper()
 	dir := t.TempDir()
-	for name, content := range notes {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
+	harness.WriteTree(t, dir, notes)
 	for name, data := range pictures {
 		writeBytes(t, filepath.Join(dir, name), data)
 	}

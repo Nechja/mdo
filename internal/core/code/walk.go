@@ -5,6 +5,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"mdoffice/internal/core/ignore"
 )
 
 type WalkSource struct {
@@ -37,7 +39,7 @@ func WalkProject(root string, src WalkSource, limits WalkLimits) WalkResult {
 	if limits.Depth <= 0 {
 		limits.Depth = DefaultDepth
 	}
-	w := walker{root: strings.TrimRight(root, "/"), src: src, limits: limits, ignore: NewIgnore()}
+	w := walker{root: strings.TrimRight(root, "/"), src: src, limits: limits, ignore: ignore.New()}
 	w.loadIgnore("", ".gitignore")
 	w.loadIgnore("", ".ignore")
 	w.loadIgnore("", ".git/info/exclude")
@@ -50,7 +52,7 @@ type walker struct {
 	root   string
 	src    WalkSource
 	limits WalkLimits
-	ignore *Ignore
+	ignore *ignore.Matcher
 	out    WalkResult
 }
 
@@ -105,7 +107,7 @@ func (w *walker) dir(rel string, depth int) {
 			child = rel + "/" + name
 		}
 		if e.IsDir() {
-			if name == ".git" || w.ignore.Ignored(child, true) {
+			if name == ".git" || SkippedByDefault(name) || w.ignore.Ignored(child, true) {
 				continue
 			}
 			dirs = append(dirs, child)

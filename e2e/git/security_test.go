@@ -98,3 +98,71 @@ func TestAutomaticVaultBackupsInAPlantedRepoRunNoConfiguredCommands(t *testing.T
 		t.Fatalf("automatic backups did not commit:\n%s", s.git("log", "--format=%s"))
 	}
 }
+
+func trustedHome(t *testing.T, dirs ...string) string {
+	t.Helper()
+	home := t.TempDir()
+	var list strings.Builder
+	for _, d := range dirs {
+		list.WriteString(d + "\n")
+		if real, err := filepath.EvalSymlinks(d); err == nil && real != d {
+			list.WriteString(real + "\n")
+		}
+	}
+	harness.WriteFile(t, filepath.Join(home, ".config", "mdo", "code-trusted-projects"), list.String())
+	return home
+}
+
+func TestAutomaticBackupsInATrustedProjectRunItsHooks(t *testing.T) {
+	t.Parallel()
+	s, ran := plantedRepo(t)
+	head := s.git("rev-parse", "HEAD")
+	tm := s.open("a.md", harness.Launch{Home: trustedHome(t, s.dir), Config: gitConfig + "[plugins.git]\nauto_commit = true\n"})
+	waitStatus(tm, "main")
+	tm.Press("ctrl+end")
+	tm.Type("third")
+	tm.Press("ctrl+s")
+	tm.Press("ctrl+q")
+	if code := tm.WaitExit(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got := strings.Join(ran(), " "); !strings.Contains(got, "ran-hook") {
+		t.Fatalf("a trusted project's commit hooks should run, ran %q", got)
+	}
+	if s.git("rev-parse", "HEAD") == head {
+		t.Fatal("no backup commit on quit")
+	}
+}
+
+func pullFixture(t *testing.T) *sandbox {
+	t.Helper()
+	s := newRepo(t, map[string]string{"a.md": "old text\n"})
+	remote := filepath.Join(s.root, "remote.git")
+	s.gitIn(s.root, "init", "-q", "--bare", remote)
+	s.git("remote", "add", "origin", remote)
+	s.git("push", "-qu", "origin", "main")
+	other := filepath.Join(s.root, "other")
+	s.gitIn(s.root, "clone", "-q", remote, other)
+	harness.WriteFile(t, filepath.Join(other, "a.md"), "new text from the laptop\n")
+	s.gitIn(other, "commit", "-qam", "laptop")
+	s.gitIn(other, "push", "-q")
+	s.git("config", "credential.helper", "!true")
+	return s
+}
+
+func TestPullOnOpenIsSkippedWhenAnUntrustedRepoSetsRemoteCommands(t *testing.T) {
+	t.Parallel()
+	s := pullFixture(t)
+	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\npull_on_open = true\n"})
+	tm.WaitFor("Pull on open skipped")
+	if !tm.Screen().Contains("old text") || s.read("a.md") != "old text\n" {
+		t.Fatal("an untrusted repo with its own credential helper was pulled")
+	}
+}
+
+func TestPullOnOpenRunsInATrustedProjectWithRemoteCommands(t *testing.T) {
+	t.Parallel()
+	s := pullFixture(t)
+	tm := s.open("a.md", harness.Launch{Home: trustedHome(t, s.dir), Config: gitConfig + "[plugins.git]\npull_on_open = true\n"})
+	tm.WaitFor("new text from the laptop")
+}

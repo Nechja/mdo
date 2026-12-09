@@ -7,7 +7,6 @@ import (
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
-	"mdoffice/internal/core/theme"
 )
 
 const binary = "./cmd/mdo"
@@ -45,31 +44,13 @@ func themed(id string) string { return "theme = \"" + id + "\"\n[ui]\n" }
 
 func bare(id string) string { return themed(id) + "[sidebar]\nvisible = false\n" }
 
-func themeNamed(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var themeNamed = harness.Theme
 
-func colorOf(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var colorOf = harness.Color
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
-func clickMenu(t testing.TB, tm *rig.Term, title string) {
-	t.Helper()
-	line := tm.Screen().Line(0)
-	at := strings.Index(line, " "+title+" ")
-	if at < 0 {
-		t.Fatalf("menu %q is not in the menu bar %q", title, line)
-	}
-	tm.Click(len([]rune(line[:at]))+2, 0)
-}
+var clickMenu = harness.ClickMenu
 
 func runPalette(tm *rig.Term, title string) {
 	tm.Press("ctrl+k")
@@ -80,13 +61,7 @@ func runPalette(tm *rig.Term, title string) {
 	tm.WaitGone("Command Palette")
 }
 
-func gotoLine(tm *rig.Term, line string) {
-	tm.Press("ctrl+g")
-	tm.WaitFor("Go to Line")
-	tm.Type(line)
-	tm.Press("enter")
-	tm.WaitGone("Go to Line")
-}
+var gotoLine = harness.GoToLine
 
 func containsText(haystack, needle string) bool { return strings.Contains(haystack, needle) }
 

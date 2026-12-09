@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/plugin"
@@ -234,7 +233,7 @@ func (p *Plugin) commit(r *repoState, message string, amend bool) {
 	}
 	switch {
 	case staged || amend:
-		p.runCommit(r, gitcli.CommitOptions{Message: message, Amend: amend})
+		p.runCommit(r, gitstate.CommitOptions{Message: message, Amend: amend})
 	case !changes:
 		p.h.Toast(plugin.ToastInfo, "Nothing to commit: the working tree is clean.")
 	default:
@@ -263,12 +262,12 @@ func (p *Plugin) commitEverything(r *repoState, message string) {
 		if err := repo.StageAll(ctx); err != nil {
 			return err
 		}
-		_, err := repo.Commit(ctx, gitcli.CommitOptions{Message: message})
+		_, err := repo.Commit(ctx, gitstate.CommitOptions{Message: message})
 		return err
 	}, func(err error) { p.committed(r, err) })
 }
 
-func (p *Plugin) runCommit(r *repoState, o gitcli.CommitOptions) {
+func (p *Plugin) runCommit(r *repoState, o gitstate.CommitOptions) {
 	repo := r.repo
 	r.run("Committing…", localTimeout, func(ctx context.Context) error {
 		_, err := repo.Commit(ctx, o)
@@ -278,7 +277,7 @@ func (p *Plugin) runCommit(r *repoState, o gitcli.CommitOptions) {
 
 func (p *Plugin) committed(r *repoState, err error) {
 	if err != nil {
-		r.output = gitcli.Output(err)
+		r.output = gitstate.Output(err)
 		p.panel.showOutput(r.output)
 		p.fail("commit", err)
 		return

@@ -6,11 +6,7 @@ import (
 )
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
-	declarer.DeclareOptions(
+	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionInlineValues, Label: "Inline formula values", Kind: plugin.OptionBool, Default: true,
 			Description: "Show each formula's result beside it while writing."},
 		plugin.OptionSpec{Key: optionMaxDecimals, Label: "Decimal places", Kind: plugin.OptionInt, Default: sheet.DefaultMaxDecimals, Min: 0, Max: 10,

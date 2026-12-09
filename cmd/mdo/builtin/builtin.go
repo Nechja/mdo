@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/adapters/lsp"
 	"mdoffice/internal/plugin"
 	codeplugin "mdoffice/internal/plugins/code"
@@ -43,7 +44,7 @@ func Plugins() []plugin.Plugin {
 		themestudio.New(),
 		settingsui.New(),
 		export.New(),
-		git.New(),
+		git.New(gitcli.NewPort()),
 		codeplugin.New(lsp.New(lsp.Options{})),
 	}
 }

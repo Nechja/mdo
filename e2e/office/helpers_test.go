@@ -1,7 +1,6 @@
 package office_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -64,9 +63,7 @@ func start(t testing.TB, o office) *rig.Term {
 	if o.files == nil {
 		o.files = vault()
 	}
-	for name, content := range o.files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
+	harness.WriteTree(t, dir, o.files)
 	args := []string{"."}
 	if o.open != "" {
 		args = append(args, o.open)
@@ -91,13 +88,7 @@ func openBudget(t testing.TB, o office) *rig.Term {
 	return tm
 }
 
-func goToLine(tm *rig.Term, line string) {
-	tm.Press("ctrl+g")
-	tm.WaitFor("Go to Line")
-	tm.Type(line)
-	tm.Press("enter")
-	tm.WaitGone("Go to Line")
-}
+var goToLine = harness.GoToLine
 
 func openGrid(t testing.TB, o office) *rig.Term {
 	t.Helper()
@@ -108,14 +99,7 @@ func openGrid(t testing.TB, o office) *rig.Term {
 	return tm
 }
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
 func rowWith(t testing.TB, s *rig.Screen, text string) string {
 	t.Helper()

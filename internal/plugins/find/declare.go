@@ -3,11 +3,7 @@ package find
 import "mdoffice/internal/plugin"
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
-	declarer.DeclareOptions(
+	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionWrap, Label: "Wrap around", Kind: plugin.OptionBool, Default: true,
 			Description: "Continue from the top after the last match, and from the bottom before the first."},
 		plugin.OptionSpec{Key: optionSeed, Label: "Seed from cursor", Kind: plugin.OptionBool, Default: true,

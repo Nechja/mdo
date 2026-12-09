@@ -166,11 +166,7 @@ func (p *Plugin) togglePreviews() {
 }
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
-	declarer.DeclareOptions(plugin.OptionSpec{
+	p.h.DeclareOptions(plugin.OptionSpec{
 		Key: optionPreviews, Label: "Diagrams in Write", Kind: plugin.OptionBool, Default: true,
 		Description: "Draw each mermaid block as a diagram beside its text while writing.",
 	})
@@ -178,11 +174,7 @@ func (p *Plugin) declareOptions() {
 
 func (p *Plugin) readOptions() {
 	p.previews = true
-	if v, ok := p.h.Option(optionPreviews); ok {
-		if enabled, isBool := v.(bool); isBool {
-			p.previews = enabled
-		}
-	}
+	p.previews = p.h.Options().Bool(optionPreviews, p.previews)
 }
 
 func (p *Plugin) watchOptions() {

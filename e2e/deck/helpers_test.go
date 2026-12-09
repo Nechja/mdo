@@ -11,7 +11,6 @@ import (
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
-	"mdoffice/internal/core/theme"
 )
 
 const binaryPackage = "./cmd/mdo"
@@ -46,9 +45,7 @@ func start(t testing.TB, l launch) *rig.Term {
 	if l.files == nil {
 		l.files = map[string]string{talkName: talkSource(t)}
 	}
-	for name, content := range l.files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
+	harness.WriteTree(t, dir, l.files)
 	var args []string
 	if l.theme != "" {
 		args = append(args, "--theme", l.theme)
@@ -75,40 +72,15 @@ func startTalk(t testing.TB, l launch) *rig.Term {
 	return tm
 }
 
-func themeNamed(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var themeNamed = harness.Theme
 
-func rigColor(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var rigColor = harness.Color
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
-func clickMenu(t testing.TB, tm *rig.Term, title string) {
-	t.Helper()
-	line := tm.Screen().Line(0)
-	x := strings.Index(line, " "+title+" ")
-	if x < 0 {
-		t.Fatalf("menu %q is not in the menu bar %q", title, line)
-	}
-	tm.Click(len([]rune(line[:x]))+2, 0)
-}
+var clickMenu = harness.ClickMenu
 
-func runPalette(tm *rig.Term, query, label string) {
-	tm.Press("f1")
-	tm.WaitFor("Type a command")
-	tm.Type(query)
-	tm.WaitFor(label)
-	tm.Press("enter")
-	tm.WaitGone("─ Command Palette ─")
-}
+var runPalette = harness.RunPalette
 
 func readTalk(t testing.TB, tm *rig.Term) string {
 	t.Helper()

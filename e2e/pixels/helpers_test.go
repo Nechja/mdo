@@ -52,14 +52,7 @@ func start(t testing.TB, l harness.Launch) *rig.Term {
 	return harness.Start(t, l)
 }
 
-func vaultWith(t testing.TB, files map[string]string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for name, content := range files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
-	return dir
-}
+var vaultWith = harness.VaultWith
 
 func openArt(t testing.TB, content string, l harness.Launch) *rig.Term {
 	t.Helper()
@@ -80,44 +73,19 @@ func openCanvas(t testing.TB, content string, l harness.Launch) *rig.Term {
 
 func artPath(tm *rig.Term) string { return filepath.Join(tm.Dir(), "Art.md") }
 
-func rigColor(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var rigColor = harness.Color
 
 func drawColor(c draw.Color) rig.Color { return rig.RGB(c.R, c.G, c.B) }
 
 func pixelColor(c px.RGB) rig.Color { return rig.RGB(c.R, c.G, c.B) }
 
-func builtinTheme(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var builtinTheme = harness.Theme
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
-func runFromPalette(tm *rig.Term, title string) {
-	tm.Press("f1")
-	tm.WaitFor("Type a command")
-	tm.Type(title)
-	tm.WaitFor(title)
-	tm.Press("enter")
-	tm.WaitGone("─ Command Palette ─")
-}
+var runFromPalette = harness.RunCommand
 
-func clickMenu(t testing.TB, tm *rig.Term, title string) {
-	t.Helper()
-	line := tm.Screen().Line(0)
-	x := strings.Index(line, " "+title+" ")
-	if x < 0 {
-		t.Fatalf("menu %q is not in the menu bar %q", title, line)
-	}
-	tm.Click(len([]rune(line[:x]))+2, 0)
-}
+var clickMenu = harness.ClickMenu
 
 func save(t testing.TB, tm *rig.Term) string {
 	t.Helper()

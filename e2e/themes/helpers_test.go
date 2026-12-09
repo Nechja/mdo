@@ -21,10 +21,7 @@ func themeOf(t *testing.T, id string) *theme.Theme {
 	return th
 }
 
-func rigColor(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var rigColor = harness.Color
 
 func fgOf(th *theme.Theme, r theme.Role) rig.Color { return rigColor(th.Style(r).FG) }
 

@@ -19,12 +19,9 @@ const (
 	settle     = 400 * time.Millisecond
 )
 
-func themed(id string) *theme.Theme { return theme.NewRegistry().GetOrDefault(id) }
+var themed = harness.Theme
 
-func rgb(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var rgb = harness.Color
 
 type session struct {
 	files    map[string]string
@@ -45,9 +42,7 @@ func (s session) start(t testing.TB) *rig.Term {
 	if dir == "" {
 		dir = t.TempDir()
 	}
-	for name, content := range s.files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
+	harness.WriteTree(t, dir, s.files)
 	id := s.theme
 	if id == "" {
 		id = darkTheme
@@ -62,14 +57,7 @@ func (s session) start(t testing.TB) *rig.Term {
 	})
 }
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
 func marked(s *rig.Screen, anchor string, width int, style rig.UnderlineStyle, colour rig.Color) bool {
 	x, y, ok := s.Find(anchor)
@@ -129,25 +117,11 @@ func waitPlain(tm *rig.Term, anchor string) *rig.Screen {
 	return tm.WaitForFunc("no squiggle under "+anchor, func(s *rig.Screen) bool { return plain(s, anchor) })
 }
 
-func statusLine(s *rig.Screen) string {
-	_, rows := s.Size()
-	return s.Line(rows - 1)
-}
+var statusLine = harness.StatusLine
 
-func waitStatus(tm *rig.Term, text string) *rig.Screen {
-	return tm.WaitForFunc("status bar shows "+text, func(s *rig.Screen) bool {
-		return strings.Contains(statusLine(s), text)
-	})
-}
+var waitStatus = harness.WaitStatus
 
-func palette(tm *rig.Term, title string) {
-	tm.Press("f1")
-	tm.WaitFor("Type a command")
-	tm.Type(title)
-	tm.WaitFor(title)
-	tm.Press("enter")
-	tm.WaitGone("─ Command Palette ─")
-}
+var palette = harness.RunCommand
 
 func menu(t testing.TB, tm *rig.Term, title, item string) {
 	t.Helper()

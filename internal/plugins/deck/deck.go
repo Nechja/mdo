@@ -125,9 +125,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		}
 	})
 	h.AddKeyInterceptor(titleKeyPriority, p.typeOverTitle)
-	if pastes, ok := h.(plugin.PasteRegistrar); ok {
-		pastes.AddPasteInterceptor(p.pasteOverTitle)
-	}
+	h.AddPasteInterceptor(p.pasteOverTitle)
 	p.registerCommands()
 	p.registerMenus()
 	p.registerPanel()

@@ -355,7 +355,7 @@ func (v *canvasView) label(c draw.Canvas, st draw.Style, x, y, limit int, text s
 func (v *canvasView) title() string {
 	name := v.doc.Name()
 	if v.siblings > 1 {
-		name += fmt.Sprintf(" %s drawing %d of %d", localGlyph(v.p.h.Icons(), glyphDot), v.ordinal+1, v.siblings)
+		name += fmt.Sprintf(" %s drawing %d of %d", v.p.h.Icons().Glyph(icons.Separator), v.ordinal+1, v.siblings)
 	}
 	return name
 }
@@ -740,7 +740,7 @@ func (v *canvasView) toolOptions(c draw.Canvas, ch chrome, x, y, limit int) int 
 		x = v.chip(c, ch, x, y, limit, "H", v.symmetry.Horizontal, func() { v.symmetry.Horizontal = !v.symmetry.Horizontal }) - 1
 		x = v.chip(c, ch, x, y, limit, "V", v.symmetry.Vertical, func() { v.symmetry.Vertical = !v.symmetry.Vertical })
 		if v.penDown {
-			x = v.label(c, ch.accent.WithBG(ch.surface.BG).WithFG(ch.text.FG).With(draw.Bold), x, y, limit, localGlyph(c.Icons(), glyphPen)+" pen down")
+			x = v.label(c, ch.accent.WithBG(ch.surface.BG).WithFG(ch.text.FG).With(draw.Bold), x, y, limit, c.Icons().Glyph(icons.PenDown)+" pen down")
 		}
 	case v.tool == toolFill:
 		mode := "Contiguous"
@@ -768,7 +768,7 @@ const halfTip = "At ×1 every screen cell shows two pixels, one above the other.
 
 func (v *canvasView) halfLabel(set icons.Set) string {
 	if v.lowerHalf {
-		return "Bottom pixel " + localGlyph(set, glyphLowerHalf)
+		return "Bottom pixel " + set.Glyph(icons.LowerHalf)
 	}
-	return "Top pixel " + localGlyph(set, glyphUpperHalf)
+	return "Top pixel " + set.Glyph(icons.UpperHalf)
 }

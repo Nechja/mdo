@@ -37,6 +37,8 @@ type Host interface {
 }
 
 type Registrar interface {
+	DeclareOptions(options ...OptionSpec)
+	AddPasteInterceptor(p PasteInterceptor)
 	AddCommand(c Command)
 	AddMenuItems(menu string, group int, items ...MenuItem)
 	AddContextMenu(target ContextTarget, provider ContextMenuProvider)
@@ -140,6 +142,11 @@ type Environment interface {
 	Settings() settings.Settings
 	UpdateSettings(change func(s *settings.Settings)) error
 	Option(key string) (value any, ok bool)
+	Options() Options
+	OptionsOf(plugin string) Options
+	DeclaredOptions() []PluginOptions
+	PluginStatuses() []PluginStatus
+	EnhancedKeyboard() bool
 	SetOption(key string, value any) error
 	Theme() *theme.Theme
 	Themes() *theme.Registry

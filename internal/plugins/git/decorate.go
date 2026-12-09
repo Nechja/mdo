@@ -234,7 +234,7 @@ func treeRole(s gitstate.FileState) theme.Role {
 func (p *Plugin) treeBadges() map[string]plugin.TreeBadge {
 	var out map[string]plugin.TreeBadge
 	for _, r := range p.repos {
-		if r.repo == nil || r.repo.Bare || !r.loaded {
+		if r.repo == nil || r.repo.Bare() || !r.loaded {
 			continue
 		}
 		if r.badgesGen != r.statusSeq || r.badges == nil {

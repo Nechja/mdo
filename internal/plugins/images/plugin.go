@@ -52,9 +52,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddDocumentListener(p.documentEvent)
 	h.AddVaultListener(p.recheckAll)
 	h.AddThemeListener(func(*theme.Theme) { p.epoch++ })
-	if pastes, ok := h.(plugin.PasteRegistrar); ok {
-		pastes.AddPasteInterceptor(p.paste)
-	}
+	h.AddPasteInterceptor(p.paste)
 	p.watch()
 }
 

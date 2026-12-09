@@ -5,7 +5,7 @@ import (
 	"errors"
 	"image/color"
 	"io/fs"
-	"mdoffice/internal/plugins/export/vaultfile"
+	"mdoffice/internal/adapters/vaultfile"
 	"net/url"
 	"path"
 	"path/filepath"

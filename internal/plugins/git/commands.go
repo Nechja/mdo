@@ -22,11 +22,7 @@ const (
 )
 
 func (p *Plugin) declareOptions() {
-	declarer, ok := p.h.(plugin.OptionRegistrar)
-	if !ok {
-		return
-	}
-	declarer.DeclareOptions(
+	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionAutoCommit, Label: "Auto-commit notes", Kind: plugin.OptionBool, Default: false,
 			Description: "Commit every changed file in the vault repository on a timer, with a generated message."},
 		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Auto-commit every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
@@ -44,33 +40,16 @@ func (p *Plugin) declareOptions() {
 }
 
 func (p *Plugin) boolOption(key string, fallback bool) bool {
-	if v, ok := p.h.Option(key); ok {
-		if b, ok := v.(bool); ok {
-			return b
-		}
-	}
-	return fallback
+	return p.h.Options().Bool(key, fallback)
 }
 
 func (p *Plugin) intOption(key string, fallback int) int {
-	if v, ok := p.h.Option(key); ok {
-		switch n := v.(type) {
-		case int:
-			return n
-		case int64:
-			return int(n)
-		case float64:
-			return int(n)
-		}
-	}
-	return fallback
+	return p.h.Options().Int(key, fallback)
 }
 
 func (p *Plugin) textOption(key, fallback string) string {
-	if v, ok := p.h.Option(key); ok {
-		if s, ok := v.(string); ok && s != "" {
-			return s
-		}
+	if s := p.h.Options().String(key, ""); s != "" {
+		return s
 	}
 	return fallback
 }
@@ -158,7 +137,7 @@ func (p *Plugin) statusText() string {
 	if r == nil || r.repo == nil {
 		return ""
 	}
-	if r.repo.Bare {
+	if r.repo.Bare() {
 		return "git: bare"
 	}
 	if !r.loaded {
@@ -191,7 +170,7 @@ func (p *Plugin) statusText() string {
 
 func (p *Plugin) statusCompact() string {
 	r := p.current()
-	if r == nil || r.repo == nil || !r.loaded || r.repo.Bare {
+	if r == nil || r.repo == nil || !r.loaded || r.repo.Bare() {
 		return ""
 	}
 	text := r.status.Branch.Name()

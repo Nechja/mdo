@@ -61,10 +61,7 @@ func (e *editor) fg(role theme.Role) rig.Color { return colorOf(e.theme.Style(ro
 
 func (e *editor) bg(role theme.Role) rig.Color { return colorOf(e.theme.Style(role).BG) }
 
-func colorOf(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var colorOf = harness.Color
 
 func (e *editor) textOf(s *rig.Screen, y int) string {
 	cols, _ := s.Size()

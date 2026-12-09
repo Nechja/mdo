@@ -3,9 +3,10 @@ package git
 import (
 	"context"
 	"errors"
+	"mdoffice/internal/core/trust"
+	"path"
 	"time"
 
-	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/plugin"
 )
@@ -36,16 +37,16 @@ func (p *Plugin) pull() {
 func (p *Plugin) pullRepo(r *repoState, quiet bool) {
 	repo := r.repo
 	if quiet {
-		repo = repo.Untrusted()
+		repo = p.automatic(r)
 	} else {
 		p.saveRepoDocs(r)
 	}
 	r.run("Pulling…", remoteTimeout, func(ctx context.Context) error { return repo.Pull(ctx) }, func(err error) {
-		if errors.Is(err, gitcli.ErrRepoRemoteCommands) {
+		if errors.Is(err, gitstate.ErrRepoRemoteCommands) {
 			p.h.Toast(plugin.ToastInfo, "Pull on open skipped: "+err.Error()+". Use Git: Pull to pull it yourself.")
 			return
 		}
-		if gitcli.KindOf(err) == gitstate.FailNoUpstream {
+		if gitstate.KindOf(err) == gitstate.FailNoUpstream {
 			if !quiet {
 				p.h.Toast(plugin.ToastInfo, "This branch has no upstream to pull from. Push it first to publish it.")
 			}
@@ -81,14 +82,14 @@ func (p *Plugin) pushRepo(r *repoState, quiet bool) {
 	}
 	repo := r.repo
 	if quiet {
-		repo = repo.Untrusted()
+		repo = p.automatic(r)
 	}
 	r.run("Pushing…", remoteTimeout, func(ctx context.Context) error { return repo.Push(ctx) }, func(err error) {
-		if errors.Is(err, gitcli.ErrRepoRemoteCommands) {
+		if errors.Is(err, gitstate.ErrRepoRemoteCommands) {
 			p.h.Toast(plugin.ToastInfo, "Automatic push skipped: "+err.Error()+". Use Git: Push to push it yourself.")
 			return
 		}
-		if gitcli.KindOf(err) == gitstate.FailNoUpstream && !quiet {
+		if gitstate.KindOf(err) == gitstate.FailNoUpstream && !quiet {
 			p.publish(r, b.Head)
 			return
 		}
@@ -151,11 +152,11 @@ const (
 
 func (p *Plugin) quitting(done func()) {
 	r := p.vault
-	if !p.boolOption(optionAutoCommit, false) || r == nil || r.repo == nil || r.repo.Bare || r.busy() {
+	if !p.boolOption(optionAutoCommit, false) || r == nil || r.repo == nil || r.repo.Bare() || r.busy() {
 		done()
 		return
 	}
-	repo, now := r.repo.Untrusted(), p.now()
+	repo, now := p.automatic(r), p.now()
 	p.h.Go(func() any {
 		finished := make(chan struct{})
 		go func() {
@@ -170,7 +171,7 @@ func (p *Plugin) quitting(done func()) {
 	}, func(any) { done() })
 }
 
-func commitVault(ctx context.Context, repo *gitcli.Repo, now time.Time) error {
+func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time) error {
 	s, err := repo.Status(ctx)
 	if err != nil {
 		return err
@@ -181,7 +182,7 @@ func commitVault(ctx context.Context, repo *gitcli.Repo, now time.Time) error {
 	if err := repo.StageAll(ctx); err != nil {
 		return err
 	}
-	_, err = repo.Commit(ctx, gitcli.CommitOptions{Message: gitstate.AutoCommitMessage(now, s.Entries)})
+	_, err = repo.Commit(ctx, gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, s.Entries)})
 	return err
 }
 
@@ -192,7 +193,7 @@ type autoCommit struct {
 }
 
 func (a *autoCommit) noteSave(p *Plugin) {
-	if !p.boolOption(optionAutoCommit, false) || a.armed || p.vault == nil || p.vault.repo == nil || p.vault.repo.Bare {
+	if !p.boolOption(optionAutoCommit, false) || a.armed || p.vault == nil || p.vault.repo == nil || p.vault.repo.Bare() {
 		return
 	}
 	a.armed = true
@@ -207,7 +208,7 @@ func (a *autoCommit) noteSave(p *Plugin) {
 }
 
 func (p *Plugin) vaultOpened(r *repoState) {
-	if p.auto.pulled || r.repo.Bare || !p.boolOption(optionPullOnOpen, false) {
+	if p.auto.pulled || r.repo.Bare() || !p.boolOption(optionPullOnOpen, false) {
 		return
 	}
 	p.auto.pulled = true
@@ -224,7 +225,7 @@ func (p *Plugin) autoCommitNow() {
 
 func (p *Plugin) autoCommitVault(quiet bool) {
 	r := p.vault
-	if r == nil || r.repo == nil || r.repo.Bare {
+	if r == nil || r.repo == nil || r.repo.Bare() {
 		return
 	}
 	if r.busy() {
@@ -239,7 +240,7 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 	}
 	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
 	if quiet {
-		repo = repo.Untrusted()
+		repo = p.automatic(r)
 	} else {
 		p.saveRepoDocs(r)
 	}
@@ -267,3 +268,22 @@ type sentinel string
 func (s sentinel) Error() string { return string(s) }
 
 const errNothing = sentinel("nothing to commit")
+
+func (p *Plugin) automatic(r *repoState) gitstate.Repo {
+	if p.trusted(r.repo.Root()) || r == p.vault && p.trusted(p.h.VaultRoot()) {
+		return r.repo
+	}
+	return r.repo.Untrusted()
+}
+
+func (p *Plugin) trusted(root string) bool {
+	dir := p.h.StateDir()
+	if dir == "" {
+		return false
+	}
+	data, err := p.h.FS().ReadFile(path.Join(dir, trust.File))
+	if err != nil {
+		return false
+	}
+	return trust.Parse(string(data)).Trusted(root)
+}

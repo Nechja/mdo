@@ -37,9 +37,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddKeyInterceptor(keyPriority, p.interceptKey)
 	h.AddCursorListener(p.cursorMoved)
 	h.AddDocumentListener(p.documentEvent)
-	if pastes, ok := h.(plugin.PasteRegistrar); ok {
-		pastes.AddPasteInterceptor(p.pasteLink)
-	}
+	h.AddPasteInterceptor(p.pasteLink)
 }
 
 func prose(d plugin.Document) bool { return d != nil && d.Markdown().IsMarkdown() }

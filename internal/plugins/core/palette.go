@@ -14,15 +14,8 @@ const (
 )
 
 func (p *Plugin) loadRecentCommands() {
-	value, ok := p.h.Option(recentCommandsOption)
-	if !ok {
-		return
-	}
-	list, _ := value.([]any)
-	for _, v := range list {
-		if id, ok := v.(string); ok {
-			p.recent = append(p.recent, id)
-		}
+	for _, id := range p.h.Options().Strings(recentCommandsOption, nil) {
+		p.recent = append(p.recent, id)
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 	"mdoffice/internal/core/gitstate"
 )
 
-var ErrNoGit = errors.New("git is not installed or not on PATH")
+var ErrNoGit = gitstate.ErrNoGit
 
 var ErrTooLarge = errors.New("git output too large")
 
@@ -37,21 +37,15 @@ func (e *Error) Error() string {
 	return "git " + strings.Join(e.Args, " ") + ": " + msg
 }
 
-func KindOf(err error) gitstate.FailureKind {
-	var e *Error
-	if errors.As(err, &e) {
-		return e.Kind
-	}
-	return gitstate.FailUnknown
-}
+func (e *Error) FailureKind() gitstate.FailureKind { return e.Kind }
 
-func Output(err error) string {
-	var e *Error
-	if !errors.As(err, &e) {
-		return err.Error()
-	}
+func (e *Error) FailureOutput() string {
 	return strings.TrimSpace(strings.TrimSpace(e.Stdout) + "\n" + strings.TrimSpace(e.Stderr))
 }
+
+func KindOf(err error) gitstate.FailureKind { return gitstate.KindOf(err) }
+
+func Output(err error) string { return gitstate.Output(err) }
 
 type Client struct {
 	once     sync.Once

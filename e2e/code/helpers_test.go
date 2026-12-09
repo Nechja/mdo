@@ -17,12 +17,7 @@ const (
 	noServers = "[plugins.code]\nlanguage_servers = false\n"
 )
 
-func writeTree(t testing.TB, root string, files map[string]string) {
-	t.Helper()
-	for rel, content := range files {
-		harness.WriteFile(t, filepath.Join(root, filepath.FromSlash(rel)), content)
-	}
-}
+var writeTree = harness.WriteTree
 
 var goProject = map[string]string{
 	"go.mod":     "module example.com/shop\n\ngo 1.22\n",

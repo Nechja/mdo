@@ -63,17 +63,9 @@ func (s *pairState) pendingAt(d plugin.Document, cur buffer.Pos, closer string) 
 	return false
 }
 
-func optionBool(value any, ok bool, fallback bool) bool {
-	if on, isBool := value.(bool); ok && isBool {
-		return on
-	}
-	return fallback
-}
-
 func (p *Plugin) registerPairs() {
 	readOption := func() {
-		value, ok := p.h.Option(autoPairOption)
-		p.pairs.enabled = optionBool(value, ok, true)
+		p.pairs.enabled = p.h.Options().Bool(autoPairOption, true)
 	}
 	readOption()
 	p.h.AddSettingsListener(func(settings.Settings) { readOption() })

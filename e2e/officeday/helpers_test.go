@@ -1,7 +1,6 @@
 package officeday_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,9 +23,7 @@ type day struct {
 func start(t testing.TB, d day) *rig.Term {
 	t.Helper()
 	dir := t.TempDir()
-	for name, content := range d.files {
-		harness.WriteFile(t, filepath.Join(dir, name), content)
-	}
+	harness.WriteTree(t, dir, d.files)
 	args := []string{"."}
 	if d.open != "" {
 		args = append(args, d.open)
@@ -51,14 +48,7 @@ func palette(tm *rig.Term, query, row string) {
 	tm.WaitGone("Type a command")
 }
 
-func find(t testing.TB, s *rig.Screen, text string) (x, y int) {
-	t.Helper()
-	x, y, ok := s.Find(text)
-	if !ok {
-		t.Fatalf("%q is not on the screen:\n%s", text, s.Text())
-	}
-	return x, y
-}
+var find = harness.Find
 
 func goToCell(tm *rig.Term, ref string) {
 	tm.Press("ctrl+g")

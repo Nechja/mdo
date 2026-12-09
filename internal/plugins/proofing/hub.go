@@ -48,12 +48,8 @@ func (hub *Hub) Adopt(h plugin.Host, pluginID string) {
 }
 
 func running(h plugin.Host) map[string]bool {
-	directory, ok := h.(plugin.PluginDirectory)
-	if !ok {
-		return nil
-	}
 	active := map[string]bool{}
-	for _, status := range directory.PluginStatuses() {
+	for _, status := range h.PluginStatuses() {
 		active[status.Manifest.ID] = status.Active
 	}
 	return active

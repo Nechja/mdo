@@ -3,14 +3,12 @@ package vaultfile
 import (
 	"bytes"
 	"errors"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"mdoffice/internal/core/imagecell"
 )
 
 var (
@@ -68,7 +66,7 @@ func Picture(root, path string, limit int64) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	_, format, err := image.DecodeConfig(bytes.NewReader(data))
+	_, _, format, err := imagecell.DecodeConfig(bytes.NewReader(data))
 	mime, known := mimes[format]
 	if err != nil || !known {
 		return nil, "", ErrNotPicture

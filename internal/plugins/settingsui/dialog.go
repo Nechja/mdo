@@ -815,8 +815,7 @@ func (d *dialog) startCapture(add bool) {
 }
 
 func (d *dialog) enhanced() bool {
-	info, ok := d.h.(plugin.TerminalInfo)
-	return ok && info.EnhancedKeyboard()
+	return d.h.EnhancedKeyboard()
 }
 
 func (d *dialog) captureKey(e plugin.KeyEvent) bool {

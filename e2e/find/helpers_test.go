@@ -53,10 +53,7 @@ func open(t testing.TB, content string, s setup) *findRig {
 	return &findRig{Term: tm, t: t, path: path, x: scr.Cursor.X, y: scr.Cursor.Y, theme: mustTheme(t, s.theme)}
 }
 
-func color(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
-}
+var color = harness.Color
 
 func (f *findRig) bg(role theme.Role) rig.Color { return color(f.theme.Style(role).BG) }
 

@@ -71,7 +71,7 @@ func parseProbeTargets(value any) []llm.ProbeTarget {
 
 func (p *Plugin) probeTargets() []llm.ProbeTarget {
 	targets := llm.DefaultProbeTargets()
-	if value, ok := p.h.Option(detectOption); ok {
+	if value, ok := p.h.Options().Value(detectOption); ok {
 		if listed := parseProbeTargets(value); len(listed) > 0 {
 			targets = listed
 		}
@@ -96,15 +96,7 @@ func withConfiguredServer(targets []llm.ProbeTarget, base, key string) []llm.Pro
 }
 
 func (p *Plugin) confirmedHosts() []string {
-	value, _ := p.h.Option(confirmedOption)
-	list, _ := value.([]any)
-	var hosts []string
-	for _, item := range list {
-		if host, ok := item.(string); ok {
-			hosts = append(hosts, host)
-		}
-	}
-	return hosts
+	return p.h.Options().Strings(confirmedOption, nil)
 }
 
 func (p *Plugin) hostConfirmed(host string) bool {
@@ -127,9 +119,7 @@ func (p *Plugin) rememberHost(host string) {
 }
 
 func (p *Plugin) thinking() bool {
-	value, _ := p.h.Option(thinkingOption)
-	on, _ := value.(bool)
-	return on
+	return p.h.Options().Bool(thinkingOption, false)
 }
 
 func (p *Plugin) newModelChecker(g settings.Grammar) (*llm.Checker, error) {
