@@ -86,7 +86,7 @@ func (m *Model) openConflict(d *app.Document, theirs string) {
 
 func (m *Model) noteConflicts(d *app.Document, theirs string, open int) {
 	if open == 0 {
-		delete(m.conflicts, d)
+		m.settleConflicts(d)
 		return
 	}
 	if m.conflicts == nil {
@@ -106,9 +106,14 @@ func (m *Model) unresolved(d *app.Document) int {
 		c.version = v
 	}
 	if c.count == 0 {
-		delete(m.conflicts, d)
+		m.settleConflicts(d)
 	}
 	return c.count
+}
+
+func (m *Model) settleConflicts(d *app.Document) {
+	delete(m.conflicts, d)
+	m.workspace.ConflictsResolved(d)
 }
 
 func conflictCount(n int) string {

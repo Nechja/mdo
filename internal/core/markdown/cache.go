@@ -1,6 +1,10 @@
 package markdown
 
-import "slices"
+import (
+	"slices"
+
+	"mdoffice/internal/core/fence"
+)
 
 const (
 	maxFenceLines = 1500
@@ -26,6 +30,10 @@ type Cache struct {
 	big                 bool
 
 	code *codeFile
+
+	fences        []fence.Block
+	fencesVersion uint64
+	fencesKnown   bool
 }
 
 func NewCache(src Source) *Cache { return &Cache{src: src, memoNext: -1} }
@@ -59,6 +67,7 @@ func (c *Cache) Reset(src Source) {
 	}
 	c.out, c.spans, c.info = c.out[:0], c.spans[:0], c.info[:0]
 	c.clean, c.staleEnd, c.memoNext = 0, 0, -1
+	c.fencesKnown = false
 }
 
 func (c *Cache) Invalidate(firstLine, oldLastLine, newLastLine int) {

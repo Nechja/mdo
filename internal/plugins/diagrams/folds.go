@@ -21,7 +21,7 @@ func (p *Plugin) foldProvider() plugin.FoldProvider {
 		c, ok := cache[d.ID()]
 		if !ok || c.version != version {
 			c = foldCache{version: version}
-			for _, b := range diagram.FindBlocks(documentLines(d)) {
+			for _, b := range md.FencedBlocks(version, diagram.Language) {
 				if b.Closed && b.End-1 > b.Start {
 					c.ranges = append(c.ranges, plugin.FoldRange{Start: b.Start, End: b.End - 1})
 				}

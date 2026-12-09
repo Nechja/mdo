@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	confirmMinWidth  = 36
-	confirmTextWidth = 58
+	confirmMinWidth   = 36
+	confirmNarrowText = 58
+	confirmWideText   = 76
 )
 
 type Confirm struct {
@@ -63,11 +64,21 @@ func (c *Confirm) HandleKey(e plugin.KeyEvent) bool {
 func (c *Confirm) HandleMouse(plugin.MouseEvent) bool { return false }
 
 func (c *Confirm) Measure(maxW, maxH int) (w, h int) {
-	natural := widestLine(WrapText(c.opts.Message, confirmTextWidth))
+	natural := widestLine(WrapText(c.opts.Message, confirmTextWidth(c.opts.Message, maxW-2)))
 	w = max(confirmMinWidth, natural+2, c.buttons.Width()+2)
 	w = max(0, min(maxW, w))
 	lines := WrapText(c.opts.Message, max(1, w-2))
 	return w, max(0, min(maxH, len(lines)+2))
+}
+
+func confirmTextWidth(message string, room int) int {
+	best, fewest := confirmNarrowText, len(WrapText(message, confirmNarrowText))
+	for width := confirmNarrowText + 1; width <= min(confirmWideText, room) && fewest > 1; width++ {
+		if n := len(WrapText(message, width)); n < fewest {
+			best, fewest = width, n
+		}
+	}
+	return best
 }
 
 func (c *Confirm) Draw(cv draw.Canvas, focused bool) {

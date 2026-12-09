@@ -177,23 +177,40 @@ func (p *Plugin) setUpFromWelcome() {
 }
 
 func (d *dialog) orderFolderPage(at int) {
+	const (
+		thisFolder = iota
+		folderField
+		everyFolder
+		versions
+	)
 	rank := func(r *row) int {
 		switch {
+		case r.versions != notVersions:
+			return versions*10 + int(r.versions)
 		case r.kind == rowField && settings.FolderKeyFor(r.field.key) != "":
-			return 1
+			return folderField
 		case r.kind == rowField || r.kind == rowHeader:
-			return 3
+			return everyFolder
 		}
-		return 0
+		return thisFolder
 	}
 	rows := d.pages[at].rows
 	slices.SortStableFunc(rows, func(a, b *row) int { return rank(a) - rank(b) })
+	var ordered []*row
 	for i, r := range rows {
-		if rank(r) == 3 {
-			d.pages[at].rows = append(rows[:i:i], append([]*row{{kind: rowHeader, page: at, label: "For every folder"}}, rows[i:]...)...)
-			return
+		if i == 0 || rank(rows[i-1])/10 == versions || rank(r) == rank(rows[i-1]) {
+			ordered = append(ordered, r)
+			continue
 		}
+		switch {
+		case rank(r) == everyFolder:
+			ordered = append(ordered, &row{kind: rowHeader, page: at, label: "For every folder"})
+		case rank(r)/10 == versions:
+			ordered = append(ordered, &row{kind: rowHeader, page: at, label: versionsHeader})
+		}
+		ordered = append(ordered, r)
 	}
+	d.pages[at].rows = ordered
 }
 
 func (d *dialog) commandTitleOf(id string) string {

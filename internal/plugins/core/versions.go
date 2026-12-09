@@ -27,6 +27,8 @@ type version struct {
 	hash   string
 	start  time.Time
 	saves  int
+	others []*version
+	parent *version
 	text   string
 	loaded bool
 	words  string
@@ -100,6 +102,8 @@ func sittings(versions []*version) []*version {
 		if n := len(out); n > 0 && sameSitting(out[n-1], v) {
 			out[n-1].saves++
 			out[n-1].start = v.At
+			out[n-1].others = append(out[n-1].others, v)
+			v.parent = out[n-1]
 			continue
 		}
 		out = append(out, v)
@@ -161,9 +165,20 @@ func (v *version) label() string {
 		label = v.When + " · commit" + strings.TrimPrefix(label, v.When)
 	}
 	if v.saves > 1 {
-		label += " · " + strconv.Itoa(v.saves) + " saves since " + v.start.Format("15:04")
+		label += " · " + strconv.Itoa(v.saves) + " saves since " + v.start.Format("15:04") + " (Tab)"
 	}
 	return label
+}
+
+func (v *version) matches(query string) bool {
+	return strings.Contains(strings.ToLower(v.Label), query) || strings.Contains(strings.ToLower(v.text), query)
+}
+
+func (v *version) sitting() *version {
+	if v.parent != nil {
+		return v.parent
+	}
+	return v
 }
 
 func countWords(rows []*version) {
@@ -187,18 +202,30 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 	slices.SortStableFunc(versions, func(a, b *version) int { return b.At.Compare(a.At) })
 	rows := sittings(versions)
 	now := time.Now()
+	open := map[*version]bool{}
 	items := func(query string) []plugin.PickItem {
 		cutoff, dated := dateCutoff(query, now)
 		query = strings.ToLower(strings.TrimSpace(query))
+		searching := !dated && query != ""
 		var out []plugin.PickItem
 		for _, v := range rows {
-			switch {
-			case dated && !v.At.Before(cutoff):
-				continue
-			case !dated && query != "" && !strings.Contains(strings.ToLower(v.Label), query) && !strings.Contains(strings.ToLower(v.text), query):
+			if dated && !v.At.Before(cutoff) {
 				continue
 			}
-			out = append(out, plugin.PickItem{Label: v.label(), Section: history.Day(now, v.At), Hint: v.hint(now), Data: v})
+			var shown []*version
+			for _, save := range v.others {
+				if open[v] || searching && save.matches(query) {
+					shown = append(shown, save)
+				}
+			}
+			if searching && !v.matches(query) && len(shown) == 0 {
+				continue
+			}
+			section := history.Day(now, v.At)
+			out = append(out, plugin.PickItem{Label: v.label(), Section: section, Hint: v.hint(now), Data: v})
+			for _, save := range shown {
+				out = append(out, plugin.PickItem{Label: "  " + save.label(), Section: section, Hint: save.hint(now), Data: save})
+			}
 		}
 		return out
 	}
@@ -206,8 +233,17 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 	for _, offer := range p.versionOffers() {
 		actions = append(actions, offer.Action)
 	}
-	picker := p.h.Pick(plugin.PickOptions{
-		Title: "Compare " + d.Name() + " with", Placeholder: "Pick an earlier version, type words it contained, or a day like yesterday",
+	var picker plugin.Picker
+	toggle := plugin.PickKey{Key: "tab", Stay: true, Run: func(item plugin.PickItem) {
+		v := item.Data.(*version).sitting()
+		if len(v.others) == 0 {
+			return
+		}
+		open[v] = !open[v]
+		picker.SetItems(items(picker.Query()))
+	}}
+	picker = p.h.Pick(plugin.PickOptions{
+		Title: "Compare " + d.Name() + " with", Keys: []plugin.PickKey{toggle}, Placeholder: "Pick an earlier version, type words it contained, or a day like yesterday",
 		Items: items(""), Unfiltered: true, Actions: actions, EmptyText: "No version matches that", WrapPreview: true,
 		OnQuery: func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
 		Preview: func(item plugin.PickItem) []string {
@@ -221,9 +257,13 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 	})
 	picker.SetBusy(true)
 	current := gitstate.SplitText(d.Buffer().Bytes()).Lines
+	loading := slices.Clone(rows)
+	for _, v := range rows {
+		loading = append(loading, v.others...)
+	}
 	plugin.Async(p.h, func() ([]string, error) {
-		texts := make([]string, len(rows))
-		for i, v := range rows {
+		texts := make([]string, len(loading))
+		for i, v := range loading {
 			if i >= versionTextLimit && !v.local {
 				continue
 			}
@@ -232,12 +272,22 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 		}
 		return texts, nil
 	}, func(texts []string, _ error) {
-		var kept []*version
-		for i, v := range rows {
+		unchanged := func(v *version) bool { return slices.Equal(gitstate.SplitText([]byte(v.text)).Lines, current) }
+		for i, v := range loading {
 			v.text, v.loaded = texts[i], true
-			if !slices.Equal(gitstate.SplitText([]byte(v.text)).Lines, current) {
-				kept = append(kept, v)
+		}
+		var kept []*version
+		for _, v := range rows {
+			saves := slices.DeleteFunc(append([]*version{v}, v.others...), unchanged)
+			if len(saves) == 0 {
+				continue
 			}
+			head := saves[0]
+			head.parent, head.others, head.saves, head.start = nil, saves[1:], len(saves), saves[len(saves)-1].At
+			for _, save := range head.others {
+				save.parent = head
+			}
+			kept = append(kept, head)
 		}
 		rows = kept
 		countWords(rows)

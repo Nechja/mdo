@@ -85,12 +85,18 @@ const (
 
 func (p *Plugin) loadLastBackup(r *repoState) {
 	repo := r.repo
-	plugin.Async(p.h, func() ([]gitstate.Commit, error) {
+	type probe struct {
+		recent  []gitstate.Commit
+		history authorship
+	}
+	plugin.Async(p.h, func() (probe, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return repo.Log(ctx, "", historyProbe)
-	}, func(commits []gitstate.Commit, err error) {
-		r.history = historyOf(commits)
+		recent, history, err := readHistory(ctx, repo)
+		return probe{recent, history}, err
+	}, func(found probe, err error) {
+		commits := found.recent
+		r.history = found.history
 		p.ensureRegistered()
 		if r == p.vault {
 			p.offerMigration(r)
@@ -100,6 +106,15 @@ func (p *Plugin) loadLastBackup(r *repoState) {
 		}
 		p.h.Redraw()
 	})
+}
+
+func readHistory(ctx context.Context, repo gitstate.Repo) ([]gitstate.Commit, authorship, error) {
+	recent, err := repo.Log(ctx, "", historyProbe)
+	if err != nil || len(recent) < historyProbe {
+		return recent, historyOf(recent), err
+	}
+	roots, _ := repo.RootCommits(ctx)
+	return recent, historyOf(append(slices.Clone(recent), roots...)), nil
 }
 
 func historyOf(commits []gitstate.Commit) authorship {
@@ -188,34 +203,7 @@ func below(dir, target string) (string, bool) {
 	return filepath.ToSlash(rel), true
 }
 
-func (p *Plugin) homeLike(root string) bool {
-	root = filepath.Clean(root)
-	if filepath.Dir(root) == root {
-		return true
-	}
-	candidates := []string{root}
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		candidates = append(candidates, real)
-	}
-	for _, key := range []string{"HOME", "USERPROFILE"} {
-		home := p.h.Getenv(key)
-		if home == "" {
-			continue
-		}
-		homes := []string{filepath.Clean(home)}
-		if real, err := filepath.EvalSymlinks(home); err == nil {
-			homes = append(homes, real)
-		}
-		for _, c := range candidates {
-			for _, h := range homes {
-				if _, inside := below(c, h); inside {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
+func (p *Plugin) homeLike(root string) bool { return settings.HomeLike(root, p.h.Getenv) }
 
 func (p *Plugin) refuseHome(root string) bool {
 	if p.homeLike(root) {
@@ -395,8 +383,8 @@ func (p *Plugin) setUpBackup() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			c.remotes = len(repo.Remotes(ctx))
-			commits, _ := repo.Log(ctx, "", historyProbe)
-			c.history, c.repoRoot = historyOf(commits), repo.Root()
+			_, c.history, _ = readHistory(ctx, repo)
+			c.repoRoot = repo.Root()
 			if s, err := repo.Status(ctx); err == nil {
 				c.branch = s.Branch.Name()
 			}
@@ -625,7 +613,7 @@ func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []b
 
 func startBackup(ctx context.Context, repo gitstate.Repo, root string, filter backupFilter, ignoreFile func(rel string) error) (backupResult, error) {
 	var res backupResult
-	if commits, err := repo.Log(ctx, "", historyProbe); err == nil && historyOf(commits) == historyByPeople {
+	if _, history, err := readHistory(ctx, repo); err == nil && history == historyByPeople {
 		c := backupCount{history: historyByPeople, repoRoot: repo.Root()}
 		if s, err := repo.Status(ctx); err == nil {
 			c.branch = s.Branch.Name()

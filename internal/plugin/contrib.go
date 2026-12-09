@@ -399,8 +399,9 @@ type PickAction struct {
 }
 
 type PickKey struct {
-	Key string
-	Run func(item PickItem)
+	Key  string
+	Run  func(item PickItem)
+	Stay bool
 }
 
 type PickOptions struct {
@@ -457,8 +458,9 @@ const ConfirmCancelled = -1
 type ToastLevel int
 
 type ToastAction struct {
-	Label string
-	Run   func()
+	Label  string
+	Run    func()
+	Undoes bool
 }
 
 const (

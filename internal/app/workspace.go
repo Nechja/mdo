@@ -508,6 +508,7 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 	if err != nil {
 		d.disk = diskSnapshot{exists: true, size: info.Size(), modTime: info.ModTime()}
 		d.externallyChanged, d.autosaveHeld, d.divergedFromDisk = true, true, true
+		d.heldForConflicts = false
 		return true
 	}
 	seen := snapshotOf(data, read)
@@ -532,6 +533,7 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 	}
 	d.externallyChanged = true
 	d.autosaveHeld = true
+	d.heldForConflicts = false
 	d.divergedFromDisk = true
 	return true
 }

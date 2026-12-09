@@ -24,14 +24,29 @@ func FenceBlocks(lines []string) []fence.Block {
 	return blocks
 }
 
-func FencedBlocks(lines []string, language string) []fence.Block {
+func (c *Cache) FencedBlocks(version uint64, language string) []fence.Block {
+	if !c.fencesKnown || c.fencesVersion != version {
+		lines := make([]string, c.src.Len())
+		for i := range lines {
+			lines[i] = c.src.Line(i)
+		}
+		c.fences, c.fencesVersion, c.fencesKnown = FenceBlocks(lines), version, true
+	}
+	return inLanguage(c.fences, language)
+}
+
+func inLanguage(blocks []fence.Block, language string) []fence.Block {
 	var out []fence.Block
-	for _, b := range FenceBlocks(lines) {
+	for _, b := range blocks {
 		if b.Language == language {
 			out = append(out, b)
 		}
 	}
 	return out
+}
+
+func FencedBlocks(lines []string, language string) []fence.Block {
+	return inLanguage(FenceBlocks(lines), language)
 }
 
 func FenceMask(lines []string) []bool {

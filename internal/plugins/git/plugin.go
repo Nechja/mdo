@@ -139,8 +139,8 @@ func (p *Plugin) discover(dir string) *repoState {
 		if err != nil {
 			return openedRepo{}, err
 		}
-		commits, _ := repo.Log(ctx, "", historyProbe)
-		return openedRepo{repo: repo, history: historyOf(commits)}, nil
+		_, history, _ := readHistory(ctx, repo)
+		return openedRepo{repo: repo, history: history}, nil
 	}, func(o openedRepo, err error) { p.opened(dir, pending, o, err) })
 	return pending
 }

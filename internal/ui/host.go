@@ -405,7 +405,7 @@ func (h *host) Pick(o plugin.PickOptions) plugin.Picker {
 	o.OnAccept = guardItem(h, o.OnAccept)
 	keys := make([]plugin.PickKey, len(o.Keys))
 	for i, k := range o.Keys {
-		keys[i] = plugin.PickKey{Key: k.Key, Run: guardItem(h, k.Run)}
+		keys[i] = plugin.PickKey{Key: k.Key, Run: guardItem(h, k.Run), Stay: k.Stay}
 	}
 	o.Keys = keys
 	o.OnCancel = h.guardFunc(o.OnCancel)
@@ -467,7 +467,12 @@ func (h *host) ToastWithAction(level plugin.ToastLevel, text string, action plug
 		return
 	}
 	owner, run := h.Owner, action.Run
-	h.m.toastWithActionFrom(owner, level, text, action.Label, func() { h.m.registry.Guard(owner, run) })
+	guarded := func() { h.m.registry.Guard(owner, run) }
+	if action.Undoes {
+		h.m.toastUndoFrom(owner, level, text, action.Label, guarded)
+		return
+	}
+	h.m.toastWithActionFrom(owner, level, text, action.Label, guarded)
 }
 
 func (h *host) Busy(label string) (done func()) { return h.m.startBusy(h.Owner, label) }

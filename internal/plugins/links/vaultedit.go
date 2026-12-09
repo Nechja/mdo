@@ -320,7 +320,7 @@ func (p *Plugin) applyVaultReplace(find, with string, files []string, rewrite li
 			return
 		}
 		label := "Undo Replace in " + plural(len(r.undo), "note")
-		p.h.ToastWithAction(level, r.String(), plugin.ToastAction{Label: label, Run: func() { p.undoRewrite(r.undo) }})
+		p.h.ToastWithAction(level, r.String(), plugin.ToastAction{Label: label, Run: func() { p.undoRewrite(r.undo) }, Undoes: true})
 	})
 }
 

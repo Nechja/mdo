@@ -60,6 +60,7 @@ type Document struct {
 	recoveryVersion   uint64
 	autosaving        bool
 	autosaveHeld      bool
+	heldForConflicts  bool
 	base              []byte
 	historyStarted    bool
 	reloadedFrom      *string
@@ -221,6 +222,7 @@ func (d *Document) Base() string { return string(d.base) }
 
 func (d *Document) markInSyncWithDisk() {
 	d.autosaveHeld = false
+	d.heldForConflicts = false
 	d.externallyChanged = false
 	d.divergedFromDisk = false
 	d.deletedOnDisk = false

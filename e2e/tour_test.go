@@ -13,7 +13,7 @@ func TestVisualTour(t *testing.T) {
 	tm.Press("f10")
 	tm.WaitFor("Quit")
 	tm.SnapshotPNG("menu-file")
-	tm.Press("right", "right", "right")
+	tm.ClickText("View")
 	tm.WaitFor("Word Wrap")
 	tm.SnapshotPNG("menu-view")
 	tm.Press("esc")

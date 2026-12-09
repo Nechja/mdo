@@ -287,6 +287,14 @@ func (r *Repo) Log(ctx context.Context, path string, limit int) ([]gitstate.Comm
 	return gitstate.ParseLog(out), nil
 }
 
+func (r *Repo) RootCommits(ctx context.Context) ([]gitstate.Commit, error) {
+	out, err := r.read(ctx, "log", "-z", "--format="+gitstate.LogFormat, "--max-parents=0", "-n", "16")
+	if err != nil {
+		return nil, err
+	}
+	return gitstate.ParseLog(out), nil
+}
+
 func (r *Repo) ShowCommit(ctx context.Context, rev string) ([]byte, error) {
 	return r.read(ctx, "show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "-M", "--format=fuller", rev, "--")
 }

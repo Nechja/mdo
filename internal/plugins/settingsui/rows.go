@@ -39,6 +39,7 @@ type row struct {
 	text    func() string
 
 	unavailable string
+	versions    versionsOrder
 }
 
 func (r *row) id() string {
@@ -90,7 +91,7 @@ func (d *dialog) buildPages() {
 		if f.key == "date_format" {
 			f.option.Preview = previewDate
 		}
-		add(f.page, &row{kind: rowField, label: f.label, help: f.help, field: f})
+		add(f.page, &row{kind: rowField, label: f.label, help: f.help, field: f, versions: fieldVersions[f.key]})
 	}
 	if d.commandExists(studioCommand) {
 		add(pageAppearance, &row{kind: rowButton, label: d.h.Icons().Label("Open Theme Studio…"), help: "Build your own flag theme and preview every colour role.",
@@ -120,11 +121,9 @@ func (d *dialog) buildPages() {
 
 var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageFolder}
 
-const backupSection = "Backup"
-
-var optionKeyPages = map[string]string{
-	"git.auto_commit": backupSection, "git.backup_folders": backupSection, "git.push_after_commit": backupSection,
-	"git.auto_commit_minutes": backupSection, "git.auto_commit_skip_new": backupSection,
+var backupOptions = map[string]bool{
+	"git.auto_commit": true, "git.backup_folders": true, "git.push_after_commit": true,
+	"git.auto_commit_minutes": true, "git.auto_commit_skip_new": true,
 }
 
 func (d *dialog) addOptionRows(add func(title string, r *row)) {
@@ -134,7 +133,6 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 		statuses[status.Manifest.ID] = status
 	}
 	headed := false
-	sections := map[string]bool{}
 	for _, declared := range directory.DeclaredOptions() {
 		status := statuses[declared.Plugin]
 		name := status.Manifest.Name
@@ -147,12 +145,9 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 		}
 		for _, spec := range declared.Options {
 			page, own := pluginPage, pluginOwn
-			if section, moved := optionKeyPages[declared.Plugin+"."+spec.Key]; moved {
-				page, own = pageFolder, true
-				if !sections[section] {
-					add(page, &row{kind: rowHeader, label: section})
-					sections[section] = true
-				}
+			var versions versionsOrder
+			if backupOptions[declared.Plugin+"."+spec.Key] {
+				page, own, versions = pageFolder, true, versionsBackupOption
 			}
 			f := optionField(declared.Plugin, !status.Manifest.DisabledByDefault, page, spec)
 			label := f.label
@@ -163,7 +158,7 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 					headed = true
 				}
 			}
-			add(page, &row{kind: rowField, label: label, help: f.help, field: f})
+			add(page, &row{kind: rowField, label: label, help: f.help, field: f, versions: versions})
 		}
 	}
 }

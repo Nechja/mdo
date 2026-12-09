@@ -34,6 +34,7 @@ type toast struct {
 	run     func()
 	source  string
 	place   any
+	undoes  bool
 }
 
 func (t *toast) actionLine(arrow string, keyed bool) string {
@@ -104,6 +105,10 @@ func (t *Toasts) PushActionFrom(origin ToastOrigin, level plugin.ToastLevel, tex
 	t.push(&toast{level: level, text: text, action: action, hint: hint, run: run, source: origin.Source, place: origin.Place}, now)
 }
 
+func (t *Toasts) PushUndoFrom(origin ToastOrigin, level plugin.ToastLevel, text, action, hint string, run func(), now time.Time) {
+	t.push(&toast{level: level, text: text, action: action, hint: hint, run: run, source: origin.Source, place: origin.Place, undoes: true}, now)
+}
+
 func (t *Toasts) HasAction(now time.Time) bool {
 	return t.last != nil && now.Before(t.last.born.Add(lastActionReach))
 }
@@ -134,6 +139,8 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	lifetime := toastLifetime(next.level, next.text)
 	switch {
 	case next.run == nil:
+	case next.undoes:
+		lifetime = max(lifetime, actionToastLifetime)
 	case next.level == plugin.ToastInfo || next.level == plugin.ToastSuccess:
 		lifetime = max(lifetime, infoActionLifetime)
 	default:
@@ -151,7 +158,7 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	}
 	if next.source != "" && (next.level == plugin.ToastInfo || next.level == plugin.ToastSuccess) {
 		t.items = slices.DeleteFunc(t.items, func(item *toast) bool {
-			return item.source == next.source && item.level == next.level && !item.leaving(now)
+			return item.source == next.source && item.level == next.level && !item.undoes && !item.leaving(now)
 		})
 	}
 	if next.run != nil {
@@ -172,7 +179,9 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	}
 }
 
-func (t *toast) alarming() bool { return t.level == plugin.ToastWarn || t.level == plugin.ToastError }
+func (t *toast) alarming() bool {
+	return t.level == plugin.ToastWarn || t.level == plugin.ToastError || t.undoes
+}
 
 func (t *Toasts) Advance(now time.Time) (active bool) {
 	kept := t.items[:0]

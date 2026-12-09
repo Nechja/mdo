@@ -330,6 +330,7 @@ func (p *Picker) HandleKey(e plugin.KeyEvent) bool {
 	case "enter":
 		p.accept()
 	case "tab", "shift+tab":
+		p.runKey(e.Key)
 	case "up":
 		p.list.Move(-1)
 	case "down":
@@ -354,7 +355,9 @@ func (p *Picker) runKey(key string) bool {
 		if !ok || p.closed {
 			return false
 		}
-		p.Close()
+		if !k.Stay {
+			p.Close()
+		}
 		k.Run(item)
 		return true
 	}

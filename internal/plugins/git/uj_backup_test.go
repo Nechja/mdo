@@ -1,8 +1,10 @@
 package git
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,5 +112,28 @@ func TestUJBackupRefusalNamesTheBranch(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q lacks %q", got, want)
 		}
+	}
+}
+
+type longHistory struct {
+	gitstate.Repo
+	recent, roots []gitstate.Commit
+}
+
+func (r longHistory) Log(context.Context, string, int) ([]gitstate.Commit, error) {
+	return r.recent, nil
+}
+
+func (r longHistory) RootCommits(context.Context) ([]gitstate.Commit, error) { return r.roots, nil }
+
+func TestUJBackupLooksAtTheFirstCommitBehindALongRunOfBackups(t *testing.T) {
+	mdo := gitstate.Commit{Author: backupName, Subject: backupMessage}
+	recent := slices.Repeat([]gitstate.Commit{mdo}, historyProbe)
+	ada := gitstate.Commit{Author: "Ada", Subject: "Initial commit"}
+	if _, got, _ := readHistory(context.Background(), longHistory{recent: recent, roots: []gitstate.Commit{ada}}); got != historyByPeople {
+		t.Fatalf("history begun by a person = %v", got)
+	}
+	if _, got, _ := readHistory(context.Background(), longHistory{recent: recent, roots: []gitstate.Commit{mdo}}); got != historyByMDO {
+		t.Fatalf("history begun by MDO = %v", got)
 	}
 }

@@ -25,3 +25,15 @@ func TestUJBackupCommitAlwaysUsesTheBackupIdentity(t *testing.T) {
 		t.Fatalf("backup wrote an identity into the repository: %q", got)
 	}
 }
+
+func TestUJRootCommitsFindTheFirstCommit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir, r := newRepo(t)
+	write(t, filepath.Join(dir, "a.md"), "changed\n")
+	sh(t, dir, "commit", "-qam", "second")
+	roots, err := r.RootCommits(ctx)
+	if err != nil || len(roots) != 1 || roots[0].Subject != "first" {
+		t.Fatalf("roots = %+v, %v", roots, err)
+	}
+}

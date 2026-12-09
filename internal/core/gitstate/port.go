@@ -57,6 +57,7 @@ type Repo interface {
 	CreateBranch(ctx context.Context, name string) error
 	DeleteBranch(ctx context.Context, name string, unmerged bool) error
 	Log(ctx context.Context, path string, limit int) ([]Commit, error)
+	RootCommits(ctx context.Context) ([]Commit, error)
 	ShowCommit(ctx context.Context, rev string) ([]byte, error)
 	MergeBase(ctx context.Context, a, b string) (string, error)
 	DiffNames(ctx context.Context, base, head string) ([]ChangedFile, error)

@@ -84,3 +84,29 @@ func TestUJToastsAboutANoteLeaveWhenAnotherTabIsShown(t *testing.T) {
 		t.Fatal("only the toast about the note leaves")
 	}
 }
+
+func TestUJAnUndoForABulkChangeStaysAsLongAsAWarning(t *testing.T) {
+	ts := NewToasts()
+	ts.PushUndoFrom(ToastOrigin{Source: "links"}, plugin.ToastSuccess, "Replaced 12 times in 4 notes", "Undo Replace in 4 notes", "Alt+Shift+A", func() {}, at(0))
+	if !ts.Advance(at(9000)) {
+		t.Fatal("the undo toast left before there was time to read it")
+	}
+	if !ts.HasAction(at(9000)) {
+		t.Fatal("the undo is still reachable")
+	}
+}
+
+func TestUJLaterToastsDoNotPushAnUndoOffScreen(t *testing.T) {
+	ts := NewToasts()
+	from := ToastOrigin{Source: "links"}
+	ts.PushUndoFrom(from, plugin.ToastSuccess, "Replaced in 4 notes", "Undo Replace in 4 notes", "Alt+Shift+A", func() {}, at(0))
+	ts.PushFrom(from, plugin.ToastSuccess, "Copied", at(100))
+	ts.PushFrom(ToastOrigin{Source: "git"}, plugin.ToastInfo, "one", at(200))
+	ts.PushFrom(ToastOrigin{Source: "spell"}, plugin.ToastInfo, "two", at(300))
+	for _, item := range ts.items {
+		if item.undoes {
+			return
+		}
+	}
+	t.Fatal("the undo toast was dropped to make room")
+}

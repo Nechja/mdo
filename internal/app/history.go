@@ -198,8 +198,17 @@ func (w *Workspace) MergeWithDisk(d *Document) (MergeResult, error) {
 	d.disk = snapshotOf(data, info)
 	d.externallyChanged = false
 	d.autosaveHeld = r.Conflicts > 0
+	d.heldForConflicts = d.autosaveHeld
 	w.indexNote(d.path, []byte(merged), info)
 	return MergeResult{Theirs: joinLines(r.Theirs, mine.FinalNewline), Conflicts: r.Conflicts}, nil
+}
+
+func (w *Workspace) ConflictsResolved(d *Document) {
+	if !w.owns(d) || !d.heldForConflicts || d.externallyChanged || d.deletedOnDisk {
+		return
+	}
+	d.autosaveHeld = false
+	d.heldForConflicts = false
 }
 
 func joinLines(lines []string, finalNewline bool) string {

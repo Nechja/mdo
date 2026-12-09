@@ -208,3 +208,29 @@ func TestUJReloadViewSpeaksOfYoursAndTheirs(t *testing.T) {
 	tm.Press("esc")
 	quit(t, tm)
 }
+
+func TestUJAutosaveResumesOnceTheLastConflictIsResolved(t *testing.T) {
+	t.Parallel()
+	dir := vaultWith(t, map[string]string{"list.md": rows})
+	file := filepath.Join(dir, "list.md")
+	tm := start(t, launch{dir: dir, args: []string{"list.md"}, config: "[autosave]\nmode = \"after-delay\"\ndelay_ms = 4000\n", cols: 220, rows: 30})
+	tm.WaitFor("row 5 limes")
+	editRow(tm, 3, " ripe")
+	writeFile(t, file, strings.Replace(rows, "plums", "PLUMS", 1))
+	tm.Blur()
+	tm.Focus()
+	tm.WaitFor("File changed on disk", slowWait)
+	tm.ClickText("Merge Both")
+	tm.WaitFor("Theirs → Yours")
+	tm.Press("u")
+	tm.WaitFor("no changes")
+	tm.Press("esc")
+	tm.WaitGone("Theirs → Yours")
+	tm.WaitFor("row 3 PLUMS")
+	editRow(tm, 5, " sour")
+	waitFileContains(t, file, "row 5 limes sour")
+	if got := readFile(t, file); !strings.Contains(got, "row 3 PLUMS") || strings.Contains(got, "ripe") {
+		t.Fatalf("autosave wrote the wrong side of the resolved conflict:\n%s", got)
+	}
+	quit(t, tm)
+}

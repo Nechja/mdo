@@ -228,7 +228,6 @@ func (e *editorRig) eachWithin(limit time.Duration, what string, count int, step
 }
 
 func TestEveryPluginTogetherStaysInteractiveOnAFiftyThousandLineDocument(t *testing.T) {
-	t.Parallel()
 	rig.Build(t, "./cmd/mdo")
 	doc := fullProductDocument()
 	var e *editorRig
