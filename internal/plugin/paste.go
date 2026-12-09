@@ -4,10 +4,6 @@ import "slices"
 
 type PasteInterceptor func(d Document, text string) bool
 
-type PasteRegistrar interface {
-	AddPasteInterceptor(p PasteInterceptor)
-}
-
 type PlainClickTag interface {
 	PlainClick() bool
 }

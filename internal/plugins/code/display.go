@@ -15,7 +15,7 @@ type foldCache struct {
 }
 
 func (p *Plugin) registerDisplay() {
-	p.foldState.refresh = p.h.Debounce(breadcrumbDelay, func() {
+	p.foldState.refresh = p.h.Throttle(breadcrumbDelay, func() {
 		if d := p.activeCode(); d != nil {
 			p.computeFolds(d)
 			p.h.Redraw()

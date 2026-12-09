@@ -587,3 +587,36 @@ func TestUntrustedWritesSkipRepoHooksFiltersAndRemoteCommands(t *testing.T) {
 		t.Fatal("refused a repo without remote commands")
 	}
 }
+
+func TestThePortOpensReposAndWatchersBehindInterfaces(t *testing.T) {
+	t.Parallel()
+	dir, _ := newRepo(t)
+	g := NewPort()
+	if !g.Available() {
+		t.Fatal("git missing")
+	}
+	ctx := context.Background()
+	if _, err := g.Open(ctx, t.TempDir()); !errors.Is(err, gitstate.ErrNotRepo) {
+		t.Fatalf("plain folder: %v", err)
+	}
+	repo, err := g.Open(ctx, filepath.Join(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.Bare() || repo.Root() == "" || repo.GitDir() == "" || repo.Untrusted().Root() != repo.Root() {
+		t.Fatalf("repo facts: %q %q %v", repo.Root(), repo.GitDir(), repo.Bare())
+	}
+	write(t, filepath.Join(dir, "a.md"), "changed\n")
+	s, err := repo.Status(ctx)
+	if err != nil || s.Dirty() != 1 {
+		t.Fatalf("status through the port: %+v %v", s, err)
+	}
+	w, err := g.Watch(repo.WatchPaths(), repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	if _, err := repo.Commit(ctx, gitstate.CommitOptions{Message: "x", All: true}); err != nil {
+		t.Fatalf("commit through the port: %v", err)
+	}
+}

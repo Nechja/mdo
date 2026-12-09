@@ -10,8 +10,6 @@ type port struct{ c *Client }
 
 func NewPort() gitstate.Git { return port{New()} }
 
-func PortFor(c *Client) gitstate.Git { return port{c} }
-
 func (p port) Available() bool { return p.c.Available() }
 
 func (p port) Open(ctx context.Context, dir string) (gitstate.Repo, error) {
@@ -39,4 +37,5 @@ func (r repoPort) GitDir() string { return r.Repo.GitDir }
 func (r repoPort) Bare() bool { return r.Repo.Bare }
 
 func (r repoPort) Untrusted() gitstate.Repo { return repoPort{r.Repo.Untrusted()} }
+
 var _ gitstate.Repo = repoPort{}

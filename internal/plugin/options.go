@@ -27,14 +27,6 @@ type PluginOptions struct {
 	Options []OptionSpec
 }
 
-type OptionRegistrar interface {
-	DeclareOptions(options ...OptionSpec)
-}
-
-type OptionReader interface {
-	PluginOption(plugin, key string) (value any, ok bool)
-}
-
 func (r *Registry) DeclaredDefault(owner, key string) (any, bool) {
 	for _, declared := range r.options {
 		if declared.Plugin != owner {
@@ -47,10 +39,6 @@ func (r *Registry) DeclaredDefault(owner, key string) (any, bool) {
 		}
 	}
 	return nil, false
-}
-
-type OptionDirectory interface {
-	DeclaredOptions() []PluginOptions
 }
 
 func (r *Registry) DeclareOptions(owner string, options ...OptionSpec) {

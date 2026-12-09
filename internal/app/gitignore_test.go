@@ -2,9 +2,7 @@ package app
 
 import (
 	"slices"
-	"strings"
 	"testing"
-	"time"
 )
 
 func TestFilesSkipWhatGitignoreFilesExclude(t *testing.T) {
@@ -44,26 +42,5 @@ func TestDirectoriesListThroughReadDir(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"a", "b.md"}) {
 		t.Fatalf("entries = %v", names)
-	}
-}
-
-func TestIgnorePatternsWithManyDoubleStarsMatchInLinearTime(t *testing.T) {
-	pattern := strings.Repeat("**/", 24) + "nomatch"
-	rules := parseGitignore(pattern + "\n")
-	if len(rules) != 1 || len(rules[0].pattern) != 2 {
-		t.Fatalf("repeated double stars should collapse: %+v", rules)
-	}
-	long := strings.Split(strings.Repeat("a/", 30)+"file.md", "/")
-	start := time.Now()
-	for range 50 {
-		if globMatch(strings.Split(pattern, "/"), long) {
-			t.Fatal("nothing should match")
-		}
-	}
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Fatalf("50 paths took %v", elapsed)
-	}
-	if !globMatch(strings.Split("**/b/**/d", "/"), strings.Split("a/b/c/d", "/")) || globMatch(strings.Split("b/**", "/"), strings.Split("a/b", "/")) {
-		t.Fatal("double stars should still match across folders and stay anchored")
 	}
 }

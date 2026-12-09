@@ -269,7 +269,7 @@ func navigable(lang string) bool {
 }
 
 func (p *Plugin) registerBreadcrumbs() {
-	p.syms.refresh = p.h.Debounce(breadcrumbDelay, func() {
+	p.syms.refresh = p.h.Throttle(breadcrumbDelay, func() {
 		if d := p.activeCode(); d != nil {
 			p.symbolsOf(d)
 			p.h.Redraw()

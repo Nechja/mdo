@@ -141,7 +141,6 @@ type Environment interface {
 	VaultRoot() string
 	Settings() settings.Settings
 	UpdateSettings(change func(s *settings.Settings)) error
-	Option(key string) (value any, ok bool)
 	Options() Options
 	OptionsOf(plugin string) Options
 	DeclaredOptions() []PluginOptions

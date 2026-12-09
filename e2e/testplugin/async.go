@@ -112,7 +112,7 @@ func (p *Plugin) startTimers() {
 }
 
 func (p *Plugin) runActivationDemo() {
-	if on, _ := p.h.Option(startupOption); on != true {
+	if on, _ := p.h.Options().Value(startupOption); on != true {
 		return
 	}
 	p.h.Toast(plugin.ToastInfo, "Toast during Activate")

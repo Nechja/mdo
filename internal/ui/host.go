@@ -467,7 +467,7 @@ func (h *host) UpdateSettings(change func(s *settings.Settings)) error {
 	return h.m.updateSettings(change)
 }
 
-func (h *host) Option(key string) (any, bool) {
+func (h *host) option(key string) (any, bool) {
 	p, ok := h.m.settings.Plugins[h.Owner]
 	if !ok || p.Options == nil {
 		return nil, false
@@ -476,13 +476,13 @@ func (h *host) Option(key string) (any, bool) {
 	return v, ok
 }
 
-func (h *host) Options() plugin.Options { return plugin.NewOptions(h.Option) }
+func (h *host) Options() plugin.Options { return plugin.NewOptions(h.option) }
 
 func (h *host) OptionsOf(owner string) plugin.Options {
-	return plugin.NewOptions(func(key string) (any, bool) { return h.PluginOption(owner, key) })
+	return plugin.NewOptions(func(key string) (any, bool) { return h.pluginOption(owner, key) })
 }
 
-func (h *host) PluginOption(owner, key string) (any, bool) {
+func (h *host) pluginOption(owner, key string) (any, bool) {
 	if p, ok := h.m.settings.Plugins[owner]; ok {
 		if v, ok := p.Options[key]; ok {
 			return v, true

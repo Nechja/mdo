@@ -13,40 +13,10 @@ import (
 	"mdoffice/internal/core/buffer"
 )
 
-func TestIgnoreFollowsGitignoreSemantics(t *testing.T) {
-	m := NewIgnore()
-	m.Add("", "# comment\n*.log\n!keep.log\n/build\nout/\ndocs/**/*.tmp\n\\#hash\nspaced\\ \n")
-	m.Add("sub", "local.txt\n/anchored.txt\n")
-	cases := []struct {
-		rel   string
-		dir   bool
-		want  bool
-		cause string
-	}{
-		{"a.log", false, true, "basename glob at root"},
-		{"deep/x/a.log", false, true, "basename glob at depth"},
-		{"keep.log", false, false, "negation re-includes"},
-		{"deep/keep.log", false, false, "negation applies at depth"},
-		{"build", true, true, "anchored dir at root"},
-		{"src/build", true, false, "anchored pattern does not float"},
-		{"out", true, true, "dir-only pattern on a dir"},
-		{"out", false, false, "dir-only pattern skips a file of that name"},
-		{"docs/a/b/c.tmp", false, true, "double star in the middle"},
-		{"docs/c.tmp", false, true, "double star matches zero dirs"},
-		{"#hash", false, true, "escaped hash"},
-		{"spaced ", false, true, "escaped trailing space"},
-		{"sub/local.txt", false, true, "nested file rule"},
-		{"sub/deeper/local.txt", false, true, "nested basename rule floats below its dir"},
-		{"local.txt", false, false, "nested rule does not leak upward"},
-		{"sub/anchored.txt", false, true, "nested anchored rule"},
-		{"sub/x/anchored.txt", false, false, "nested anchored rule stays anchored"},
-		{"node_modules", true, true, "default skipped dir"},
-		{"pkg/vendor", true, true, "default skipped dir at depth"},
-		{"vendor.go", false, false, "default list is for dirs only"},
-	}
-	for _, c := range cases {
-		if got := m.Ignored(c.rel, c.dir); got != c.want {
-			t.Errorf("%s: Ignored(%q, dir=%v) = %v, want %v", c.cause, c.rel, c.dir, got, c.want)
+func TestDefaultSkippedDirsAreDirectoryNames(t *testing.T) {
+	for name, want := range map[string]bool{"node_modules": true, "vendor": true, ".git": true, "vendor.go": false, "src": false} {
+		if SkippedByDefault(name) != want {
+			t.Errorf("SkippedByDefault(%q) = %v", name, !want)
 		}
 	}
 }
@@ -245,42 +215,4 @@ func paths(cs []Candidate) []string {
 		out = append(out, path.Base(path.Dir(c.Path))+"/"+path.Base(c.Path))
 	}
 	return out
-}
-
-func TestManyDoubleStarsMatchInLinearTime(t *testing.T) {
-	pattern := strings.Split(strings.Repeat("**/", 24)+"nomatch", "/")
-	segments := strings.Split("a/b/c/d/e/f/g/h/i", "/")
-	began := time.Now()
-	if globSegments(pattern, segments) {
-		t.Fatal("nomatch matched")
-	}
-	if took := time.Since(began); took > time.Millisecond {
-		t.Fatalf("24 double stars against 9 segments took %v", took)
-	}
-	ig := NewIgnore()
-	ig.Add("", strings.Repeat("**/", 24)+"nomatch\n")
-	began = time.Now()
-	if ig.Ignored("a/b/c/d/e/f/g/h/i", false) {
-		t.Fatal("ignored a path the pattern does not name")
-	}
-	if took := time.Since(began); took > time.Millisecond {
-		t.Fatalf("a crafted .gitignore took %v to check one path", took)
-	}
-	cases := []struct {
-		pattern, path string
-		want          bool
-	}{
-		{"**/x", "x", true}, {"**/x", "a/b/x", true}, {"a/**/x", "a/x", true}, {"a/**/x", "a/b/c/x", true},
-		{"a/**", "a/b/c", true}, {"a/**/x", "b/x", false}, {"**/**/x", "x", true}, {"a/*/x", "a/b/c/x", false},
-		{"**", "", true}, {"a", "", false},
-	}
-	for _, c := range cases {
-		var segs []string
-		if c.path != "" {
-			segs = strings.Split(c.path, "/")
-		}
-		if got := globSegments(strings.Split(c.pattern, "/"), segs); got != c.want {
-			t.Errorf("globSegments(%q, %q) = %v, want %v", c.pattern, c.path, got, c.want)
-		}
-	}
 }

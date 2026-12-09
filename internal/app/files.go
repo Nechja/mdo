@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"mdoffice/internal/core/ignore"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/ports"
 )
@@ -262,7 +263,7 @@ func (w *Workspace) FilesChanged() { w.listings.invalidate() }
 func (w *Workspace) FileLister() func() []string {
 	visible, fsys, root := w.visibility(), w.fs, w.root
 	return func() []string {
-		ignored := newGitignores(fsys, root)
+		ignored := ignore.NewTree(root, fsys.ReadFile)
 		visibleDirs := map[string]bool{}
 		var out []string
 		fsys.Walk(root, func(p string, _ fs.FileInfo) error {
@@ -270,13 +271,13 @@ func (w *Workspace) FileLister() func() []string {
 			dir := path.Dir(p)
 			ok, known := visibleDirs[dir]
 			if !known {
-				ok = dir == root || (visible(dir) && !ignored.match(dir, true))
+				ok = dir == root || (visible(dir) && !ignored.Ignored(dir, true))
 				visibleDirs[dir] = ok
 			}
 			if !ok {
 				return fs.SkipDir
 			}
-			if visible(p) && !ignored.match(p, false) {
+			if visible(p) && !ignored.Ignored(p, false) {
 				out = append(out, p)
 			}
 			return nil
@@ -287,7 +288,7 @@ func (w *Workspace) FileLister() func() []string {
 }
 
 func (w *Workspace) visibility() func(p string) bool {
-	rules := compileIgnore(w.settings().Vault.Ignore)
+	rules := ignore.Globs(w.settings().Vault.Ignore)
 	return func(p string) bool {
 		rel, ok := w.relative(p)
 		if !ok {
@@ -299,67 +300,8 @@ func (w *Workspace) visibility() func(p string) bool {
 				return false
 			}
 		}
-		return !rules.match(segments)
+		return !rules.Covers(rel, false)
 	}
-}
-
-type ignoreRules [][]string
-
-func compileIgnore(globs []string) ignoreRules {
-	var rules ignoreRules
-	for _, g := range globs {
-		g = strings.TrimSpace(g)
-		anchored := strings.HasPrefix(g, "/")
-		g = strings.Trim(g, "/")
-		if g == "" {
-			continue
-		}
-		segments := strings.Split(g, "/")
-		if len(segments) == 1 && !anchored {
-			segments = []string{"**", g}
-		}
-		rules = append(rules, segments)
-	}
-	return rules
-}
-
-func (r ignoreRules) match(segments []string) bool {
-	for n := 1; n <= len(segments); n++ {
-		for _, rule := range r {
-			if globMatch(rule, segments[:n]) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func globMatch(pattern, segments []string) bool {
-	reach := make([]bool, len(segments)+1)
-	next := make([]bool, len(segments)+1)
-	reach[0] = true
-	for i, p := range pattern {
-		if p == "**" && i > 0 && pattern[i-1] == "**" {
-			continue
-		}
-		clear(next)
-		if p == "**" {
-			seen := false
-			for j := range reach {
-				seen = seen || reach[j]
-				next[j] = seen
-			}
-		} else {
-			for j, seg := range segments {
-				if reach[j] {
-					ok, err := path.Match(p, seg)
-					next[j+1] = ok && err == nil
-				}
-			}
-		}
-		reach, next = next, reach
-	}
-	return reach[len(segments)]
 }
 
 func compareNatural(a, b string) int {

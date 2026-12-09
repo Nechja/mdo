@@ -23,8 +23,8 @@ const (
 func (p *Plugin) registerEnvironmentServices() {
 	p.command("count-option", "Increment the Persisted Counter", p.incrementCounterOption)
 	p.command("read-options", "Log the Plugin Options", func() {
-		greeting, _ := p.h.Option(greetingOption)
-		_, hasMissing := p.h.Option("missing")
+		greeting, _ := p.h.Options().Value(greetingOption)
+		_, hasMissing := p.h.Options().Value("missing")
 		p.events.add("option greeting=%v counter=%d missing=%v", greeting, p.counterOption(), hasMissing)
 	})
 	p.command("wrap-off", "Turn Word Wrap Off in the Settings", func() {
@@ -59,7 +59,7 @@ func (p *Plugin) registerEnvironmentServices() {
 }
 
 func (p *Plugin) counterOption() int64 {
-	value, _ := p.h.Option(counterOption)
+	value, _ := p.h.Options().Value(counterOption)
 	n, _ := value.(int64)
 	return n
 }

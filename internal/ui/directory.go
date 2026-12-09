@@ -2,11 +2,6 @@ package ui
 
 import "mdoffice/internal/plugin"
 
-var (
-	_ plugin.PluginDirectory = (*host)(nil)
-	_ plugin.TerminalInfo    = (*host)(nil)
-)
-
 func (h *host) PluginStatuses() []plugin.PluginStatus {
 	out := make([]plugin.PluginStatus, 0, len(h.m.opts.Plugins))
 	for _, p := range h.m.opts.Plugins {
