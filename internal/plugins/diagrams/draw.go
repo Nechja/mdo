@@ -217,7 +217,7 @@ func (v *diagramView) drawCanvas(c draw.Canvas, pal *palette) {
 			c.Set(sx, sy, text, width, st)
 		}
 	}
-	if len(pic.scene.Boxes) == 0 && len(pic.scene.Paths) == 0 {
+	if sceneEmpty(pic.scene) {
 		v.drawEmpty(c)
 	}
 }
@@ -545,4 +545,8 @@ func (v *diagramView) drawFooter(c draw.Canvas) {
 		st = c.Style(theme.DiagWarning)
 	}
 	c.TextTruncated(1, h-1, w-2, text, st)
+}
+
+func sceneEmpty(s *graph.Scene) bool {
+	return len(s.Boxes)+len(s.Paths)+len(s.Wedges)+len(s.Segments)+len(s.Frames) == 0
 }

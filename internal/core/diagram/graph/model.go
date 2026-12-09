@@ -3,12 +3,22 @@ package graph
 type Kind int
 
 const (
-	MaxNodes = 400
-	MaxEdges = 1500
+	MaxNodes    = 400
+	MaxEdges    = 1500
+	MaxSlices   = 1000
+	MaxMessages = 1000
 )
 
 func (d *Diagram) TooLarge() bool {
-	return d != nil && (len(d.Nodes) > MaxNodes || len(d.Edges) > MaxEdges)
+	switch {
+	case d == nil:
+		return false
+	case d.Pie != nil && len(d.Pie.Slices) > MaxSlices:
+		return true
+	case d.Sequence != nil && len(d.Sequence.Steps) > MaxMessages:
+		return true
+	}
+	return len(d.Nodes) > MaxNodes || len(d.Edges) > MaxEdges
 }
 
 const (

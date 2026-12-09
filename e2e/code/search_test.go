@@ -2,6 +2,7 @@ package code_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestProjectSearchRespectsIgnoresAndOpensTheHit(t *testing.T) {
 		t.Fatalf("the first hit is in main.go:\n%s", tm.Screen().Text())
 	}
 	tm.Press("f4")
-	expectStatus(t, tm, "Result 2 of 4")
+	expectStatus(t, tm, "Result 2 of 3")
 	expectStatus(t, tm, "Ln 4, Col ")
 	tm.Press("alt+left")
 	expectStatus(t, tm, "Ln 16, Col ")
@@ -142,4 +143,57 @@ func TestQuickOpenInACodeFileRespectsGitignoreAndShowsDotfiles(t *testing.T) {
 	tm.WaitForFunc("store.go is active again", func(s *rig.Screen) bool {
 		return strings.Contains(statusLine(s), "store/store.go")
 	})
+}
+
+func TestStepThroughResultsKeepsWorkingFromANonCodeFile(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module z\n",
+		"a.go":   "package z\n\nvar zebra = 1\n",
+		"b.md":   "# Notes\n\nA zebra here.\n",
+		"c.go":   "package z\n\nvar zebraToo = zebra\n",
+	}
+	tm := open(t, project(t, files), "a.go", harness.Launch{})
+	openSearch(tm)
+	tm.Type("zebra")
+	tm.WaitFor("3 results in 3 files")
+	tm.Press("enter")
+	tm.WaitForFunc("a.go is active", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "a.go") })
+	tm.Press("f4")
+	expectStatus(t, tm, "Result 2 of 3")
+	tm.WaitForFunc("b.md is active", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "b.md") })
+	tm.Press("f4")
+	expectStatus(t, tm, "Result 3 of 3")
+	tm.WaitForFunc("c.go is active", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "c.go") })
+	tm.Press("shift+f4")
+	expectStatus(t, tm, "Result 2 of 3")
+	tm.WaitForFunc("back on b.md", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "b.md") })
+	tm.Press("shift+f4")
+	expectStatus(t, tm, "Result 1 of 3")
+	tm.WaitForFunc("back on a.go", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "a.go") })
+}
+
+func TestQuickOpenInASubfolderOfARepoHonoursTheRepoIgnores(t *testing.T) {
+	dir := project(t, map[string]string{
+		".git/HEAD":               "ref: refs/heads/main\n",
+		".git/info/exclude":       "*.secret\n",
+		".gitignore":              "*.gen\n/app/build/**\n!/app/build/zz_kept.go\n",
+		"app/go.mod":              "module app\n",
+		"app/main.go":             "package main\n\nfunc main() {}\n",
+		"app/zz_one.gen":          "x\n",
+		"app/zz_two.secret":       "x\n",
+		"app/zz_three.go":         "package main\n",
+		"app/build/zz_kept.go":    "package build\n",
+		"app/build/zz_dropped.go": "package build\n",
+	})
+	tm := open(t, filepath.Join(dir, "app"), "main.go", harness.Launch{})
+	tm.Press("ctrl+p")
+	tm.WaitFor("Quick Open")
+	tm.Type("zz_")
+	s := tm.WaitFor("build/zz_kept.go")
+	s = tm.WaitFor("zz_three.go")
+	for _, hidden := range []string{"zz_one.gen", "zz_two.secret", "zz_dropped.go"} {
+		if s.Contains(hidden) {
+			t.Fatalf("%s is ignored by the repo above the project:\n%s", hidden, s.Text())
+		}
+	}
 }

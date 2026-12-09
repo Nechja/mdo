@@ -145,3 +145,27 @@ func BenchmarkWritePathAtTheCheapLimit(b *testing.B) {
 		})
 	}
 }
+
+func TestPiesAndSequencesOverTheirCapsAreRefusedCheaply(t *testing.T) {
+	pie := []string{"pie title Many"}
+	for i := range graph.MaxSlices + 1 {
+		pie = append(pie, fmt.Sprintf("    \"s%d\" : %d", i, i+1))
+	}
+	sequence := []string{"sequenceDiagram"}
+	for i := range graph.MaxMessages + 1 {
+		sequence = append(sequence, fmt.Sprintf("    A->>B: m%d", i))
+	}
+	for name, body := range map[string][]string{"pie": pie, "sequence": sequence} {
+		if !Cheap(body) {
+			t.Fatalf("%s over the cap should be refused at once", name)
+		}
+		d, scene := Draw(body, Options{})
+		if !d.TooLarge() || len(scene.Notes) == 0 || !strings.HasPrefix(scene.Notes[0], "Too large to draw") || len(scene.Wedges)+len(scene.Boxes) != 0 {
+			t.Fatalf("%s over the cap was drawn: notes %q", name, scene.Notes)
+		}
+		under := body[:len(body)-2]
+		if d, _ := Draw(under, Options{}); d.TooLarge() {
+			t.Fatalf("%s at the cap is refused", name)
+		}
+	}
+}

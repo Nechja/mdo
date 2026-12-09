@@ -93,6 +93,9 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	start, end := md.FenceExtent(line, d.Buffer().LineCount(), maxDecoratedLines)
 	block := &decoratedBlock{start: start, end: end}
 	if end-start >= maxDecoratedLines {
+		if opener := diagram.FindBlocks([]string{d.Buffer().Line(start)}); len(opener) == 1 && opener[0].Start == 0 {
+			block.lines = []plugin.LineDecorations{{EndOfLine: []plugin.Annotation{{Text: p.tooLong(), Role: theme.TextMuted}}}}
+		}
 		return block
 	}
 	lines := make([]string, end-start+1)
@@ -145,6 +148,10 @@ func (p *Plugin) blockDecorations(d plugin.Document, start int, lines []string, 
 		out[at].Blocks = append(out[at].Blocks, p.previewBlock(d, start, body))
 	}
 	return out
+}
+
+func (p *Plugin) tooLong() string {
+	return "Too long to preview here" + p.editHint()
 }
 
 func (p *Plugin) editHint() string {

@@ -231,3 +231,33 @@ func TestLanguageServersWaitForProjectTrustWhichPersistsAndCanBeRevoked(t *testi
 		t.Fatal("the trusted server was shut down right after starting")
 	}
 }
+
+func TestRevokingInsideAFolderTrustedThroughItsParentOffersToRevokeTheParent(t *testing.T) {
+	fake := rig.Build(t, fakeLSP)
+	log := filepath.Join(t.TempDir(), "parent.log")
+	home := t.TempDir()
+	dir := project(t, goProject)
+	parent := filepath.Dir(dir)
+	list := filepath.Join(home, ".config", "mdo", "code-trusted-projects")
+	harness.WriteFile(t, list, parent+"\n/some/sibling\n")
+	tm := open(t, dir, "cmd/shop/main.go", harness.Launch{Home: home, Config: untrusted(fake + " -log " + log)})
+	waitForLog(t, log, "initialize")
+	tm.Press("f1")
+	tm.WaitFor("Command Palette")
+	tm.Type("revoke project trust")
+	tm.WaitFor("Code: Revoke Project Trust")
+	tm.Press("enter")
+	tm.WaitFor("Trusted through")
+	if got := harness.ReadFile(t, list); !strings.Contains(got, parent+"\n") || !strings.Contains(got, "/some/sibling") {
+		t.Fatalf("revoking a subfolder changed the list:\n%s", got)
+	}
+	if logHas(log, "shutdown") {
+		t.Fatal("the server stopped although the project is still trusted through its parent")
+	}
+	tm.Press("alt+shift+a")
+	expectStatus(t, tm, "fakelsp untrusted")
+	waitForLog(t, log, "shutdown")
+	if got := harness.ReadFile(t, list); strings.Contains(got, parent+"\n") || !strings.Contains(got, "/some/sibling") {
+		t.Fatalf("revoking the parent should remove exactly that entry:\n%s", got)
+	}
+}

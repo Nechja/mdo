@@ -34,6 +34,12 @@ func Layout(d *graph.Diagram, o Options) *graph.Scene {
 }
 
 func tooLarge(d *graph.Diagram) string {
+	switch {
+	case d.Pie != nil && len(d.Pie.Slices) > graph.MaxSlices:
+		return fmt.Sprintf("Too large to draw (%d slices, the limit is %d)", len(d.Pie.Slices), graph.MaxSlices)
+	case d.Sequence != nil && len(d.Sequence.Steps) > graph.MaxMessages:
+		return fmt.Sprintf("Too large to draw (%d steps, the limit is %d)", len(d.Sequence.Steps), graph.MaxMessages)
+	}
 	if len(d.Nodes) > graph.MaxNodes {
 		return fmt.Sprintf("Too large to draw (%d nodes, the limit is %d)", len(d.Nodes), graph.MaxNodes)
 	}

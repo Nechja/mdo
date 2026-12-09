@@ -195,3 +195,38 @@ func TestAnAmpersandBombIsRefusedAndTypingStaysLive(t *testing.T) {
 	tm.WaitFor("too large to edit here")
 	harness.Quit(t, tm)
 }
+
+func TestQC5PinPieEditorHasNoEmptyOverlay(t *testing.T) {
+	t.Parallel()
+	pie := "```mermaid\npie title Pets\n    \"Dogs\" : 386\n    \"Cats\" : 85\n    \"Rats\" : 15\n```\n"
+	tm := open(t, note(pie), harness.Launch{Cols: 120, Rows: 30})
+	tm.WaitFor("pie · 3 slices")
+	tm.Press(editKey)
+	tm.WaitFor("Diagrams · pie · 3 slices")
+	s := tm.WaitFor("Rats")
+	if s.Contains("Nothing to draw yet") {
+		t.Fatalf("pie overlaid with empty message:\n%s", s.Text())
+	}
+	harness.Quit(t, tm)
+}
+
+func TestABlockTooLongToPreviewSaysSoAndStillOpensInTheEditor(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString("```mermaid\nflowchart TD\n")
+	for i := range 1250 {
+		fmt.Fprintf(&b, "    n%d --> n%d\n", i, i+1)
+	}
+	b.WriteString("```\n")
+	tm := open(t, note(b.String()), harness.Launch{Cols: 140, Rows: 30})
+	tm.WaitFor("Too long to preview here · Alt+Shift+M to edit")
+	tm.Press("ctrl+g")
+	tm.WaitFor("Go to Line")
+	tm.Type("7")
+	tm.Press("enter")
+	tm.WaitFor("Ln 7, Col 1")
+	tm.Press(editKey)
+	tm.WaitFor("Diagrams · flowchart")
+	tm.WaitFor("Too large to draw")
+	harness.Quit(t, tm)
+}
