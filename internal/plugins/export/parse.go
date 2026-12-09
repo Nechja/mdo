@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"mdoffice/internal/core/diagram"
+	"mdoffice/internal/core/fence"
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/pixels"
 	"mdoffice/internal/core/sheet"
@@ -32,7 +33,6 @@ var (
 	notePattern    = regexp.MustCompile(`^\[\^([^\]\s]+)\]:[ \t]*(.*)$`)
 	calloutPattern = regexp.MustCompile(`^\[!([a-zA-Z]+)\][+-]?[ \t]*(.*)$`)
 	setextPattern  = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t]*$`)
-	fencePattern   = regexp.MustCompile("^( {0,3})(`{3,}|~{3,})[ \t]*([^`\\s]*)[^`]*$")
 )
 
 const commentOpen = "<!--"
@@ -112,28 +112,11 @@ func (p *parser) noteNumber(id string) int {
 	return len(p.noteOrder)
 }
 
-type fenceInfo struct {
-	indent int
-	marker string
-	lang   string
-}
+func openFence(line string) (fence.Fence, bool) { return fence.Parse(line) }
 
-func openFence(line string) (fenceInfo, bool) {
-	m := fencePattern.FindStringSubmatch(line)
-	if m == nil {
-		return fenceInfo{}, false
-	}
-	return fenceInfo{indent: len(m[1]), marker: m[2], lang: strings.ToLower(m[3])}, true
-}
-
-func (f fenceInfo) closes(line string) bool {
-	trimmed := strings.TrimSpace(line)
-	return len(trimmed) >= len(f.marker) && strings.Trim(trimmed, f.marker[:1]) == "" && len(line)-len(strings.TrimLeft(line, " ")) <= 3
-}
-
-func fenceEnd(lines []string, start int, f fenceInfo) (end int, closed bool) {
+func fenceEnd(lines []string, start int, f fence.Fence) (end int, closed bool) {
 	for j := start + 1; j < len(lines); j++ {
-		if f.closes(lines[j]) {
+		if f.ClosedBy(lines[j]) {
 			return j, true
 		}
 	}
@@ -334,22 +317,22 @@ func (p *parser) heading(level int, text string) node {
 	return node{kind: nodeHeading, level: level, text: spans, id: id}
 }
 
-func (p *parser) fenced(f fenceInfo, body []string) node {
+func (p *parser) fenced(f fence.Fence, body []string) node {
 	code := make([]string, len(body))
 	for i, line := range body {
-		code[i] = stripIndent(line, f.indent)
+		code[i] = stripIndent(line, f.Indent)
 	}
-	if f.lang == pixels.BlockLanguage {
+	if f.Language == pixels.BlockLanguage {
 		if canvas, _ := pixels.ParseLines(code); canvas != nil && canvas.Width() > 0 && canvas.Height() > 0 {
 			if png, err := pixels.EncodePNG(canvas, p.opts.PixelScale); err == nil {
 				return node{kind: nodePixels, png: png, width: canvas.Width(), height: canvas.Height()}
 			}
 		}
 	}
-	if f.lang == diagram.Language {
+	if f.Language == diagram.Language {
 		return node{kind: nodeDiagram, svg: diagram.SVG(code, diagram.SVGOptions{CSS: true}), code: diagram.Text(code, false)}
 	}
-	return node{kind: nodeCode, lang: f.lang, code: code}
+	return node{kind: nodeCode, lang: f.Language, code: code}
 }
 
 func (p *parser) table(s *sheet.Sheet) node {
