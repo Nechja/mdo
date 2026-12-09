@@ -152,7 +152,9 @@ type quitWatcher struct {
 	asked int
 }
 
-func (*quitWatcher) Manifest() plugin.Manifest { return plugin.Manifest{ID: "watcher", Name: "Watcher"} }
+func (*quitWatcher) Manifest() plugin.Manifest {
+	return plugin.Manifest{ID: "watcher", Name: "Watcher"}
+}
 
 func (q *quitWatcher) Activate(h plugin.Host) {
 	h.AddFocusListener(func(focused bool) { q.focus = append(q.focus, focused) })

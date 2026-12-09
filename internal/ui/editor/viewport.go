@@ -340,9 +340,17 @@ func (e *Editor) rowAt(x, y int) (ref rowRef, cell int, ok bool) {
 	return ref, x + e.left, ok
 }
 
-func (e *Editor) CursorScreen() (x, y int, ok bool) { return e.ScreenPos(e.buf.Cursor()) }
+func (e *Editor) CursorScreen() (x, y int, ok bool) {
+	if e.decorating {
+		return e.drawnCursor.x, e.drawnCursor.y, e.drawnCursor.ok
+	}
+	return e.ScreenPos(e.buf.Cursor())
+}
 
 func (e *Editor) ScreenPos(pos buffer.Pos) (x, y int, ok bool) {
+	if e.decorating {
+		return 0, 0, false
+	}
 	x, y, ok = e.cellOf(pos)
 	if !ok {
 		return 0, 0, false

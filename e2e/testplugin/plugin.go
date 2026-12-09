@@ -16,6 +16,7 @@ type Plugin struct {
 	mentions   mentionState
 	counters   counters
 	themeTrail []string
+	quit       quitMode
 }
 
 type counters struct {
@@ -53,6 +54,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerHover()
 	p.registerClicks()
 	p.registerListeners()
+	p.registerLifecycle()
 	p.registerPanels()
 	p.registerOverlays()
 	p.registerDialogs()

@@ -97,7 +97,7 @@ func (m *Model) menuEntry(item plugin.MenuItem) (widget.MenuEntry, bool) {
 		if !reachable && cmd.Scope == plugin.ScopeEditor && m.viewTabActive() {
 			return widget.MenuEntry{}, false
 		}
-		if reachable {
+		if reachable && item.Shortcut == "" {
 			entry.Shortcut = m.shownKeys(id)
 		}
 		entry.Enabled = reachable && m.registry.CommandEnabled(id)

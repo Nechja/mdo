@@ -34,6 +34,7 @@ func (e *Editor) Draw(c draw.Canvas, focused bool) {
 	p.registerZones()
 	x, y, ok := e.cellOf(e.buf.Cursor())
 	e.cursorInView = ok
+	e.drawnCursor = screenCell{x: e.originX + p.m.textX + x, y: e.originY + y, ok: ok}
 	if ok && focused {
 		c.ShowCursor(p.m.textX+x, y, e.cfg.CursorShape)
 	}

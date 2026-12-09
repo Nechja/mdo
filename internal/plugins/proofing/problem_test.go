@@ -1,9 +1,11 @@
 package proofing
 
 import (
+	"strings"
 	"testing"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/ui/widget"
 )
 
 func at(line, start, end int) buffer.Range {
@@ -117,5 +119,28 @@ func TestPanelSelectionFollowsItsProblemWhenOthersComeAndGo(t *testing.T) {
 	}
 	if got := successor([]Problem{other}, typo); got != 0 {
 		t.Errorf("after fixing the last problem the selection went to %d", got)
+	}
+}
+
+func TestCodeDiagnosticsAreTheirOwnKindAndFilter(t *testing.T) {
+	if Code.Label() != "Code" || !filterCode.admits(Code) || filterGrammar.admits(Code) || !filterAll.admits(Code) {
+		t.Fatal("code diagnostics are filed under another kind")
+	}
+	walk := func(p *panel) []string {
+		var seen []string
+		for range filterCount + 1 {
+			p.stepFilter(1)
+			seen = append(seen, p.filter.label())
+		}
+		return seen
+	}
+	prose := &panel{list: widget.NewList()}
+	if got := strings.Join(walk(prose), ","); got != "Spelling,Grammar,All,Spelling,Grammar" {
+		t.Fatalf("with no code problems Tab walks %s", got)
+	}
+	code := &panel{list: widget.NewList()}
+	code.counts[filterCode] = 2
+	if got := strings.Join(walk(code), ","); got != "Spelling,Grammar,Code,All,Spelling" {
+		t.Fatalf("with code problems Tab walks %s", got)
 	}
 }

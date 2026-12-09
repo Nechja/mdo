@@ -58,6 +58,7 @@ type Registrar interface {
 	AddQuitHook(h QuitHook)
 	AddGutterClickHandler(h GutterClickHandler)
 	AddTreeDecorator(d TreeDecorator)
+	ShowMenuWhen(menu string, visible func() bool)
 }
 
 type Documents interface {

@@ -30,6 +30,13 @@ func (p *Plugin) registerGridView() {
 		},
 		Open: func(d plugin.Document, line int) plugin.DocumentView { return p.openGrid(d, line) },
 	})
+	p.h.AddView(plugin.ViewSpec{
+		ID: gridViewID + "-hidden", Name: "Hidden Grid", Description: "A view only commands open", Icon: icons.Sheet, Hidden: true,
+		Open: func(d plugin.Document, line int) plugin.DocumentView { return p.openGrid(d, line) },
+	})
+	p.documentCommand("open-hidden-grid", "Open the Table as a Hidden Grid", func(d plugin.Document) {
+		p.report("Hidden Grid", p.h.OpenView(d, gridViewID+"-hidden", d.Buffer().Cursor().Line))
+	})
 	p.documentCommand("open-grid", "Open the Table as a Grid", func(d plugin.Document) {
 		p.report(gridViewName, p.h.OpenView(d, gridViewID, d.Buffer().Cursor().Line))
 	}, "f7")

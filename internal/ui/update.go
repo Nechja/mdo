@@ -39,6 +39,12 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case pollMsg, tea.FocusMsg, tea.BlurMsg, timerMsg, vaultReadyMsg:
 		m.unprompted = true
 	}
+	if m.quitWaiting > 0 {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseMotionMsg, tea.MouseWheelMsg, tea.PasteMsg:
+			return m, m.flush()
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.hover = nil

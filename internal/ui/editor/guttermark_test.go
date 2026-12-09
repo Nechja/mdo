@@ -52,3 +52,22 @@ func TestGutterClicksGoToTheHookWithTheLineAndItsMarks(t *testing.T) {
 		t.Fatalf("an unhandled gutter click still selects the line: %+v", r.buf.Selection())
 	}
 }
+
+func TestTheCursorScreenPositionIsSafeToAskForInsideADecorator(t *testing.T) {
+	r := newRig(t, "alpha\nbravo\ncharlie", 30, 4, plain)
+	r.buf.MoveTo(at(1, 2), false)
+	r.draw()
+	asked := 0
+	var seen screenCell
+	r.e.SetHooks(Hooks{Decorate: func(line int) plugin.LineDecorations {
+		asked++
+		x, y, ok := r.e.CursorScreen()
+		seen = screenCell{x, y, ok}
+		r.e.ScreenPos(at(2, 0))
+		return plugin.LineDecorations{}
+	}})
+	r.draw()
+	if asked == 0 || seen != (screenCell{2, 1, true}) {
+		t.Fatalf("asked %d times, saw %+v", asked, seen)
+	}
+}

@@ -224,7 +224,7 @@ func TestPluginGridViewFollowsTheBufferAndTabs(t *testing.T) {
 	tm.Press("right")
 	tm.WaitFor("Cell B2")
 	pluginRun(tm, "testplugin.view-state")
-	tm.WaitFor(`active view "testplugin.grid" of 1 registered`)
+	tm.WaitFor(`active view "testplugin.grid" of 2 registered`)
 
 	writeFile(t, budget, strings.Replace(original, "1200", "4321", 1))
 	tm.Blur()
@@ -238,7 +238,7 @@ func TestPluginGridViewFollowsTheBufferAndTabs(t *testing.T) {
 	tm.WaitFor("The table was deleted.")
 	tm.WaitFor("grid closed at B2")
 	pluginRun(tm, "testplugin.view-state")
-	tm.WaitFor(`active view "" of 1 registered`)
+	tm.WaitFor(`active view "" of 2 registered`)
 
 	writeFile(t, budget, original)
 	tm.Blur()

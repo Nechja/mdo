@@ -69,6 +69,7 @@ type Registry struct {
 	quitHooks    []owned[QuitHook]
 	gutterClicks []owned[GutterClickHandler]
 	treeBadges   []owned[TreeDecorator]
+	menuShown    []owned[menuCondition]
 	options      []PluginOptions
 }
 
@@ -156,6 +157,7 @@ func (r *Registry) Disable(owner string) {
 	r.quitHooks = withoutOwner(r.quitHooks, owner)
 	r.gutterClicks = withoutOwner(r.gutterClicks, owner)
 	r.treeBadges = withoutOwner(r.treeBadges, owner)
+	r.menuShown = withoutOwner(r.menuShown, owner)
 }
 
 func withoutOwner[T any](list []owned[T], owner string) []owned[T] {
@@ -258,17 +260,52 @@ func (r *Registry) AddMenuItems(owner, menu string, group int, items ...MenuItem
 	r.menus = append(r.menus, owned[MenuGroup]{owner: owner, order: r.next(), value: MenuGroup{Menu: menu, Group: group, Items: items}})
 }
 
+type menuCondition struct {
+	menu    string
+	visible func() bool
+}
+
+func (r *Registry) ShowMenuWhen(owner, menu string, visible func() bool) {
+	add(r, &r.menuShown, owner, r.next(), menuCondition{menu: menu, visible: visible})
+}
+
+func (r *Registry) menuHidden(menu string) bool {
+	for _, c := range r.menuShown {
+		if c.value.menu != menu {
+			continue
+		}
+		shown := false
+		r.Guard(c.owner, func() { shown = c.value.visible() })
+		if !shown {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Registry) MenuTitles() []string {
 	titles := slices.Clone(StandardMenus)
 	help := titles[len(titles)-1]
 	titles = titles[:len(titles)-1]
+	type mention struct {
+		order int
+		menu  string
+	}
+	var mentions []mention
 	for _, m := range r.menus {
-		if !slices.Contains(titles, m.value.Menu) && m.value.Menu != help {
-			titles = append(titles, m.value.Menu)
+		mentions = append(mentions, mention{m.order, m.value.Menu})
+	}
+	for _, c := range r.menuShown {
+		mentions = append(mentions, mention{c.order, c.value.menu})
+	}
+	slices.SortStableFunc(mentions, func(a, b mention) int { return a.order - b.order })
+	for _, m := range mentions {
+		if !slices.Contains(titles, m.menu) && m.menu != help {
+			titles = append(titles, m.menu)
 		}
 	}
 	titles = append(titles, help)
-	return slices.DeleteFunc(titles, func(t string) bool { return len(r.MenuGroups(t)) == 0 })
+	return slices.DeleteFunc(titles, func(t string) bool { return len(r.MenuGroups(t)) == 0 || r.menuHidden(t) })
 }
 
 func (r *Registry) MenuGroups(menu string) []MenuGroup {

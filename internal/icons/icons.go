@@ -72,6 +72,8 @@ const (
 	ArrowLeft
 	ArrowRight
 	More
+	GitBranch
+	Diagram
 	nameCount
 )
 
@@ -96,6 +98,7 @@ var unicodeGlyphs = [nameCount]string{
 	BorderHorizontal: "─", BorderVertical: "│", CornerTopLeft: "╭", CornerTopRight: "╮", CornerBottomLeft: "╰", CornerBottomRight: "╯",
 	JunctionTop: "┬", ScrollThumb: "▐", Stripe: "▌", Block: "█", Overline: "▔", MiddleDot: "·", VisibleTab: "→", Times: "×", Dash: "—",
 	ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", More: "»",
+	GitBranch: "⎇", Diagram: "◇",
 }
 
 var asciiGlyphs = [nameCount]string{
@@ -108,6 +111,7 @@ var asciiGlyphs = [nameCount]string{
 	BorderHorizontal: "-", BorderVertical: "|", CornerTopLeft: "+", CornerTopRight: "+", CornerBottomLeft: "+", CornerBottomRight: "+",
 	JunctionTop: "+", ScrollThumb: "#", Stripe: "|", Block: "#", Overline: "-", MiddleDot: ".", VisibleTab: ">", Times: "x", Dash: "-",
 	ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", More: ">>",
+	GitBranch: "Y", Diagram: "<>",
 }
 
 var nerdGlyphs = [nameCount]string{
@@ -120,6 +124,7 @@ var nerdGlyphs = [nameCount]string{
 	BorderHorizontal: "─", BorderVertical: "│", CornerTopLeft: "╭", CornerTopRight: "╮", CornerBottomLeft: "╰", CornerBottomRight: "╯",
 	JunctionTop: "┬", ScrollThumb: "▐", Stripe: "▌", Block: "█", Overline: "▔", MiddleDot: "·", VisibleTab: "→", Times: "×", Dash: "—",
 	ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", More: "»",
+	GitBranch: "", Diagram: "",
 }
 
 func New(kind string) Set {

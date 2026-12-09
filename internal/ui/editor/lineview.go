@@ -169,9 +169,11 @@ func (e *Editor) wrapWidth() int {
 }
 
 func (e *Editor) decorate(line int) plugin.LineDecorations {
-	if e.hooks.Decorate == nil {
+	if e.hooks.Decorate == nil || e.decorating {
 		return plugin.LineDecorations{}
 	}
+	e.decorating = true
+	defer func() { e.decorating = false }()
 	return e.hooks.Decorate(line)
 }
 
@@ -179,6 +181,9 @@ func (e *Editor) view(line int) *lineView {
 	text, o := e.buf.Line(line), e.layoutOptions()
 	if v, ok := e.views[line]; ok && v.matches(text, o) {
 		return v
+	}
+	if e.decorating {
+		return newLineView(text, nil, o)
 	}
 	return e.store(line, newLineView(text, e.decorate(line).Inline, o))
 }

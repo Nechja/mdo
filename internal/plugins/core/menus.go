@@ -64,7 +64,9 @@ func (p *Plugin) viewsMenu() []plugin.MenuItem {
 		},
 	}}
 	for _, spec := range p.h.Views() {
-		spec := spec
+		if spec.Hidden {
+			continue
+		}
 		out = append(out, plugin.MenuItem{
 			Title: spec.Name, Radio: true,
 			Checked: func() bool { return d != nil && p.h.ActiveViewID(d) == spec.ID },

@@ -25,6 +25,13 @@ type Editor struct {
 	drag             dragState
 	rowEnd           rowEndHold
 	markColumn       bool
+	decorating       bool
+	drawnCursor      screenCell
+}
+
+type screenCell struct {
+	x, y int
+	ok   bool
 }
 
 type rowEndHold struct {

@@ -71,3 +71,7 @@ func (b Registration) AddGutterClickHandler(h GutterClickHandler) {
 }
 
 func (b Registration) AddTreeDecorator(d TreeDecorator) { b.Registry.AddTreeDecorator(b.Owner, d) }
+
+func (b Registration) ShowMenuWhen(menu string, visible func() bool) {
+	b.Registry.ShowMenuWhen(b.Owner, menu, visible)
+}

@@ -23,6 +23,7 @@ const (
 	filterAll filter = iota
 	filterSpelling
 	filterGrammar
+	filterCode
 	filterCount
 )
 
@@ -32,12 +33,20 @@ func (f filter) label() string {
 		return "Spelling"
 	case filterGrammar:
 		return "Grammar"
+	case filterCode:
+		return "Code"
 	}
 	return "All"
 }
 
+var filterOf = map[Kind]filter{Spelling: filterSpelling, Grammar: filterGrammar, Code: filterCode}
+
 func (f filter) admits(k Kind) bool {
-	return f == filterAll || (f == filterSpelling && k == Spelling) || (f == filterGrammar && k == Grammar)
+	return f == filterAll || filterOf[k] == f
+}
+
+func (p *panel) offered(f filter) bool {
+	return f != filterCode || p.counts[filterCode] > 0 || p.filter == filterCode
 }
 
 type panel struct {
@@ -80,11 +89,7 @@ func (p *panel) refresh() {
 	p.counts = [filterCount]int{filterAll: len(all)}
 	p.shown = p.shown[:0]
 	for _, problem := range all {
-		if problem.Kind == Spelling {
-			p.counts[filterSpelling]++
-		} else {
-			p.counts[filterGrammar]++
-		}
+		p.counts[filterOf[problem.Kind]]++
 		if p.filter.admits(problem.Kind) {
 			p.shown = append(p.shown, problem)
 		}
@@ -133,6 +138,8 @@ func (p *panel) emptyText() string {
 		return "No spelling problems"
 	case filterGrammar:
 		return "No grammar problems"
+	case filterCode:
+		return "No code problems"
 	}
 	return "No problems in this document"
 }
@@ -157,8 +164,11 @@ func (p *panel) rows() []widget.Row {
 			detail += " " + arrow + " remove"
 		}
 		glyph := icons.Warning
-		if problem.Kind == Grammar {
+		switch problem.Kind {
+		case Grammar:
 			glyph = icons.Info
+		case Code:
+			glyph = icons.Error
 		}
 		rows[i] = widget.Row{
 			Icon:   ic.Glyph(glyph),
@@ -167,6 +177,17 @@ func (p *panel) rows() []widget.Row {
 		}
 	}
 	return rows
+}
+
+func (p *panel) stepFilter(direction filter) {
+	next := p.filter
+	for {
+		next = (next + direction + filterCount) % filterCount
+		if p.offered(next) {
+			p.setFilter(next)
+			return
+		}
+	}
 }
 
 func (p *panel) setFilter(f filter) {
@@ -241,6 +262,9 @@ func (p *panel) drawFilters(c draw.Canvas, focused bool) {
 	c.Clear(surface)
 	x := 1
 	for f := filterAll; f < filterCount; f++ {
+		if !p.offered(f) {
+			continue
+		}
 		label := fmt.Sprintf(" %s %d ", f.label(), p.counts[f])
 		st := muted
 		if f == p.filter {
@@ -271,14 +295,14 @@ func (p *panel) drawFilters(c draw.Canvas, focused bool) {
 func (p *panel) HandleKey(e plugin.KeyEvent) bool {
 	switch {
 	case e.Key == "tab":
-		p.setFilter(p.filter + 1)
+		p.stepFilter(1)
 	case e.Key == "shift+tab":
-		p.setFilter(p.filter - 1)
+		p.stepFilter(-1)
 	case e.Text == "f" || e.Text == "F":
 		p.fix()
 	case e.Text == "d" || e.Text == "D" || e.Key == "delete":
 		p.dismiss()
-	case e.Text == "1" || e.Text == "2" || e.Text == "3":
+	case e.Text == "1" || e.Text == "2" || e.Text == "3" || (e.Text == "4" && p.offered(filterCode)):
 		p.setFilter(filter(e.Text[0] - '1'))
 	default:
 		p.refresh()

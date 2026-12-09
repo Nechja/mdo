@@ -88,8 +88,10 @@ func (m *Model) welcomeApps() []welcomeAction {
 		return a
 	}
 	apps := []welcomeAction{app(icons.Write, "Write", "Markdown documents", "file.new", 0)}
-	for i, v := range m.registry.Views() {
-		apps = append(apps, app(v.Icon, v.Name, v.Description, v.NewCommand, i+1))
+	for _, v := range m.registry.Views() {
+		if !v.Hidden {
+			apps = append(apps, app(v.Icon, v.Name, v.Description, v.NewCommand, len(apps)))
+		}
 	}
 	return apps
 }

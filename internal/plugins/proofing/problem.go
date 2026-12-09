@@ -12,11 +12,15 @@ type Kind int
 const (
 	Spelling Kind = iota
 	Grammar
+	Code
 )
 
 func (k Kind) Label() string {
-	if k == Grammar {
+	switch k {
+	case Grammar:
 		return "Grammar"
+	case Code:
+		return "Code"
 	}
 	return "Spelling"
 }
