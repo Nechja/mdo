@@ -28,6 +28,9 @@ type diffRequest struct {
 	repo      *repoState
 	src       *docState
 	asTab     bool
+	staged    bool
+	refresh   bool
+	stamp     string
 }
 
 const headRev = "HEAD"
@@ -41,11 +44,8 @@ func (p *Plugin) openActiveDiff(staged bool) {
 }
 
 func (p *Plugin) openActiveDiffTab() {
-	if d := p.h.ActiveDocument(); d != nil {
-		if t, isDiff := p.diffTabs[d.ID()]; isDiff && t.src != nil {
-			p.openDiffIn(t.src, false, 0, true)
-			return
-		}
+	if p.refreshTab(p.h.ActiveDocument(), true) {
+		return
 	}
 	_, ds, ok := p.activeEntry()
 	if !ok {
@@ -61,7 +61,7 @@ func (p *Plugin) openDiffFor(ds *docState, staged bool, line int) {
 func (p *Plugin) openDiffIn(ds *docState, staged bool, line int, asTab bool) {
 	entry, _ := ds.repo.status.Lookup(ds.rel)
 	req := p.entryRequest(ds.repo, entry, ds.rel, staged)
-	req.line, req.asTab, req.src = line, asTab, ds
+	req.line, req.asTab, req.src, req.staged = line, asTab, ds, staged
 	if !staged {
 		req.current, req.fromDisk = gitstate.TrimCR(snapshot(ds.doc.Buffer())), false
 		req.title = ds.rel + " · Working Tree ↔ HEAD"
@@ -121,6 +121,7 @@ type diffResult struct {
 
 func (p *Plugin) openDiff(r *repoState, req diffRequest) {
 	req.repo = r
+	req.stamp = p.tabStamp(req)
 	repo := r.repo
 	done := p.h.Busy("Loading diff…")
 	plugin.Async(p.h, func() (diffResult, error) {

@@ -46,7 +46,8 @@ type Plugin struct {
 	said    saidStatus
 	title   titlePlaceholder
 
-	stage *presenter
+	stage    *presenter
+	payloads map[uint32][]byte
 }
 
 type titlePlaceholder struct {
@@ -93,7 +94,7 @@ type pageKey struct {
 }
 
 func New() *Plugin {
-	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}}
+	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {

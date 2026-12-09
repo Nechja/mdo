@@ -250,6 +250,69 @@ func TestOpenFileAtHeadIsATab(t *testing.T) {
 	if !sc.Contains("func main() {}") {
 		t.Fatalf("HEAD tab:\n%s", sc.Text())
 	}
+	gotoLine(tm, "3")
+	s.git("commit", "-qam", "Print")
+	clickTab(t, tm, "code.go ×")
+	waitStatus(tm, "main ")
+	tm.WaitForFunc("the commit to be noticed", func(sc *rig.Screen) bool { return !strings.Contains(statusLine(sc), "●") })
+	clickTab(t, tm, "code.go @ HEAD")
+	tm.WaitForFunc("the HEAD tab refreshed in place", func(sc *rig.Screen) bool {
+		return strings.HasPrefix(strings.TrimSpace(statusLine(sc)), "code.go @ HEAD") && sc.Contains("func main() { println() }") && strings.Contains(statusLine(sc), "Ln 3,")
+	})
+}
+
+func clickTab(t *testing.T, tm *rig.Term, name string) {
+	t.Helper()
+	for _, at := range tm.Screen().FindAll(name) {
+		if at.Y == 1 {
+			tm.Click(at.X+1, at.Y)
+			return
+		}
+	}
+	t.Fatalf("no tab %q:\n%s", name, tm.Screen().Text())
+}
+
+func TestDiffTabRefreshesWhenActivatedAndKeepsTheCursorLine(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("same\n", 20)
+	s := newRepo(t, map[string]string{"n.md": "alpha\n" + body})
+	s.write("n.md", "ALPHA\n"+body)
+	tm := s.open("n.md", harness.Launch{})
+	waitStatus(tm, "main ●1")
+	runPalette(tm, "Git: Open Changes in Tab")
+	tm.WaitFor("+ALPHA")
+	gotoLine(tm, "9")
+	tm.WaitFor("Ln 9,")
+	clickTab(t, tm, "n.md ×")
+	tm.WaitGone("+ALPHA")
+	tm.Press("ctrl+end")
+	tm.Type("omega")
+	clickTab(t, tm, "n.md · Changes")
+	tm.WaitForFunc("the diff tab refreshed in place", func(sc *rig.Screen) bool {
+		return sc.Contains("+omega") && strings.Contains(statusLine(sc), "Ln 9,")
+	})
+}
+
+func TestOpenChangesInTabFromAStagedTabKeepsItStaged(t *testing.T) {
+	t.Parallel()
+	s := newRepo(t, map[string]string{"st.md": "one\n"})
+	s.write("st.md", "two\n")
+	s.git("add", "st.md")
+	tm := s.open("st.md", harness.Launch{})
+	waitStatus(tm, "main")
+	runPalette(tm, "Git: Open Staged Changes")
+	tm.WaitFor("o open as tab")
+	tm.Press("o")
+	tm.WaitFor("st.md · Staged")
+	tm.WaitFor("+two")
+	s.write("st.md", "three\n")
+	s.git("add", "st.md")
+	s.write("st.md", "four\n")
+	runPalette(tm, "Git: Open Changes in Tab")
+	sc := tm.WaitFor("+three")
+	if sc.Contains("+four") || sc.Contains("· Changes") {
+		t.Fatalf("the staged tab turned into working-tree changes:\n%s", sc.Text())
+	}
 }
 
 func TestDiffOpensAsATabWithFoldableContext(t *testing.T) {

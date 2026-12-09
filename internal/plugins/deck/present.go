@@ -726,6 +726,7 @@ func (v *presenter) drawStage(c draw.Canvas, st *docState) {
 	}
 	v.drawPage(c.Sub(area), page, top)
 	v.zerocoolPost(c.Sub(area), st, page, top)
+	v.drawPictures(c.Sub(area), page, top)
 	v.drawScrollHints(c.Sub(area), area, page)
 	v.drawFooter(c.Sub(bar), st, page, style)
 }

@@ -276,3 +276,63 @@ func TestCacheReusesDecodesUntilModTimeOrSizeChanges(t *testing.T) {
 		t.Fatal("a deleted file still loads from the cache")
 	}
 }
+
+func TestPNGHasTheAskedSizeAndBlendsOntoTheBackground(t *testing.T) {
+	m := image.NewNRGBA(image.Rect(0, 0, 4, 2))
+	for x := range 4 {
+		m.SetNRGBA(x, 0, color.NRGBA{255, 0, 0, 255})
+		m.SetNRGBA(x, 1, color.NRGBA{0, 0, 255, 0})
+	}
+	im := FromImage(m)
+	bg := color.RGBA{10, 200, 30, 255}
+	for _, size := range [][2]int{{2, 1}, {40, 20}, {2, 20}, {40, 1}} {
+		out, err := png.Decode(bytes.NewReader(im.PNG(size[0], size[1], bg)))
+		if err != nil {
+			t.Fatalf("%v: %v", size, err)
+		}
+		if b := out.Bounds(); b.Dx() != size[0] || b.Dy() != size[1] {
+			t.Fatalf("PNG(%d, %d) is %dx%d", size[0], size[1], b.Dx(), b.Dy())
+		}
+	}
+	out, _ := png.Decode(bytes.NewReader(im.PNG(40, 20, bg)))
+	if r, g, b, a := out.At(5, 0).RGBA(); r>>8 != 255 || g>>8 != 0 || b>>8 != 0 || a>>8 != 255 {
+		t.Errorf("top of the enlarged picture = %d %d %d %d, want opaque red", r>>8, g>>8, b>>8, a>>8)
+	}
+	if r, g, b, a := out.At(5, 19).RGBA(); r>>8 != 10 || g>>8 != 200 || b>>8 != 30 || a>>8 != 255 {
+		t.Errorf("transparent bottom = %d %d %d %d, want the opaque background", r>>8, g>>8, b>>8, a>>8)
+	}
+	if im.PNG(0, 5, bg) != nil {
+		t.Error("a zero-width PNG was encoded")
+	}
+}
+
+func TestIDChangesWithContentSizeAndBackground(t *testing.T) {
+	bg := color.RGBA{0, 0, 0, 255}
+	red := FromImage(solid(8, 8, color.NRGBA{255, 0, 0, 255}))
+	alsoRed := FromImage(solid(8, 8, color.NRGBA{255, 0, 0, 255}))
+	blue := FromImage(solid(8, 8, color.NRGBA{0, 0, 255, 255}))
+	base := red.ID(80, 40, bg)
+	if base == 0 || base != alsoRed.ID(80, 40, bg) || base != red.ID(80, 40, bg) {
+		t.Fatalf("equal pictures got different or zero ids")
+	}
+	for name, other := range map[string]uint32{
+		"content":    blue.ID(80, 40, bg),
+		"width":      red.ID(81, 40, bg),
+		"height":     red.ID(80, 41, bg),
+		"background": red.ID(80, 40, color.RGBA{255, 255, 255, 255}),
+	} {
+		if other == base {
+			t.Errorf("the id does not change with the %s", name)
+		}
+	}
+	done := make(chan uint32)
+	for range 8 {
+		go func() { done <- blue.ID(10, 10, bg) }()
+	}
+	first := <-done
+	for range 7 {
+		if <-done != first {
+			t.Fatal("concurrent ids differ")
+		}
+	}
+}

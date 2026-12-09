@@ -30,6 +30,7 @@ type composer struct {
 	banner       bool
 	bannered     bool
 	plainHeading bool
+	shots        []shot
 }
 
 func (c *composer) block(b Block, width int) []Row {
@@ -815,6 +816,13 @@ func (c *composer) photo(im *imagecell.Image, width, step int) []Row {
 			}}
 		}
 		rows = append(rows, row)
+	}
+	if len(rows) > 0 && !c.opts.Thumbnail {
+		grid := make([][]draw.Cell, len(rows))
+		for i, r := range rows {
+			grid[i] = r.Cells[:len(cells[i])]
+		}
+		c.shots = append(c.shots, shot{image: im, cells: grid, bg: c.k.bg})
 	}
 	return rows
 }

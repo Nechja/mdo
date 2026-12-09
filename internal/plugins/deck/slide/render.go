@@ -27,14 +27,15 @@ type Picture struct {
 }
 
 type Page struct {
-	Width   int
-	Height  int
-	Rows    []Row
-	Top     int
-	Steps   int
-	Room    int
-	RoomTop int
-	layer   *layer
+	Width    int
+	Height   int
+	Rows     []Row
+	Top      int
+	Steps    int
+	Room     int
+	RoomTop  int
+	Pictures []PagePicture
+	layer    *layer
 }
 
 const (
@@ -68,10 +69,12 @@ func Render(s *Slide, o Options) *Page {
 		attempts = []attempt{{1, false, false}}
 	}
 	var rows []Row
+	var last *composer
 	for _, a := range attempts {
 		c := &composer{k: k, opts: inner, big: a.big, airy: a.airy, banner: pal.Bands&BandBanner != 0}
 		width := contentWidth(inner, s, a.margin)
 		rows = c.slide(s, width)
+		last = c
 		limit := inner.Height
 		if a.airy {
 			limit = inner.Height * 5 / 8
@@ -100,6 +103,9 @@ func Render(s *Slide, o Options) *Page {
 		page.Top = in.top
 	}
 	page.layer = newLayer(k, pal, o, in)
+	if last != nil {
+		page.Pictures = locate(page.Rows, last.shots)
+	}
 	return page
 }
 
@@ -208,6 +214,7 @@ func (c *composer) slide(s *Slide, width int) []Row {
 		c.artRows = min(c.artRows, c.artLimit)
 	}
 	c.artUsed = 0
+	c.shots = nil
 	blocks := s.Blocks
 	switch s.Layout {
 	case LayoutTitle, LayoutCenter:

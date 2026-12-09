@@ -130,6 +130,10 @@ func (p *Plugin) pictureBlock(r ref, l *load) plugin.Block {
 		},
 		Draw: func(c draw.Canvas, firstRow int) {
 			w, _ := c.Size()
+			if caps := p.h.Graphics(); caps.Kitty || caps.Sixel {
+				p.drawGraphic(c, im, pictureColumns(w, r.percent), firstRow, caps)
+				return
+			}
 			rows := cells.get(im, pictureColumns(w, r.percent), maxPreviewRows, p.background())
 			for y := firstRow; y < len(rows); y++ {
 				for x, cell := range rows[y] {
@@ -145,6 +149,41 @@ func (p *Plugin) pictureBlock(r ref, l *load) plugin.Block {
 			return false
 		},
 	}
+}
+
+const (
+	defaultCellWidth  = 10
+	defaultCellHeight = 20
+	maxCachedPNGs     = 32
+)
+
+func (p *Plugin) drawGraphic(c draw.Canvas, im *imagecell.Image, cols, firstRow int, caps plugin.GraphicsCaps) {
+	w, h := im.Fit(cols, maxPreviewRows)
+	if w == 0 {
+		return
+	}
+	cw, ch := caps.CellWidth, caps.CellHeight
+	if cw <= 0 {
+		cw = defaultCellWidth
+	}
+	if ch <= 0 {
+		ch = defaultCellHeight
+	}
+	pw, ph, bg := w*cw, h*ch, p.background()
+	id := im.ID(pw, ph, bg)
+	c.Graphic(draw.Rect{Y: -firstRow, W: w, H: h}, id, func() []byte { return p.png(id, im, pw, ph, bg) })
+}
+
+func (p *Plugin) png(id uint32, im *imagecell.Image, pw, ph int, bg color.RGBA) []byte {
+	if data, ok := p.pngs[id]; ok {
+		return data
+	}
+	if len(p.pngs) >= maxCachedPNGs {
+		clear(p.pngs)
+	}
+	data := im.PNG(pw, ph, bg)
+	p.pngs[id] = data
+	return data
 }
 
 type cellCache struct {

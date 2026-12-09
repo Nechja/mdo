@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
@@ -76,7 +77,112 @@ func shift(spans []gitstate.Span) []gitstate.Span {
 
 type diffTab struct {
 	u   unified
-	src *docState
+	tab tabState
+}
+
+type revTab struct {
+	tab tabState
+}
+
+type tabState struct {
+	key     string
+	req     diffRequest
+	stamp   string
+	loading string
+}
+
+func (p *Plugin) tabStamp(req diffRequest) string {
+	if req.repo == nil {
+		return ""
+	}
+	s := itoa(req.repo.statusSeq)
+	if ds := p.liveSource(req); ds != nil && !req.staged {
+		s += "/" + strconv.FormatUint(ds.doc.Buffer().Version(), 10)
+	}
+	return s
+}
+
+func (p *Plugin) liveSource(req diffRequest) *docState {
+	if req.src != nil && req.src.doc != nil && p.docs[req.src.doc.ID()] == req.src {
+		return req.src
+	}
+	return nil
+}
+
+func (p *Plugin) rebuild(req diffRequest) diffRequest {
+	if req.src == nil || req.repo == nil {
+		return req
+	}
+	entry, _ := req.repo.status.Lookup(req.src.rel)
+	next := p.entryRequest(req.repo, entry, req.src.rel, req.staged)
+	next.title, next.src, next.staged, next.line = req.title, req.src, req.staged, req.line
+	if ds := p.liveSource(req); ds != nil && !req.staged {
+		next.current, next.fromDisk = gitstate.TrimCR(snapshot(ds.doc.Buffer())), false
+	}
+	return next
+}
+
+func (p *Plugin) refreshTab(d plugin.Document, force bool) bool {
+	if d == nil {
+		return false
+	}
+	var st *tabState
+	if t, ok := p.diffTabs[d.ID()]; ok {
+		st = &t.tab
+	} else if t, ok := p.revTabs[d.ID()]; ok {
+		st = &t.tab
+		if !force && st.req.newRev != headRev {
+			return true
+		}
+	} else {
+		return false
+	}
+	stamp := p.tabStamp(st.req)
+	if !force && (stamp == st.stamp || stamp == st.loading) {
+		return true
+	}
+	if st.req.repo == nil {
+		return true
+	}
+	st.loading = stamp
+	next := p.rebuild(st.req)
+	next.asTab, next.refresh = !next.plain, true
+	p.openDiff(st.req.repo, next)
+	return true
+}
+
+func (p *Plugin) settle(key string) {
+	for _, t := range p.diffTabs {
+		if t.tab.key == key {
+			t.tab.loading = ""
+		}
+	}
+	for _, t := range p.revTabs {
+		if t.tab.key == key {
+			t.tab.loading = ""
+		}
+	}
+}
+
+func (p *Plugin) showVirtual(v plugin.VirtualDocument, refresh bool) plugin.Document {
+	var at buffer.Pos
+	if refresh {
+		a := p.h.ActiveDocument()
+		if a == nil || p.h.VirtualKey(a) != v.Key {
+			p.settle(v.Key)
+			return nil
+		}
+		at = a.Buffer().Cursor()
+	}
+	d := p.h.OpenVirtualDocument(v)
+	if d == nil {
+		return nil
+	}
+	if refresh {
+		pos := d.Buffer().Clamp(buffer.Pos{Line: at.Line, Col: at.Col})
+		d.Buffer().SetSelection(buffer.Selection{Anchor: pos, Head: pos})
+	}
+	return d
 }
 
 func (p *Plugin) openDiffTab(req diffRequest, res diffResult) {
@@ -98,13 +204,15 @@ func (p *Plugin) openDiffTab(req diffRequest, res diffResult) {
 	} else {
 		u = unifiedDiff(nonEmpty(req.oldPath, name), name, res.old.Lines, res.cur.Lines)
 	}
-	d := p.h.OpenVirtualDocument(plugin.VirtualDocument{
-		Key: diffTabKey + repoRoot(req.repo) + "\x00" + req.title, Name: title, Content: strings.Join(u.lines, "\n") + "\n", LanguageHint: name + ".diff",
-	})
+	key := diffTabKey + repoRoot(req.repo) + "\x00" + req.title
+	d := p.showVirtual(plugin.VirtualDocument{
+		Key: key, Name: title, Content: strings.Join(u.lines, "\n") + "\n", LanguageHint: name + ".diff",
+	}, req.refresh)
 	if d == nil {
 		return
 	}
-	p.diffTabs[d.ID()] = &diffTab{u: u, src: req.src}
+	req.refresh = false
+	p.diffTabs[d.ID()] = &diffTab{u: u, tab: tabState{key: key, req: req, stamp: req.stamp}}
 	p.h.Redraw()
 }
 
@@ -138,17 +246,14 @@ func (p *Plugin) openRevisionTab(req diffRequest, res diffResult) {
 	if res.cur.FinalNewline {
 		content += "\n"
 	}
-	d := p.h.OpenVirtualDocument(plugin.VirtualDocument{
-		Key: revisionKind + req.key, Name: path.Base(req.newPath) + " @ " + shortRev(revLabel(req.title)), Content: content, LanguageHint: req.newPath,
-	})
+	key := revisionKind + req.key
+	d := p.showVirtual(plugin.VirtualDocument{
+		Key: key, Name: path.Base(req.newPath) + " @ " + shortRev(revLabel(req.title)), Content: content, LanguageHint: req.newPath,
+	}, req.refresh)
 	if d != nil && req.repo != nil {
-		p.revTabs[d.ID()] = revTab{repo: req.repo, rel: req.newPath}
+		req.refresh = false
+		p.revTabs[d.ID()] = &revTab{tab: tabState{key: key, req: req, stamp: req.stamp}}
 	}
-}
-
-type revTab struct {
-	repo *repoState
-	rel  string
 }
 
 func revLabel(title string) string {

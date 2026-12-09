@@ -32,7 +32,7 @@ type Plugin struct {
 	dirs       map[string]*repoState
 	docs       map[int]*docState
 	diffTabs   map[int]*diffTab
-	revTabs    map[int]revTab
+	revTabs    map[int]*revTab
 	vault      *repoState
 	panel      *panel
 	registered bool
@@ -46,7 +46,7 @@ type Plugin struct {
 func New() *Plugin { return NewWith(gitcli.New()) }
 
 func NewWith(c *gitcli.Client) *Plugin {
-	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, diffTabs: map[int]*diffTab{}, revTabs: map[int]revTab{}, now: time.Now}
+	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, diffTabs: map[int]*diffTab{}, revTabs: map[int]*revTab{}, now: time.Now}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {

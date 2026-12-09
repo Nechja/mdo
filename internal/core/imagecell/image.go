@@ -10,6 +10,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"sync"
 )
 
 const (
@@ -29,6 +30,8 @@ type Image struct {
 	format       string
 	pix          []color.NRGBA
 	transparency bool
+	hashOnce     sync.Once
+	hash         uint64
 }
 
 func Decode(r io.Reader) (*Image, error) {

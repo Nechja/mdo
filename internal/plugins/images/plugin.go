@@ -22,10 +22,11 @@ type Plugin struct {
 	epoch      uint64
 	generation uint64
 	preview    map[int]*docPreview
+	pngs       map[uint32][]byte
 }
 
 func New() *Plugin {
-	return &Plugin{getenv: os.Getenv, loads: map[string]*load{}, preview: map[int]*docPreview{}}
+	return &Plugin{getenv: os.Getenv, loads: map[string]*load{}, preview: map[int]*docPreview{}, pngs: map[uint32][]byte{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -80,7 +81,10 @@ func (p *Plugin) contextItems(ctx plugin.ContextInfo) []plugin.MenuItem {
 
 func (p *Plugin) ascii() bool { return p.h.Icons().Kind() == icons.KindASCII }
 
-func (p *Plugin) colourless() bool { return p.getenv("NO_COLOR") != "" }
+func (p *Plugin) colourless() bool {
+	_, mono := p.h.ColorDepth()
+	return mono
+}
 
 func (p *Plugin) writable() plugin.Document {
 	d := p.h.ActiveDocument()

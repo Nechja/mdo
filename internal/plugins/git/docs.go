@@ -36,6 +36,9 @@ type docState struct {
 func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 	switch e.Kind {
 	case plugin.DocumentOpened, plugin.DocumentActivated:
+		if e.Kind == plugin.DocumentActivated && p.refreshTab(e.Doc, false) {
+			return
+		}
 		p.attach(e.Doc)
 		p.panel.refresh()
 	case plugin.DocumentRenamed:
