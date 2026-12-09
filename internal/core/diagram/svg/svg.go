@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/diagram/graph"
+	"mdoffice/internal/core/markup"
 )
 
 const (
@@ -192,29 +193,7 @@ func round1(f float64) float64 {
 	return float64(int64(f*10+0.5)) / 10
 }
 
-func esc(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r == '&':
-			b.WriteString("&amp;")
-		case r == '<':
-			b.WriteString("&lt;")
-		case r == '>':
-			b.WriteString("&gt;")
-		case r == '"':
-			b.WriteString("&quot;")
-		case r == '\'':
-			b.WriteString("&#39;")
-		case r == '\t' || r == '\n' || r == '\r':
-			b.WriteByte(' ')
-		case r < 0x20 || r == 0xFFFE || r == 0xFFFF || (r >= 0xD800 && r <= 0xDFFF):
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
+func esc(s string) string { return markup.EscapeXML(s) }
 
 func colour(value, fallback string) string {
 	v := strings.TrimSpace(value)

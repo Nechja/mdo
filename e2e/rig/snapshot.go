@@ -181,7 +181,7 @@ func renderPNG(chrome, htmlPath, pngPath string, width, height int) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(profile) //nolint:errcheck
+	defer func() { _ = os.RemoveAll(profile) }()
 
 	scale := 1.0
 	if v, err := strconv.ParseFloat(os.Getenv(envScale), 64); err == nil && v > 0 {

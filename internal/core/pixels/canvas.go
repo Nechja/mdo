@@ -120,7 +120,7 @@ func (c *Canvas) NearestColour(colour RGB) uint8 {
 		if entry.Colour == colour {
 			return uint8(i)
 		}
-		if d := colour.Distance(entry.Colour); bestDistance < 0 || d < bestDistance {
+		if d := Distance(colour, entry.Colour); bestDistance < 0 || d < bestDistance {
 			best, bestDistance = uint8(i), d
 		}
 	}
@@ -315,7 +315,7 @@ func (c *Canvas) RemapPalette(colours []RGB) Rect {
 		}
 		target := NearestColour(entry.Colour, targets)
 		mapping[i] = uint8(target + 1)
-		distance := entry.Colour.Distance(targets[target])
+		distance := Distance(entry.Colour, targets[target])
 		if entry.Key != transparent.Key && (inherited[target] == 0 || distance < closest[target]) {
 			inherited[target], closest[target] = entry.Key, distance
 		}

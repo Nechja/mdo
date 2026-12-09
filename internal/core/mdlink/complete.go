@@ -89,26 +89,3 @@ func inCodeSpan(line string, pos int) bool {
 }
 
 func InCodeSpan(line string, pos int) bool { return inCodeSpan(line, pos) }
-
-func FencedLines(text string) map[int]bool {
-	fenced := map[int]bool{}
-	var st State
-	var scratch Doc
-	ln := 0
-	for off := 0; off <= len(text); ln++ {
-		line := text[off:]
-		if nl := strings.IndexByte(line, '\n'); nl >= 0 {
-			line = line[:nl]
-		}
-		off += len(line) + 1
-		before := st
-		if line != "" {
-			scratch.Links, scratch.Tags, scratch.Headings = scratch.Links[:0], scratch.Tags[:0], scratch.Headings[:0]
-			st = ParseLine(&scratch, strings.TrimSuffix(line, "\r"), ln, st)
-		}
-		if before.InFence() || st.InFence() {
-			fenced[ln] = true
-		}
-	}
-	return fenced
-}

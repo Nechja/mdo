@@ -167,7 +167,9 @@ func (o *Output) style(st Style, block bool) Style {
 	return out
 }
 
-func indexed(i int) Color { return Color{R: uint8(i), Set: true, index: true} }
+func indexed(i int) Color {
+	return Color{Color: theme.Color{R: uint8(i), Set: true}, index: true}
+}
 
 func DownsamplePair(depth Depth, fg, bg Color) (Color, Color) {
 	if depth == DepthTrue || !bg.Set || !fg.Set {

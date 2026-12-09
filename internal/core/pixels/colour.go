@@ -4,9 +4,11 @@ import (
 	"errors"
 	"math"
 	"strings"
+
+	"mdoffice/internal/core/theme"
 )
 
-type RGB struct{ R, G, B uint8 }
+type RGB = theme.Color
 
 var ErrInvalidHex = errors.New("pixels: colour must look like #RGB or #RRGGBB")
 
@@ -22,9 +24,9 @@ func ParseHex(text string) (RGB, error) {
 	}
 	switch len(values) {
 	case 3:
-		return RGB{values[0] * 17, values[1] * 17, values[2] * 17}, nil
+		return theme.RGB(values[0]*17, values[1]*17, values[2]*17), nil
 	case 6:
-		return RGB{values[0]<<4 | values[1], values[2]<<4 | values[3], values[4]<<4 | values[5]}, nil
+		return theme.RGB(values[0]<<4|values[1], values[2]<<4|values[3], values[4]<<4|values[5]), nil
 	}
 	return RGB{}, ErrInvalidHex
 }
@@ -41,7 +43,7 @@ func hexDigit(r rune) (uint8, bool) {
 	return 0, false
 }
 
-func (c RGB) Hex() string {
+func Hex(c RGB) string {
 	const digits = "0123456789ABCDEF"
 	return string([]byte{
 		'#',
@@ -51,12 +53,12 @@ func (c RGB) Hex() string {
 	})
 }
 
-func (c RGB) Blend(other RGB, amount float64) RGB {
+func Blend(c, other RGB, amount float64) RGB {
 	amount = math.Max(0, math.Min(1, amount))
 	mix := func(a, b uint8) uint8 {
 		return uint8(math.Round(float64(a) + (float64(b)-float64(a))*amount))
 	}
-	return RGB{mix(c.R, other.R), mix(c.G, other.G), mix(c.B, other.B)}
+	return theme.RGB(mix(c.R, other.R), mix(c.G, other.G), mix(c.B, other.B))
 }
 
 type oklab struct{ l, a, b float64 }
@@ -69,7 +71,7 @@ func linearChannel(v uint8) float64 {
 	return math.Pow((f+0.055)/1.055, 2.4)
 }
 
-func (c RGB) oklab() oklab {
+func oklabOf(c RGB) oklab {
 	r, g, b := linearChannel(c.R), linearChannel(c.G), linearChannel(c.B)
 	l := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
 	m := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
@@ -81,8 +83,8 @@ func (c RGB) oklab() oklab {
 	}
 }
 
-func (c RGB) Distance(other RGB) float64 {
-	p, q := c.oklab(), other.oklab()
+func Distance(c, other RGB) float64 {
+	p, q := oklabOf(c), oklabOf(other)
 	dl, da, db := p.l-q.l, p.a-q.a, p.b-q.b
 	return math.Sqrt(dl*dl + da*da + db*db)
 }
@@ -93,7 +95,7 @@ func NearestColour(target RGB, candidates []RGB) int {
 		if candidate == target {
 			return i
 		}
-		if d := target.Distance(candidate); d < bestDistance {
+		if d := Distance(target, candidate); d < bestDistance {
 			best, bestDistance = i, d
 		}
 	}

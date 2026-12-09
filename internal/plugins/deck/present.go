@@ -276,7 +276,7 @@ func (v *presenter) transitionFor(st *docState, index int) slide.Transition {
 		value = zerocoolTransitions[index%len(zerocoolTransitions)]
 	}
 	spec, _ := slide.ParseTransition(value)
-	return cheapen(spec)
+	return cheapen(spec, v.remote())
 }
 
 func (v *presenter) begin(st *docState, spec slide.Transition, forward bool) {
@@ -298,7 +298,7 @@ func (v *presenter) begin(st *docState, spec slide.Transition, forward bool) {
 func (v *presenter) replay(value string) {
 	st := v.state()
 	spec, _ := slide.ParseTransition(value)
-	spec = cheapen(spec)
+	spec = cheapen(spec, v.remote())
 	if spec.Name == "none" || v.reducedMotion() {
 		v.trans = nil
 		return
@@ -322,7 +322,7 @@ func (v *presenter) animate() {
 		return
 	}
 	v.animating = true
-	interval := frameEvery()
+	interval := frameEvery(v.remote())
 	if v.trans == nil && v.reveal == nil && v.boot.done {
 		interval = idleFrame
 	}
@@ -1077,3 +1077,5 @@ func (v *presenter) drawNextPreview(c draw.Canvas, st *docState, r draw.Rect) in
 	}
 	return r.Bottom()
 }
+
+func (v *presenter) remote() bool { return remoteSession(v.p.h.Getenv) }

@@ -1,6 +1,9 @@
 package pixels
 
-import "sort"
+import (
+	"mdoffice/internal/core/theme"
+	"sort"
+)
 
 type weightedColour struct {
 	colour RGB
@@ -65,7 +68,7 @@ func (b colourBox) average() RGB {
 		blue += int(weighted.colour.B) * weighted.count
 	}
 	half := b.total / 2
-	return RGB{uint8((red + half) / b.total), uint8((green + half) / b.total), uint8((blue + half) / b.total)}
+	return theme.RGB(uint8((red+half)/b.total), uint8((green+half)/b.total), uint8((blue+half)/b.total))
 }
 
 func Quantise(pixels []RGB, maxColours int) []RGB {

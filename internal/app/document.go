@@ -126,8 +126,6 @@ func (d *Document) ExternallyChanged() bool { return d.externallyChanged }
 
 func (d *Document) DeletedOnDisk() bool { return d.deletedOnDisk }
 
-func (d *Document) AutosaveHeld() bool { return d.autosaveHeld }
-
 func (d *Document) Apply(edits []buffer.Edit) error {
 	d.buf.BreakUndo()
 	err := d.buf.ApplyEdits(edits)

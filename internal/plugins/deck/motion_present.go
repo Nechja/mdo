@@ -1,7 +1,6 @@
 package deck
 
 import (
-	"os"
 	"time"
 
 	"mdoffice/internal/core/theme"
@@ -17,12 +16,12 @@ const (
 
 var zerocoolTransitions = []string{"hack", "glitch", "matrix"}
 
-func remoteSession() bool {
-	return os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" || os.Getenv("MDO_SLOW_LINK") != ""
+func remoteSession(getenv func(string) string) bool {
+	return getenv("SSH_CONNECTION") != "" || getenv("SSH_TTY") != "" || getenv("MDO_SLOW_LINK") != ""
 }
 
-func cheapen(spec slide.Transition) slide.Transition {
-	if !remoteSession() {
+func cheapen(spec slide.Transition, remote bool) slide.Transition {
+	if !remote {
 		return spec
 	}
 	switch spec.Name {
@@ -33,8 +32,8 @@ func cheapen(spec slide.Transition) slide.Transition {
 	return spec
 }
 
-func frameEvery() time.Duration {
-	if remoteSession() {
+func frameEvery(remote bool) time.Duration {
+	if remote {
 		return remoteFrame
 	}
 	return frameInterval

@@ -7,11 +7,11 @@ import (
 )
 
 type Color struct {
-	r, g, b uint8
-	set     bool
+	R, G, B uint8
+	Set     bool
 }
 
-func RGB(r, g, b uint8) Color { return Color{r, g, b, true} }
+func RGB(r, g, b uint8) Color { return Color{R: r, G: g, B: b, Set: true} }
 
 func Hex(s string) (Color, error) {
 	h := strings.TrimPrefix(strings.TrimSpace(s), "#")
@@ -53,26 +53,26 @@ func hexDigit(b byte) (uint8, bool) {
 	return 0, false
 }
 
-func (c Color) IsSet() bool { return c.set }
+func (c Color) IsSet() bool { return c.Set }
 
-func (c Color) RGB8() (r, g, b uint8) { return c.r, c.g, c.b }
+func (c Color) RGB8() (r, g, b uint8) { return c.R, c.G, c.B }
 
 func (c Color) RGBA() (r, g, b, a uint32) {
-	if !c.set {
+	if !c.Set {
 		return 0, 0, 0, 0
 	}
-	return uint32(c.r) * 0x101, uint32(c.g) * 0x101, uint32(c.b) * 0x101, 0xffff
+	return uint32(c.R) * 0x101, uint32(c.G) * 0x101, uint32(c.B) * 0x101, 0xffff
 }
 
 func (c Color) Hex() string {
-	if !c.set {
+	if !c.Set {
 		return ""
 	}
-	return fmt.Sprintf("#%02x%02x%02x", c.r, c.g, c.b)
+	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 }
 
 func (c Color) String() string {
-	if !c.set {
+	if !c.Set {
 		return "none"
 	}
 	return c.Hex()
@@ -97,7 +97,7 @@ func linearToSRGB(f float64) uint8 {
 }
 
 func (c Color) Luminance() float64 {
-	return 0.2126*srgbToLinear(c.r) + 0.7152*srgbToLinear(c.g) + 0.0722*srgbToLinear(c.b)
+	return 0.2126*srgbToLinear(c.R) + 0.7152*srgbToLinear(c.G) + 0.0722*srgbToLinear(c.B)
 }
 
 func Contrast(a, b Color) float64 {
@@ -109,7 +109,7 @@ func Contrast(a, b Color) float64 {
 }
 
 func (c Color) oklab() (l, a, b float64) {
-	r, g, bl := srgbToLinear(c.r), srgbToLinear(c.g), srgbToLinear(c.b)
+	r, g, bl := srgbToLinear(c.R), srgbToLinear(c.G), srgbToLinear(c.B)
 	lc := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*bl)
 	mc := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*bl)
 	sc := math.Cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*bl)

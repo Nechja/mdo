@@ -2,6 +2,7 @@ package pixels
 
 import (
 	"errors"
+	"mdoffice/internal/core/theme"
 	"slices"
 	"strings"
 	"testing"
@@ -67,8 +68,8 @@ func TestParseBareRowsUseDefaultPaletteAndInferSize(t *testing.T) {
 	if canvas.Width() != 3 || canvas.Height() != 3 {
 		t.Fatalf("size = %dx%d", canvas.Width(), canvas.Height())
 	}
-	red, _ := canvas.FindColour(RGB{0xE4, 0x03, 0x03})
-	blue, _ := canvas.FindColour(RGB{0x00, 0x4D, 0xFF})
+	red, _ := canvas.FindColour(theme.RGB(0xE4, 0x03, 0x03))
+	blue, _ := canvas.FindColour(theme.RGB(0x00, 0x4D, 0xFF))
 	if canvas.At(0, 0) != red || canvas.At(1, 2) != blue || !canvas.IsTransparent(canvas.At(0, 2)) || !canvas.IsTransparent(canvas.At(1, 1)) {
 		t.Fatalf("bare rows parsed incorrectly:\n%s", Format(canvas))
 	}
@@ -83,7 +84,7 @@ func TestParseHeaderWithoutSeparator(t *testing.T) {
 		t.Fatalf("got %dx%d with %d colours", canvas.Width(), canvas.Height(), canvas.PaletteSize())
 	}
 	entry, _ := canvas.Entry(1)
-	if entry.Colour != (RGB{0xFF, 0xFF, 0xFF}) || entry.Key != 'x' {
+	if entry.Colour != (theme.RGB(0xFF, 0xFF, 0xFF)) || entry.Key != 'x' {
 		t.Fatalf("short hex parsed as %+v", entry)
 	}
 	if first, _ := canvas.Entry(0); !first.Transparent {
@@ -137,11 +138,11 @@ func TestAddedColoursGetDistinctKeysUpToThePaletteLimit(t *testing.T) {
 	canvas := New(2, 2)
 	for canvas.PaletteSize() < MaxPaletteSize {
 		n := canvas.PaletteSize()
-		if _, ok := canvas.AddColour(RGB{uint8(n), uint8(n * 7), uint8(n * 13)}); !ok {
+		if _, ok := canvas.AddColour(theme.RGB(uint8(n), uint8(n*7), uint8(n*13))); !ok {
 			t.Fatalf("could not add colour %d", n)
 		}
 	}
-	if _, ok := canvas.AddColour(RGB{1, 2, 3}); ok {
+	if _, ok := canvas.AddColour(theme.RGB(1, 2, 3)); ok {
 		t.Fatal("palette accepted more than its limit")
 	}
 	seen := map[rune]bool{}
@@ -264,7 +265,7 @@ func TestFormatLinesKeepingRewritesOnlyWhatTheCanvasChanged(t *testing.T) {
 		t.Fatalf("the kept text does not parse back to the same canvas: %v", err)
 	}
 	canvas.Resize(2, 3, AnchorTopLeft)
-	added, _ := canvas.AddColour(RGB{B: 0xFF})
+	added, _ := canvas.AddColour(theme.RGB(0, 0, 0xFF))
 	canvas.Set(1, 2, added)
 	key := string(canvas.Palette()[added].Key)
 	want = []string{

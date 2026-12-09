@@ -55,9 +55,7 @@ func TestPrefsTourInDarkAndLightThemes(t *testing.T) {
 func TestPrefsThemeStudioButtonLeavesPreferences(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	if !tm.Screen().Contains("Open Theme Studio…") {
-		t.Skip("the theme studio command is not registered in this binary")
-	}
+	tm.WaitFor("Open Theme Studio…")
 	tm.Press("right", "end", "enter")
 	tm.WaitGone(prefsPlaceholder)
 }

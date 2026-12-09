@@ -25,6 +25,11 @@ type harness struct {
 
 func newHarness(t *testing.T, files map[string]string, plugins ...plugin.Plugin) *harness {
 	t.Helper()
+	return newHarnessWith(t, files, func(*Options) {}, plugins...)
+}
+
+func newHarnessWith(t *testing.T, files map[string]string, adjust func(*Options), plugins ...plugin.Plugin) *harness {
+	t.Helper()
 	root := filepath.ToSlash(t.TempDir())
 	for name, content := range files {
 		path := filepath.Join(root, name)
@@ -47,10 +52,12 @@ func newHarness(t *testing.T, files map[string]string, plugins ...plugin.Plugin)
 		}
 		return m.settings
 	}})
-	m = New(Options{
+	opts := Options{
 		Workspace: ws, Store: store, Settings: cfg, Themes: theme.NewRegistry(), Clipboard: clipboard.NewMemory(),
 		FS: fsys, Plugins: plugins, StateDir: state, Version: "test",
-	})
+	}
+	adjust(&opts)
+	m = New(opts)
 	h := &harness{t: t, m: m, root: root, store: store}
 	t.Cleanup(func() {
 		m.sessionWriter.wait()

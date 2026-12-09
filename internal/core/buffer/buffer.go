@@ -248,13 +248,6 @@ func span(first, last int) []int {
 
 func (b *Buffer) MixedLineEndings() bool { return b.ends != nil }
 
-func (b *Buffer) endingAt(line int) LineEnding {
-	if b.ends == nil {
-		return b.eol
-	}
-	return b.ends[line]
-}
-
 func (b *Buffer) Text() string {
 	if b.ends != nil {
 		return b.mixedText()
@@ -361,11 +354,6 @@ func (b *Buffer) SelectedText() string {
 func (b *Buffer) CellOf(p Pos) int {
 	p = b.Clamp(p)
 	return ColToCell(b.lines[p.Line], p.Col, b.opts.TabWidth)
-}
-
-func (b *Buffer) PosAtCell(line, cell int) Pos {
-	p := b.Clamp(Pos{line, 0})
-	return Pos{p.Line, CellToCol(b.lines[p.Line], cell, b.opts.TabWidth)}
 }
 
 func (b *Buffer) Version() uint64 { return b.version }

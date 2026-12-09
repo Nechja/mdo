@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"syscall"
 	"testing"
@@ -299,7 +300,9 @@ func TestTouchedFileIsNotAnExternalChange(t *testing.T) {
 	d := f.open("/vault/a.md")
 	insertAt(t, d, 0, 0, "mine ")
 	before, _ := f.fs.Stat("/vault/a.md")
-	time.Sleep(2 * time.Millisecond)
+	for !time.Now().After(before.ModTime()) {
+		runtime.Gosched()
+	}
 	f.write("/vault/a.md", "one\n")
 	after, _ := f.fs.Stat("/vault/a.md")
 	if after.ModTime().Equal(before.ModTime()) {

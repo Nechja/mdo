@@ -2,6 +2,7 @@ package pixels
 
 import (
 	"math/rand"
+	"mdoffice/internal/core/theme"
 	"testing"
 )
 
@@ -64,9 +65,9 @@ func TestTransparentPasteOnlySkipsTransparentPixelsWhenEnabled(t *testing.T) {
 
 func TestPasteFromAnotherPaletteMatchesOrAddsColours(t *testing.T) {
 	clip := NewWithPalette(2, 1, []PaletteEntry{
-		{Key: 'r', Colour: RGB{0x12, 0x34, 0x56}},
-		{Key: 'k', Colour: RGB{0xE4, 0x03, 0x03}},
-		{Key: 'u', Colour: RGB{0x99, 0x99, 0x99}},
+		{Key: 'r', Colour: theme.RGB(0x12, 0x34, 0x56)},
+		{Key: 'k', Colour: theme.RGB(0xE4, 0x03, 0x03)},
+		{Key: 'u', Colour: theme.RGB(0x99, 0x99, 0x99)},
 	})
 	clip.Set(0, 0, 1)
 	clip.Set(1, 0, 2)
@@ -80,7 +81,7 @@ func TestPasteFromAnotherPaletteMatchesOrAddsColours(t *testing.T) {
 	}
 	first, _ := canvas.Entry(canvas.At(0, 0))
 	second, _ := canvas.Entry(canvas.At(1, 0))
-	if first.Colour != (RGB{0x12, 0x34, 0x56}) || second.Colour != (RGB{0xE4, 0x03, 0x03}) || second.Key != 'r' {
+	if first.Colour != (theme.RGB(0x12, 0x34, 0x56)) || second.Colour != (theme.RGB(0xE4, 0x03, 0x03)) || second.Key != 'r' {
 		t.Fatalf("pasted colours are %+v and %+v", first, second)
 	}
 	for editor.CanUndo() {
@@ -270,7 +271,7 @@ func randomEdit(random *rand.Rand, editor *Editor) {
 		editor.Apply(func(c *Canvas) Rect { return c.Shift(random.Intn(9)-4, random.Intn(9)-4, random.Intn(2) == 0) })
 	case 20:
 		editor.Apply(func(c *Canvas) Rect {
-			if index, ok := c.AddColour(RGB{uint8(random.Intn(256)), uint8(random.Intn(256)), uint8(random.Intn(256))}); ok {
+			if index, ok := c.AddColour(theme.RGB(uint8(random.Intn(256)), uint8(random.Intn(256)), uint8(random.Intn(256)))); ok {
 				c.Set(random.Intn(c.Width()), random.Intn(c.Height()), index)
 			}
 			c.Meta = []string{"note: " + string(rune('a'+random.Intn(26)))}

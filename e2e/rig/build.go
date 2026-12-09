@@ -122,17 +122,16 @@ func buildPackage(pkg string) (string, error) {
 	}
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
-	defer os.Remove(tmpPath) //nolint:errcheck
 
 	cmd := exec.Command("go", append(args, "-o", tmpPath, pkg)...)
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
-
 		_ = os.Remove(tmpPath)
 		_ = os.Remove(dir)
 		return "", fmt.Errorf("go %s: %v\n%s", strings.Join(cmd.Args[1:], " "), err, out)
 	}
 	if err := os.Rename(tmpPath, final); err != nil {
+		_ = os.Remove(tmpPath)
 		return "", err
 	}
 	return final, nil

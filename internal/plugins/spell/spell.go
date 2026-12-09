@@ -3,7 +3,6 @@ package spell
 import (
 	"fmt"
 	"mdoffice/internal/core/markdown"
-	"os"
 	"time"
 
 	"mdoffice/internal/core/buffer"
@@ -50,9 +49,9 @@ func (p *Plugin) Manifest() plugin.Manifest {
 
 func languageName(l corespell.Language) string { return corespell.LanguageName(l) }
 
-func resolveLanguage(setting string) corespell.Language {
+func resolveLanguage(setting string, getenv func(string) string) corespell.Language {
 	if setting == "" || setting == settings.LanguageAuto {
-		return corespell.LocaleLanguage(os.Getenv)
+		return corespell.LocaleLanguage(getenv)
 	}
 	return corespell.Language(setting)
 }
@@ -62,7 +61,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	cfg := h.Settings().Spell
 	p.enabled = cfg.Enabled
 	p.setting = cfg.Language
-	checker, err := corespell.New(resolveLanguage(cfg.Language))
+	checker, err := corespell.New(resolveLanguage(cfg.Language, h.Getenv))
 	if err != nil {
 		checker, err = corespell.New(corespell.EnUS)
 	}
@@ -141,7 +140,7 @@ func (p *Plugin) settingsChanged(s settings.Settings) {
 		p.invalidateAll()
 	}
 	p.setting = s.Spell.Language
-	if lang := resolveLanguage(s.Spell.Language); lang != p.checker.Language() {
+	if lang := resolveLanguage(s.Spell.Language, p.h.Getenv); lang != p.checker.Language() {
 		p.applyLanguage(lang)
 	}
 }
@@ -174,12 +173,12 @@ func (p *Plugin) setEnabled(on bool) {
 
 func (p *Plugin) setLanguage(setting string) {
 	p.report(p.h.UpdateSettings(func(s *settings.Settings) { s.Spell.Language = setting }))
-	p.h.SetStatusMessage("Spelling language: " + settingLabel(setting))
+	p.h.SetStatusMessage("Spelling language: " + settingLabel(setting, p.h.Getenv))
 }
 
-func settingLabel(setting string) string {
+func settingLabel(setting string, getenv func(string) string) string {
 	if setting == "" || setting == settings.LanguageAuto {
-		return "Automatic · " + languageName(resolveLanguage(setting))
+		return "Automatic · " + languageName(resolveLanguage(setting, getenv))
 	}
 	return languageName(corespell.Language(setting))
 }
@@ -261,7 +260,7 @@ func (p *Plugin) pickLanguage() {
 		if setting == settings.LanguageAuto {
 			detail = "from the system locale"
 		}
-		items = append(items, plugin.PickItem{Label: settingLabel(setting), Detail: detail, Current: setting == current, Data: setting})
+		items = append(items, plugin.PickItem{Label: settingLabel(setting, p.h.Getenv), Detail: detail, Current: setting == current, Data: setting})
 	}
 	p.h.Pick(plugin.PickOptions{
 		Title: "Spelling Language", Placeholder: "Choose the dictionary language", Items: items,

@@ -489,7 +489,11 @@ func longDocument() (text string, typos int) {
 func TestCheckChunkedDocument(t *testing.T) {
 	text, typos := longDocument()
 	var inFlight, peak atomic.Int32
-	s := serve(t, func(w http.ResponseWriter, _ *http.Request, req recorded) {
+	overlapped := make(chan struct{})
+	var overlap sync.Once
+	patience, giveUp := context.WithTimeout(context.Background(), 5*time.Second)
+	defer giveUp()
+	s := serve(t, func(w http.ResponseWriter, r *http.Request, req recorded) {
 		n := inFlight.Add(1)
 		for {
 			p := peak.Load()
@@ -497,7 +501,14 @@ func TestCheckChunkedDocument(t *testing.T) {
 				break
 			}
 		}
-		time.Sleep(5 * time.Millisecond)
+		if n >= 2 {
+			overlap.Do(func() { close(overlapped) })
+		}
+		select {
+		case <-overlapped:
+		case <-patience.Done():
+		case <-r.Context().Done():
+		}
 		inFlight.Add(-1)
 		io.WriteString(w, completion(typoModel(req.user)))
 	})

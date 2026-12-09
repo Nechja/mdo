@@ -7,6 +7,7 @@ import (
 	"time"
 
 	px "mdoffice/internal/core/pixels"
+	"mdoffice/internal/core/theme"
 )
 
 func applyChange(old []string, change lineChange) []string {
@@ -64,7 +65,7 @@ func TestKeptBodyLeavesEveryUntouchedHeaderLineByteForByte(t *testing.T) {
 	if got := keptBody(block, old, canvas); !slices.Equal(got, want) {
 		t.Fatalf("painting a pixel rewrote the header:\n%q", got)
 	}
-	canvas.SetColour(1, px.RGB{G: 0xFF})
+	canvas.SetColour(1, theme.RGB(0, 0xFF, 0))
 	want[4] = "    r: #00FF00 red"
 	if got := keptBody(block, old, canvas); !slices.Equal(got, want) {
 		t.Fatalf("recolouring must rewrite one palette line and keep the order of the others:\n%q", got)
@@ -234,7 +235,7 @@ func TestSwatchAndRowSpans(t *testing.T) {
 			t.Errorf("swatchSpans(%q) = %+v", text, spans)
 		}
 	}
-	colours := map[rune]px.RGB{'r': {R: 255}, 'g': {G: 255}, 'é': {B: 255}}
+	colours := map[rune]px.RGB{'r': theme.RGB(255, 0, 0), 'g': theme.RGB(0, 255, 0), 'é': theme.RGB(0, 0, 255)}
 	rows := rowSpans(".rr.gé.r", 2, colours, 4.5)
 	want := [][2]int{{3, 5}, {6, 7}, {7, 9}, {10, 11}}
 	if len(rows) != len(want) {

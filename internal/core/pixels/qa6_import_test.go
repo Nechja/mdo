@@ -2,6 +2,7 @@ package pixels
 
 import (
 	"bytes"
+	"mdoffice/internal/core/theme"
 	"testing"
 )
 
@@ -55,24 +56,24 @@ func TestBlockScaleIsOneWhenBlocksDoNotLineUp(t *testing.T) {
 }
 
 func TestNewPalettesGetReadableColourNamesAndMatchingKeys(t *testing.T) {
-	entries := NamedEntries([]RGB{{0xE4, 0x03, 0x03}, {0x5B, 0xCE, 0xFA}, {0xF5, 0xA9, 0xB8}, {0xFF, 0xFF, 0xFF}, {0xFA, 0xFA, 0xFA}, {0xD6, 0x02, 0x70}})
+	entries := NamedEntries([]RGB{theme.RGB(0xE4, 0x03, 0x03), theme.RGB(0x5B, 0xCE, 0xFA), theme.RGB(0xF5, 0xA9, 0xB8), theme.RGB(0xFF, 0xFF, 0xFF), theme.RGB(0xFA, 0xFA, 0xFA), theme.RGB(0xD6, 0x02, 0x70)})
 	want := []struct {
 		key  rune
 		name string
 	}{{'r', "red"}, {'c', "cyan"}, {'p', "pink"}, {'w', "white"}, {'W', "white 2"}, {'R', "rose"}}
 	for i, w := range want {
 		if entries[i].Name != w.name {
-			t.Errorf("colour %s is named %q, want %q", entries[i].Colour.Hex(), entries[i].Name, w.name)
+			t.Errorf("colour %s is named %q, want %q", Hex(entries[i].Colour), entries[i].Name, w.name)
 		}
 		if entries[i].Key != w.key {
 			t.Errorf("%s has key %q, want %q", w.name, entries[i].Key, w.key)
 		}
 	}
 	c := New(2, 1)
-	c.RemapPalette([]RGB{{0x00, 0x38, 0xA8}, {0xD6, 0x02, 0x70}})
+	c.RemapPalette([]RGB{theme.RGB(0x00, 0x38, 0xA8), theme.RGB(0xD6, 0x02, 0x70)})
 	for _, entry := range c.Palette() {
 		if !entry.Transparent && entry.Name == "" {
-			t.Errorf("remapped colour %s has no name", entry.Colour.Hex())
+			t.Errorf("remapped colour %s has no name", Hex(entry.Colour))
 		}
 	}
 }

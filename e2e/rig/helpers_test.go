@@ -20,10 +20,15 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	if os.Getenv(envArtifacts) == "" {
-		os.Setenv(envArtifacts, artifacts) //nolint:errcheck
+		if err := os.Setenv(envArtifacts, artifacts); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 	code := m.Run()
-	os.RemoveAll(artifacts) //nolint:errcheck
+	if err := os.RemoveAll(artifacts); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
 	if code == 0 {
 		if leaked := leakedGoroutines(5 * time.Second); leaked != "" {
 			fmt.Fprintf(os.Stderr, "rig goroutines still running after every test has ended:\n%s\n", leaked)

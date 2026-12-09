@@ -8,19 +8,17 @@ import (
 )
 
 type Color struct {
-	R, G, B uint8
-	Set     bool
-	index   bool
+	theme.Color
+	index bool
 }
 
-func RGB(r, g, b uint8) Color { return Color{R: r, G: g, B: b, Set: true} }
+func RGB(r, g, b uint8) Color { return Color{Color: theme.RGB(r, g, b)} }
 
 func FromThemeColor(c theme.Color) Color {
 	if !c.IsSet() {
 		return Color{}
 	}
-	r, g, b := c.RGB8()
-	return RGB(r, g, b)
+	return Color{Color: c}
 }
 
 func (c Color) Mix(o Color, t float64) Color {
@@ -103,11 +101,6 @@ func (s Style) WithFG(c Color) Style { s.FG = c; return s }
 func (s Style) WithBG(c Color) Style { s.BG = c; return s }
 func (s Style) With(a Attr) Style    { s.Attr |= a; return s }
 func (s Style) Without(a Attr) Style { s.Attr &^= a; return s }
-
-func (s Style) Swapped() Style {
-	s.FG, s.BG = s.BG, s.FG
-	return s
-}
 
 func (s Style) writeSGR(b *strings.Builder) {
 	b.WriteString("\x1b[0")

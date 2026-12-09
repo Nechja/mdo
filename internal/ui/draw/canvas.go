@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/layout"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 )
@@ -366,14 +367,7 @@ func (c Canvas) Shadow(r Rect, st Style) {
 	c.Restyle(Rect{X: r.X + 2, Y: r.Bottom(), W: r.W, H: 1}, shade)
 }
 
-func TextWidth(s string) int {
-	w := 0
-	buffer.EachCluster(s, func(_, _, width int) bool {
-		w += width
-		return true
-	})
-	return w
-}
+func TextWidth(s string) int { return layout.TextWidth(s) }
 
 func Truncate(s string, maxWidth int, ellipsis string) string {
 	if TextWidth(s) <= maxWidth {

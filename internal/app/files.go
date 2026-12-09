@@ -45,11 +45,6 @@ func (w *Workspace) exists(p string) bool {
 	return err == nil
 }
 
-func (w *Workspace) isDir(p string) bool {
-	info, err := w.fs.Stat(p)
-	return err == nil && info.IsDir()
-}
-
 func (w *Workspace) CreateFile(p string) error {
 	p = w.absolute(p)
 	if w.exists(p) || w.Find(p) != nil {
@@ -93,21 +88,6 @@ func (w *Workspace) forgetFoldersBelow(p string) {
 			delete(w.folders, dir)
 		}
 	}
-}
-
-func (w *Workspace) rememberedFoldersIn(dir string) []string {
-	var out []string
-	for folder := range w.folders {
-		if path.Dir(folder) != dir {
-			continue
-		}
-		if !w.isDir(folder) {
-			delete(w.folders, folder)
-			continue
-		}
-		out = append(out, folder)
-	}
-	return out
 }
 
 func (w *Workspace) Delete(p string) error {
@@ -257,8 +237,6 @@ func (w *Workspace) CachedFileLister() func() []string {
 func (w *Workspace) WarmFiles() {
 	w.listings.warm(ignoreKey(w.settings().Vault.Ignore), w.FileLister())
 }
-
-func (w *Workspace) FilesChanged() { w.listings.invalidate() }
 
 func (w *Workspace) FileLister() func() []string {
 	visible, fsys, root := w.visibility(), w.fs, w.root

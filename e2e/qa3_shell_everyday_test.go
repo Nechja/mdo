@@ -3,7 +3,6 @@ package e2e
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -52,20 +51,11 @@ func qa3SessionHolding(home string, wants ...string) bool {
 
 func qa3PIDOf(t testing.TB, home string) int {
 	t.Helper()
-	entries, _ := os.ReadDir("/proc")
-	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil {
-			continue
-		}
-		exe, _ := os.Readlink(filepath.Join("/proc", e.Name(), "exe"))
-		env, _ := os.ReadFile(filepath.Join("/proc", e.Name(), "environ"))
-		if strings.Contains(filepath.Base(exe), "mdo") && strings.Contains(string(env), "\x00HOME="+home+"\x00") {
-			return pid
-		}
-	}
-	t.Skip("no /proc entry for the mdo process, cannot kill it")
-	return 0
+	return processMatching(t, "the mdo process with HOME="+home, func(proc string) bool {
+		exe, _ := os.Readlink(filepath.Join(proc, "exe"))
+		env, _ := os.ReadFile(filepath.Join(proc, "environ"))
+		return strings.Contains(filepath.Base(exe), "mdo") && strings.Contains(string(env), "\x00HOME="+home+"\x00")
+	})
 }
 
 func TestQA3HotExitRecoversTypingAndTabsAfterSIGKILL(t *testing.T) {

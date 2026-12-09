@@ -74,7 +74,7 @@ func (d *colourDialog) Draw(c draw.Canvas, focused bool) {
 		return
 	}
 	c.Fill(swatch, draw.Style{BG: rgb(colour)})
-	c.TextCentered(swatch, colour.Hex(), draw.Style{FG: rgb(contrastOn(colour, c.Theme().MinContrast(theme.TierBody))), BG: rgb(colour)})
+	c.TextCentered(swatch, px.Hex(colour), draw.Style{FG: rgb(contrastOn(colour, c.Theme().MinContrast(theme.TierBody))), BG: rgb(colour)})
 	c.TextTruncated(1, 2, w-2, c.Icons().Label("Enter accept · Esc cancel"), muted)
 }
 
@@ -115,7 +115,7 @@ func (v *canvasView) promptEditColour() {
 			v.preview.SetColour(index, colour)
 		}
 	}
-	v.openColourDialog("Edit Colour "+string(entry.Key), entry.Colour.Hex(), func(colour px.RGB) { v.recolour(index, colour) }, live)
+	v.openColourDialog("Edit Colour "+string(entry.Key), px.Hex(entry.Colour), func(colour px.RGB) { v.recolour(index, colour) }, live)
 }
 
 type resizeDialog struct {
@@ -291,7 +291,7 @@ func (p *Plugin) themeStripes() []px.RGB {
 	seen := map[px.RGB]bool{}
 	for _, stripe := range p.h.Theme().Stripes() {
 		r, g, b := stripe.RGB8()
-		colour := px.RGB{R: r, G: g, B: b}
+		colour := theme.RGB(r, g, b)
 		if !seen[colour] {
 			seen[colour] = true
 			colours = append(colours, colour)

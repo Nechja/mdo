@@ -3,13 +3,13 @@ package slide
 import (
 	"encoding/base64"
 	"fmt"
-	"html"
-	"mdoffice/internal/core/safeurl"
 	"strconv"
 	"strings"
 
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/markup"
 	"mdoffice/internal/core/pixels"
+	"mdoffice/internal/core/safeurl"
 	"mdoffice/internal/core/theme"
 )
 
@@ -20,7 +20,7 @@ type htmlWriter struct {
 	cards  []theme.Color
 }
 
-func esc(s string) string { return html.EscapeString(s) }
+func esc(s string) string { return markup.Escape(s) }
 
 func safeURL(u string) string { return safeurl.Link(u) }
 

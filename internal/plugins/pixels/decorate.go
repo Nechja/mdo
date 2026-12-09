@@ -242,7 +242,7 @@ func contrastOf(a, b px.RGB) float64 {
 }
 
 func contrastOn(colour px.RGB, minimum float64) px.RGB {
-	black, white := px.RGB{}, px.RGB{R: 0xFF, G: 0xFF, B: 0xFF}
+	black, white := px.RGB{}, theme.RGB(0xFF, 0xFF, 0xFF)
 	toward, away := white, black
 	if luminance(colour) > 0.45 {
 		toward, away = black, white
@@ -251,7 +251,7 @@ func contrastOn(colour px.RGB, minimum float64) px.RGB {
 		toward = away
 	}
 	for amount := softLabel; amount < 1; amount += 0.02 {
-		if label := colour.Blend(toward, amount); contrastOf(colour, label) >= minimum {
+		if label := px.Blend(colour, toward, amount); contrastOf(colour, label) >= minimum {
 			return label
 		}
 	}

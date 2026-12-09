@@ -63,7 +63,7 @@ func FormatLines(c *Canvas) []string {
 func paletteLine(entry PaletteEntry) string {
 	value := "transparent"
 	if !entry.Transparent {
-		value = entry.Colour.Hex()
+		value = Hex(entry.Colour)
 	}
 	if entry.Name != "" {
 		value += " " + entry.Name

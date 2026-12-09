@@ -18,7 +18,7 @@ func isDirective(text string) bool {
 		return false
 	}
 	rest := text[2:]
-	for _, p := range []string{"go:", "line ", "export ", "nolint", "lint:"} {
+	for _, p := range []string{"go:", "line ", "export ", "lint:"} {
 		if strings.HasPrefix(rest, p) {
 			return true
 		}

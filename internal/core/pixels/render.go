@@ -1,5 +1,7 @@
 package pixels
 
+import "mdoffice/internal/core/theme"
+
 const (
 	MaxZoom         = 16
 	GridMinZoom     = 4
@@ -54,14 +56,14 @@ type RenderOptions struct {
 
 func DefaultRenderOptions() RenderOptions {
 	return RenderOptions{
-		CheckerLight: RGB{0x9A, 0x9A, 0x9A},
-		CheckerDark:  RGB{0x66, 0x66, 0x66},
+		CheckerLight: theme.RGB(0x9A, 0x9A, 0x9A),
+		CheckerDark:  theme.RGB(0x66, 0x66, 0x66),
 		CheckerSize:  1,
-		GridColour:   RGB{0x20, 0x20, 0x20},
-		MarqueeLight: RGB{0xFF, 0xFF, 0xFF},
-		MarqueeDark:  RGB{0x00, 0x00, 0x00},
-		CursorColour: RGB{0xFF, 0xFF, 0xFF},
-		AxisColour:   RGB{0xFF, 0x21, 0x8C},
+		GridColour:   theme.RGB(0x20, 0x20, 0x20),
+		MarqueeLight: theme.RGB(0xFF, 0xFF, 0xFF),
+		MarqueeDark:  theme.RGB(0x00, 0x00, 0x00),
+		CursorColour: theme.RGB(0xFF, 0xFF, 0xFF),
+		AxisColour:   theme.RGB(0xFF, 0x21, 0x8C),
 	}
 }
 
@@ -173,21 +175,21 @@ func (r *renderer) sample(u, v int) CellColour {
 		}
 	}
 	if r.gridOn && (u%r.zoom == 0 || v%r.zoom == 0) {
-		colour.RGB = colour.RGB.Blend(r.options.GridColour, 0.35)
+		colour.RGB = Blend(colour.RGB, r.options.GridColour, 0.35)
 	}
 	if r.options.Symmetry.Horizontal && (u == r.axisCols[0] || u == r.axisCols[1]) {
-		colour.RGB = colour.RGB.Blend(r.options.AxisColour, 0.6)
+		colour.RGB = Blend(colour.RGB, r.options.AxisColour, 0.6)
 	}
 	if r.options.Symmetry.Vertical && (v == r.axisRows[0] || v == r.axisRows[1]) {
-		colour.RGB = colour.RGB.Blend(r.options.AxisColour, 0.6)
+		colour.RGB = Blend(colour.RGB, r.options.AxisColour, 0.6)
 	}
 	if r.options.ShowHover {
 		hover := r.options.Hover
 		switch {
 		case x == hover.X && y == hover.Y:
-			colour.RGB = colour.RGB.Blend(r.options.CursorColour, 0.5)
+			colour.RGB = Blend(colour.RGB, r.options.CursorColour, 0.5)
 		case r.options.Crosshair && (x == hover.X || y == hover.Y):
-			colour.RGB = colour.RGB.Blend(r.options.CursorColour, 0.2)
+			colour.RGB = Blend(colour.RGB, r.options.CursorColour, 0.2)
 		}
 	}
 	return colour
@@ -290,5 +292,5 @@ func (c *Canvas) averaged(x, y, width, height int) CellColour {
 	if opaque == 0 || opaque*2 < total {
 		return CellColour{}
 	}
-	return CellColour{RGB{uint8(red / opaque), uint8(green / opaque), uint8(blue / opaque)}, true}
+	return CellColour{theme.RGB(uint8(red/opaque), uint8(green/opaque), uint8(blue/opaque)), true}
 }

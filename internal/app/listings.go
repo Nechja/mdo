@@ -110,12 +110,6 @@ func (l *listings) moved(from, to string) {
 	l.files = slices.Compact(next)
 }
 
-func (l *listings) invalidate() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.stale = true
-}
-
 func (l *listings) fileList(key string, now time.Time, walk func() []string) []string {
 	l.mu.Lock()
 	if l.files != nil && l.key == key {

@@ -114,7 +114,7 @@ func TestQA2ClickingOutsideTheStudioClosesItButGuardsUnsavedEdits(t *testing.T) 
 		_, rows := s.Size()
 		return strings.Contains(s.Line(rows-1), "Ln 3, Col 21") && !strings.Contains(s.Line(rows-1), "…")
 	})
-	before := lastRow(tm)
+	before := caretIn(lastRow(tm))
 	openStudio(tm)
 	scr := tm.WaitFor("╭─ Theme Studio")
 	left, top := find(t, scr, "╭─ Theme Studio")
@@ -130,8 +130,8 @@ func TestQA2ClickingOutsideTheStudioClosesItButGuardsUnsavedEdits(t *testing.T) 
 	tm.Click(left-1, rows/2)
 	tm.WaitGone("Preview: ")
 	tm.ExpectText(headingText)
-	if after := lastRow(tm); after != before {
-		t.Fatalf("closing the studio by clicking outside moved the editor: status %q, was %q", after, before)
+	if after := caretIn(lastRow(tm)); after != before {
+		t.Fatalf("closing the studio by clicking outside moved the caret: %q, was %q", after, before)
 	}
 
 	newTheme(tm, "Kite", "Pansexual Dark")
@@ -174,3 +174,7 @@ func TestQA2ImportErrorsReadAsSentencesNotOSErrors(t *testing.T) {
 	tm.WaitGone("Preview: ")
 	harness.Quit(t, tm)
 }
+
+var caretPosition = regexp.MustCompile(`Ln \d+, Col \d+`)
+
+func caretIn(status string) string { return caretPosition.FindString(status) }

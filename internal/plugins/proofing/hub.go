@@ -31,12 +31,13 @@ type Hub struct {
 	visited Kind
 }
 
-var shared = &Hub{}
+const serviceKey = "proofing.hub"
 
 func Attach(h plugin.Host, pluginID string, s Source) *Hub {
-	shared.members = append(shared.members, member{plugin: pluginID, host: h, source: s})
-	shared.Adopt(h, pluginID)
-	return shared
+	hub := h.Shared(serviceKey, func() any { return &Hub{} }).(*Hub)
+	hub.members = append(hub.members, member{plugin: pluginID, host: h, source: s})
+	hub.Adopt(h, pluginID)
+	return hub
 }
 
 func (hub *Hub) Adopt(h plugin.Host, pluginID string) {

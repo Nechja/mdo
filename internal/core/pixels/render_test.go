@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"math/rand"
+	"mdoffice/internal/core/theme"
 	"testing"
 )
 
@@ -96,8 +97,8 @@ func cellHalves(cell Cell) (top, bottom CellColour) {
 
 func TestHalfBlocksWithOddHeightAndTransparency(t *testing.T) {
 	canvas := drawing(t, "r.", "..", "bb")
-	red, blue := RGB{0xE4, 0x03, 0x03}, RGB{0x00, 0x4D, 0xFF}
-	light, dark := RGB{200, 200, 200}, RGB{100, 100, 100}
+	red, blue := theme.RGB(0xE4, 0x03, 0x03), theme.RGB(0x00, 0x4D, 0xFF)
+	light, dark := theme.RGB(200, 200, 200), theme.RGB(100, 100, 100)
 	options := RenderOptions{CheckerLight: light, CheckerDark: dark}
 	columns, rows := ZoomedSize(2, 3, 1)
 	if columns != 2 || rows != 2 {
@@ -143,7 +144,7 @@ func TestHalfBlocksWithOddHeightAndTransparency(t *testing.T) {
 
 func TestOverlays(t *testing.T) {
 	canvas := drawing(t, "rrrr", "rrrr", "rrrr", "rrrr")
-	red := RGB{0xE4, 0x03, 0x03}
+	red := theme.RGB(0xE4, 0x03, 0x03)
 	options := DefaultRenderOptions()
 	options.Selection = Rect{1, 1, 2, 2}
 	plain := Render(canvas, Viewport{Width: 8, Height: 4}, 2, RenderOptions{})
@@ -162,14 +163,14 @@ func TestOverlays(t *testing.T) {
 	}
 	preview := Shape{Kind: LineShape, From: Point{0, 0}, To: Point{3, 3}, Brush: Brush{Size: 1}}.Mask(canvas.Bounds())
 	withPreview := Render(canvas, Viewport{Width: 4, Height: 2}, 1, RenderOptions{Preview: preview, PreviewColour: testBlue})
-	blue := RGB{0x00, 0x4D, 0xFF}
+	blue := theme.RGB(0x00, 0x4D, 0xFF)
 	if withPreview[0][0] != (Cell{'▀', CellColour{blue, true}, CellColour{red, true}}) || withPreview[1][3] != (Cell{'▀', CellColour{red, true}, CellColour{blue, true}}) {
 		t.Fatalf("preview not drawn: %+v %+v", withPreview[0][0], withPreview[1][3])
 	}
 	if canvas.At(0, 0) != testRed {
 		t.Fatal("preview rendering modified the canvas")
 	}
-	hover := Render(canvas, Viewport{Width: 4, Height: 2}, 1, RenderOptions{ShowHover: true, Hover: Point{2, 1}, CursorColour: RGB{255, 255, 255}})
+	hover := Render(canvas, Viewport{Width: 4, Height: 2}, 1, RenderOptions{ShowHover: true, Hover: Point{2, 1}, CursorColour: theme.RGB(255, 255, 255)})
 	if hover[0][2].BG.RGB == red || hover[0][2].FG.RGB != red || hover[0][1] != plainCell(red) {
 		t.Fatalf("hover highlight wrong: %+v %+v", hover[0][2], hover[0][1])
 	}
@@ -180,7 +181,7 @@ func TestOverlays(t *testing.T) {
 	if coarse := Render(canvas, Viewport{Width: 8, Height: 4}, 2, RenderOptions{Grid: true}); coarse[0][0] != plainCell(red) {
 		t.Fatal("grid must stay hidden below GridMinZoom")
 	}
-	axis := Render(canvas, Viewport{Width: 8, Height: 4}, 2, RenderOptions{Symmetry: Symmetry{Horizontal: true}, AxisColour: RGB{0, 255, 0}})
+	axis := Render(canvas, Viewport{Width: 8, Height: 4}, 2, RenderOptions{Symmetry: Symmetry{Horizontal: true}, AxisColour: theme.RGB(0, 255, 0)})
 	for x, cell := range axis[0] {
 		if (cell != plainCell(red)) != (x == 3 || x == 4) {
 			t.Fatalf("symmetry axis at column %d: %+v", x, cell)
@@ -198,7 +199,7 @@ func TestThumbnailFitsAndKeepsTheBigPicture(t *testing.T) {
 	if len(thumb) != 3 || len(thumb[0]) != 10 {
 		t.Fatalf("thumbnail is %dx%d, want 10x3 to keep the 2:1 aspect", len(thumb[0]), len(thumb))
 	}
-	red, blue := RGB{0xE4, 0x03, 0x03}, RGB{0x00, 0x4D, 0xFF}
+	red, blue := theme.RGB(0xE4, 0x03, 0x03), theme.RGB(0x00, 0x4D, 0xFF)
 	if thumb[0][0] != plainCell(red) || thumb[2][4] != (Cell{'▀', CellColour{red, true}, CellColour{}}) {
 		t.Fatalf("left half: %+v %+v", thumb[0][0], thumb[2][4])
 	}
@@ -339,8 +340,8 @@ func TestImportRejectsGarbageAndOversizedImages(t *testing.T) {
 func TestQuantiseSeparatesDominantColours(t *testing.T) {
 	var pixels []RGB
 	for i := 0; i < 300; i++ {
-		pixels = append(pixels, RGB{uint8(250 - i%6), uint8(i % 5), uint8(i % 4)})
-		pixels = append(pixels, RGB{uint8(i % 5), uint8(i % 6), uint8(250 - i%4)})
+		pixels = append(pixels, theme.RGB(uint8(250-i%6), uint8(i%5), uint8(i%4)))
+		pixels = append(pixels, theme.RGB(uint8(i%5), uint8(i%6), uint8(250-i%4)))
 	}
 	palette := Quantise(pixels, 2)
 	if len(palette) != 2 {

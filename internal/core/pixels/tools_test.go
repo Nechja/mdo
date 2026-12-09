@@ -1,6 +1,7 @@
 package pixels
 
 import (
+	"mdoffice/internal/core/theme"
 	"slices"
 	"sort"
 	"testing"
@@ -134,7 +135,7 @@ func TestEllipseKnownSmallCases(t *testing.T) {
 		{8, 8, false, []string{"..rrrr..", ".r....r.", "r......r", "r......r", "r......r", "r......r", ".r....r.", "..rrrr.."}},
 	}
 	for _, tc := range cases {
-		canvas := NewWithPalette(tc.w, tc.h, []PaletteEntry{{Key: '.', Transparent: true}, {Key: 'r', Colour: RGB{255, 0, 0}}})
+		canvas := NewWithPalette(tc.w, tc.h, []PaletteEntry{{Key: '.', Transparent: true}, {Key: 'r', Colour: theme.RGB(255, 0, 0)}})
 		canvas.DrawShape(Shape{Kind: EllipseShape, From: Point{0, 0}, To: Point{tc.w - 1, tc.h - 1}, Filled: tc.filled, Brush: Brush{Size: 1}}, 1)
 		if got := rowsOf(canvas); !slices.Equal(got, tc.rows) {
 			t.Errorf("%dx%d filled=%v:\n%s", tc.w, tc.h, tc.filled, joinRows(got))
@@ -370,7 +371,7 @@ func TestRemapPaletteToFlagUsesNearestPerceptualMatch(t *testing.T) {
 	if canvas.PaletteSize() != 4 {
 		t.Fatalf("palette has %d entries", canvas.PaletteSize())
 	}
-	blue, pink, white := RGB{0x5B, 0xCE, 0xFA}, RGB{0xF5, 0xA9, 0xB8}, RGB{0xFF, 0xFF, 0xFF}
+	blue, pink, white := theme.RGB(0x5B, 0xCE, 0xFA), theme.RGB(0xF5, 0xA9, 0xB8), theme.RGB(0xFF, 0xFF, 0xFF)
 	got := colourGrid(canvas)
 	want := []CellColour{{white, true}, {blue, true}, {pink, true}, {}, {blue, true}, {blue, true}, {pink, true}, {white, true}}
 	for i := range want {
@@ -394,7 +395,7 @@ func TestRemapPaletteToFlagUsesNearestPerceptualMatch(t *testing.T) {
 }
 
 func TestHexParsing(t *testing.T) {
-	valid := map[string]RGB{"#E40303": {0xE4, 0x03, 0x03}, "abc": {0xAA, 0xBB, 0xCC}, " #00ff7f ": {0x00, 0xFF, 0x7F}}
+	valid := map[string]RGB{"#E40303": theme.RGB(0xE4, 0x03, 0x03), "abc": theme.RGB(0xAA, 0xBB, 0xCC), " #00ff7f ": theme.RGB(0x00, 0xFF, 0x7F)}
 	for text, want := range valid {
 		got, err := ParseHex(text)
 		if err != nil || got != want {
@@ -406,7 +407,7 @@ func TestHexParsing(t *testing.T) {
 			t.Errorf("ParseHex(%q) should fail", text)
 		}
 	}
-	if (RGB{0x0A, 0xB0, 0xFF}).Hex() != "#0AB0FF" {
+	if Hex(theme.RGB(0x0A, 0xB0, 0xFF)) != "#0AB0FF" {
 		t.Error("Hex must be upper case with leading zeros")
 	}
 }

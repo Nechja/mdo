@@ -3,11 +3,11 @@ package export
 import (
 	"encoding/base64"
 	"fmt"
-	"html"
-	"mdoffice/internal/core/safeurl"
 	"strconv"
 	"strings"
 
+	"mdoffice/internal/core/markup"
+	"mdoffice/internal/core/safeurl"
 	"mdoffice/internal/core/sheet"
 )
 
@@ -16,7 +16,7 @@ type htmlWriter struct {
 	noteRefs map[int]bool
 }
 
-func esc(s string) string { return html.EscapeString(s) }
+func esc(s string) string { return markup.Escape(s) }
 
 func urlScheme(href string) string { return safeurl.Scheme(href) }
 

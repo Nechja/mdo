@@ -13,7 +13,6 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-
 func (p *Plugin) registerFollow() {
 	p.h.AddCommand(plugin.Command{
 		ID: ID + ".follow", Title: "Follow Link", Category: "Links", Keys: []string{"ctrl+]"}, Scope: plugin.ScopeEditor,

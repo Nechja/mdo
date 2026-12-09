@@ -27,8 +27,6 @@ func (t List) String() string {
 	return strings.Join(t.roots, "\n") + "\n"
 }
 
-func (t List) Roots() []string { return slices.Clone(t.roots) }
-
 func cleanRoot(root string) string {
 	return path.Clean(strings.ReplaceAll(root, "\\", "/"))
 }

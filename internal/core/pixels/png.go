@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"mdoffice/internal/core/theme"
 )
 
 const (
@@ -216,7 +217,7 @@ func importPaletted(img image.Image, options ImportOptions, threshold int) (*Can
 			entries[i], transparent = PaletteEntry{Transparent: true}, true
 			continue
 		}
-		entries[i] = PaletteEntry{Colour: RGB{n.R, n.G, n.B}}
+		entries[i] = PaletteEntry{Colour: theme.RGB(n.R, n.G, n.B)}
 		opaque++
 	}
 	if opaque > limit {
@@ -282,7 +283,7 @@ func resampleImage(source *image.NRGBA, width, height, alphaThreshold int) ([]RG
 				continue
 			}
 			opaque[y*width+x] = true
-			colours[y*width+x] = RGB{uint8(red / alpha), uint8(green / alpha), uint8(blue / alpha)}
+			colours[y*width+x] = theme.RGB(uint8(red/alpha), uint8(green/alpha), uint8(blue/alpha))
 		}
 	}
 	return colours, opaque

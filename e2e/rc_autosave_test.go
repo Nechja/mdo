@@ -119,7 +119,7 @@ func TestAutosaveFailureToastOffersSaveAsByKeyAndClick(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const action, saveAsLabel = "Save As…  Shift+F4", "File name, relative to the vault"
+	const action, saveAsLabel = "Save As…  Alt+Shift+A", "File name, relative to the vault"
 	tm := start(t, launch{dir: dir, args: []string{"locked.md", "sealed.md", "other.md"}, config: "[autosave]\ndelay_ms = 250\n"})
 	expectActive(tm, "other.md", "other")
 	tm.Press("alt+1")
@@ -128,7 +128,7 @@ func TestAutosaveFailureToastOffersSaveAsByKeyAndClick(t *testing.T) {
 	tm.WaitFor(action)
 	tm.Press("alt+3")
 	expectActive(tm, "other.md", "other")
-	tm.Press("shift+f4")
+	tm.Press("alt+shift+a")
 	tm.WaitFor(saveAsLabel)
 	tm.WaitGone(action)
 	expectActive(tm, "locked.md", "alocked")

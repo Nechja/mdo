@@ -331,3 +331,12 @@ func MoveRows(src Source, o Options, p buffer.Pos, x, n int) buffer.Pos {
 func Up(src Source, o Options, p buffer.Pos, x int) buffer.Pos { return MoveRows(src, o, p, x, -1) }
 
 func Down(src Source, o Options, p buffer.Pos, x int) buffer.Pos { return MoveRows(src, o, p, x, 1) }
+
+func TextWidth(s string) int {
+	w := 0
+	buffer.EachCluster(s, func(_, _, width int) bool {
+		w += width
+		return true
+	})
+	return w
+}

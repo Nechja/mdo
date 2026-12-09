@@ -1,6 +1,7 @@
 package pixels
 
 import (
+	"mdoffice/internal/core/theme"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -33,21 +34,21 @@ func ValidKey(key rune) bool {
 func DefaultPalette() []PaletteEntry {
 	return []PaletteEntry{
 		{Key: '.', Transparent: true},
-		{Key: 'k', Colour: RGB{0x00, 0x00, 0x00}, Name: "black"},
-		{Key: 'd', Colour: RGB{0x40, 0x40, 0x40}, Name: "dark grey"},
-		{Key: 'e', Colour: RGB{0x80, 0x80, 0x80}, Name: "grey"},
-		{Key: 's', Colour: RGB{0xC0, 0xC0, 0xC0}, Name: "silver"},
-		{Key: 'w', Colour: RGB{0xFF, 0xFF, 0xFF}, Name: "white"},
-		{Key: 'r', Colour: RGB{0xE4, 0x03, 0x03}, Name: "red"},
-		{Key: 'o', Colour: RGB{0xFF, 0x8C, 0x00}, Name: "orange"},
-		{Key: 'y', Colour: RGB{0xFF, 0xED, 0x00}, Name: "yellow"},
-		{Key: 'g', Colour: RGB{0x00, 0x80, 0x26}, Name: "green"},
-		{Key: 't', Colour: RGB{0x00, 0xA8, 0xA8}, Name: "teal"},
-		{Key: 'c', Colour: RGB{0x5B, 0xCE, 0xFA}, Name: "cyan"},
-		{Key: 'b', Colour: RGB{0x00, 0x4D, 0xFF}, Name: "blue"},
-		{Key: 'p', Colour: RGB{0x75, 0x07, 0x87}, Name: "purple"},
-		{Key: 'm', Colour: RGB{0xF5, 0xA9, 0xB8}, Name: "pink"},
-		{Key: 'n', Colour: RGB{0x61, 0x39, 0x15}, Name: "brown"},
+		{Key: 'k', Colour: theme.RGB(0x00, 0x00, 0x00), Name: "black"},
+		{Key: 'd', Colour: theme.RGB(0x40, 0x40, 0x40), Name: "dark grey"},
+		{Key: 'e', Colour: theme.RGB(0x80, 0x80, 0x80), Name: "grey"},
+		{Key: 's', Colour: theme.RGB(0xC0, 0xC0, 0xC0), Name: "silver"},
+		{Key: 'w', Colour: theme.RGB(0xFF, 0xFF, 0xFF), Name: "white"},
+		{Key: 'r', Colour: theme.RGB(0xE4, 0x03, 0x03), Name: "red"},
+		{Key: 'o', Colour: theme.RGB(0xFF, 0x8C, 0x00), Name: "orange"},
+		{Key: 'y', Colour: theme.RGB(0xFF, 0xED, 0x00), Name: "yellow"},
+		{Key: 'g', Colour: theme.RGB(0x00, 0x80, 0x26), Name: "green"},
+		{Key: 't', Colour: theme.RGB(0x00, 0xA8, 0xA8), Name: "teal"},
+		{Key: 'c', Colour: theme.RGB(0x5B, 0xCE, 0xFA), Name: "cyan"},
+		{Key: 'b', Colour: theme.RGB(0x00, 0x4D, 0xFF), Name: "blue"},
+		{Key: 'p', Colour: theme.RGB(0x75, 0x07, 0x87), Name: "purple"},
+		{Key: 'm', Colour: theme.RGB(0xF5, 0xA9, 0xB8), Name: "pink"},
+		{Key: 'n', Colour: theme.RGB(0x61, 0x39, 0x15), Name: "brown"},
 	}
 }
 
@@ -55,7 +56,7 @@ func FlagPalettes() []NamedPalette {
 	hex := func(values ...uint32) []RGB {
 		colours := make([]RGB, len(values))
 		for i, v := range values {
-			colours[i] = RGB{uint8(v >> 16), uint8(v >> 8), uint8(v)}
+			colours[i] = theme.RGB(uint8(v>>16), uint8(v>>8), uint8(v))
 		}
 		return colours
 	}

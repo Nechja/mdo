@@ -72,7 +72,7 @@ const toastActionCommand = "view.notification-action"
 func (m *Model) registerEditorCommands() {
 	h := m.hostFor(shellOwner)
 	h.AddCommand(plugin.Command{
-		ID: toastActionCommand, Title: "Run Notification Action", Category: "View", Keys: []string{"shift+f4"},
+		ID: toastActionCommand, Title: "Run Notification Action", Category: "View", Keys: []string{"alt+shift+a"},
 		Enabled: func() bool { return m.toasts.HasAction(m.now()) },
 		Run:     func() { m.runToastAction() },
 	})

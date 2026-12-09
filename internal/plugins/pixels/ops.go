@@ -280,7 +280,7 @@ func (v *canvasView) addColour(colour px.RGB) {
 	if index, found := v.composite().FindColour(colour); found {
 		v.primary = index
 		v.revealColour(index)
-		v.say("%s is already in the palette", colour.Hex())
+		v.say("%s is already in the palette", px.Hex(colour))
 		return
 	}
 	added, ok := uint8(0), false

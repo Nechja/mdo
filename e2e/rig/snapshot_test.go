@@ -1,6 +1,7 @@
 package rig
 
 import (
+	"bytes"
 	"image"
 	"image/png"
 	"os"
@@ -77,12 +78,11 @@ func TestSnapshots(t *testing.T) {
 	if pngPath != filepath.Join(dir, "01-typed.png") {
 		t.Fatalf("SnapshotPNG returned %q; logs: %q", pngPath, logs)
 	}
-	file, err := os.Open(pngPath)
+	data, err = os.ReadFile(pngPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close() //nolint:errcheck
-	img, err := png.Decode(file)
+	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

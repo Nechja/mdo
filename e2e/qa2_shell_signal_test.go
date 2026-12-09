@@ -17,20 +17,31 @@ func qa2ProcessIn(t testing.TB, dir string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, _ := os.ReadDir("/proc")
-	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil {
-			continue
-		}
-		cwd, err := os.Readlink(filepath.Join("/proc", e.Name(), "cwd"))
-		exe, _ := os.Readlink(filepath.Join("/proc", e.Name(), "exe"))
-		if err == nil && cwd == want && strings.Contains(filepath.Base(exe), "mdo") {
-			return pid
-		}
+	return processMatching(t, "the mdo process running in "+dir, func(proc string) bool {
+		cwd, err := os.Readlink(filepath.Join(proc, "cwd"))
+		exe, _ := os.Readlink(filepath.Join(proc, "exe"))
+		return err == nil && cwd == want && strings.Contains(filepath.Base(exe), "mdo")
+	})
+}
+
+func processMatching(t testing.TB, desc string, match func(proc string) bool) int {
+	t.Helper()
+	if _, err := os.Stat("/proc/self"); err != nil {
+		t.Skip("no /proc here to find " + desc)
 	}
-	t.Skip("no /proc entry for the mdo process, cannot signal it")
-	return 0
+	found := 0
+	qa3Eventually(t, desc, func() bool {
+		entries, _ := os.ReadDir("/proc")
+		for _, e := range entries {
+			pid, err := strconv.Atoi(e.Name())
+			if err == nil && match(filepath.Join("/proc", e.Name())) {
+				found = pid
+				return true
+			}
+		}
+		return false
+	})
+	return found
 }
 
 func TestQA2SignalsKeepUnsavedChangesAndRestoreTheTerminal(t *testing.T) {

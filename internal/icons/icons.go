@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"mdoffice/internal/core/layout"
 )
 
 type Name int
@@ -186,7 +186,7 @@ func (s Set) Label(text string) string {
 	return asciiLabels.Replace(text)
 }
 
-func (s Set) Width(n Name) int { return uniseg.StringWidth(s.Glyph(n)) }
+func (s Set) Width(n Name) int { return layout.TextWidth(s.Glyph(n)) }
 
 func (s Set) Padded(n Name) string { return s.Glyph(n) + " " }
 

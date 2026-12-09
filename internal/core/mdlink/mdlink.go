@@ -346,14 +346,6 @@ func (d *Doc) TagAt(line, col int) (Tag, bool) {
 	return Tag{}, false
 }
 
-func (d *Doc) HeadingAt(line int) (Heading, bool) {
-	i := sort.Search(len(d.Headings), func(i int) bool { return d.Headings[i].Line > line })
-	if i == 0 {
-		return Heading{}, false
-	}
-	return d.Headings[i-1], true
-}
-
 func (d *Doc) AllTags() []string {
 	if len(d.Tags) == 0 && len(d.FrontMatter.Tags) == 0 {
 		return nil

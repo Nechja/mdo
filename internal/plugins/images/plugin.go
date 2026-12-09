@@ -1,8 +1,6 @@
 package images
 
 import (
-	"os"
-
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
@@ -27,7 +25,7 @@ type Plugin struct {
 }
 
 func New() *Plugin {
-	return &Plugin{getenv: os.Getenv, loads: map[string]*load{}, preview: map[int]*docPreview{}, pngs: map[uint32][]byte{}}
+	return &Plugin{loads: map[string]*load{}, preview: map[int]*docPreview{}, pngs: map[uint32][]byte{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -36,6 +34,9 @@ func (p *Plugin) Manifest() plugin.Manifest {
 
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
+	if p.getenv == nil {
+		p.getenv = h.Getenv
+	}
 	h.AddCommand(plugin.Command{
 		ID: insertCommand, Title: "Insert Image from File…", Category: category, Scope: plugin.ScopeEditor,
 		Enabled: func() bool { return p.writable() != nil },

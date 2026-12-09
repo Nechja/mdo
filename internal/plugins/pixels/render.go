@@ -146,7 +146,7 @@ func (v *canvasView) tipAt(x, y int) string {
 	return ""
 }
 
-func themeRGB(c draw.Color) px.RGB { return px.RGB{R: c.R, G: c.G, B: c.B} }
+func themeRGB(c draw.Color) px.RGB { return theme.RGB(c.R, c.G, c.B) }
 
 const (
 	checkerEdge = 1.2
@@ -214,7 +214,7 @@ func (v *canvasView) cursorColour(c draw.Canvas, canvas *px.Canvas) px.RGB {
 	if luminance(under) > 0.5 {
 		return px.RGB{}
 	}
-	return px.RGB{R: 0xFF, G: 0xFF, B: 0xFF}
+	return theme.RGB(0xFF, 0xFF, 0xFF)
 }
 
 func (v *canvasView) renderOptions(c draw.Canvas, canvas *px.Canvas) px.RenderOptions {

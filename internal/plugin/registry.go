@@ -110,8 +110,6 @@ func NewRegistry() *Registry {
 
 func (r *Registry) OnFailure(fn func(Failure)) { r.onFail = fn }
 
-func (r *Registry) DecorationEpoch() uint64 { return r.decorationEpoch }
-
 func (r *Registry) InvalidateDecorations() { r.decorationEpoch++ }
 
 func (r *Registry) BeginDraw() { r.drawing++ }

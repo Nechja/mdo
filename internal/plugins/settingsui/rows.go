@@ -1,7 +1,6 @@
 package settingsui
 
 import (
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -232,7 +231,7 @@ func (d *dialog) optionsFor(f *field) []option {
 		for i, l := range settings.Languages {
 			label := corespell.LanguageName(corespell.Language(l))
 			if l == settings.LanguageAuto {
-				label = "Automatic · " + corespell.LanguageName(corespell.LocaleLanguage(os.Getenv))
+				label = "Automatic · " + corespell.LanguageName(corespell.LocaleLanguage(d.h.Getenv))
 			}
 			out[i] = option{Value: l, Label: label}
 		}

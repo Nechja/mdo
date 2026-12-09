@@ -103,8 +103,6 @@ func isConnector(r rune) bool {
 	return isApostrophe(r)
 }
 
-func eachWord(text string, emit func(start, end int)) { eachWordIn(text, 0, len(text), emit) }
-
 func eachWordIn(text string, lo, hi int, emit func(start, end int)) {
 	for i := lo; i < hi; {
 		r, size := utf8.DecodeRuneInString(text[i:])

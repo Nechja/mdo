@@ -153,18 +153,6 @@ func (c *Checker) RemoveWord(word string) bool {
 	return ok
 }
 
-func (c *Checker) HasWord(word string) bool {
-	word = clean(word)
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	for _, e := range c.user[strings.ToLower(word)] {
-		if e == word {
-			return true
-		}
-	}
-	return false
-}
-
 func (c *Checker) Words() []string {
 	c.mu.RLock()
 	out := make([]string, 0, len(c.user))
