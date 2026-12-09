@@ -114,3 +114,16 @@ func TestBreadcrumbsNestAndUseContainers(t *testing.T) {
 		t.Errorf("a class crumb scopes exactly the symbols inside it")
 	}
 }
+
+func TestOnlySourceLanguagesGetCodeFeatures(t *testing.T) {
+	for _, lang := range []string{"", "text", "Diff", "diff", "Patch", "Markdown", "Log", "plaintext"} {
+		if sourceLanguage(lang) {
+			t.Errorf("%q must not get indentation folds or code navigation", lang)
+		}
+	}
+	for _, lang := range []string{"Go", "Python", "JavaScript", "Rust", "C", "YAML"} {
+		if !sourceLanguage(lang) {
+			t.Errorf("%q is source code", lang)
+		}
+	}
+}

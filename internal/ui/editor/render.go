@@ -110,7 +110,7 @@ func (e *Editor) keepFollowing() {
 		return
 	}
 	for range 2 {
-		if _, _, ok := e.cellOf(target); ok && !f.active {
+		if !f.active && e.rowShown(target) {
 			return
 		}
 		known := e.hasBlocks
@@ -120,6 +120,17 @@ func (e *Editor) keepFollowing() {
 			return
 		}
 	}
+}
+
+func (e *Editor) rowShown(pos buffer.Pos) bool {
+	e.clampScroll()
+	pos = e.buf.Clamp(pos)
+	if e.isHidden(pos.Line) {
+		return false
+	}
+	target, _ := e.rowOf(pos)
+	_, ok := e.rowDistance(e.topRef(), target, e.metrics().h-1)
+	return ok
 }
 
 func (e *Editor) discoverAbove(line int) {

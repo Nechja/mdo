@@ -301,6 +301,7 @@ func (e *Editor) scrollColumns(cols int) {
 	}
 	limit := max(e.widestVisibleLine()-e.metrics().textW+1, e.left, 0)
 	e.left = min(max(e.left+cols, 0), limit)
+	e.scrolled = true
 }
 
 func (e *Editor) widestVisibleLine() int {

@@ -68,8 +68,18 @@ func isCode(d plugin.Document) bool {
 	if d == nil {
 		return false
 	}
-	lang := d.Markdown().Language()
-	return lang != markdown.LanguageMarkdown && lang != markdown.LanguageText
+	return sourceLanguage(d.Markdown().Language())
+}
+
+var notSource = map[string]bool{
+	markdown.LanguageMarkdown: true, markdown.LanguageText: true, "markdown": true, "md": true,
+	"plaintext": true, "plain text": true, "txt": true,
+	"diff": true, "patch": true, "udiff": true, "git diff": true,
+	"log": true, "logs": true,
+}
+
+func sourceLanguage(lang string) bool {
+	return !notSource[strings.ToLower(strings.TrimSpace(lang))]
 }
 
 func (p *Plugin) activeCode() plugin.Document {
