@@ -147,9 +147,20 @@ func TestPluginDocumentOptionsTurnOffWrapAndShowGuidesAndStickyHeaders(t *testin
 	tm.Press("pgdn", "pgdn")
 	tm.WaitGone("body 0 wide")
 	s = tm.WaitFor("body 30")
-	_, top, _ := s.Find("outer:")
-	_, inner, _ := s.Find("inner:")
-	if inner != top+1 || s.Contains("body 0 ") {
+	_, crumbs, found := s.Find("│ Guides.txt")
+	if !found {
+		t.Fatalf("no breadcrumb row above the editor:\n%s", s.Text())
+	}
+	below := func(text string) int {
+		for y := crumbs + 1; y < 30; y++ {
+			if strings.Contains(s.Line(y), text) {
+				return y
+			}
+		}
+		return -1
+	}
+	top, inner := below("outer:"), below("inner:")
+	if top != crumbs+1 || inner != top+1 || s.Contains("body 0 ") {
 		t.Fatalf("no sticky headers after scrolling:\n%s", s.Text())
 	}
 	tm.Click(x+1, inner)
