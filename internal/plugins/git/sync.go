@@ -19,7 +19,7 @@ func (p *Plugin) fetch() {
 	repo := r.repo
 	r.run("Fetching…", remoteTimeout, func(ctx context.Context) error { return repo.Fetch(ctx) }, func(err error) {
 		if err != nil {
-			p.fail("fetch", err)
+			p.fail(r, "fetch", err)
 			return
 		}
 		p.h.SetStatusMessage("Fetched")
@@ -53,7 +53,7 @@ func (p *Plugin) pullRepo(r *repoState, quiet bool) {
 			return
 		}
 		if err != nil {
-			p.fail("pull", err)
+			p.fail(r, "pull", err)
 			return
 		}
 		p.reloadAll(r)
@@ -94,7 +94,7 @@ func (p *Plugin) pushRepo(r *repoState, quiet bool) {
 			return
 		}
 		if err != nil {
-			p.fail("push", err)
+			p.fail(r, "push", err)
 			return
 		}
 		if !quiet {
@@ -125,7 +125,7 @@ func (p *Plugin) publish(r *repoState, branch string) {
 			}
 			r.run("Publishing "+branch+"…", remoteTimeout, func(ctx context.Context) error { return repo.Publish(ctx, remote, branch) }, func(err error) {
 				if err != nil {
-					p.fail("push", err)
+					p.fail(r, "push", err)
 					return
 				}
 				p.h.Toast(plugin.ToastSuccess, "Published "+branch+" to "+remote+".")
@@ -193,6 +193,9 @@ func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time) error {
 	if s.Dirty() == 0 {
 		return errNothing
 	}
+	if len(s.Conflicts()) > 0 || repo.OperationInProgress() {
+		return errUnfinished
+	}
 	if err := repo.StageAll(ctx); err != nil {
 		return err
 	}
@@ -246,12 +249,6 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		p.auto.noteSave(p)
 		return
 	}
-	if len(r.status.Conflicts()) > 0 {
-		if !quiet {
-			p.h.Toast(plugin.ToastWarn, gitstate.Friendly(gitstate.FailUnmerged, "commit"))
-		}
-		return
-	}
 	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
 	if quiet {
 		repo = p.automatic(r)
@@ -266,8 +263,10 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 			if !quiet {
 				p.h.Toast(plugin.ToastInfo, "Nothing to commit: the vault is clean.")
 			}
+		case err == errUnfinished:
+			p.h.Toast(plugin.ToastWarn, "Vault not committed: finish or abort the merge, rebase or cherry-pick first.")
 		case err != nil:
-			p.fail("commit", err)
+			p.fail(r, "commit", err)
 		default:
 			p.h.SetStatusMessage("Vault committed")
 			if push && r.status.Branch.Upstream != "" {
@@ -281,10 +280,13 @@ type sentinel string
 
 func (s sentinel) Error() string { return string(s) }
 
-const errNothing = sentinel("nothing to commit")
+const (
+	errNothing    = sentinel("nothing to commit")
+	errUnfinished = sentinel("a merge, rebase or cherry-pick is in progress")
+)
 
 func (p *Plugin) automatic(r *repoState) gitstate.Repo {
-	if p.trusted(r.repo.Root()) || r == p.vault && p.trusted(p.h.VaultRoot()) {
+	if p.h.OptionsOf("code").Bool("trust_all", false) || p.trusted(r.repo.Root()) || r == p.vault && p.trusted(p.h.VaultRoot()) {
 		return r.repo
 	}
 	return r.repo.Untrusted()

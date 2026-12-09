@@ -16,7 +16,7 @@ func (p *Plugin) loadRefs(r *repoState, then func([]gitstate.Ref)) {
 		return repo.Refs(ctx)
 	}, func(refs []gitstate.Ref, err error) {
 		if err != nil {
-			p.fail("branch", err)
+			p.fail(r, "branch", err)
 			return
 		}
 		then(refs)
@@ -85,7 +85,7 @@ func (p *Plugin) switchTo(r *repoState, ref gitstate.Ref) {
 	repo := r.repo
 	r.run("Switching to "+ref.Name+"…", localTimeout, func(ctx context.Context) error { return repo.Switch(ctx, ref) }, func(err error) {
 		if err != nil {
-			p.fail("switch", err)
+			p.fail(r, "switch", err)
 			return
 		}
 		p.reloadAll(r)
@@ -113,7 +113,7 @@ func (p *Plugin) createBranch() {
 		OnAccept: func(name string) {
 			r.run("Creating "+name+"…", localTimeout, func(ctx context.Context) error { return repo.CreateBranch(ctx, name) }, func(err error) {
 				if err != nil {
-					p.fail("switch", err)
+					p.fail(r, "switch", err)
 					return
 				}
 				p.h.Toast(plugin.ToastSuccess, "Created and switched to "+name+".")
@@ -157,7 +157,7 @@ func (p *Plugin) confirmDelete(r *repoState, name string) {
 					return
 				}
 				if err != nil {
-					p.fail("branch", err)
+					p.fail(r, "branch", err)
 					return
 				}
 				p.h.Toast(plugin.ToastSuccess, "Deleted "+name+".")
@@ -176,7 +176,7 @@ func (p *Plugin) confirmDeleteUnmerged(r *repoState, name string) {
 				return
 			}
 			r.run("Deleting "+name+"…", localTimeout, func(ctx context.Context) error { return repo.DeleteBranch(ctx, name, true) }, func(err error) {
-				p.fail("branch", err)
+				p.fail(r, "branch", err)
 				if err == nil {
 					p.h.Toast(plugin.ToastSuccess, "Deleted "+name+".")
 				}
@@ -216,7 +216,7 @@ func (p *Plugin) history(r *repoState, rel string) {
 	}, func(commits []gitstate.Commit, err error) {
 		if err != nil {
 			if !r.status.Branch.Initial {
-				p.fail("log", err)
+				p.fail(r, "log", err)
 				return
 			}
 		}

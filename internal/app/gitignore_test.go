@@ -44,3 +44,24 @@ func TestDirectoriesListThroughReadDir(t *testing.T) {
 		t.Fatalf("entries = %v", names)
 	}
 }
+
+func TestFilesHonourIgnoreFilesAboveTheVaultInsideItsRepo(t *testing.T) {
+	f := newFixture(t, map[string]string{
+		"/.git/HEAD":           "ref: refs/heads/main\n",
+		"/.git/info/exclude":   "*.secret\n",
+		"/.gitignore":          "*.gen\n/vault/build/**\n!/vault/build/keep.md\n",
+		"/vault/a.md":          "",
+		"/vault/b.gen":         "",
+		"/vault/c.secret":      "",
+		"/vault/d/.ignore":     "x.md\n",
+		"/vault/d/x.md":        "",
+		"/vault/d/y.md":        "",
+		"/vault/build/keep.md": "",
+		"/vault/build/drop.md": "",
+	})
+	got := f.w.Files()
+	want := []string{"/vault/a.md", "/vault/build/keep.md", "/vault/d/y.md"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("files = %v\nwant    %v", got, want)
+	}
+}

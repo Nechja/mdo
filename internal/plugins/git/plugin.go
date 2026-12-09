@@ -305,7 +305,7 @@ func (p *Plugin) requireWorkTree() (*repoState, bool) {
 	return r, true
 }
 
-func (p *Plugin) fail(op string, err error) {
+func (p *Plugin) fail(r *repoState, op string, err error) {
 	if err == nil {
 		return
 	}
@@ -328,10 +328,8 @@ func (p *Plugin) fail(op string, err error) {
 		}
 	}
 	p.h.Toast(plugin.ToastError, message)
-	if kind == gitstate.FailIndexLocked {
-		if r := p.current(); r != nil && r.repo != nil {
-			p.offerUnlock(r)
-		}
+	if kind == gitstate.FailIndexLocked && r != nil && r.repo != nil {
+		p.offerUnlock(r)
 	}
 }
 

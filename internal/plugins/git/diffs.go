@@ -33,7 +33,10 @@ type diffRequest struct {
 	stamp     string
 }
 
-const headRev = "HEAD"
+const (
+	headRev      = "HEAD"
+	errNoCommits = sentinel("no commits yet")
+)
 
 func (p *Plugin) openActiveDiff(staged bool) {
 	_, ds, ok := p.activeEntry()
@@ -147,6 +150,9 @@ func (p *Plugin) openDiff(r *repoState, req diffRequest) {
 			res.cur = gitstate.SplitText(data)
 		default:
 			data, err := repo.Show(ctx, req.newRev, req.newPath)
+			if err != nil && req.newRev == headRev && !repo.HasHead(ctx) {
+				return res, errNoCommits
+			}
 			if err != nil {
 				return res, err
 			}
@@ -156,8 +162,12 @@ func (p *Plugin) openDiff(r *repoState, req diffRequest) {
 		return res, nil
 	}, func(res diffResult, err error) {
 		done()
+		if err == errNoCommits {
+			p.h.Toast(plugin.ToastInfo, "No commits yet: commit something first to open it at HEAD.")
+			return
+		}
 		if err != nil {
-			p.fail("show", err)
+			p.fail(r, "show", err)
 			return
 		}
 		p.showDiff(req, res)

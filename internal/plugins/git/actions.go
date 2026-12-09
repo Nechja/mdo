@@ -66,12 +66,12 @@ func (p *Plugin) discardActive() {
 
 func (p *Plugin) stagePaths(r *repoState, paths ...string) {
 	repo := r.repo
-	r.run("Staging…", localTimeout, func(ctx context.Context) error { return repo.Stage(ctx, paths...) }, func(err error) { p.fail("add", err) })
+	r.run("Staging…", localTimeout, func(ctx context.Context) error { return repo.Stage(ctx, paths...) }, func(err error) { p.fail(r, "add", err) })
 }
 
 func (p *Plugin) unstagePaths(r *repoState, paths ...string) {
 	repo := r.repo
-	r.run("Unstaging…", localTimeout, func(ctx context.Context) error { return repo.Unstage(ctx, paths...) }, func(err error) { p.fail("reset", err) })
+	r.run("Unstaging…", localTimeout, func(ctx context.Context) error { return repo.Unstage(ctx, paths...) }, func(err error) { p.fail(r, "reset", err) })
 }
 
 func (p *Plugin) stageAll() {
@@ -80,7 +80,7 @@ func (p *Plugin) stageAll() {
 		return
 	}
 	repo := r.repo
-	r.run("Staging…", localTimeout, func(ctx context.Context) error { return repo.StageAll(ctx) }, func(err error) { p.fail("add", err) })
+	r.run("Staging…", localTimeout, func(ctx context.Context) error { return repo.StageAll(ctx) }, func(err error) { p.fail(r, "add", err) })
 }
 
 func (p *Plugin) unstageAll() {
@@ -154,7 +154,7 @@ func (p *Plugin) discardEntries(r *repoState, entries []gitstate.Entry) {
 			r.run("Discarding…", localTimeout, func(ctx context.Context) error {
 				return repo.Discard(ctx, tracked, untracked)
 			}, func(err error) {
-				p.fail("checkout", err)
+				p.fail(r, "checkout", err)
 				if err == nil {
 					p.reloadDocs(r, append(tracked, untracked...))
 				}
@@ -279,7 +279,7 @@ func (p *Plugin) committed(r *repoState, err error) {
 	if err != nil {
 		r.output = gitstate.Output(err)
 		p.panel.showOutput(r.output)
-		p.fail("commit", err)
+		p.fail(r, "commit", err)
 		return
 	}
 	r.output = ""
@@ -418,7 +418,7 @@ func (p *Plugin) stageAt(d plugin.Document, line int) {
 		return repo.WriteIndex(ctx, rel, content)
 	}, func(err error) {
 		if err != nil {
-			p.fail("update-index", err)
+			p.fail(r, "update-index", err)
 			return
 		}
 		r.stamp = ""

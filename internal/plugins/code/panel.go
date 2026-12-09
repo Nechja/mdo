@@ -38,11 +38,11 @@ func (p *Plugin) registerResults() {
 	p.results = r
 	p.h.AddCommand(plugin.Command{
 		ID: "code.next-result", Title: "Next Search Result", Category: "Go", Keys: []string{"f4"}, Scope: plugin.ScopeEditor,
-		Enabled: func() bool { return r.list.total > 0 && p.codeActive() }, Run: func() { r.step(1) },
+		Enabled: func() bool { return r.list.total > 0 }, Run: func() { r.step(1) },
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.previous-result", Title: "Previous Search Result", Category: "Go", Keys: []string{"shift+f4"}, Scope: plugin.ScopeEditor,
-		Enabled: func() bool { return r.list.total > 0 && p.codeActive() }, Run: func() { r.step(-1) },
+		Enabled: func() bool { return r.list.total > 0 }, Run: func() { r.step(-1) },
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.results-panel", Title: "Search Results Panel", Category: "View",

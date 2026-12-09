@@ -61,8 +61,21 @@ func (t *List) Add(root string) {
 func (t *List) Revoke(dir string) bool {
 	dir = cleanRoot(dir)
 	before := len(t.roots)
-	t.roots = slices.DeleteFunc(t.roots, func(r string) bool { return within(dir, r) || within(r, dir) })
+	t.roots = slices.DeleteFunc(t.roots, func(r string) bool { return r == dir })
 	return len(t.roots) != before
+}
+
+func (t List) Covering(dir string) (string, bool) {
+	if strings.TrimSpace(dir) == "" {
+		return "", false
+	}
+	dir = cleanRoot(dir)
+	for _, r := range t.roots {
+		if within(dir, r) {
+			return r, true
+		}
+	}
+	return "", false
 }
 
 const File = "code-trusted-projects"

@@ -62,6 +62,7 @@ type Options struct {
 	StateDir string
 	PID      int
 	Alive    func(pid int) bool
+	Ceilings []string
 }
 
 type Workspace struct {
@@ -74,6 +75,7 @@ type Workspace struct {
 	started  time.Time
 	pid      int
 	alive    func(pid int) bool
+	ceilings []string
 	queue    *writeQueue
 
 	vault       *vault.Vault
@@ -99,6 +101,7 @@ func NewWorkspace(o Options) *Workspace {
 		folders:  map[string]struct{}{},
 		pid:      o.PID,
 		alive:    o.Alive,
+		ceilings: o.Ceilings,
 	}
 	if w.settings == nil {
 		w.settings = settings.Default

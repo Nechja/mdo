@@ -6,6 +6,7 @@ import (
 	"time"
 
 	cc "mdoffice/internal/core/code"
+	"mdoffice/internal/core/ignore"
 	"mdoffice/internal/plugin"
 )
 
@@ -54,7 +55,8 @@ func (ix *index) with(fn func(files []string)) {
 	ix.stop.Store(false)
 	root := ix.p.h.VaultRoot()
 	fsys := ix.p.h.FS()
-	src := cc.WalkSource{ReadDir: fsys.ReadDir, ReadFile: fsys.ReadFile, Stop: ix.stop.Load}
+	ceilings := ignore.Ceilings(ix.p.h.Getenv("HOME"), ix.p.h.Getenv("GIT_CEILING_DIRECTORIES"))
+	src := cc.WalkSource{ReadDir: fsys.ReadDir, ReadFile: fsys.ReadFile, Stop: ix.stop.Load, Ceilings: ceilings}
 	plugin.Async(ix.p.h, func() (cc.WalkResult, error) {
 		return cc.WalkProject(root, src, cc.WalkLimits{}), nil
 	}, func(r cc.WalkResult, _ error) {

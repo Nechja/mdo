@@ -2,7 +2,6 @@ package code
 
 import (
 	"io/fs"
-	"path"
 	"slices"
 	"strings"
 
@@ -13,6 +12,7 @@ type WalkSource struct {
 	ReadDir  func(dir string) ([]fs.FileInfo, error)
 	ReadFile func(path string) ([]byte, error)
 	Stop     func() bool
+	Ceilings []string
 }
 
 type WalkLimits struct {
@@ -39,10 +39,9 @@ func WalkProject(root string, src WalkSource, limits WalkLimits) WalkResult {
 	if limits.Depth <= 0 {
 		limits.Depth = DefaultDepth
 	}
-	w := walker{root: strings.TrimRight(root, "/"), src: src, limits: limits, ignore: ignore.New()}
-	w.loadIgnore("", ".gitignore")
-	w.loadIgnore("", ".ignore")
-	w.loadIgnore("", ".git/info/exclude")
+	root = strings.TrimRight(root, "/")
+	top := ignore.RepoTop(root, src.ReadFile, src.Ceilings)
+	w := walker{root: root, src: src, limits: limits, ignore: ignore.NewTree(root, top, src.ReadFile)}
 	w.dir("", 0)
 	slices.Sort(w.out.Files)
 	return w.out
@@ -52,7 +51,7 @@ type walker struct {
 	root   string
 	src    WalkSource
 	limits WalkLimits
-	ignore *ignore.Matcher
+	ignore *ignore.Tree
 	out    WalkResult
 }
 
@@ -61,17 +60,6 @@ func (w *walker) abs(rel string) string {
 		return w.root
 	}
 	return w.root + "/" + rel
-}
-
-func (w *walker) loadIgnore(rel, name string) {
-	if w.src.ReadFile == nil {
-		return
-	}
-	data, err := w.src.ReadFile(path.Join(w.abs(rel), name))
-	if err != nil || len(data) > maxIgnoreBytes {
-		return
-	}
-	w.ignore.Add(rel, string(data))
 }
 
 func (w *walker) stopped() bool {
@@ -92,13 +80,6 @@ func (w *walker) dir(rel string, depth int) {
 	if err != nil {
 		return
 	}
-	if rel != "" {
-		for _, e := range entries {
-			if !e.IsDir() && (e.Name() == ".gitignore" || e.Name() == ".ignore") {
-				w.loadIgnore(rel, e.Name())
-			}
-		}
-	}
 	var dirs []string
 	for _, e := range entries {
 		name := e.Name()
@@ -107,13 +88,13 @@ func (w *walker) dir(rel string, depth int) {
 			child = rel + "/" + name
 		}
 		if e.IsDir() {
-			if name == ".git" || SkippedByDefault(name) || w.ignore.Ignored(child, true) {
+			if name == ".git" || SkippedByDefault(name) || w.ignore.Ignored(w.abs(child), true) {
 				continue
 			}
 			dirs = append(dirs, child)
 			continue
 		}
-		if !e.Mode().IsRegular() || w.ignore.Ignored(child, false) {
+		if !e.Mode().IsRegular() || w.ignore.Ignored(w.abs(child), false) {
 			continue
 		}
 		if len(w.out.Files) >= w.limits.Files {

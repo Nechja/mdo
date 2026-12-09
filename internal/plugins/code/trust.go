@@ -2,6 +2,7 @@ package code
 
 import (
 	"path"
+	"strings"
 
 	cc "mdoffice/internal/core/code"
 	trustlist "mdoffice/internal/core/trust"
@@ -86,6 +87,9 @@ func (l *clients) display(folder string) string {
 	if folder == l.p.h.VaultRoot() {
 		return path.Base(folder)
 	}
+	if home := strings.TrimRight(l.p.h.Getenv("HOME"), "/"); home != "" && strings.HasPrefix(folder, home+"/") {
+		return "~" + folder[len(home):]
+	}
 	return folder
 }
 
@@ -103,7 +107,13 @@ func (l *clients) grant(folder string) {
 }
 
 func (l *clients) revoke(dir string) {
-	if !l.trustList().Revoke(dir) {
+	folder := l.trustFolder(dir)
+	if !l.trustList().Revoke(folder) && !l.trustList().Revoke(dir) {
+		if by, ok := l.trustList().Covering(dir); ok {
+			l.p.h.ToastWithAction(plugin.ToastInfo,
+				"Trusted through "+l.display(by)+"; revoke that instead?",
+				plugin.ToastAction{Label: "Revoke " + l.display(by), Run: func() { l.revoke(by) }})
+		}
 		return
 	}
 	l.saveTrust()

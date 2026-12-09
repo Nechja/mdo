@@ -2,9 +2,11 @@ package layout
 
 import (
 	"strings"
+	"unicode"
 
 	"mdoffice/internal/core/buffer"
-	screen "mdoffice/internal/core/layout"
+
+	"github.com/clipperhouse/displaywidth"
 )
 
 type Grapheme struct {
@@ -12,14 +14,35 @@ type Grapheme struct {
 	Width int
 }
 
-func Width(s string) int { return screen.TextWidth(s) }
+func Width(s string) int {
+	w := 0
+	for _, g := range Graphemes(s) {
+		w += g.Width
+	}
+	return w
+}
 
 func Graphemes(s string) []Grapheme {
 	var out []Grapheme
 	buffer.EachCluster(s, func(start, end, w int) bool {
 		cluster := s[start:end]
-		if cluster == "\t" {
+		if cluster != "\t" && !pictographic(cluster) {
+			cluster = strings.Map(func(r rune) rune {
+				if invisible(r) {
+					return -1
+				}
+				return r
+			}, cluster)
+			if cluster == "" {
+				return true
+			}
+			w = displaywidth.String(cluster)
+		}
+		switch {
+		case cluster == "\t":
 			cluster, w = " ", 1
+		case !buffer.Renderable(cluster):
+			cluster, w = "\uFFFD", 1
 		}
 		out = append(out, Grapheme{Text: cluster, Width: min(w, 2)})
 		return true
@@ -27,17 +50,31 @@ func Graphemes(s string) []Grapheme {
 	return out
 }
 
+func invisible(r rune) bool {
+	return unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Variation_Selector, r)
+}
+
+func pictographic(cluster string) bool {
+	for _, r := range cluster {
+		if r >= 0x2190 && !invisible(r) {
+			return true
+		}
+	}
+	return false
+}
+
 func clean(s string) string {
 	s = strings.ReplaceAll(s, "\r", "")
 	s = strings.ReplaceAll(s, "\t", " ")
-	var b strings.Builder
-	for _, r := range s {
-		if r < 0x20 && r != '\n' {
-			continue
+	parts := strings.Split(s, "\n")
+	for i, part := range parts {
+		var b strings.Builder
+		for _, g := range Graphemes(part) {
+			b.WriteString(g.Text)
 		}
-		b.WriteRune(r)
+		parts[i] = b.String()
 	}
-	return b.String()
+	return strings.Join(parts, "\n")
 }
 
 const maxLabelWidth = 400

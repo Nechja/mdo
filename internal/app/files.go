@@ -239,9 +239,9 @@ func (w *Workspace) WarmFiles() {
 }
 
 func (w *Workspace) FileLister() func() []string {
-	visible, fsys, root := w.visibility(), w.fs, w.root
+	visible, fsys, root, ceilings := w.visibility(), w.fs, w.root, w.ceilings
 	return func() []string {
-		ignored := ignore.NewTree(root, fsys.ReadFile)
+		ignored := ignore.NewTree(root, ignore.RepoTop(root, fsys.ReadFile, ceilings), fsys.ReadFile)
 		visibleDirs := map[string]bool{}
 		var out []string
 		fsys.Walk(root, func(p string, _ fs.FileInfo) error {

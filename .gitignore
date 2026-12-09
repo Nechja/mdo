@@ -5,3 +5,4 @@
 *.out
 .env*
 zz_audit*
+zz_qc*

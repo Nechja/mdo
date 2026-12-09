@@ -20,6 +20,7 @@ import (
 	"mdoffice/internal/adapters/config"
 	"mdoffice/internal/adapters/osfs"
 	"mdoffice/internal/app"
+	"mdoffice/internal/core/ignore"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
@@ -114,6 +115,7 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	workspace := app.NewWorkspace(app.Options{
 		FS: fsys, Root: root, StateDir: paths.StateDir, PID: os.Getpid(), Alive: processAlive,
 		Settings: func() settings.Settings { return currentSettings(model, cfg) },
+		Ceilings: ignore.Ceilings(home, os.Getenv("GIT_CEILING_DIRECTORIES")),
 	})
 	workspace.RecoveryInBackground()
 	model = ui.New(ui.Options{

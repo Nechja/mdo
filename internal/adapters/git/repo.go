@@ -330,6 +330,15 @@ func (r *Repo) MergeInProgress() bool {
 	return err == nil
 }
 
+func (r *Repo) OperationInProgress() bool {
+	for _, name := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"} {
+		if _, err := os.Stat(filepath.Join(r.GitDir, name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Repo) WatchPaths() []string {
 	paths := []string{r.GitDir, filepath.Join(r.CommonDir, "refs", "heads")}
 	if r.CommonDir != r.GitDir {

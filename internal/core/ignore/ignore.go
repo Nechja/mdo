@@ -2,6 +2,8 @@ package ignore
 
 import (
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -50,6 +52,9 @@ func (m *Matcher) AddGlobs(base string, globs []string) {
 		segments := strings.Split(g, "/")
 		if len(segments) == 1 && !anchored {
 			segments = []string{"**", g}
+		}
+		for len(segments) > 1 && segments[len(segments)-1] == "**" {
+			segments = segments[:len(segments)-1]
 		}
 		rules = append(rules, rule{segments: segments})
 	}
@@ -103,10 +108,17 @@ func parseLine(line string) (rule, bool) {
 }
 
 func trimUnescapedTrailingSpace(s string) string {
-	for strings.HasSuffix(s, " ") && !strings.HasSuffix(s, `\ `) {
+	for strings.HasSuffix(s, " ") {
+		slashes := 0
+		for i := len(s) - 2; i >= 0 && s[i] == '\\'; i-- {
+			slashes++
+		}
+		if slashes%2 == 1 {
+			break
+		}
 		s = s[:len(s)-1]
 	}
-	return strings.ReplaceAll(s, `\ `, " ")
+	return s
 }
 
 func (m *Matcher) Ignored(rel string, isDir bool) bool {
@@ -157,6 +169,10 @@ func below(rel, base string) (string, bool) {
 }
 
 func Match(pattern, segments []string) bool {
+	trailing := false
+	for len(pattern) > 0 && pattern[len(pattern)-1] == "**" {
+		pattern, trailing = pattern[:len(pattern)-1], true
+	}
 	reach := make([]bool, len(segments)+1)
 	next := make([]bool, len(segments)+1)
 	reach[0] = true
@@ -189,25 +205,99 @@ func Match(pattern, segments []string) bool {
 		}
 		reach, next = next, reach
 	}
+	if trailing {
+		for _, ok := range reach[:len(segments)] {
+			if ok {
+				return true
+			}
+		}
+		return false
+	}
 	return reach[len(segments)]
 }
 
-type Tree struct {
-	root  string
-	read  func(path string) ([]byte, error)
-	names []string
-	rules map[string]*Matcher
-	cache map[string]bool
+const maxFileBytes = 256 << 10
+
+var PerDirectory = []string{".gitignore", ".ignore"}
+
+type Reader func(path string) ([]byte, error)
+
+func Ceilings(home, gitCeilings string) []string {
+	var out []string
+	for _, c := range append([]string{home}, filepath.SplitList(gitCeilings)...) {
+		if c = strings.TrimRight(filepath.ToSlash(c), "/"); c != "" {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
-func NewTree(root string, read func(path string) ([]byte, error), names ...string) *Tree {
-	if len(names) == 0 {
-		names = []string{".gitignore"}
+func RepoTop(root string, read Reader, ceilings []string) string {
+	root = cleanRoot(root)
+	if read == nil {
+		return root
 	}
+	for dir := root; ; {
+		if _, err := read(path.Join(dir, ".git", "HEAD")); err == nil {
+			return dir
+		}
+		if _, err := read(path.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := path.Dir(dir)
+		if parent == dir || slices.Contains(ceilings, parent) || slices.Contains(ceilings, dir) {
+			return root
+		}
+		dir = parent
+	}
+}
+
+func cleanRoot(root string) string {
 	if trimmed := strings.TrimRight(root, "/"); trimmed != "" {
-		root = trimmed
+		return trimmed
 	}
-	return &Tree{root: root, read: read, names: names, rules: map[string]*Matcher{}, cache: map[string]bool{}}
+	return root
+}
+
+func prefix(dir string) string {
+	if dir == "/" {
+		return "/"
+	}
+	return dir + "/"
+}
+
+func within(p, dir string) bool { return p == dir || strings.HasPrefix(p, prefix(dir)) }
+
+type Tree struct {
+	root    string
+	top     string
+	read    Reader
+	exclude *Matcher
+	rules   map[string]*Matcher
+	cache   map[string]bool
+}
+
+func NewTree(root, top string, read Reader) *Tree {
+	root, top = cleanRoot(root), cleanRoot(top)
+	if top == "" || !within(root, top) {
+		top = root
+	}
+	t := &Tree{root: root, top: top, read: read, exclude: New(), rules: map[string]*Matcher{}, cache: map[string]bool{}}
+	if data, ok := t.load(path.Join(top, ".git", "info", "exclude")); ok {
+		t.exclude.Add("", data)
+	}
+	return t
+}
+
+func (t *Tree) load(p string) (string, bool) {
+	if t.read == nil {
+		return "", false
+	}
+	data, err := t.read(p)
+	if err != nil || len(data) > maxFileBytes {
+		return "", false
+	}
+	return string(data), true
 }
 
 func (t *Tree) in(dir string) *Matcher {
@@ -215,24 +305,17 @@ func (t *Tree) in(dir string) *Matcher {
 		return m
 	}
 	m := New()
-	for _, name := range t.names {
-		if data, err := t.read(path.Join(dir, name)); err == nil {
-			m.Add("", string(data))
+	for _, name := range PerDirectory {
+		if data, ok := t.load(path.Join(dir, name)); ok {
+			m.Add("", data)
 		}
 	}
 	t.rules[dir] = m
 	return m
 }
 
-func (t *Tree) prefix(dir string) string {
-	if dir == "/" {
-		return "/"
-	}
-	return dir + "/"
-}
-
 func (t *Tree) Ignored(p string, isDir bool) bool {
-	if p == t.root || !strings.HasPrefix(p, t.prefix(t.root)) {
+	if p == t.root || !strings.HasPrefix(p, prefix(t.root)) {
 		return false
 	}
 	if isDir {
@@ -247,25 +330,28 @@ func (t *Tree) Ignored(p string, isDir bool) bool {
 		}
 		return true
 	}
-	ignored := false
-	for dir := t.root; ; {
-		rel := strings.TrimPrefix(p, t.prefix(dir))
-		segments := strings.Split(rel, "/")
-		for _, f := range t.in(dir).files {
-			for _, r := range f.rules {
-				if (!r.dirOnly || isDir) && Match(r.segments, segments) {
-					ignored = !r.negate
-				}
-			}
-		}
+	ignored := apply(t.exclude, strings.Split(strings.TrimPrefix(p, prefix(t.top)), "/"), isDir, false)
+	for dir := t.top; ; {
+		ignored = apply(t.in(dir), strings.Split(strings.TrimPrefix(p, prefix(dir)), "/"), isDir, ignored)
 		if dir == parent {
 			break
 		}
-		next, _, _ := strings.Cut(strings.TrimPrefix(parent, t.prefix(dir)), "/")
+		next, _, _ := strings.Cut(strings.TrimPrefix(parent, prefix(dir)), "/")
 		dir = path.Join(dir, next)
 	}
 	if isDir {
 		t.cache[p] = ignored
+	}
+	return ignored
+}
+
+func apply(m *Matcher, segments []string, isDir, ignored bool) bool {
+	for _, f := range m.files {
+		for _, r := range f.rules {
+			if (!r.dirOnly || isDir) && r.negate == ignored && Match(r.segments, segments) {
+				ignored = !r.negate
+			}
+		}
 	}
 	return ignored
 }

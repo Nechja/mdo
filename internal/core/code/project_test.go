@@ -216,3 +216,31 @@ func paths(cs []Candidate) []string {
 	}
 	return out
 }
+
+func TestWalkProjectInASubfolderHonoursIgnoreFilesUpToTheRepo(t *testing.T) {
+	tree := &fakeTree{files: map[string]string{
+		"/repo/.git/HEAD":         "ref: refs/heads/main\n",
+		"/repo/.git/info/exclude": "*.secret\n",
+		"/repo/.gitignore":        "*.gen\n/build/**\n!/build/keep.go\n",
+		"/repo/app/.gitignore":    "/out/\n",
+		"/repo/app/main.go":       "",
+		"/repo/app/main.gen":      "",
+		"/repo/app/key.secret":    "",
+		"/repo/app/out/x.go":      "",
+		"/repo/app/build/x.go":    "",
+		"/repo/app/lib/.ignore":   "skip.go\n",
+		"/repo/app/lib/skip.go":   "",
+		"/repo/app/lib/lib.go":    "",
+		"/repo/build/keep.go":     "",
+		"/repo/build/other.go":    "",
+	}}
+	got := WalkProject("/repo/app", WalkSource{ReadDir: tree.readDir, ReadFile: tree.readFile, Ceilings: []string{"/home/me"}}, WalkLimits{})
+	want := []string{"/repo/app/.gitignore", "/repo/app/build/x.go", "/repo/app/lib/.ignore", "/repo/app/lib/lib.go", "/repo/app/main.go"}
+	if !slices.Equal(got.Files, want) {
+		t.Fatalf("files = %v\nwant    %v", got.Files, want)
+	}
+	whole := WalkProject("/repo", WalkSource{ReadDir: tree.readDir, ReadFile: tree.readFile}, WalkLimits{})
+	if !slices.Contains(whole.Files, "/repo/build/keep.go") || slices.Contains(whole.Files, "/repo/build/other.go") {
+		t.Fatalf("a trailing /** must leave build itself open so !keep.go applies: %v", whole.Files)
+	}
+}
