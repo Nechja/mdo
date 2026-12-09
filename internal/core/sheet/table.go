@@ -253,27 +253,35 @@ func (s *Sheet) columnWidths() []int {
 			widths[col] = 3
 		}
 	}
-	for _, row := range s.cells {
-		for col, text := range row {
-			widths[col] = max(widths[col], layout.TextWidth(text))
+	tab := s.tabWidth()
+	x := layout.TextWidthAt(s.headerPrefix, 0, tab) + 1
+	for col := range widths {
+		for _, row := range s.cells {
+			widths[col] = max(widths[col], layout.TextWidthAt(row[col], x+1, tab))
 		}
+		x += widths[col] + 3
 	}
 	return widths
 }
 
-func (s *Sheet) formatRow(row []string, widths []int) string {
+func (s *Sheet) formatRow(prefix string, row []string, widths []int) string {
 	var b strings.Builder
+	b.WriteString(prefix)
 	b.WriteByte('|')
+	tab := s.tabWidth()
+	x := layout.TextWidthAt(prefix, 0, tab) + 1
 	for col, text := range row {
-		padding := widths[col] - layout.TextWidth(text)
-		left, right := 0, padding
+		padding := widths[col] - layout.TextWidthAt(text, x+1, tab)
+		lead := 0
 		switch s.aligns[col] {
 		case AlignRight:
-			left, right = padding, 0
+			lead = padding
 		case AlignCenter:
-			left = padding / 2
-			right = padding - left
+			lead = padding / 2
 		}
+		left := layout.Fit(text, x+1, widths[col], lead, tab)
+		right := widths[col] - left - layout.TextWidthAt(text, x+1+left, tab)
+		x += widths[col] + 3
 		b.WriteString(strings.Repeat(" ", left+1))
 		b.WriteString(text)
 		b.WriteString(strings.Repeat(" ", right+1))
@@ -308,10 +316,10 @@ func (s *Sheet) canonicalLines() []string {
 	lines := make([]string, 0, len(s.cells)+1)
 	for i, row := range s.cells {
 		if i == 0 {
-			lines = append(lines, s.headerPrefix+s.formatRow(row, widths), s.formatDelimiter(widths))
+			lines = append(lines, s.formatRow(s.headerPrefix, row, widths), s.formatDelimiter(widths))
 			continue
 		}
-		lines = append(lines, s.rowPrefix+s.formatRow(row, widths))
+		lines = append(lines, s.formatRow(s.rowPrefix, row, widths))
 	}
 	return lines
 }

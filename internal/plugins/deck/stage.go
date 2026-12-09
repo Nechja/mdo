@@ -72,17 +72,18 @@ func (v *presenter) pageFor(st *docState, width, height int) *slide.Page {
 	if sp == nil || !sp.HasBody && sp.Style.Empty() || v.index < 0 || v.index >= st.count() {
 		return v.p.page(st, v.index, width, height, false)
 	}
+	v.p.recheckPictures(false)
 	th := v.p.h.Theme()
-	key := fmt.Sprintf("%d\x00%d\x00%d\x00%p\x00%v\x00%v\x00%d\x00%s", v.index, width, height, th, sp.HasBody, sp.Style, v.p.pictureEpoch, sp.Body)
-	if v.previewPage != nil && v.previewKey == key {
-		return v.previewPage
-	}
 	span := st.slides[v.index]
 	body := slide.Body(st.lines, span)
 	if sp.HasBody {
 		body = strings.Split(sp.Body, "\n")
 	}
 	inherited := st.inherited(v.index)
+	key := fmt.Sprintf("%d\x00%d\x00%d\x00%p\x00%v\x00%d\x00%v\x00%v\x00%s", v.index, width, height, th, sp.Style, v.p.pictureEpoch, st.meta, inherited, strings.Join(body, "\n"))
+	if v.previewPage != nil && v.previewKey == key {
+		return v.previewPage
+	}
 	s := slide.ParseOne(body, v.index, span, st.meta, inherited)
 	style := sp.Style.Over(s.Spot.Over(inherited))
 	page := slide.Render(s, slide.Options{Width: width, Height: height, Theme: th, Icons: v.p.h.Icons(), Meta: st.meta, Style: style, Picture: v.p.pictureResolver(st.dir), Diagram: v.p.drawDiagram})

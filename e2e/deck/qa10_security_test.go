@@ -23,7 +23,7 @@ func TestQA10HTMLExportEmbedsOnlyPicturesInsideTheVault(t *testing.T) {
 	}
 	tm.WaitFor("## Pictures")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("3 pictures left")
+	tm.WaitFor("2 pictures left")
 	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "deck.html"))
 	encodedSecret := base64.StdEncoding.EncodeToString([]byte(secret))
 	encodedPicture := base64.StdEncoding.EncodeToString([]byte(qa9Picture(t)))

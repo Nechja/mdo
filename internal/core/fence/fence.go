@@ -302,14 +302,36 @@ func scan(lines []string, each func(f Fence, start, end int, closed bool)) {
 	}
 }
 
+func (f Fence) block(start, end int, closed bool) Block {
+	return Block{
+		Start: start, End: end, Quote: f.Quote, Indent: f.Indent, Prefix: f.Prefix,
+		Fence: strings.Repeat(string(f.Marker), f.Length), Closed: closed,
+	}
+}
+
+func (f Fence) Block(lines []string, start int) Block {
+	if start < len(lines) {
+		if pos, ok := StripQuotes(lines[start], f.Quote); ok {
+			at, _ := Indentation(lines[start], pos)
+			f.Prefix = lines[start][:at]
+		}
+	}
+	for j := start + 1; j < len(lines); j++ {
+		switch class, _ := f.Classify(lines[j]); class {
+		case Close:
+			return f.block(start, j, true)
+		case Broken:
+			return f.block(start, j-1, false)
+		}
+	}
+	return f.block(start, len(lines)-1, false)
+}
+
 func FindBlocks(lines []string, language string) []Block {
 	var blocks []Block
 	scan(lines, func(f Fence, start, end int, closed bool) {
 		if f.Language == language {
-			blocks = append(blocks, Block{
-				Start: start, End: end, Quote: f.Quote, Indent: f.Indent, Prefix: f.Prefix,
-				Fence: strings.Repeat(string(f.Marker), f.Length), Closed: closed,
-			})
+			blocks = append(blocks, f.block(start, end, closed))
 		}
 	})
 	return blocks

@@ -46,13 +46,16 @@ type Plugin struct {
 	said    saidStatus
 	title   titlePlaceholder
 
-	stage         *presenter
-	payloads      map[uint32][]byte
-	payloadBytes  int
-	pictureStates map[string]*pictureState
-	pictureEpoch  uint64
-	exported      map[string]bool
-	diagrams      map[string]*drawnDiagram
+	stage           *presenter
+	payloads        map[uint32][]byte
+	payloadBytes    int
+	pictureStates   map[string]*pictureState
+	pictureEpoch    uint64
+	picturesChecked time.Time
+	pinnedBytes     int
+	exported        map[string]bool
+	diagrams        map[string]*drawnDiagram
+	drawing         int
 }
 
 type titlePlaceholder struct {
@@ -326,6 +329,7 @@ func (p *Plugin) page(st *docState, index, width, height int, thumbnail bool) *s
 	if s == nil {
 		return nil
 	}
+	p.recheckPictures(false)
 	th := p.h.Theme()
 	style := p.styleOf(st, index)
 	key := pageKey{slide: s, width: width, height: height, theme: th, icons: p.h.Icons().Kind(), thumbnail: thumbnail, dir: st.dir, style: style, pictures: p.pictureEpoch}

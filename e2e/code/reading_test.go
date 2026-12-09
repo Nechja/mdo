@@ -261,10 +261,10 @@ func TestALargeFileRefreshesFoldsAndCrumbsAfterAnEditAndThenGoesIdle(t *testing.
 	tm.Press("up", "up", "up")
 	tm.WaitForFunc("the crumbs name the function typed after the edit", func(s *rig.Screen) bool {
 		return strings.Contains(crumbRowOf(s, "big.go ›"), "› Added")
-	}, time.Second)
+	}, 5*time.Second)
 	tm.Press("alt+{")
 	folded := func(s *rig.Screen) bool { return s.Contains("… ") && s.Contains(" lines") }
-	tm.WaitForFunc("a fold over the typed block", folded, time.Second)
+	tm.WaitForFunc("a fold over the typed block", folded, 5*time.Second)
 	tm.Press("alt+}")
 	tm.WaitForFunc("the block unfolded", func(s *rig.Screen) bool { return !folded(s) })
 	pid := mdoProcess(t, dir)

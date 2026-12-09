@@ -77,3 +77,20 @@ func TestASmallDiagramIsDrawnAtOnce(t *testing.T) {
 		t.Fatalf("a small diagram should draw on the spot:\n%s", page.Text(0))
 	}
 }
+
+func TestOnlyAFewBigDiagramsAreDrawnAtOnce(t *testing.T) {
+	h := &laterHost{thumbHost: thumbHost{th: theme.NewRegistry().GetOrDefault("rainbow-dark"), ic: icons.New(icons.KindUnicode)}}
+	p := New()
+	p.h = h
+	for n := 30; n < 40; n++ {
+		p.page(stateOf("## Flow\n\n"+bigFlowchart(n)), 0, 200, 260, false)
+	}
+	if len(h.jobs) > drawingLimit {
+		t.Fatalf("%d diagrams drawing at once, want at most %d", len(h.jobs), drawingLimit)
+	}
+	h.finish()
+	p.page(stateOf("## Flow\n\n"+bigFlowchart(39)), 0, 200, 260, false)
+	if len(h.jobs) != 1 {
+		t.Fatalf("once the drawings finished the latest diagram should start, %d jobs", len(h.jobs))
+	}
+}

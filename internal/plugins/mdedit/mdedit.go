@@ -168,6 +168,7 @@ type bufferLines struct{ b *buffer.Buffer }
 
 func (s bufferLines) Len() int          { return s.b.LineCount() }
 func (s bufferLines) Line(i int) string { return s.b.Line(i) }
+func (s bufferLines) TabWidth() int     { return s.b.Options().TabWidth }
 
 func structural(d plugin.Document, line int) bool {
 	switch d.Markdown().Info(line).Block {

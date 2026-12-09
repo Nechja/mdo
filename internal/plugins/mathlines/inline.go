@@ -129,8 +129,9 @@ func (p *Plugin) recompute(d plugin.Document) {
 	version := d.Buffer().Version()
 	id := d.ID()
 	decimals := p.maxDecimals
+	tab := sheet.WithTabWidth(d.Buffer().Options().TabWidth)
 	plugin.Async(p.h, func() (*docState, error) {
-		return newDocState(parseTables(lines, decimals), version), nil
+		return newDocState(parseTables(lines, decimals, tab), version), nil
 	}, func(st *docState, _ error) {
 		if d.Buffer().Version() == version {
 			p.states[id] = st

@@ -143,6 +143,15 @@ func openFence(st State) fence.Fence {
 	}
 }
 
+func (s State) Fence() (fence.Fence, bool) {
+	if s.mode != ModeFence {
+		return fence.Fence{}, false
+	}
+	f := openFence(s)
+	f.Language = s.lang
+	return f, true
+}
+
 func fenceSplit(line string, st State) (off int, class fence.Line) {
 	class, off = openFence(st).Classify(line)
 	return off, class

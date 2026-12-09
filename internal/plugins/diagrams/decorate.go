@@ -93,7 +93,7 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	start, end := md.FenceExtent(line, d.Buffer().LineCount(), maxDecoratedLines)
 	block := &decoratedBlock{start: start, end: end}
 	if end-start >= maxDecoratedLines {
-		if opener := diagram.FindBlocks([]string{d.Buffer().Line(start)}); len(opener) == 1 && opener[0].Start == 0 {
+		if f, ok := md.EndState(start).Fence(); ok && f.Language == diagram.Language && !md.StartState(start).InFence() {
 			block.lines = []plugin.LineDecorations{{EndOfLine: []plugin.Annotation{{Text: p.tooLong(), Role: theme.TextMuted}}}}
 		}
 		return block
@@ -106,11 +106,11 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	if old, ok := previous[reuseKey{start, block.hash}]; ok && old.end == end {
 		return old
 	}
-	blocks := diagram.FindBlocks(lines)
-	if len(blocks) == 0 || blocks[0].Start != 0 {
+	f, ok := md.EndState(start).Fence()
+	if !ok || f.Language != diagram.Language || md.StartState(start).InFence() {
 		return block
 	}
-	block.lines = p.blockDecorations(d, start, lines, blocks[0])
+	block.lines = p.blockDecorations(d, start, lines, f.Block(lines, 0))
 	return block
 }
 

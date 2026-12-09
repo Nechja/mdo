@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"mdoffice/internal/core/fence"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/pixels"
 	"mdoffice/internal/core/sheet"
@@ -163,7 +164,8 @@ func (p *slideParser) fence(i int) int {
 	if open := strings.Index(lang, "{"); open >= 0 {
 		lang = lang[:open]
 	}
-	indent := leadingWidth(p.lines[i])
+	start, depth := fence.Quotes(p.lines[i])
+	indent := leadingWidth(p.lines[i][start:])
 	j := i + 1
 	for j < len(p.lines) && p.infos[j].Block == markdown.BlockCode {
 		j++
@@ -174,13 +176,13 @@ func (p *slideParser) fence(i int) int {
 	}
 	body := p.lines[i+1 : j]
 	if strings.EqualFold(lang, pixels.BlockLanguage) {
-		source := dedent(body, indent)
+		source := dedent(body, indent, depth)
 		if art, err := pixels.ParseLines(source); drawable(art, err) {
 			p.add(Block{Kind: BlockPixels, Art: art, ArtLines: source})
 			return end
 		}
 	}
-	b := Block{Kind: BlockCode, Lang: lang, Code: p.codeRuns(i+1, j, indent), Marks: LineMarks(info)}
+	b := Block{Kind: BlockCode, Lang: lang, Code: p.codeRuns(i+1, j, indent, depth), Marks: LineMarks(info)}
 	p.add(b)
 	if len(b.Marks) > 1 {
 		p.step += len(b.Marks) - 1
@@ -245,7 +247,8 @@ func (p *slideParser) indentedCode(i int) int {
 	for j < len(p.lines) && p.infos[j].Block == markdown.BlockCode {
 		j++
 	}
-	p.add(Block{Kind: BlockCode, Code: p.codeRuns(i, j, 4)})
+	_, depth := fence.Quotes(p.lines[i])
+	p.add(Block{Kind: BlockCode, Code: p.codeRuns(i, j, 4, depth)})
 	return j
 }
 
@@ -264,27 +267,34 @@ func leadingWidth(line string) int {
 	return w
 }
 
-func dedent(lines []string, indent int) []string {
+func dedent(lines []string, indent, depth int) []string {
 	out := make([]string, len(lines))
 	for i, line := range lines {
-		out[i] = line[dedentOffset(line, indent):]
+		out[i] = line[dedentOffset(line, indent, depth):]
 	}
 	return out
 }
 
-func dedentOffset(line string, indent int) int {
+func dedentOffset(line string, indent, depth int) int {
 	off := 0
-	for off < len(line) && off < indent && line[off] == ' ' {
+	if depth > 0 {
+		if pos, ok := fence.StripQuotes(line, depth); ok {
+			off = pos
+		} else {
+			off, _ = fence.Quotes(line)
+		}
+	}
+	for n := 0; off < len(line) && n < indent && line[off] == ' '; n++ {
 		off++
 	}
 	return off
 }
 
-func (p *slideParser) codeRuns(first, end, indent int) [][]Run {
+func (p *slideParser) codeRuns(first, end, indent, depth int) [][]Run {
 	out := make([][]Run, 0, end-first)
 	for i := first; i < end; i++ {
 		line := p.lines[i]
-		off := dedentOffset(line, indent)
+		off := dedentOffset(line, indent, depth)
 		var runs []Run
 		pos := off
 		emit := func(to int, kind markdown.Kind) {

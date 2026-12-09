@@ -116,6 +116,7 @@ func (p *Plugin) openPresenter(d plugin.Document, line int) plugin.DocumentView 
 		v.overview.reveal = true
 	}
 	p.stage = v
+	p.recheckPictures(true)
 	v.applyDeckTheme(st)
 	return v
 }
@@ -211,6 +212,7 @@ func (v *presenter) Close() {
 	if v.p.stage == v {
 		v.p.stage = nil
 	}
+	v.p.releasePictures()
 	if v.themed {
 		v.p.h.PreviewTheme(nil)
 	}

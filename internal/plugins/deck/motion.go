@@ -75,6 +75,7 @@ func (m motion) neonColor(i int) draw.Color {
 func (m motion) frame(w, h int, t float64, from, to cellSource, set func(x, y int, c draw.Cell)) {
 	t = min(max(t, 0), 1)
 	e := m.spec.Ease(t)
+	set = keepWide(set)
 	switch m.spec.Name {
 	case "fade":
 		m.crossfade(w, h, e, from, to, set)
@@ -94,6 +95,49 @@ func (m motion) frame(w, h int, t float64, from, to cellSource, set func(x, y in
 		m.glitch(w, h, t, from, to, set)
 	default:
 		m.wipe(w, h, e, from, to, set)
+	}
+}
+
+func keepWide(set func(x, y int, c draw.Cell)) func(x, y int, c draw.Cell) {
+	lastX, lastY, wide := -1, -1, false
+	var bg draw.Color
+	return func(x, y int, c draw.Cell) {
+		follows := y == lastY && x == lastX+1 && wide
+		lastX, lastY, wide = x, y, c.Width == 2
+		switch {
+		case follows:
+			wide = false
+			return
+		case c.Width == 0:
+			c = blankCell(bg)
+		}
+		bg = c.Style.BG
+		set(x, y, c)
+	}
+}
+
+func words(w, h int, src cellSource) func(x, y int) int {
+	mid := make([]int, w*h)
+	for y := 0; y < h; y++ {
+		x := 0
+		for x < w {
+			end := x + 1
+			if glyphCell(src(x, y)) {
+				for end < w && (glyphCell(src(end, y)) || src(end, y).Width == 0 || end+1 < w && src(end, y).Text == " " && glyphCell(src(end+1, y))) {
+					end++
+				}
+			}
+			for i := x; i < end; i++ {
+				mid[y*w+i] = (x + end - 1) / 2
+			}
+			x = end
+		}
+	}
+	return func(x, y int) int {
+		if x < 0 || y < 0 || x >= w || y >= h {
+			return x
+		}
+		return mid[y*w+x]
 	}
 }
 
@@ -179,8 +223,9 @@ func (m motion) slideFrame(w, h int, e float64, from, to cellSource, set func(in
 func (m motion) dissolve(w, h int, e float64, from, to cellSource, set func(int, int, draw.Cell)) {
 	const soft = 0.12
 	reach := e * (1 + soft)
+	word := words(w, h, to)
 	each(w, h, func(x, y int) {
-		r := m.hash(x, y, 1)
+		r := m.hash(word(x, y), y, 1)
 		switch {
 		case r < reach-soft:
 			set(x, y, to(x, y))
@@ -195,8 +240,9 @@ func (m motion) dissolve(w, h int, e float64, from, to cellSource, set func(int,
 func (m motion) zoom(w, h int, e float64, from, to cellSource, set func(int, int, draw.Cell)) {
 	cx, cy := float64(w-1)/2, float64(h-1)/2
 	radius := e * 1.15
+	word := words(w, h, to)
 	each(w, h, func(x, y int) {
-		dx, dy := (float64(x)-cx)/max(cx, 1), (float64(y)-cy)/max(cy, 1)
+		dx, dy := (float64(word(x, y))-cx)/max(cx, 1), (float64(y)-cy)/max(cy, 1)
 		d := math.Hypot(dx, dy) / math.Sqrt2
 		if d >= radius {
 			set(x, y, fadeCell(from(x, y), min(1, e*0.8)))

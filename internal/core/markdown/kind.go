@@ -162,6 +162,8 @@ func (s State) Mode() Mode { return s.mode }
 
 func (s State) Lang() string { return s.lang }
 
+func (s State) InFence() bool { return s.mode == ModeFence }
+
 type Block uint8
 
 const (

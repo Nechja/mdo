@@ -373,3 +373,28 @@ func TextWidth(s string) int {
 	})
 	return w
 }
+
+func TextWidthAt(s string, x, tab int) int {
+	end := x
+	buffer.EachCluster(s, func(start, _, width int) bool {
+		if s[start] == '\t' {
+			width = buffer.TabWidthAt(end, max(tab, 1))
+		}
+		end += width
+		return true
+	})
+	return end - x
+}
+
+func Fit(s string, x, width, want, tab int) (left int) {
+	want = max(0, min(want, width-TextWidthAt(s, x, tab)))
+	if !strings.Contains(s, "\t") {
+		return want
+	}
+	for l := want; l > 0; l-- {
+		if l+TextWidthAt(s, x+l, tab) <= width {
+			return l
+		}
+	}
+	return 0
+}

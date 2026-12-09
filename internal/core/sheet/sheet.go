@@ -29,6 +29,17 @@ func WithMaxDecimals(places int) Option {
 	return func(s *Sheet) { s.maxDecimals = places }
 }
 
+func WithTabWidth(width int) Option {
+	return func(s *Sheet) { s.tab = width }
+}
+
+func (s *Sheet) tabWidth() int {
+	if s.tab > 0 {
+		return s.tab
+	}
+	return 4
+}
+
 func WithName(name string) Option {
 	return func(s *Sheet) { s.name = name }
 }
@@ -56,6 +67,7 @@ type Sheet struct {
 	clock        func() time.Time
 	maxDecimals  int
 	decimalComma bool
+	tab          int
 	external     func(name string) (*Sheet, ErrorCode)
 
 	formulas   []*compiled

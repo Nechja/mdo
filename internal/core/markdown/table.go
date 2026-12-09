@@ -21,6 +21,7 @@ type Table struct {
 	Prefix string
 	Align  []Align
 	Rows   [][]string
+	Tab    int
 
 	raw []string
 }
@@ -125,20 +126,30 @@ func TableAt(src Source, line int) (*Table, bool) {
 		}
 		t.Rows[i] = r
 	}
+	if tabs, ok := src.(interface{ TabWidth() int }); ok {
+		t.Tab = tabs.TabWidth()
+	}
 	return t, true
 }
 
 func (t *Table) Columns() int { return len(t.Align) }
 
+func (t *Table) tab() int {
+	if t.Tab > 0 {
+		return t.Tab
+	}
+	return 4
+}
+
 func (t *Table) widths() []int {
 	w := make([]int, len(t.Align))
+	x := layout.TextWidthAt(t.Prefix, 0, t.tab()) + 1
 	for c := range w {
 		w[c] = 3
-	}
-	for _, r := range t.Rows {
-		for c, cell := range r {
-			w[c] = max(w[c], layout.TextWidth(cell))
+		for _, r := range t.Rows {
+			w[c] = max(w[c], layout.TextWidthAt(r[c], x+1, t.tab()))
 		}
+		x += w[c] + 3
 	}
 	return w
 }
@@ -147,16 +158,19 @@ func (t *Table) formatRow(cells []string, w []int, want int) (text string, start
 	var sb strings.Builder
 	sb.WriteString(t.Prefix)
 	sb.WriteByte('|')
+	x := layout.TextWidthAt(t.Prefix, 0, t.tab()) + 1
 	for c, cell := range cells {
-		pad := w[c] - layout.TextWidth(cell)
-		left, right := 0, pad
+		pad := w[c] - layout.TextWidthAt(cell, x+1, t.tab())
+		lead := 0
 		switch t.Align[c] {
 		case AlignRight:
-			left, right = pad, 0
+			lead = pad
 		case AlignCenter:
-			left = pad / 2
-			right = pad - left
+			lead = pad / 2
 		}
+		left := layout.Fit(cell, x+1, w[c], lead, t.tab())
+		right := w[c] - left - layout.TextWidthAt(cell, x+1+left, t.tab())
+		x += w[c] + 3
 		sb.WriteString(strings.Repeat(" ", left+1))
 		if c == want {
 			start = sb.Len()

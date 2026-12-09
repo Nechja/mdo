@@ -1,6 +1,9 @@
 package slide
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLinkDestinationsLoseAngleBracketsAndEscapes(t *testing.T) {
 	cases := map[string]string{
@@ -29,5 +32,13 @@ func TestLinkDestinationsLoseAngleBracketsAndEscapes(t *testing.T) {
 	}
 	if len(urls) != 2 || urls[0] != "my pic.png" || urls[1] != "other file.md" {
 		t.Fatalf("urls %q", urls)
+	}
+}
+
+func TestAFenceInsideAQuoteDropsTheQuoteMarkers(t *testing.T) {
+	_, page := render(t, "# Q\n\n> ```\n> let x = 1\n>     indented\n> ```\n", 0, 60, 16)
+	text := page.Text(0)
+	if strings.Contains(text, "> let") || !strings.Contains(text, "let x = 1") || !strings.Contains(text, "    indented") {
+		t.Fatalf("quoted fence:\n%s", text)
 	}
 }

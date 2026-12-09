@@ -431,11 +431,11 @@ func (p *Page) Cell(x, y, step, scroll int) (draw.Cell, bool) {
 		return draw.Cell{}, false
 	}
 	cell, row, ok := p.content(x, y, step, scroll)
-	if p.layer == nil {
-		return cell, ok
-	}
 	if !ok && row != nil && x > 0 && x-1 < len(row.Cells) && row.Cells[x-1].Width == 2 && p.visible(*row, x-1, step) {
 		return draw.Cell{}, true
+	}
+	if p.layer == nil {
+		return cell, ok
 	}
 	return p.layer.compose(x, y, cell, row, ok), true
 }

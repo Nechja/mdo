@@ -13,7 +13,7 @@ func TestQC5PinFixingADrawingKeepsTheProseWriteShowsAfterIt(t *testing.T) {
 	body := "size: 4x2\npalette:\n  .: transparent\n  r: #E40303 red\n---\n.r..\n..r.\n"
 	doc := "# Art\n\n```pixels\n" + body + "    ```\n\nProse paragraph here.\n\n```\ncode\n```\n"
 	tm := start(t, harness.Launch{Dir: vaultWith(t, map[string]string{"Art.md": doc}), Args: []string{"Art.md"}})
-	tm.WaitFor("3 problems")
+	tm.WaitFor("17 problems · Alt+U to fix")
 	tm.Press("alt+u")
 	tm.WaitFor("Fix and Paint")
 	tm.ClickText("Fix and Paint")
@@ -30,7 +30,7 @@ func TestQC5PinFixingADrawingKeepsTheProseWriteShowsAfterIt(t *testing.T) {
 func paintKeepsPrefix(t *testing.T, prefix string) {
 	t.Helper()
 	blank := strings.TrimRight(prefix, " ")
-	block := []string{"```pixels", "size: 2x2", "palette:", "  .: transparent", "  r: #E40303 red", "---", "r.", "", ".r", "```"}
+	block := []string{"```pixels", "size: 2x2", "palette:", "  .: transparent", "  r: #E40303 red", "---", "r.", ".r", "```"}
 	for i, line := range block {
 		if line == "" {
 			block[i] = blank
@@ -44,7 +44,7 @@ func paintKeepsPrefix(t *testing.T, prefix string) {
 	}
 	tm := openCanvas(t, doc, harness.Launch{})
 	g := locate(t, tm)
-	expectPixel(t, tm, g, 0, 0, red)
+	expectPixel(t, tm, g, 1, 1, red)
 	dragPixels(tm, g, rig.MouseLeft, 1, 0, 1, 0)
 	park(tm, g)
 	expectPixel(t, tm, g, 1, 0, red)

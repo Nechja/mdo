@@ -75,16 +75,18 @@ func anchorOf(pad padding, align Alignment) anchoring {
 	return anchorLeft
 }
 
-func placed(text string, width int, anchor anchoring, minLeft, minRight int) string {
-	free := max(0, width-layout.TextWidth(text)-minLeft-minRight)
-	left, right := minLeft, minRight+free
+func placed(text string, x, width int, anchor anchoring, minLeft, minRight, tab int) string {
+	inner := width - minLeft - minRight
+	free := max(0, inner-layout.TextWidthAt(text, x+minLeft, tab))
+	lead := 0
 	switch anchor {
 	case anchorRight:
-		left, right = minLeft+free, minRight
+		lead = free
 	case anchorCenter:
-		left = minLeft + free/2
-		right = minRight + free - free/2
+		lead = free / 2
 	}
+	left := minLeft + layout.Fit(text, x+minLeft, inner, lead, tab)
+	right := max(minRight, width-left-layout.TextWidthAt(text, x+left, tab))
 	return strings.Repeat(" ", left) + text + strings.Repeat(" ", right)
 }
 
@@ -144,8 +146,11 @@ func (s *Sheet) lineOfRow(row int) int {
 
 func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 	src := s.source
+	tab := s.tabWidth()
 	texts := make([]string, len(src.lines))
-	uniform, width := true, -1
+	starts := make([]int, len(src.lines))
+	widths := make([]int, len(src.lines))
+	uniform, width, start, tabbed, shifted := true, -1, -1, false, false
 	for line, text := range src.lines {
 		if col >= len(slots[line]) {
 			texts[line] = ""
@@ -154,15 +159,22 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 		}
 		at := slots[line][col]
 		texts[line] = text[at.start:at.end]
-		if strings.Contains(texts[line], "\t") || !at.closed {
+		starts[line] = layout.TextWidthAt(text[:at.start], 0, tab)
+		widths[line] = layout.TextWidthAt(texts[line], starts[line], tab)
+		tabbed = tabbed || strings.Contains(texts[line], "\t")
+		switch {
+		case !at.closed:
 			uniform = false
-			continue
-		}
-		if w := layout.TextWidth(texts[line]); width < 0 {
-			width = w
-		} else if w != width {
+		case width < 0:
+			width, start = widths[line], starts[line]
+		case widths[line] != width:
 			uniform = false
+		case starts[line] != start:
+			shifted = true
 		}
+	}
+	if tabbed && shifted {
+		uniform = false
 	}
 	replaced := map[int]string{}
 	needed := width
@@ -181,7 +193,7 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 		}
 		changes = append(changes, change{line, s.cells[row][col]})
 		minLeft, minRight := minimums(texts[line], slots[line][col].closed)
-		needed = max(needed, layout.TextWidth(s.cells[row][col])+minLeft+minRight)
+		needed = max(needed, layout.TextWidthAt(s.cells[row][col], starts[line]+minLeft, tab)+minLeft+minRight)
 	}
 	realigned := s.aligns[col] != src.aligns[col]
 	if realigned {
@@ -199,39 +211,39 @@ func (s *Sheet) patchColumn(col int, slots [][]slot) (map[int]string, bool) {
 				continue
 			}
 			minLeft, minRight := minimums(old, true)
-			replaced[line] = placed(strings.TrimSpace(old), needed, anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight)
+			replaced[line] = placed(strings.TrimSpace(old), starts[line], needed, anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight, tab)
 		}
 	} else if realigned {
-		replaced[1] = placedDelimiter(texts[1], s.aligns[col], layout.TextWidth(texts[1]))
+		replaced[1] = placedDelimiter(texts[1], s.aligns[col], widths[1])
 	}
 	for _, c := range changes {
 		old := texts[c.line]
 		at := slots[c.line][col]
 		minLeft, minRight := minimums(old, at.closed)
 		switch {
-		case strings.Contains(old, "\t") || !at.closed:
+		case !at.closed || (!uniform && strings.Contains(old, "\t")):
 			lead := old[:len(old)-len(strings.TrimLeft(old, " \t"))]
 			replaced[c.line] = lead + c.text
 			if c.text == "" && !at.closed {
 				replaced[c.line] = old[:0] + lead
 			}
 		case uniform:
-			replaced[c.line] = placed(c.text, max(needed, width), anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight)
+			replaced[c.line] = placed(c.text, starts[c.line], max(needed, width), anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight, tab)
 		default:
-			own := layout.TextWidth(c.text) + minLeft + minRight
-			if sharedWidth(texts, layout.TextWidth(old)) {
-				own = max(own, layout.TextWidth(old))
+			own := layout.TextWidthAt(c.text, starts[c.line]+minLeft, tab) + minLeft + minRight
+			if sharedWidth(widths, widths[c.line]) {
+				own = max(own, widths[c.line])
 			}
-			replaced[c.line] = placed(c.text, own, anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight)
+			replaced[c.line] = placed(c.text, starts[c.line], own, anchorOf(paddingOf(old), src.aligns[col]), minLeft, minRight, tab)
 		}
 	}
 	return replaced, true
 }
 
-func sharedWidth(texts []string, width int) bool {
+func sharedWidth(widths []int, width int) bool {
 	same := 0
-	for _, text := range texts {
-		if layout.TextWidth(text) == width {
+	for _, w := range widths {
+		if w == width {
 			same++
 		}
 	}
@@ -268,8 +280,22 @@ func (s *Sheet) patchedLines() ([]string, bool) {
 	if !touched {
 		return lines, true
 	}
+	tab := s.tabWidth()
 	for line := range lines {
 		text := lines[line]
+		for col, at := range slots[line] {
+			if col >= len(patches) || patches[col] == nil {
+				continue
+			}
+			replacement, ok := patches[col][line]
+			if !ok || !strings.Contains(text[at.end:], "\t") {
+				continue
+			}
+			x := layout.TextWidthAt(text[:at.start], 0, tab)
+			if layout.TextWidthAt(replacement, x, tab) != layout.TextWidthAt(text[at.start:at.end], x, tab) {
+				return nil, false
+			}
+		}
 		for col := len(slots[line]) - 1; col >= 0; col-- {
 			if col >= len(patches) || patches[col] == nil {
 				continue

@@ -118,8 +118,8 @@ func looseListRow(sh *sheet.Sheet, line string) bool {
 	return startsWithListMarker(line[prefixLength(sh, 0, line):])
 }
 
-func parseBook(lines []string, decimals int) *sheet.Workbook {
-	return sheet.ParseDocument(lines, sheet.WithClock(time.Now), sheet.WithMaxDecimals(decimals))
+func parseBook(lines []string, decimals int, options ...sheet.Option) *sheet.Workbook {
+	return sheet.ParseDocument(lines, append([]sheet.Option{sheet.WithClock(time.Now), sheet.WithMaxDecimals(decimals)}, options...)...)
 }
 
 func documentLines(d plugin.Document) []string {
@@ -136,8 +136,8 @@ type tableSet struct {
 	addressable []bool
 }
 
-func parseTables(lines []string, decimals int) *tableSet {
-	set := &tableSet{book: parseBook(lines, decimals)}
+func parseTables(lines []string, decimals int, options ...sheet.Option) *tableSet {
+	set := &tableSet{book: parseBook(lines, decimals, options...)}
 	set.addressable = make([]bool, set.book.Tables())
 	for i := range set.addressable {
 		set.addressable[i] = !looseListRow(set.book.Sheet(i), lines[set.book.Span(i).First])

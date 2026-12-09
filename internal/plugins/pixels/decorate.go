@@ -78,11 +78,11 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	for i := range lines {
 		lines[i] = d.Buffer().Line(start + i)
 	}
-	blocks := px.FindBlocks(lines)
-	if len(blocks) == 0 || blocks[0].Start != 0 {
+	f, ok := md.EndState(start).Fence()
+	if !ok || f.Language != px.BlockLanguage || md.StartState(start).InFence() {
 		return block
 	}
-	block.lines = p.blockDecorations(d, start, lines, blocks[0])
+	block.lines = p.blockDecorations(d, start, lines, f.Block(lines, 0))
 	return block
 }
 

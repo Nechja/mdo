@@ -97,7 +97,7 @@ func (p *Plugin) optionsChanged() {
 }
 
 func (p *Plugin) tables(d plugin.Document) *tableSet {
-	return parseTables(documentLines(d), p.maxDecimals)
+	return parseTables(documentLines(d), p.maxDecimals, sheet.WithTabWidth(d.Buffer().Options().TabWidth))
 }
 
 func (p *Plugin) activeGrid() *gridView {

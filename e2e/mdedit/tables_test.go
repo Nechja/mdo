@@ -278,3 +278,19 @@ func TestTableFormatLinesUpCellsWithSoftHyphens(t *testing.T) {
 	})
 	e.discard()
 }
+
+func TestQC5PinTableFormatLinesUpCellsWithTabs(t *testing.T) {
+	t.Parallel()
+	e := open(t, "|a|b|\n|-|-|\n|ab\tc|z|\n|plain|w|\n", harness.Launch{})
+	e.Click(e.x+1, e.y+2)
+	e.at(3, 2)
+	e.contextMenu(1, 2, "Table", "Format Table")
+	s := e.WaitForFunc("the table to be formatted", func(s *rig.Screen) bool { return strings.HasPrefix(e.rowsOf(s, 2)[1], "| -") })
+	rows := e.rowsOf(s, 4)
+	for _, row := range rows {
+		if !slices.Equal(pipeColumns(row), pipeColumns(rows[0])) {
+			t.Fatalf("misaligned:\n%s", strings.Join(rows, "\n"))
+		}
+	}
+	e.discard()
+}
