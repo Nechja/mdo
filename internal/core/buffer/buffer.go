@@ -54,6 +54,7 @@ type Buffer struct {
 	sticky int
 
 	undo, redo []*step
+	undoBytes  int
 	tx         *step
 	nextID     uint64
 	savedID    uint64
@@ -104,7 +105,7 @@ func (b *Buffer) Load(data []byte) {
 	b.opts = b.indent.apply(b.opts)
 	b.sel = Selection{}
 	b.sticky = -1
-	b.undo, b.redo = nil, nil
+	b.undo, b.redo, b.undoBytes = nil, nil, 0
 	b.savedID = 0
 	b.eolDirty = false
 	b.broken = true
@@ -489,4 +490,20 @@ func (b *Buffer) lineSpan() (first, last int) {
 		last--
 	}
 	return first, last
+}
+
+type Snapshot struct {
+	lines []string
+	eol   LineEnding
+	ends  []LineEnding
+	bom   bool
+}
+
+func (b *Buffer) Snapshot() Snapshot {
+	return Snapshot{lines: slices.Clone(b.lines), eol: b.eol, ends: slices.Clone(b.ends), bom: b.bom}
+}
+
+func (s Snapshot) Bytes() []byte {
+	b := Buffer{lines: s.lines, eol: s.eol, ends: s.ends, bom: s.bom}
+	return b.Bytes()
 }

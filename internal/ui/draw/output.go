@@ -3,7 +3,6 @@ package draw
 import (
 	"image/color"
 	"math"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -323,18 +322,18 @@ func writeIndexed(b *strings.Builder, base int, c Color) {
 	switch {
 	case base == 58:
 		b.WriteString(";58:5:")
-		b.WriteString(strconv.Itoa(i))
+		writeUint(b, i)
 	case i < 8 && base != 0:
 		b.WriteByte(';')
-		b.WriteString(strconv.Itoa(base + i))
+		writeUint(b, base+i)
 	case i < 16:
 		b.WriteByte(';')
-		b.WriteString(strconv.Itoa(base + 60 + i - 8))
+		writeUint(b, base+60+i-8)
 	default:
 		b.WriteByte(';')
-		b.WriteString(strconv.Itoa(base + 8))
+		writeUint(b, base+8)
 		b.WriteString(";5;")
-		b.WriteString(strconv.Itoa(i))
+		writeUint(b, i)
 	}
 }
 

@@ -49,6 +49,21 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.queue(cmd)
 		return m, m.flush()
 	}
+	quiet, overlays := false, len(m.overlays)
+	switch msg.(type) {
+	case pollMsg:
+		quiet = true
+	case timerMsg:
+		m.rearmed = false
+	}
+	defer func() {
+		if _, ok := msg.(timerMsg); ok {
+			quiet = m.rearmed
+		}
+		if !quiet || len(m.overlays) != overlays {
+			m.dirty = true
+		}
+	}()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.graphicsResized()
@@ -106,6 +121,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		m.registry.NotifyVault()
 		m.hintOutsideLinks()
+		m.workspace.WarmFiles()
 	case postMsg:
 		for _, fn := range msg.fns {
 			fn()

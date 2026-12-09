@@ -308,6 +308,7 @@ func TestDockHeaderNeverDropsATabSilently(t *testing.T) {
 		t.Fatalf("header = %q", got)
 	}
 	h.m.docks[plugin.DockLeft].size = 20
+	h.m.dirty = true
 	p.host.FocusPanel("listener.outline")
 	h.m.View()
 	if got := header(); !strings.HasPrefix(got, "  ◆  ◆ outline ") {
@@ -318,6 +319,7 @@ func TestDockHeaderNeverDropsATabSilently(t *testing.T) {
 		t.Fatal("clicking an abbreviated tab switches to it")
 	}
 	h.m.docks[plugin.DockLeft].size = 12
+	h.m.dirty = true
 	h.m.View()
 	got := header()
 	mark := runeIndex(got, "»")

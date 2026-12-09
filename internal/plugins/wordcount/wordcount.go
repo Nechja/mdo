@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	ID            = "wordcount"
-	smallDocument = 2000
+	ID                 = "wordcount"
+	smallDocument      = 2000
+	smallDocumentBytes = 64 << 10
 )
 
 type Plugin struct {
@@ -86,7 +87,7 @@ func (p *Plugin) count() {
 		p.docID = d.ID()
 		p.stats, p.counted = p.known[d.ID()]
 	}
-	if b.LineCount() <= smallDocument {
+	if small(b) {
 		p.countNow(d)
 		return
 	}
@@ -145,4 +146,20 @@ func (p *Plugin) show() {
 		Message: fmt.Sprintf("Words: %d\nCharacters: %d\nCharacters without spaces: %d\nLines: %d\nReading time: %s",
 			s.Words, s.Chars, s.CharsNoSpaces, d.Buffer().LineCount(), readingTime(s.ReadingTime)),
 	})
+}
+
+func small(b interface {
+	LineCount() int
+	Line(i int) string
+}) bool {
+	if b.LineCount() > smallDocument {
+		return false
+	}
+	size := 0
+	for i := range b.LineCount() {
+		if size += len(b.Line(i)); size > smallDocumentBytes {
+			return false
+		}
+	}
+	return true
 }

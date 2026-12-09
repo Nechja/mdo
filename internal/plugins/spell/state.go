@@ -3,6 +3,7 @@ package spell
 import (
 	"slices"
 	"strings"
+	"sync"
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/markdown"
@@ -32,6 +33,42 @@ type docState struct {
 	pending map[int]bool
 	sweepID int
 	ignored []ignoredOnce
+	lex     sweepCache
+}
+
+type snapshot struct{ lines []string }
+
+func (s *snapshot) Len() int          { return len(s.lines) }
+func (s *snapshot) Line(i int) string { return s.lines[i] }
+
+type sweepCache struct {
+	mu    sync.Mutex
+	src   snapshot
+	cache *markdown.Cache
+}
+
+func (c *sweepCache) update(lines []string, lang string) *markdown.Cache {
+	if c.cache == nil || c.cache.Language() != lang {
+		c.src.lines = lines
+		c.cache = markdown.NewCache(&c.src)
+		c.cache.SetLanguage(lang)
+		return c.cache
+	}
+	old := c.src.lines
+	c.src.lines = lines
+	head := 0
+	for head < len(old) && head < len(lines) && old[head] == lines[head] {
+		head++
+	}
+	if head == len(old) && head == len(lines) {
+		return c.cache
+	}
+	tail := 0
+	for tail < len(old)-head && tail < len(lines)-head && old[len(old)-1-tail] == lines[len(lines)-1-tail] {
+		tail++
+	}
+	c.cache.Invalidate(head, len(old)-1-tail, len(lines)-1-tail)
+	return c.cache
 }
 
 func (st *docState) ignores(line int, m corespell.Misspelling) bool {
@@ -347,24 +384,29 @@ func (p *Plugin) sweep(d plugin.Document) {
 	known := slices.Clone(st.entries)
 	lang := d.Markdown().Language()
 	p.h.Go(func() any {
-		cache := markdown.NewCache(markdown.Lines(lines))
-		cache.SetLanguage(lang)
-		cache.Prepare(len(lines) - 1)
-		out := sweepResult{
-			issues: make([][]corespell.Misspelling, len(lines)), states: make([]markdown.State, len(lines)), kept: make([]bool, len(lines)),
-		}
-		for i, text := range lines {
-			out.states[i] = cache.StartState(i)
-			if i < len(known) && known[i].checked && known[i].rev == rev && known[i].text == text && known[i].state == out.states[i] {
-				out.kept[i] = true
-				continue
-			}
-			out.issues[i] = checker.CheckLine(text, documentSkipRanges(lang, text, cache.Line(i)))
-		}
-		return out
+		return st.sweepLines(lines, lang, known, rev, checker)
 	}, func(result any) {
 		p.applySweep(docID, id, rev, lines, result.(sweepResult))
 	})
+}
+
+func (st *docState) sweepLines(lines []string, lang string, known []lineEntry, rev uint64, checker *corespell.Checker) sweepResult {
+	st.lex.mu.Lock()
+	defer st.lex.mu.Unlock()
+	cache := st.lex.update(lines, lang)
+	cache.Prepare(len(lines) - 1)
+	out := sweepResult{
+		issues: make([][]corespell.Misspelling, len(lines)), states: make([]markdown.State, len(lines)), kept: make([]bool, len(lines)),
+	}
+	for i, text := range lines {
+		out.states[i] = cache.StartState(i)
+		if i < len(known) && known[i].checked && known[i].rev == rev && known[i].text == text && known[i].state == out.states[i] {
+			out.kept[i] = true
+			continue
+		}
+		out.issues[i] = checker.CheckLine(text, documentSkipRanges(lang, text, cache.Line(i)))
+	}
+	return out
 }
 
 func (p *Plugin) applySweep(docID, id int, rev uint64, lines []string, result sweepResult) {

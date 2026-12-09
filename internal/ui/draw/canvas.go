@@ -43,12 +43,38 @@ type Frame struct {
 func (f *Frame) SetOutput(o *Output) { f.output = o }
 
 func NewFrame(w, h int, th *theme.Theme, ic icons.Set) *Frame {
-	w, h = max(0, w), max(0, h)
-	f := &Frame{w: w, h: h, cells: make([]Cell, w*h), theme: th, icons: ic}
-	for i := range f.cells {
-		f.cells[i] = Cell{Text: " ", Width: 1}
-	}
+	f := &Frame{}
+	f.Reset(w, h, th, ic, Style{})
 	return f
+}
+
+func (f *Frame) Reset(w, h int, th *theme.Theme, ic icons.Set, bg Style) {
+	w, h = max(0, w), max(0, h)
+	n := w * h
+	if cap(f.cells) >= n {
+		f.cells = f.cells[:n]
+	} else {
+		f.cells = make([]Cell, n)
+	}
+	fillCells(f.cells, Cell{Text: " ", Width: 1, Style: bg})
+	clear(f.images)
+	f.w, f.h = w, h
+	f.zones = make([]zone, 0, len(f.zones))
+	f.images = f.images[:0]
+	f.cursor = Cursor{}
+	f.theme, f.icons = th, ic
+	f.output = nil
+	f.settled = false
+}
+
+func fillCells(cells []Cell, c Cell) {
+	if len(cells) == 0 {
+		return
+	}
+	cells[0] = c
+	for filled := 1; filled < len(cells); filled *= 2 {
+		copy(cells[filled:], cells[:filled])
+	}
 }
 
 func (f *Frame) Size() (w, h int) { return f.w, f.h }
@@ -199,10 +225,24 @@ func (c Canvas) Fill(r Rect, st Style) {
 }
 
 func (c Canvas) FillWith(r Rect, glyph string, st Style) {
-	for y := r.Y; y < r.Y+r.H; y++ {
-		for x := r.X; x < r.X+r.W; x++ {
-			c.Set(x, y, glyph, 1, st)
+	abs := r.Translate(c.clip.X, c.clip.Y).Intersect(c.clip)
+	if abs.Empty() {
+		return
+	}
+	f := c.f
+	fill := Cell{Text: glyph, Width: 1, Style: st}
+	for ay := abs.Y; ay < abs.Bottom(); ay++ {
+		start := ay*f.w + abs.X
+		row := f.cells[start : start+abs.W]
+		if row[0].Width == 0 && abs.X > 0 {
+			left := &f.cells[start-1]
+			left.Text, left.Width = " ", 1
 		}
+		if row[len(row)-1].Width == 2 && abs.Right() < f.w {
+			right := &f.cells[start+abs.W]
+			right.Text, right.Width = " ", 1
+		}
+		fillCells(row, fill)
 	}
 }
 

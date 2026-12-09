@@ -36,7 +36,7 @@ func interactive() bool {
 }
 
 func programOptions() []tea.ProgramOption {
-	options := []tea.ProgramOption{tea.WithoutSignalHandler()}
+	options := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithFPS(120)}
 	if colorprofile.Detect(os.Stdout, os.Environ()) == colorprofile.NoTTY {
 		options = append(options, tea.WithColorProfile(colorprofile.ASCII))
 	}

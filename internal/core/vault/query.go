@@ -3,6 +3,7 @@ package vault
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -140,9 +141,10 @@ func (v *Vault) Outgoing(p string) []OutLink {
 	if n == nil {
 		return nil
 	}
-	out := make([]OutLink, len(n.doc.Links))
-	for i := range n.doc.Links {
-		l := &n.doc.Links[i]
+	links := n.fullLinks()
+	out := make([]OutLink, len(links))
+	for i := range links {
+		l := &links[i]
 		out[i] = OutLink{Link: *l, Target: v.resolution(n, l, n.out[i], !l.External && isAsset(l.Target))}
 	}
 	return out
@@ -165,9 +167,10 @@ func (v *Vault) Backlinks(p string) []Backlink {
 	}
 	var out []Backlink
 	for _, src := range sortedSet(v.back[t]) {
-		for i := range src.doc.Links {
+		for i := range src.links {
 			if src.out[i] == t {
-				out = append(out, backlink(src, &src.doc.Links[i]))
+				l := src.linkAt(i)
+				out = append(out, backlink(src, &l))
 			}
 		}
 	}
@@ -179,11 +182,12 @@ func (v *Vault) UnresolvedLinks() []Unresolved {
 	defer v.mu.RUnlock()
 	groups := map[string]*Unresolved{}
 	for _, src := range v.sortedNotes() {
-		for i := range src.doc.Links {
-			l := &src.doc.Links[i]
-			if src.out[i] != nil || l.External || l.Target == "" || isAsset(l.Target) {
+		for i, r := range src.links {
+			if src.out[i] != nil || r.external || r.target == "" || isAsset(r.target) {
 				continue
 			}
+			link := src.linkAt(i)
+			l := &link
 			create := v.createPath(src, l)
 			key := fold(create)
 			if key == "" {
@@ -236,7 +240,7 @@ func (v *Vault) UnlinkedMentions(p string) []Mention {
 		var fenced map[int]bool
 		for _, name := range names {
 			for from := 0; ; {
-				i := strings.Index(src.lower[from:], name)
+				i := foldIndex(src.content[from:], name)
 				if i < 0 {
 					break
 				}
@@ -275,8 +279,13 @@ func (v *Vault) UnlinkedMentions(p string) []Mention {
 }
 
 func overlapsLink(src *note, m Mention) bool {
-	for _, l := range src.doc.LinksOnLine(m.Line) {
-		if m.Start < l.End && l.Start < m.End {
+	line := int32(m.Line)
+	lo := sort.Search(len(src.links), func(i int) bool { return src.links[i].line >= line })
+	for _, l := range src.links[lo:] {
+		if l.line != line {
+			break
+		}
+		if int32(m.Start) < l.end && l.start < int32(m.End) {
 			return true
 		}
 	}
@@ -362,7 +371,7 @@ func (v *Vault) neighbours(n *note) []*note {
 			out = append(out, t)
 		}
 	}
-	for src := range v.back[n] {
+	for _, src := range v.back[n] {
 		if !slices.Contains(out, src) {
 			out = append(out, src)
 		}

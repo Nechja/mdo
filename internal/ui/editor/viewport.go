@@ -1,8 +1,6 @@
 package editor
 
 import (
-	"strconv"
-
 	"mdoffice/internal/core/buffer"
 )
 
@@ -43,7 +41,15 @@ func (e *Editor) metrics() metrics {
 }
 
 func (e *Editor) lineNumberDigits() int {
-	return max(len(strconv.Itoa(e.buf.LineCount())), minLineNumberDigits)
+	return max(decimalDigits(e.buf.LineCount()), minLineNumberDigits)
+}
+
+func decimalDigits(n int) int {
+	digits := 1
+	for ; n >= 10; n /= 10 {
+		digits++
+	}
+	return digits
 }
 
 func (e *Editor) sized() bool {

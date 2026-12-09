@@ -26,6 +26,7 @@ var (
 )
 
 func (m *Model) workspaceEvent(e app.Event) {
+	m.dirty = true
 	switch e.Kind {
 	case app.DocOpened:
 		m.registry.NotifyDocument(plugin.DocumentEvent{Kind: plugin.DocumentOpened, Doc: e.Doc})
@@ -648,6 +649,7 @@ func (m *Model) previewTheme(owner string, t *theme.Theme) {
 }
 
 func (m *Model) invalidateEditors() {
+	m.registry.InvalidateDecorations()
 	for _, t := range m.tabs {
 		if !t.welcome {
 			t.ed.Invalidate()

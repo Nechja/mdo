@@ -167,7 +167,7 @@ func (n *note) score(q *query) (score int, ok bool) {
 		}
 	}
 	for _, t := range q.terms {
-		inBody := strings.Contains(n.lower, t)
+		inBody := foldContains(n.content, t)
 		inTitle := strings.Contains(n.titleFold, t)
 		switch {
 		case inTitle:
@@ -184,12 +184,12 @@ func (n *note) score(q *query) (score int, ok bool) {
 		for i := range n.doc.Headings {
 			h := &n.doc.Headings[i]
 			start := int(n.lineOff[h.Line])
-			headingHits += strings.Count(n.lower[start:start+len(n.line(h.Line))], t)
+			headingHits += foldCount(n.content[start:start+len(n.line(h.Line))], t)
 		}
 
 		total, want := 0, headingHits+maxBodyHits
 		for from := 0; total < want; total++ {
-			i := strings.Index(n.lower[from:], t)
+			i := foldIndex(n.content[from:], t)
 			if i < 0 {
 				break
 			}
@@ -197,7 +197,7 @@ func (n *note) score(q *query) (score int, ok bool) {
 		}
 		score += min(headingHits, maxHeadingHits)*scoreHeadingHit + min(total-headingHits, maxBodyHits)*scoreBodyHit
 	}
-	if phrase := q.phrase(); phrase != "" && strings.Contains(n.lower, phrase) {
+	if phrase := q.phrase(); phrase != "" && foldContains(n.content, phrase) {
 		score += scoreTitleTerm * len(q.terms)
 	}
 	return score, true
@@ -211,7 +211,7 @@ func (n *note) detail(q *query, score, maxHits int) SearchResult {
 		counted := map[int]bool{}
 		res.TitleRanges = append(res.TitleRanges, findAll(n.titleFold, t)...)
 		for from, count := 0, 0; count < maxOccurrences; count++ {
-			i := strings.Index(n.lower[from:], t)
+			i := foldIndex(n.content[from:], t)
 			if i < 0 {
 				break
 			}
@@ -229,7 +229,7 @@ func (n *note) detail(q *query, score, maxHits int) SearchResult {
 	if phrase := q.phrase(); phrase != "" {
 		for line := range byLine {
 			start := int(n.lineOff[line])
-			if strings.Contains(n.lower[start:start+len(n.line(line))], phrase) {
+			if foldContains(n.content[start:start+len(n.line(line))], phrase) {
 				weight[line]++
 			}
 		}

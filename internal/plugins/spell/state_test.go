@@ -1,6 +1,8 @@
 package spell
 
 import (
+	"reflect"
+	"slices"
 	"testing"
 
 	"mdoffice/internal/core/buffer"
@@ -98,5 +100,38 @@ func TestSkipRangesMergesAdjacentNonProseSpans(t *testing.T) {
 	want := []corespell.Range{{Start: 4, End: 9}, {Start: 14, End: 30}}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("skipRanges = %+v, want %+v", got, want)
+	}
+}
+
+func TestSweepReusesItsHighlightingAndMatchesAFreshSweep(t *testing.T) {
+	checker, err := corespell.New(corespell.EnUS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := map[string][]string{
+		"go":                      {"package x", "", "// a mispeled comment", "func f() string {", "\treturn \"wrds in a string\"", "}", "/* open", "tpyo inside", "*/", "var x = 1 // fine"},
+		markdown.LanguageMarkdown: {"# Titel", "", "Some prose with a mispeled word.", "", "```", "notchecked codez", "```", "", "> qoute", "Last line."},
+	}
+	edits := []func([]string) []string{
+		func(l []string) []string { l[2] += " extra wrod"; return l },
+		func(l []string) []string { return slices.Insert(l, 4, "```", "inserted fense") },
+		func(l []string) []string { return slices.Delete(l, 1, 3) },
+		func(l []string) []string { return slices.Insert(l, 0, "/*") },
+		func(l []string) []string { return slices.Delete(l, 0, 1) },
+		func(l []string) []string { return append(l, "tailing wrod") },
+		func(l []string) []string { return l[:3] },
+	}
+	for lang, start := range docs {
+		st := &docState{pending: map[int]bool{}}
+		lines := slices.Clone(start)
+		st.sweepLines(lines, lang, nil, checker.Revision(), checker)
+		for k, edit := range edits {
+			lines = edit(slices.Clone(lines))
+			got := st.sweepLines(lines, lang, nil, checker.Revision(), checker)
+			want := (&docState{}).sweepLines(lines, lang, nil, checker.Revision(), checker)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s edit %d: incremental sweep %+v\nfresh sweep %+v", lang, k, got, want)
+			}
+		}
 	}
 }

@@ -201,7 +201,7 @@ func (w *Workspace) writeRecoveryFor(d *Document) (file string, ok bool) {
 			return "", false
 		}
 	} else {
-		w.writeFiles(fileJob{path: file, data: d.buf.Bytes()}, fileJob{path: recoveryRecordFile(file), data: record})
+		w.writeFiles(fileJob{path: file, render: d.buf.Snapshot().Bytes}, fileJob{path: recoveryRecordFile(file), data: record})
 	}
 	d.recoveryFile = file
 	d.recoveryVersion = d.buf.Version()

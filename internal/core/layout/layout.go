@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,6 +53,10 @@ func New(text string, o Options) Line {
 		o.TabWidth = 4
 	}
 	l := Line{text: text, tab: o.TabWidth}
+	if len(text) > LongLine {
+		l.rows = chunkRows(text, o.Width)
+		return l
+	}
 	if !o.Wrap {
 		l.rows = []Row{{0, len(text), 0, buffer.LineWidth(text, o.TabWidth)}}
 		return l
@@ -110,6 +115,30 @@ func New(text string, o Options) Line {
 	}
 	l.rows = append(l.rows, Row{start, len(text), indent, x})
 	return l
+}
+
+const (
+	LongLine     = 64 << 10
+	longRowBytes = 1024
+)
+
+func chunkRows(text string, width int) []Row {
+	if width < 1 {
+		width = longRowBytes
+	}
+	rows := make([]Row, 0, len(text)/width+1)
+	for start := 0; start < len(text); {
+		end := len(text)
+		if start+width < len(text) {
+			end = buffer.SnapCol(text, start+width)
+			if end <= start {
+				end = buffer.NextCol(text, start)
+			}
+		}
+		rows = append(rows, Row{Start: start, End: end, Width: end - start})
+		start = end
+	}
+	return rows
 }
 
 func hangingIndent(text string, tabWidth int) int {
@@ -172,8 +201,7 @@ func (l Line) walk(r Row, fn func(start, end, x, w int) bool) {
 
 func (l Line) Locate(col int) (row, x int) {
 	col = min(max(col, 0), len(l.text))
-	for row = len(l.rows) - 1; row > 0 && l.rows[row].Start > col; row-- {
-	}
+	row = max(0, sort.Search(len(l.rows), func(i int) bool { return l.rows[i].Start > col })-1)
 	r := l.rows[row]
 	x = r.Indent
 	l.walk(r, func(_, end, cx, w int) bool {

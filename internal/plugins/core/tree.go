@@ -1,8 +1,11 @@
 package core
 
 import (
+	"maps"
 	"path"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -27,6 +30,9 @@ type fileTree struct {
 	top       int
 	height    int
 	loaded    bool
+	gen       int
+	busy      bool
+	state     atomic.Pointer[treeState]
 	typed     string
 	typedStop func()
 }
@@ -45,7 +51,12 @@ func (p *Plugin) registerFileTree() {
 			p.tree.reveal(e.Doc.Path())
 		}
 	})
-	p.h.After(treeRefreshInterval, p.tree.refreshPeriodically)
+	stop := make(chan struct{})
+	go p.tree.watch(stop)
+	p.h.AddQuitHook(func(done func()) {
+		close(stop)
+		done()
+	})
 	p.command("files.new-file", "New File in Folder…", "Files", func() { p.tree.promptCreate(false) })
 	p.command("files.new-folder", "New Folder…", "Files", func() { p.tree.promptCreate(true) })
 	p.command("files.rename", "Rename…", "Files", p.tree.promptRename)
@@ -67,60 +78,137 @@ func (p *Plugin) registerFileTree() {
 
 const treeRefreshInterval = 2 * time.Second
 
-func (t *fileTree) refreshPeriodically() {
-	t.refresh()
-	t.p.h.After(treeRefreshInterval, t.refreshPeriodically)
+type treeState struct {
+	list     lister
+	root     string
+	expanded map[string]bool
+	rows     []treeRow
+	gen      int
+}
+
+func (t *fileTree) watch(stop <-chan struct{}) {
+	tick := time.NewTicker(treeRefreshInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+		}
+		s := t.state.Load()
+		if s == nil {
+			continue
+		}
+		rows := listRows(s.list, s.root, s.expanded)
+		if slices.Equal(rows, s.rows) {
+			continue
+		}
+		t.p.h.Post(func() {
+			if t.gen == s.gen && !t.busy {
+				t.apply(rows)
+			}
+		})
+	}
+}
+
+func (t *fileTree) publish() {
+	t.state.Store(&treeState{list: t.p.h.DirLister(), root: t.p.h.VaultRoot(), expanded: maps.Clone(t.expanded), rows: t.rows, gen: t.gen})
+}
+
+type lister = func(dir string) ([]plugin.FileEntry, error)
+
+func (t *fileTree) inBackground(expand func(list lister, expanded map[string]bool), build func(list lister, expanded map[string]bool) []treeRow, after func()) {
+	t.busy = true
+	gen, list, expanded := t.gen, t.p.h.DirLister(), maps.Clone(t.expanded)
+	plugin.Async(t.p.h, func() ([]treeRow, error) {
+		if expand != nil {
+			expand(list, expanded)
+		}
+		return build(list, expanded), nil
+	}, func(rows []treeRow, _ error) {
+		t.busy = false
+		if t.gen == gen {
+			if expand != nil {
+				t.expanded = expanded
+			}
+			t.apply(rows)
+			t.p.h.Redraw()
+		} else if expand != nil {
+			maps.Copy(t.expanded, expanded)
+			t.refresh()
+			t.p.h.Redraw()
+		}
+		if after != nil {
+			after()
+		}
+	})
 }
 
 func (t *fileTree) refresh() {
+	t.gen++
+	t.apply(listRows(t.p.h.DirLister(), t.p.h.VaultRoot(), t.expanded))
+}
+
+func (t *fileTree) apply(rows []treeRow) {
 	t.loaded = true
 	keep := ""
 	if row, ok := t.current(); ok {
 		keep = row.Path
 	}
-	t.rows = t.rows[:0]
-	t.appendDir(t.p.h.VaultRoot(), 0)
+	t.rows = rows
 	for i, row := range t.rows {
 		if row.Path == keep {
 			t.selected = i
 		}
 	}
 	t.selected = min(max(0, t.selected), max(0, len(t.rows)-1))
+	t.publish()
 }
 
-func (t *fileTree) appendDir(dir string, depth int) {
-	entries, err := t.p.h.ListDir(dir)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		open := e.IsDir && t.expanded[e.Path]
-		t.rows = append(t.rows, treeRow{FileEntry: e, depth: depth, expanded: open})
-		if open {
-			t.appendDir(e.Path, depth+1)
+func listRows(list lister, root string, expanded map[string]bool) []treeRow {
+	var rows []treeRow
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		entries, err := list(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			open := e.IsDir && expanded[e.Path]
+			rows = append(rows, treeRow{FileEntry: e, depth: depth, expanded: open})
+			if open {
+				walk(e.Path, depth+1)
+			}
 		}
 	}
+	walk(root, 0)
+	return rows
 }
 
 func (t *fileTree) expandAll() {
-	t.expandUnder(t.p.h.VaultRoot(), 0)
-	t.refresh()
+	t.gen++
+	root := t.p.h.VaultRoot()
+	t.inBackground(func(list lister, expanded map[string]bool) {
+		expandUnder(list, root, 0, expanded)
+	}, func(list lister, expanded map[string]bool) []treeRow {
+		return listRows(list, root, expanded)
+	}, nil)
 }
 
 const expandAllDepth = 32
 
-func (t *fileTree) expandUnder(dir string, depth int) {
+func expandUnder(list lister, dir string, depth int, expanded map[string]bool) {
 	if depth >= expandAllDepth {
 		return
 	}
-	entries, err := t.p.h.ListDir(dir)
+	entries, err := list(dir)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
 		if e.IsDir {
-			t.expanded[e.Path] = true
-			t.expandUnder(e.Path, depth+1)
+			expanded[e.Path] = true
+			expandUnder(list, e.Path, depth+1, expanded)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -338,7 +339,7 @@ func lexSegmentWith(lx chroma.Lexer, win []string, text string, atEnd, greedy bo
 	}
 	switch {
 	case last >= 0:
-		return segment{lines: rows[:last+1], safes: safesUpTo(safes, last)}
+		return segment{lines: rows[:last+1], safes: safes[:slices.Index(safes, last)+1]}
 	case limit == len(win)-1:
 		return segment{grow: 2 * len(win)}
 	case len(win) > maxFenceLines:
@@ -363,15 +364,6 @@ func lexSegmentFirst(lx chroma.Lexer, win []string, text string, atEnd bool, hin
 		return segment{grow: maxFenceLines + 1}
 	}
 	return segment{lines: rows[:last+1]}
-}
-
-func safesUpTo(safes []int, last int) []int {
-	for i, k := range safes {
-		if k > last {
-			return safes[:i]
-		}
-	}
-	return safes
 }
 
 func lexWindow(lx chroma.Lexer, win []string, text string, safes *[]int) (rows [][]Span, last int, ok bool) {

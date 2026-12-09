@@ -210,7 +210,7 @@ func (w *Workspace) DirLister() func(dir string) ([]Entry, error) {
 		if !info.IsDir() {
 			return nil, fmt.Errorf("list %s: not a directory", dir)
 		}
-		if entries, ok := w.listings.dir(dir, key, info.ModTime(), now()); ok {
+		if entries, ok := w.listings.dir(dir, key, info.ModTime()); ok {
 			return slices.Clone(entries), nil
 		}
 		entries, err := listDirectory(fsys, dir, childPrefix(dir), visible)
@@ -246,8 +246,11 @@ func sortEntries(entries []Entry) {
 	slices.SortFunc(entries, func(a, b Entry) int { return compareNatural(a.Name, b.Name) })
 }
 
-func (w *Workspace) Files() []string {
-	return slices.Clone(w.listings.fileList(ignoreKey(w.settings().Vault.Ignore), w.now(), w.FileLister()))
+func (w *Workspace) Files() []string { return w.CachedFileLister()() }
+
+func (w *Workspace) CachedFileLister() func() []string {
+	key, now, walk := ignoreKey(w.settings().Vault.Ignore), w.now(), w.FileLister()
+	return func() []string { return slices.Clone(w.listings.fileList(key, now, walk)) }
 }
 
 func (w *Workspace) WarmFiles() {

@@ -153,6 +153,7 @@ type Environment interface {
 	Files() []string
 	FilesAsync(done func(files []string))
 	ListDir(dir string) ([]FileEntry, error)
+	DirLister() func(dir string) ([]FileEntry, error)
 	CreateFile(path string) error
 	CheckDerivedWrite(path string) error
 	CreateFolder(path string) error
@@ -174,6 +175,7 @@ type Scheduler interface {
 	Post(fn func())
 	After(d time.Duration, fn func()) (cancel func())
 	Debounce(d time.Duration, fn func()) (trigger func())
+	Throttle(d time.Duration, fn func()) (trigger func())
 	Command(cmd tea.Cmd, done func(msg tea.Msg))
 }
 

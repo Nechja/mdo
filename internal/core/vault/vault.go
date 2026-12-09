@@ -39,7 +39,6 @@ type note struct {
 	depth   int
 
 	content   string
-	lower     string
 	lineOff   []int32
 	doc       *mdlink.Doc
 	title     string
@@ -49,7 +48,55 @@ type note struct {
 	tagsFold  []string
 	modTime   time.Time
 
-	out []*note
+	links []linkRef
+	out   []*note
+}
+
+type linkRef struct {
+	target           string
+	line, start, end int32
+	kind             mdlink.Kind
+	external         bool
+}
+
+func refsOf(links []mdlink.Link) []linkRef {
+	if len(links) == 0 {
+		return nil
+	}
+	out := make([]linkRef, len(links))
+	for i, l := range links {
+		out[i] = linkRef{target: l.Target, line: int32(l.Line), start: int32(l.Start), end: int32(l.End), kind: l.Kind, external: l.External}
+	}
+	return out
+}
+
+func (n *note) fullLinks() []mdlink.Link {
+	return mdlink.Parse(n.content).Links
+}
+
+func (n *note) linkAt(i int) mdlink.Link {
+	r := n.links[i]
+	if r.line > 0 {
+		d := &mdlink.Doc{}
+		mdlink.ParseLine(d, n.line(int(r.line)), int(r.line), mdlink.State{})
+		for _, l := range d.Links {
+			if l.Start != int(r.start) || l.End != int(r.end) || l.Kind != r.kind {
+				continue
+			}
+			if l.Ref != "" {
+				def, ok := n.doc.Refs[l.Ref]
+				if !ok {
+					break
+				}
+				mdlink.ResolveRef(&l, def)
+			}
+			if l.Target == r.target && l.External == r.external {
+				return l
+			}
+			break
+		}
+	}
+	return n.fullLinks()[i]
 }
 
 type Vault struct {
@@ -62,7 +109,7 @@ type Vault struct {
 	byName  map[string][]*note
 	byAlias map[string][]*note
 
-	back map[*note]map[*note]struct{}
+	back map[*note][]*note
 
 	stamps map[string]uint64
 }
@@ -79,7 +126,7 @@ func New(fsys ports.FS, root string) *Vault {
 		byPath:  map[string]*note{},
 		byName:  map[string][]*note{},
 		byAlias: map[string][]*note{},
-		back:    map[*note]map[*note]struct{}{},
+		back:    map[*note][]*note{},
 		stamps:  map[string]uint64{},
 	}
 }
@@ -166,8 +213,9 @@ func (n *note) setPath(v *Vault, p string) {
 
 func (n *note) setContent(content string) {
 	n.content = content
-	n.lower = fold(content)
 	n.doc = mdlink.Parse(content)
+	n.links = refsOf(n.doc.Links)
+	n.doc.Links = nil
 	n.lineOff = n.lineOff[:0]
 	n.lineOff = append(n.lineOff, 0)
 	for i := 0; i < len(content); i++ {
@@ -364,7 +412,7 @@ func (v *Vault) update(p, content string, stamp uint64, checked bool) (uint64, b
 	namesChanged := !slices.Equal(old.aliases, fresh.aliases)
 	v.unlink(old)
 
-	old.content, old.lower, old.lineOff, old.doc = fresh.content, fresh.lower, fresh.lineOff, fresh.doc
+	old.content, old.lineOff, old.doc, old.links = fresh.content, fresh.lineOff, fresh.doc, fresh.links
 	old.title, old.titleFold = fresh.title, fresh.titleFold
 	old.aliases, old.tags, old.tagsFold = fresh.aliases, fresh.tags, fresh.tagsFold
 	old.out = nil
@@ -429,24 +477,22 @@ func (v *Vault) Root() string { return v.root }
 func (v *Vault) unlink(n *note) {
 	for _, t := range n.out {
 		if t != nil && t != n {
-			delete(v.back[t], n)
+			if i := slices.Index(v.back[t], n); i >= 0 {
+				v.back[t] = slices.Delete(v.back[t], i, i+1)
+			}
 		}
 	}
 }
 
 func (v *Vault) link(n *note) {
-	links := n.doc.Links
-	n.out = make([]*note, len(links))
-	for i := range links {
-		t, _ := v.resolve(n, &links[i])
+	n.out = make([]*note, len(n.links))
+	for i, l := range n.links {
+		t, _ := v.resolveRef(n, l.kind, l.target, l.external)
 		n.out[i] = t
 		if t != nil && t != n {
-			set := v.back[t]
-			if set == nil {
-				set = map[*note]struct{}{}
-				v.back[t] = set
+			if srcs := v.back[t]; len(srcs) == 0 || srcs[len(srcs)-1] != n {
+				v.back[t] = append(srcs, n)
 			}
-			set[n] = struct{}{}
 		}
 	}
 }
@@ -467,7 +513,7 @@ func (v *Vault) relinkAll() {
 			}
 		}
 	}
-	v.back = make(map[*note]map[*note]struct{}, len(v.notes))
+	v.back = make(map[*note][]*note, len(v.notes))
 	for _, n := range v.notes {
 		v.link(n)
 	}
@@ -482,11 +528,8 @@ func (v *Vault) sortedNotes() []*note {
 	return out
 }
 
-func sortedSet(set map[*note]struct{}) []*note {
-	out := make([]*note, 0, len(set))
-	for n := range set {
-		out = append(out, n)
-	}
+func sortedSet(set []*note) []*note {
+	out := slices.Clone(set)
 	slices.SortFunc(out, func(a, b *note) int { return strings.Compare(a.path, b.path) })
 	return out
 }

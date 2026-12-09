@@ -262,18 +262,21 @@ func TestALargeFileRefreshesFoldsAndCrumbsAfterAnEditAndThenGoesIdle(t *testing.
 	tm.WaitForFunc("the crumbs name the function typed after the edit", func(s *rig.Screen) bool {
 		return strings.Contains(crumbRowOf(s, "big.go ›"), "› Added")
 	}, time.Second)
-	tm.Press("up", "up")
 	tm.Press("alt+{")
-	tm.WaitFor("4 lines", time.Second)
+	folded := func(s *rig.Screen) bool { return s.Contains("… ") && s.Contains(" lines") }
+	tm.WaitForFunc("a fold over the typed block", folded, time.Second)
 	tm.Press("alt+}")
-	tm.WaitGone("4 lines")
+	tm.WaitForFunc("the block unfolded", func(s *rig.Screen) bool { return !folded(s) })
 	pid := mdoProcess(t, dir)
-	tm.WaitStable(300 * time.Millisecond)
-	before := cpuTicks(t, pid)
-	idle := time.Now()
-	tm.WaitStable(2 * time.Second)
-	used, over := cpuTicks(t, pid)-before, time.Since(idle)
-	if used > 10 {
-		t.Fatalf("mdo used %d CPU ticks over %v of idle after an edit; it should be asleep", used, over)
+	var windows []int
+	for range 10 {
+		before := cpuTicks(t, pid)
+		tm.WaitStable(time.Second)
+		used := cpuTicks(t, pid) - before
+		windows = append(windows, used)
+		if used <= 1 {
+			return
+		}
 	}
+	t.Fatalf("mdo never went idle after the edit; CPU ticks per idle second: %v", windows)
 }

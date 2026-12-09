@@ -369,7 +369,7 @@ func (h *host) ShowHover(d plugin.Document, pos buffer.Pos, hover plugin.Hover) 
 	h.m.showHover(d, pos, hover)
 }
 
-func (h *host) Redraw() { h.m.post(func() {}) }
+func (h *host) Redraw() { h.m.post(h.m.registry.InvalidateDecorations) }
 
 func (h *host) ScreenSize() (width, height int) { return h.m.width, h.m.height }
 
@@ -522,24 +522,29 @@ func (h *host) Style(role theme.Role) draw.Style {
 
 func (h *host) Icons() icons.Set { return h.m.icons }
 
-func (h *host) FS() ports.FS { return h.m.opts.FS }
+func (h *host) FS() ports.FS { return h.m.workspace.TrackedFS(h.m.opts.FS) }
 
 func (h *host) Config() ports.ConfigStore { return h.m.opts.Store }
 
 func (h *host) Files() []string { return h.m.workspace.Files() }
 
 func (h *host) FilesAsync(done func(files []string)) {
-	list := h.m.workspace.FileLister()
+	list := h.m.workspace.CachedFileLister()
 	h.Go(func() any { return list() }, func(result any) { done(result.([]string)) })
 }
 
-func (h *host) ListDir(dir string) ([]plugin.FileEntry, error) {
-	entries, err := h.m.workspace.List(dir)
-	out := make([]plugin.FileEntry, len(entries))
-	for i, e := range entries {
-		out[i] = plugin.FileEntry{Name: e.Name, Path: e.Path, IsDir: e.IsDir}
+func (h *host) ListDir(dir string) ([]plugin.FileEntry, error) { return h.DirLister()(dir) }
+
+func (h *host) DirLister() func(dir string) ([]plugin.FileEntry, error) {
+	list := h.m.workspace.DirLister()
+	return func(dir string) ([]plugin.FileEntry, error) {
+		entries, err := list(dir)
+		out := make([]plugin.FileEntry, len(entries))
+		for i, e := range entries {
+			out[i] = plugin.FileEntry{Name: e.Name, Path: e.Path, IsDir: e.IsDir}
+		}
+		return out, err
 	}
-	return out, err
 }
 
 func (h *host) CreateFile(path string) error {
@@ -601,6 +606,7 @@ func (h *host) Debounce(d time.Duration, fn func()) (trigger func()) {
 		armed = true
 		h.m.scheduler.after(h.m, h.Owner, wait, func() {
 			if rest := due.Sub(h.m.now()); rest > 0 {
+				h.m.rearmed = true
 				arm(rest)
 				return
 			}
@@ -613,6 +619,20 @@ func (h *host) Debounce(d time.Duration, fn func()) (trigger func()) {
 		if !armed {
 			arm(d)
 		}
+	}
+}
+
+func (h *host) Throttle(d time.Duration, fn func()) (trigger func()) {
+	armed := false
+	return func() {
+		if armed {
+			return
+		}
+		armed = true
+		h.m.scheduler.after(h.m, h.Owner, d, func() {
+			armed = false
+			fn()
+		})
 	}
 }
 

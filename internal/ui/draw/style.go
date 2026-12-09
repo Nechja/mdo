@@ -131,7 +131,7 @@ func (s Style) writeSGR(b *strings.Builder) {
 	}
 	if s.Underline != UnderlineNone {
 		b.WriteString(";4:")
-		b.WriteString(strconv.Itoa(int(s.Underline)))
+		writeUint(b, int(s.Underline))
 		switch {
 		case s.UL.index:
 			writeIndexed(b, 58, s.UL)
@@ -155,10 +155,17 @@ func (s Style) writeSGR(b *strings.Builder) {
 }
 
 func writeColor(b *strings.Builder, prefix string, sep byte, c Color) {
-	b.WriteString(prefix)
-	b.WriteString(strconv.Itoa(int(c.R)))
-	b.WriteByte(sep)
-	b.WriteString(strconv.Itoa(int(c.G)))
-	b.WriteByte(sep)
-	b.WriteString(strconv.Itoa(int(c.B)))
+	var buf [24]byte
+	out := append(buf[:0], prefix...)
+	out = strconv.AppendUint(out, uint64(c.R), 10)
+	out = append(out, sep)
+	out = strconv.AppendUint(out, uint64(c.G), 10)
+	out = append(out, sep)
+	out = strconv.AppendUint(out, uint64(c.B), 10)
+	b.Write(out)
+}
+
+func writeUint(b *strings.Builder, n int) {
+	var buf [20]byte
+	b.Write(strconv.AppendInt(buf[:0], int64(n), 10))
 }

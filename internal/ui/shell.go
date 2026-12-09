@@ -111,6 +111,10 @@ type Model struct {
 	hotExitArmed    bool
 	recoveryWarned  bool
 	outsideHinted   bool
+	dirty           bool
+	viewed          bool
+	rearmed         bool
+	lastView        tea.View
 	sessionSaved    string
 	sessionWriter   backgroundWriter
 	ticking         bool
@@ -348,6 +352,7 @@ func (m *Model) toastWithAction(level plugin.ToastLevel, text, label string, run
 func (m *Model) runToastAction() bool { return m.toasts.RunLatestAction(m.now()) }
 
 func (m *Model) setStatus(text string) {
+	m.dirty = true
 	m.status = statusMessage{text: text, expires: m.now().Add(4 * time.Second)}
 	m.scheduler.after(m, shellOwner, 4100*time.Millisecond, func() {})
 }

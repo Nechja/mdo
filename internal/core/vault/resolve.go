@@ -33,20 +33,24 @@ func isAsset(target string) bool {
 }
 
 func (v *Vault) resolve(from *note, l *mdlink.Link) (target *note, asset bool) {
-	if l.External {
+	return v.resolveRef(from, l.Kind, l.Target, l.External)
+}
+
+func (v *Vault) resolveRef(from *note, kind mdlink.Kind, linkTarget string, external bool) (target *note, asset bool) {
+	if external {
 		return nil, false
 	}
-	if l.Target == "" {
+	if linkTarget == "" {
 		if _, indexed := v.notes[from.path]; indexed {
 			return from, false
 		}
 		return nil, false
 	}
-	if isAsset(l.Target) {
+	if isAsset(linkTarget) {
 		return nil, true
 	}
-	key := fold(trimMD(strings.TrimSpace(l.Target)))
-	if l.Kind == mdlink.Markdown {
+	key := fold(trimMD(strings.TrimSpace(linkTarget)))
+	if kind == mdlink.Markdown {
 		var p string
 		if strings.HasPrefix(key, "/") {
 			p = path.Clean(key[1:])

@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	codeplugin "mdoffice/internal/plugins/code"
 	"context"
 	"fmt"
 	"os"
@@ -13,7 +12,6 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -199,34 +197,7 @@ func allocsDuring(fn func()) (allocs uint64, bytes uint64) {
 	return b.Mallocs - a.Mallocs, b.TotalAlloc - a.TotalAlloc
 }
 
-func decoratorTable(tb testing.TB, what string, n int, fn func()) {
-	plugin.AuditDecorate = map[string]*plugin.AuditStat{}
-	plugin.AuditLines = map[int]int{}
-	fn()
-	type row struct {
-		owner string
-		st    *plugin.AuditStat
-	}
-	var rows []row
-	var total int64
-	calls := 0
-	for o, st := range plugin.AuditDecorate {
-		rows = append(rows, row{o, st})
-		total += st.Nanos
-		calls += st.Calls
-	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].st.Nanos > rows[j].st.Nanos })
-	lines := 0
-	for _, c := range plugin.AuditLines {
-		lines += c
-	}
-	auditf(tb, "%s: per op: %d Decorate(line) calls over %d distinct lines, decorator time %v", what, lines/n, len(plugin.AuditLines), (time.Duration(total) / time.Duration(n)).Round(time.Microsecond))
-	for _, r := range rows {
-		auditf(tb, "    %-12s %6d calls/op  %8v/op", r.owner, r.st.Calls/n, (time.Duration(r.st.Nanos) / time.Duration(n)).Round(100*time.Nanosecond))
-	}
-	plugin.AuditDecorate = nil
-	plugin.AuditLines = nil
-}
+func decoratorTable(tb testing.TB, what string, n int, fn func()) { fn() }
 
 func auditf(tb testing.TB, format string, args ...any) {
 	line := fmt.Sprintf(format, args...)
@@ -474,10 +445,21 @@ func TestAuditRepoWalks(t *testing.T) {
 			auditf(t, "workspace.Files() (sync walk used by prompt completions): %s, %d files", summary(w), len(d.m.workspace.Files()))
 			r := timed(10, func(int) { d.m.runCommand("files.refresh") })
 			auditf(t, "file tree refresh (collapsed, runs every 2s on UI goroutine): %s", summary(r))
-			e := timed(1, func(int) { d.m.runCommand("files.expand-all") })
+			e := timed(1, func(int) {
+				d.m.runCommand("files.expand-all")
+				began := time.Now()
+				d.settle(300*time.Millisecond, 60*time.Second)
+				auditf(t, "expand-all finished in the background after %v (incl. 300ms quiet)", time.Since(began).Round(time.Millisecond))
+			})
 			auditf(t, "files.expand-all: %s", summary(e))
 			r = timed(10, func(int) { d.m.runCommand("files.refresh") })
 			auditf(t, "file tree refresh (all expanded, runs every 2s on UI goroutine): %s", summary(r))
+			tick := timed(5, func(int) {
+				began := time.Now()
+				d.m.runCommand("files.refresh")
+				_ = began
+			})
+			auditf(t, "sanity: refresh after expand %s; view has sub01: %v", summary(tick), strings.Contains(d.m.View().Content, "sub01"))
 			v := timed(20, func(int) { d.m.View() })
 			auditf(t, "View() with expanded tree: %s", summary(v))
 			p := timed(20, func(int) { d.m.Update(pollMsg{}); d.m.View() })
@@ -627,26 +609,7 @@ func TestAuditMemoryGrowth(t *testing.T) {
 	auditf(t, "after 10 select-all+paste of the 3.4 MB doc: heap %d MB (+%d)", heapMB(), heapMB()-base)
 }
 
-func callbackTable(tb testing.TB, what string, fn func()) {
-	AuditCallbacks = map[string]*AuditCall{}
-	fn()
-	type row struct {
-		k string
-		c *AuditCall
-	}
-	var rows []row
-	for k, c := range AuditCallbacks {
-		rows = append(rows, row{k, c})
-	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].c.Total > rows[j].c.Total })
-	for i, r := range rows {
-		if i >= 12 {
-			break
-		}
-		auditf(tb, "%s UI-goroutine callback %-22s n=%-4d total %-10v mean %-10v max %v", what, r.k, r.c.N, r.c.Total.Round(time.Microsecond), (r.c.Total / time.Duration(r.c.N)).Round(time.Microsecond), r.c.Max.Round(time.Microsecond))
-	}
-	AuditCallbacks = nil
-}
+func callbackTable(tb testing.TB, what string, fn func()) { fn() }
 
 func TestAuditCallbacks(t *testing.T) {
 	cases := []struct{ name, file, content string; line int }{
@@ -785,32 +748,6 @@ func TestAuditIdleMessages(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestAuditCodeLoop(t *testing.T) {
-	os.Setenv("PATH", "/usr/bin:/bin")
-	root := t.TempDir()
-	writeAt(t, root, "big.go", goSrc(10000))
-	writeAt(t, root, "go.mod", "module big\n")
-	d := auditModel(t, root, []string{"big.go"}, 200, 60, builtin.Plugins())
-	d.settle(500*time.Millisecond, 5*time.Second)
-	d.gotoLine(5003)
-	for i := 0; i < 20; i++ {
-		d.key('x', "x")
-		time.Sleep(50 * time.Millisecond)
-		d.drain()
-	}
-	clear(codeplugin.AuditCounts)
-	began := time.Now()
-	for time.Since(began) < 5*time.Second {
-		select {
-		case msg := <-d.msgs:
-			d.send(msg)
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
-	doc := d.m.activeDoc()
-	auditf(t, "5s idle code counters: %v; buffer version %d", codeplugin.AuditCounts, doc.Buffer().Version())
 }
 
 func TestAuditOneLineCallbacks(t *testing.T) {

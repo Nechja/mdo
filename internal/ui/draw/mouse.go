@@ -42,7 +42,10 @@ type Zones struct {
 	list     []zone
 	captured *zone
 	hovered  *zone
+	observer func(MouseEvent)
 }
+
+func (z *Zones) Observe(fn func(MouseEvent)) { z.observer = fn }
 
 func (z *Zones) reset(list []zone) {
 	z.list = list
@@ -61,6 +64,9 @@ func (z *Zones) at(x, y int) *zone {
 }
 
 func (z *Zones) deliver(target *zone, e MouseEvent) {
+	if z.observer != nil {
+		z.observer(e)
+	}
 	e.ScreenX, e.ScreenY = e.X, e.Y
 	e.X -= target.rect.X
 	e.Y -= target.rect.Y

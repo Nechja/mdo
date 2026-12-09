@@ -13,6 +13,7 @@ import (
 type fileJob struct {
 	path   string
 	data   []byte
+	render func() []byte
 	remove bool
 }
 
@@ -28,7 +29,11 @@ func (j fileJob) run(fsys ports.FS) (err error) {
 		}
 		return nil
 	}
-	return fsys.WriteFile(j.path, j.data)
+	data := j.data
+	if j.render != nil {
+		data = j.render()
+	}
+	return fsys.WriteFile(j.path, data)
 }
 
 type writeQueue struct {

@@ -78,9 +78,12 @@ func (b *Buffer) edit(kind opKind, tclass typeClass, fn func()) {
 			}
 		}
 		if top != nil {
+			b.undoBytes -= top.size()
 			top.merge(st.recs)
 			top.after = st.after
 			top.tclass = tclass
+			b.undoBytes += top.size()
+			b.trimUndo()
 			return
 		}
 	}
@@ -88,7 +91,31 @@ func (b *Buffer) edit(kind opKind, tclass typeClass, fn func()) {
 	st.id = b.nextID
 	st.tclass = tclass
 	b.undo = append(b.undo, st)
+	b.undoBytes += st.size()
 	b.broken = false
+	b.trimUndo()
+}
+
+var undoLimit = 64 << 20
+
+func (s *step) size() int {
+	n := 64
+	for _, r := range s.recs {
+		n += len(r.removed) + len(r.inserted) + 48
+	}
+	return n
+}
+
+func (b *Buffer) trimUndo() {
+	drop := 0
+	for b.undoBytes > undoLimit && len(b.undo)-drop > 1 {
+		b.undoBytes -= b.undo[drop].size()
+		b.undo[drop] = nil
+		drop++
+	}
+	if drop > 0 {
+		b.undo = append(b.undo[:0:0], b.undo[drop:]...)
+	}
 }
 
 func (b *Buffer) continuable(kind opKind, before Selection) *step {
@@ -127,6 +154,7 @@ func (b *Buffer) Undo() bool {
 	}
 	st := b.undo[len(b.undo)-1]
 	b.undo = b.undo[:len(b.undo)-1]
+	b.undoBytes -= st.size()
 	b.batched(func() {
 		for i := len(st.recs) - 1; i >= 0; i-- {
 			r := st.recs[i]
@@ -155,6 +183,8 @@ func (b *Buffer) Redo() bool {
 		}
 	})
 	b.undo = append(b.undo, st)
+	b.undoBytes += st.size()
+	b.trimUndo()
 	b.sel = st.after
 	b.broken = true
 	b.sticky = -1

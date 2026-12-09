@@ -51,6 +51,7 @@ func (w *Workspace) Rename(oldPath, newPath string) (RenameResult, error) {
 	if err := w.fs.Rename(oldPath, newPath); err != nil {
 		return RenameResult{}, err
 	}
+	w.listings.moved(oldPath, newPath)
 	plan := w.reindexMoves(moves)
 	w.moveRememberedFolders(oldPath, newPath)
 	w.rebindDocuments(oldPath, newPath)

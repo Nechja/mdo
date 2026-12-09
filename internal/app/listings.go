@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"mdoffice/internal/ports"
 )
 
 const (
@@ -31,7 +33,7 @@ type listings struct {
 
 func ignoreKey(globs []string) string { return strings.Join(globs, "\x00") }
 
-func (l *listings) dir(dir, key string, mod, now time.Time) ([]Entry, bool) {
+func (l *listings) dir(dir, key string, mod time.Time) ([]Entry, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	c, ok := l.dirs[dir]
@@ -42,7 +44,7 @@ func (l *listings) dir(dir, key string, mod, now time.Time) ([]Entry, bool) {
 }
 
 func (l *listings) keepDir(dir, key string, mod, now time.Time, entries []Entry) {
-	if now.Sub(mod) < dirSettleTime {
+	if mod.IsZero() || now.Sub(mod) < dirSettleTime {
 		return
 	}
 	l.mu.Lock()
@@ -66,12 +68,14 @@ func (l *listings) changed() {
 func (l *listings) added(p string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	clear(l.dirs)
-	l.gen++
 	if l.files == nil {
+		clear(l.dirs)
+		l.gen++
 		return
 	}
 	if i, found := slices.BinarySearch(l.files, p); !found {
+		clear(l.dirs)
+		l.gen++
 		l.files = slices.Insert(slices.Clip(l.files), i, p)
 	}
 }
@@ -152,4 +156,46 @@ func (l *listings) refreshLocked(key string, walk func() []string) {
 		}
 		l.files, l.key, l.built, l.stale = files, key, time.Now(), false
 	}()
+}
+
+type trackedFS struct {
+	ports.FS
+	w *Workspace
+}
+
+func (w *Workspace) TrackedFS(fsys ports.FS) ports.FS { return trackedFS{FS: fsys, w: w} }
+
+func (t trackedFS) WriteFile(p string, data []byte) error {
+	err := t.FS.WriteFile(p, data)
+	if err != nil {
+		return err
+	}
+	if rel, ok := t.w.relative(t.w.absolute(p)); ok && !strings.HasPrefix(rel, ".") && !strings.Contains(rel, "/.") {
+		t.w.listings.added(t.w.absolute(p))
+	} else {
+		t.w.listings.changed()
+	}
+	return nil
+}
+
+func (t trackedFS) MkdirAll(p string) error {
+	err := t.FS.MkdirAll(p)
+	t.w.listings.changed()
+	return err
+}
+
+func (t trackedFS) Rename(oldPath, newPath string) error {
+	err := t.FS.Rename(oldPath, newPath)
+	if err == nil {
+		t.w.listings.moved(t.w.absolute(oldPath), t.w.absolute(newPath))
+	}
+	return err
+}
+
+func (t trackedFS) Remove(p string) error {
+	err := t.FS.Remove(p)
+	if err == nil {
+		t.w.listings.removed(t.w.absolute(p))
+	}
+	return err
 }

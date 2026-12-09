@@ -94,8 +94,9 @@ func (v *Vault) RenameNote(oldPath, newPath string) []FileEdit {
 	edits := map[*note][]TextEdit{}
 	for _, src := range sources {
 		rewritten := map[string]bool{}
-		for i := range src.doc.Links {
-			l := &src.doc.Links[i]
+		links := src.fullLinks()
+		for i := range links {
+			l := &links[i]
 			t := src.out[i]
 			if t == nil || l.Target == "" {
 				continue
@@ -170,8 +171,9 @@ func (v *Vault) RenameNote(oldPath, newPath string) []FileEdit {
 				if pick(from, cands) == other {
 					continue
 				}
-				for i := range src.doc.Links {
-					l := &src.doc.Links[i]
+				links := src.fullLinks()
+				for i := range links {
+					l := &links[i]
 					if src.out[i] != other || l.Kind != mdlink.Wiki {
 						continue
 					}

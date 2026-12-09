@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"slices"
 	"strconv"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -77,6 +78,12 @@ func (m *Model) View() (view tea.View) {
 		if r := recover(); r != nil {
 			m.crashed(r)
 		}
+	}()
+	if !m.dirty && m.viewed {
+		return m.lastView
+	}
+	defer func() {
+		m.lastView, m.viewed, m.dirty = view, true, false
 	}()
 	frame := m.render()
 	m.raiseShellFailure()
@@ -154,14 +161,19 @@ func (m *Model) resizeZen(delta int) {
 
 func (m *Model) render() *draw.Frame {
 	m.frameSeq++
+	m.registry.BeginDraw()
+	defer m.registry.EndDraw()
+	m.zones.Observe(m.observeMouse)
 	th := m.activeTheme()
-	frame := draw.NewFrame(m.width, m.height, th, m.icons)
-	frame.SetOutput(m.frameOutput(th))
+	m.refreshDecorations(th)
+	output := m.frameOutput(th)
+	frame := m.output.frames.next()
+	frame.Reset(m.width, m.height, th, m.icons, draw.FromTheme(th.Style(theme.AppBG)))
+	frame.SetOutput(output)
 	c := frame.Canvas()
 	m.layout = m.computeLayout()
 	m.toastAvoid = draw.Rect{}
 	l := m.layout
-	c.Clear(c.Style(theme.AppBG))
 	if l.tooSmall {
 		m.drawTooSmall(c)
 		return frame
@@ -193,6 +205,17 @@ func (m *Model) render() *draw.Frame {
 	return frame
 }
 
+func (m *Model) observeMouse(draw.MouseEvent) { m.registry.InvalidateDecorations() }
+
+func (m *Model) refreshDecorations(th *theme.Theme) {
+	now := m.now()
+	f := &m.output.frames
+	if f.theme != th || now.Sub(f.decorated) >= time.Second || now.Before(f.decorated) {
+		f.theme, f.decorated = th, now
+		m.registry.InvalidateDecorations()
+	}
+}
+
 func (m *Model) monochrome() bool { return m.colorless || m.opts.Getenv("NO_COLOR") != "" }
 
 type outputCache struct {
@@ -201,6 +224,22 @@ type outputCache struct {
 	monochrome  bool
 	transparent bool
 	output      *draw.Output
+	frames      framePair
+}
+
+type framePair struct {
+	frames    [2]*draw.Frame
+	last      int
+	theme     *theme.Theme
+	decorated time.Time
+}
+
+func (p *framePair) next() *draw.Frame {
+	p.last = 1 - p.last
+	if p.frames[p.last] == nil {
+		p.frames[p.last] = &draw.Frame{}
+	}
+	return p.frames[p.last]
 }
 
 func depthOf(p colorprofile.Profile) draw.Depth {
@@ -238,7 +277,7 @@ func (m *Model) frameOutput(th *theme.Theme) *draw.Output {
 	if clear {
 		cleared = transparentSurfaces(th)
 	}
-	m.output = outputCache{theme: th, depth: depth, monochrome: mono, transparent: clear, output: draw.NewOutput(draw.OutputOptions{
+	m.output = outputCache{frames: m.output.frames, theme: th, depth: depth, monochrome: mono, transparent: clear, output: draw.NewOutput(draw.OutputOptions{
 		Monochrome: mono, Depth: depth, Marks: marks, Surfaces: surfaces, Highlights: highlights, Dim: dimForegrounds(th), Clear: cleared,
 	})}
 	return m.output.output

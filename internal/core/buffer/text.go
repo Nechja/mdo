@@ -76,15 +76,27 @@ func SnapCol(line string, col int) int {
 	if col >= len(line) {
 		return len(line)
 	}
-	snapped := 0
-	EachCluster(line, func(start, end, _ int) bool {
-		if start > col {
+	base := clusterRestart(line, col)
+	snapped := base
+	EachCluster(line[base:], func(start, end, _ int) bool {
+		if base+start > col {
 			return false
 		}
-		snapped = start
+		snapped = base + start
 		return true
 	})
 	return snapped
+}
+
+const clusterLookback = 4096
+
+func clusterRestart(line string, col int) int {
+	for i := col; i > 0 && i > col-clusterLookback; i-- {
+		if i < len(line) && line[i] < utf8.RuneSelf && line[i-1] < utf8.RuneSelf && line[i-1] != '\r' {
+			return i
+		}
+	}
+	return 0
 }
 
 func NextCol(line string, col int) int {
@@ -96,12 +108,16 @@ func PrevCol(line string, col int) int {
 	if col > len(line) {
 		col = len(line)
 	}
-	prev := 0
-	EachCluster(line, func(start, _, _ int) bool {
-		if start >= col {
+	if col <= 0 {
+		return 0
+	}
+	base := clusterRestart(line, col-1)
+	prev := base
+	EachCluster(line[base:], func(start, _, _ int) bool {
+		if base+start >= col {
 			return false
 		}
-		prev = start
+		prev = base + start
 		return true
 	})
 	return prev

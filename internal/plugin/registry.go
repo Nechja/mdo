@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/ui/draw"
@@ -75,7 +76,27 @@ type Registry struct {
 	docOptions   []owned[DocumentOptionsProvider]
 	crumbs       []owned[BreadcrumbProvider]
 	options      []PluginOptions
+
+	decorationEpoch uint64
+	drawing         int
+	decorations     map[int]*docDecorations
+	decoratedEpoch  uint64
 }
+
+type decorationKey struct {
+	buf     *buffer.Buffer
+	md      *markdown.Cache
+	version uint64
+	sel     buffer.Selection
+	path    string
+}
+
+type docDecorations struct {
+	key   decorationKey
+	lines map[int]LineDecorations
+}
+
+const maxDecoratedDocs = 16
 
 type contextMenu struct {
 	target   ContextTarget
@@ -88,7 +109,22 @@ func NewRegistry() *Registry {
 
 func (r *Registry) OnFailure(fn func(Failure)) { r.onFail = fn }
 
+func (r *Registry) DecorationEpoch() uint64 { return r.decorationEpoch }
+
+func (r *Registry) InvalidateDecorations() { r.decorationEpoch++ }
+
+func (r *Registry) BeginDraw() { r.drawing++ }
+
+func (r *Registry) EndDraw() { r.drawing = max(r.drawing-1, 0) }
+
 func (r *Registry) Guard(owner string, fn func()) (ok bool) {
+	if r.drawing == 0 {
+		defer r.InvalidateDecorations()
+	}
+	return r.guard(owner, fn)
+}
+
+func (r *Registry) guard(owner string, fn func()) (ok bool) {
 	if r.disabled[owner] {
 		return false
 	}
@@ -130,6 +166,7 @@ func (r *Registry) fail(f Failure) {
 		return
 	}
 	r.failed[f.Plugin] = true
+	r.InvalidateDecorations()
 	r.Disable(f.Plugin)
 	if r.onFail != nil {
 		r.onFail(f)
@@ -142,7 +179,8 @@ func (r *Registry) Disable(owner string) {
 	r.reindexCommands()
 	r.menus = withoutOwner(r.menus, owner)
 	r.contextMenus = withoutOwner(r.contextMenus, owner)
-	r.decorators = withoutOwner(r.decorators, owner)
+	r.decorators = slices.DeleteFunc(slices.Clone(r.decorators), func(o owned[Decorator]) bool { return o.owner == owner })
+	r.InvalidateDecorations()
 	r.interceptors = withoutOwner(r.interceptors, owner)
 	r.pastes = withoutOwner(r.pastes, owner)
 	r.textInputs = withoutOwner(r.textInputs, owner)
@@ -181,6 +219,7 @@ func (r *Registry) Activate(p Plugin, host Host) bool {
 	id := p.Manifest().ID
 	r.plugins = append(r.plugins, p)
 	delete(r.disabled, id)
+	defer r.InvalidateDecorations()
 	return r.Guard(id, func() { p.Activate(host) })
 }
 
@@ -191,6 +230,7 @@ func (r *Registry) next() int {
 
 func add[T any](r *Registry, list *[]owned[T], owner string, order int, value T) {
 	*list = append(*list, owned[T]{owner: owner, order: order, value: value})
+	r.InvalidateDecorations()
 	_ = r.next()
 }
 
@@ -391,9 +431,40 @@ func hasPrimaryItem(items []MenuItem) bool {
 func (r *Registry) AddDecorator(owner string, d Decorator) { add(r, &r.decorators, owner, 0, d) }
 
 func (r *Registry) Decorate(d Document, line int) LineDecorations {
+	if d == nil || d.Buffer() == nil {
+		return r.decorate(d, line)
+	}
+	lines := r.decoratedLines(d)
+	if got, ok := lines[line]; ok {
+		return got
+	}
+	epoch := r.decorationEpoch
+	all := r.decorate(d, line)
+	if r.decorationEpoch == epoch {
+		lines[line] = all
+	}
+	return all
+}
+
+func (r *Registry) decoratedLines(d Document) map[int]LineDecorations {
+	if r.decorations == nil || r.decoratedEpoch != r.decorationEpoch || len(r.decorations) > maxDecoratedDocs {
+		r.decorations = map[int]*docDecorations{}
+		r.decoratedEpoch = r.decorationEpoch
+	}
+	buf := d.Buffer()
+	key := decorationKey{buf: buf, md: d.Markdown(), version: buf.Version(), sel: buf.Selection(), path: d.Path()}
+	cached := r.decorations[d.ID()]
+	if cached == nil || cached.key != key {
+		cached = &docDecorations{key: key, lines: map[int]LineDecorations{}}
+		r.decorations[d.ID()] = cached
+	}
+	return cached.lines
+}
+
+func (r *Registry) decorate(d Document, line int) LineDecorations {
 	var all LineDecorations
-	for _, dec := range slices.Clone(r.decorators) {
-		r.Guard(dec.owner, func() {
+	for _, dec := range r.decorators {
+		r.guard(dec.owner, func() {
 			got := dec.value(d, line)
 			for i := range got.Blocks {
 				got.Blocks[i] = r.guardBlock(dec.owner, got.Blocks[i])
@@ -408,12 +479,12 @@ func (r *Registry) guardBlock(owner string, b Block) Block {
 	if rows := b.Rows; rows != nil {
 		b.Rows = func(width int) int {
 			n := b.Height
-			r.Guard(owner, func() { n = rows(width) })
+			r.guard(owner, func() { n = rows(width) })
 			return n
 		}
 	}
 	if paint := b.Draw; paint != nil {
-		b.Draw = func(c draw.Canvas, firstRow int) { r.Guard(owner, func() { paint(c, firstRow) }) }
+		b.Draw = func(c draw.Canvas, firstRow int) { r.guard(owner, func() { paint(c, firstRow) }) }
 	}
 	if mouse := b.Mouse; mouse != nil {
 		b.Mouse = func(e MouseEvent, row int) bool {
@@ -542,6 +613,7 @@ func (r *Registry) AddDocumentListener(owner string, l DocumentListener) {
 }
 
 func (r *Registry) NotifyDocument(e DocumentEvent) {
+	defer r.InvalidateDecorations()
 	for _, l := range slices.Clone(r.documents) {
 		r.Guard(l.owner, func() { l.value(e) })
 	}
@@ -550,6 +622,7 @@ func (r *Registry) NotifyDocument(e DocumentEvent) {
 func (r *Registry) AddCursorListener(owner string, l CursorListener) { add(r, &r.cursors, owner, 0, l) }
 
 func (r *Registry) NotifyCursor(d Document) {
+	defer r.InvalidateDecorations()
 	for _, l := range slices.Clone(r.cursors) {
 		r.Guard(l.owner, func() { l.value(d) })
 	}
@@ -560,6 +633,7 @@ func (r *Registry) AddThemeListener(owner string, l func(*theme.Theme)) {
 }
 
 func (r *Registry) NotifyTheme(t *theme.Theme) {
+	defer r.InvalidateDecorations()
 	for _, l := range slices.Clone(r.themes) {
 		r.Guard(l.owner, func() { l.value(t) })
 	}
@@ -570,6 +644,7 @@ func (r *Registry) AddSettingsListener(owner string, l func(settings.Settings)) 
 }
 
 func (r *Registry) NotifySettings(s settings.Settings) {
+	defer r.InvalidateDecorations()
 	for _, l := range slices.Clone(r.settings) {
 		r.Guard(l.owner, func() { l.value(s) })
 	}
@@ -685,6 +760,7 @@ func (r *Registry) IdleListeners() []OwnedIdle {
 func (r *Registry) AddVaultListener(owner string, l func()) { add(r, &r.vaults, owner, 0, l) }
 
 func (r *Registry) NotifyVault() {
+	defer r.InvalidateDecorations()
 	for _, l := range slices.Clone(r.vaults) {
 		r.Guard(l.owner, l.value)
 	}
@@ -695,6 +771,7 @@ func (r *Registry) AddFocusListener(owner string, l func(focused bool)) {
 }
 
 func (r *Registry) NotifyFocus(focused bool) {
+	defer r.InvalidateDecorations()
 	for _, l := range slices.Clone(r.focuses) {
 		r.Guard(l.owner, func() { l.value(focused) })
 	}
