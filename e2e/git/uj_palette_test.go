@@ -186,7 +186,7 @@ func TestUJBackedUpFolderShowsOnlyBackup(t *testing.T) {
 	config := gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n" + backedUp(s.dir)
 	tm := s.open("memo.md", harness.Launch{Config: config})
 	tm.WaitFor("Hello there, changed.")
-	waitStatus(tm, "last backup")
+	waitStatus(tm, "Backed up")
 	sc := tm.Screen()
 	if line := statusLine(sc); strings.Contains(line, "main") {
 		t.Errorf("a backed-up notes folder shows the branch: %q", line)

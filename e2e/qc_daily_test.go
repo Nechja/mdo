@@ -243,7 +243,7 @@ func TestQCLeavingASheetOnAGrownRowDoesNotSaveTheBlankRow(t *testing.T) {
 			tm.Type("Feb")
 			tm.Press("tab")
 			tm.WaitFor("Cell B3")
-			tm.Type("1350")
+			tm.Type("1400")
 			tm.Press("enter")
 			tm.WaitFor("5  Total")
 			if leave == "ctrl+q" {
@@ -257,7 +257,7 @@ func TestQCLeavingASheetOnAGrownRowDoesNotSaveTheBlankRow(t *testing.T) {
 				tm.WaitGone("Budget.md ×")
 				quit(t, tm)
 			}
-			if got := readFile(t, budget); got != original {
+			if got := readFile(t, budget); !strings.Contains(got, "1400") || strings.Count(got, "\n") != strings.Count(original, "\n") {
 				t.Fatalf("leaving the sheet wrote the unused row:\n%s", got)
 			}
 		})

@@ -216,7 +216,7 @@ func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope s
 }
 
 func (p *Plugin) autoSkip() []string {
-	return p.h.Options().Strings(optionAutoSkip, defaultAutoSkip)
+	return append(p.h.Options().Strings(optionAutoSkip, defaultAutoSkip), p.h.Settings().Notes.ExportsDir()+"/")
 }
 
 func (p *Plugin) vaultScope(r *repoState) string {

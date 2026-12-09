@@ -221,3 +221,26 @@ func TestUJCompareWithEarlierTodayAnswersWhatChanged(t *testing.T) {
 	tm.Press("esc")
 	quit(t, tm)
 }
+
+func TestUJPreviousVersionWorksWithTheGitPluginOff(t *testing.T) {
+	t.Parallel()
+	dir := vaultWith(t, map[string]string{"trip.md": "# Trip\n\nThe river is wide.\n"})
+	file := filepath.Join(dir, "trip.md")
+	tm := start(t, launch{dir: dir, args: []string{"trip.md"}, cols: 220, rows: 30, config: disabledConfig("git")})
+	tm.WaitFor("The river is wide.")
+	tm.Press("ctrl+end")
+	tm.Type("We cross at dawn.")
+	waitFileContains(t, file, "dawn")
+	runCompare(tm, "previous version", "Compare with Previous Version")
+	tm.WaitFor("Compare trip.md with")
+	tm.WaitFor("· before your edits")
+	tm.Type("river")
+	tm.Press("enter")
+	s := tm.WaitFor("→ Now")
+	if !s.Contains("u use this") {
+		t.Fatalf("compare with the local version:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	tm.WaitGone("→ Now")
+	quit(t, tm)
+}

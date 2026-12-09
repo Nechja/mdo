@@ -734,7 +734,7 @@ func (m *Model) promptExternalChange(d *app.Document) {
 		Buttons: externalChangeButtons(merge),
 		OnChoice: func(index int) {
 			delete(m.externalPrompts, d.ID())
-			if !merge {
+			if !merge && index >= 0 {
 				index++
 			}
 			switch index {

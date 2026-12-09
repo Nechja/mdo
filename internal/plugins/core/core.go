@@ -36,6 +36,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerFileTree()
 	p.registerFolds()
 	p.registerCompare()
+	p.registerVersions()
 	p.h.AddDocumentListener(p.followTemplateNotes)
 }
 

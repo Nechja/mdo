@@ -18,7 +18,6 @@ const (
 	pageSpelling   = "Spelling"
 	pageGrammar    = "Grammar/AI"
 	pageFolder     = "This Folder"
-	pageVault      = pageFolder
 	pageKeyboard   = "Keyboard"
 	pagePlugins    = "Plugins"
 )
@@ -121,17 +120,18 @@ var known = []meta{
 	{key: "grammar.timeout_seconds", page: pageGrammar, label: "Timeout (seconds)", help: "Give up when the server sends nothing for this long; a model that is still loading gets two extra minutes.", min: 1, max: 600, step: 5},
 	{key: "grammar.check_on_save", page: pageGrammar, label: "Check on save", help: "Check the whole document whenever it is saved."},
 
-	{key: "vault.root", page: pageVault, label: "Vault folder", help: "Folder opened when mdo starts from your home folder with no arguments; anywhere else mdo opens the folder it starts in. Applies on restart.", path: true, restart: true},
-	{key: "vault.ignore", page: pageVault, label: "Ignored paths", help: "Comma-separated glob patterns left out of the vault index."},
-	{key: "vault.follow_outside_symlinks", page: pageVault, label: "Index folders linked from outside the vault", help: "Follow symlinked folders that point outside the vault when indexing notes. Files are still only written inside the vault."},
+	{key: "vault.root", page: pageFolder, label: "Vault folder", help: "Folder opened when mdo starts from your home folder with no arguments; anywhere else mdo opens the folder it starts in. Applies on restart.", path: true, restart: true},
+	{key: "vault.ignore", page: pageFolder, label: "Ignored paths", help: "Comma-separated glob patterns left out of the vault index."},
+	{key: "vault.follow_outside_symlinks", page: pageFolder, label: "Index folders linked from outside the vault", help: "Follow symlinked folders that point outside the vault when indexing notes. Files are still only written inside the vault."},
 	{key: "notes.folder", page: pageFolder, label: "New notes folder", help: "Where new notes go, inside the notes folder; empty means its top level. Tab completes.", path: true},
-	{key: "notes.template", page: pageVault, label: "Note template", help: "A note copied into a note created from a link to a missing note, and offered in New from Template. Tab completes.", path: true},
+	{key: "notes.template", page: pageFolder, label: "Note template", help: "A note copied into a note created from a link to a missing note, and offered in New from Template. Tab completes.", path: true},
 	{key: "notes.templates_folder", page: pageFolder, label: "Templates folder", help: "Folder whose notes New from Template offers; empty means templates/ (any case). Kept out of links, tags and search. Tab completes.", path: true},
+	{key: "notes.exports_folder", page: pageFolder, label: "Exports folder", help: "Folder inside this one where exported PDFs, web pages and slides are written; empty means exports/. Left out of Quick Open and backups. Tab completes.", path: true},
 }
 
 var sectionPages = map[string]string{
 	"editor": pageEditor, "autosave": pageFiles, "sidebar": pageAppearance, "ui": pageAppearance,
-	"spell": pageSpelling, "grammar": pageGrammar, "vault": pageVault, "notes": pageVault,
+	"spell": pageSpelling, "grammar": pageGrammar, "vault": pageFolder, "notes": pageFolder,
 }
 
 var skippedKeys = []string{"version"}

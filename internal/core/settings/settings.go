@@ -140,9 +140,21 @@ type Notes struct {
 	Template string `toml:"template"`
 
 	TemplatesFolder string `toml:"templates_folder"`
+
+	ExportsFolder string `toml:"exports_folder"`
 }
 
-const DefaultTemplatesFolder = "templates"
+const (
+	DefaultTemplatesFolder = "templates"
+	DefaultExportsFolder   = "exports"
+)
+
+func (n Notes) ExportsDir() string {
+	if dir, ok := SafeFolderPath(n.ExportsFolder); ok && dir != "" && dir != "." {
+		return dir
+	}
+	return DefaultExportsFolder
+}
 
 func (n Notes) TemplatesDir() string {
 	if n.TemplatesFolder == "" {

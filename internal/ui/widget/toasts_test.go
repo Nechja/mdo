@@ -58,6 +58,22 @@ func TestToastsKeepTheNewestTwoAndRefreshADuplicate(t *testing.T) {
 	}
 }
 
+func TestToastsNeverDropAWarningOrErrorToMakeRoom(t *testing.T) {
+	now := time.Unix(0, 0)
+	ts := NewToasts()
+	ts.Push(plugin.ToastWarn, "careful", now)
+	ts.Push(plugin.ToastError, "broken", now)
+	ts.Push(plugin.ToastInfo, "saved", now)
+	ts.Push(plugin.ToastSuccess, "done", now)
+	var got []string
+	for _, item := range ts.items {
+		got = append(got, item.text)
+	}
+	if fmt.Sprint(got) != "[careful broken done]" {
+		t.Fatalf("warnings and errors stay, the newest calm toast shows, older calm toasts make room: %q", got)
+	}
+}
+
 func TestToastBandsSkipEveryAvoidedRow(t *testing.T) {
 	got := freeBands(0, 20, []draw.Rect{{X: 0, Y: 18, W: 80, H: 1}, {}, {X: 10, Y: 5, W: 30, H: 4}})
 	want := [][2]int{{0, 5}, {9, 18}, {19, 20}}

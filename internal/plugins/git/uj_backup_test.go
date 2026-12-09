@@ -46,7 +46,7 @@ func TestCountBackupSkipsHiddenAndSkippedFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := countBackup(root, backupFilter{skip: ignore.Globs(defaultAutoSkip)})
+	c := countBackup(root, backupFilter{skip: ignore.Globs(append(defaultAutoSkip, "exports/"))})
 	if c.notes != 2 || c.pictures != 1 {
 		t.Fatalf("counted %d notes, %d pictures; want 2, 1", c.notes, c.pictures)
 	}
@@ -56,7 +56,7 @@ func TestBackupIgnoreMergesWithAnExistingFile(t *testing.T) {
 	files := map[string]string{".gitignore": "build/\n.*"}
 	read := func(name string) ([]byte, error) { return []byte(files[name]), nil }
 	write := func(name string, data []byte) error { files[name] = string(data); return nil }
-	if err := writeBackupIgnore(read, write, ""); err != nil {
+	if err := writeBackupIgnore(read, write, "", "exports"); err != nil {
 		t.Fatal(err)
 	}
 	got := files[".gitignore"]

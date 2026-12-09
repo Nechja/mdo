@@ -94,7 +94,7 @@ func TestUJSetUpVaultBackupInitsCommitsPushesAndTurnsOnAutoCommit(t *testing.T) 
 	if got := s.gitIn(s.root, "--git-dir", remote, "log", "--format=%s", "main"); !strings.Contains(got, "Start vault backup") {
 		t.Fatalf("remote not pushed: %q", got)
 	}
-	waitStatus(tm, "last backup")
+	waitStatus(tm, "Backed up")
 	tm.Press("ctrl+end")
 	tm.Type("more")
 	tm.Press("ctrl+s")

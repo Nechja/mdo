@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	exportsFolder  = "exports"
 	maxEmbedDepth  = 8
 	compileTitle   = "Compile Folder"
 	compileCommand = "export.compile"

@@ -147,7 +147,7 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 		for _, spec := range declared.Options {
 			page, own := pluginPage, pluginOwn
 			if section, moved := optionKeyPages[declared.Plugin+"."+spec.Key]; moved {
-				page, own = pageVault, true
+				page, own = pageFolder, true
 				if !sections[section] {
 					add(page, &row{kind: rowHeader, label: section})
 					sections[section] = true

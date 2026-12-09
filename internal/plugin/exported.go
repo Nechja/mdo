@@ -27,6 +27,10 @@ func DisplayPath(target string) string {
 
 const sharedLastExport = "last-export"
 
+func ExportsDir(h Environment) string {
+	return path.Join(filepath.ToSlash(h.VaultRoot()), h.Settings().Notes.ExportsDir())
+}
+
 func lastExportSlot(h Host) *string {
 	return h.Shared(sharedLastExport, func() any { return new(string) }).(*string)
 }

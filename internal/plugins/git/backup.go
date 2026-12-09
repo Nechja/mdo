@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,7 +36,6 @@ var pictureExts = map[string]bool{
 var backupIgnore = []string{
 	".*",
 	"!.gitignore",
-	"exports/",
 	"mdo.log",
 	"session.toml",
 	"session.toml.bak",
@@ -65,6 +65,9 @@ func (p *Plugin) backupText() string {
 	stamp := when.Format("15:04")
 	if y, m, d := now.Date(); when.Year() != y || when.Month() != m || when.Day() != d {
 		stamp = when.Format("Jan 2 15:04")
+	}
+	if p.notesOnly() {
+		return "Backed up " + stamp
 	}
 	return p.h.Icons().Glyph(icons.Clock) + " last backup " + stamp
 }
@@ -439,7 +442,8 @@ func (p *Plugin) initVault(url string) {
 	}
 	p.saveAll()
 	client, filter, fsys := p.client, p.backupFilter(), p.h.FS()
-	ignoreFile := func(rel string) error { return writeBackupIgnore(fsys.ReadFile, fsys.WriteFile, rel) }
+	exports := p.h.Settings().Notes.ExportsDir()
+	ignoreFile := func(rel string) error { return writeBackupIgnore(fsys.ReadFile, fsys.WriteFile, rel, exports) }
 	done := p.h.Busy("Setting up backup…")
 	plugin.Async(p.h, func() (backupResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
@@ -569,7 +573,7 @@ func (p *Plugin) turnOffBackup() {
 	p.h.Toast(plugin.ToastSuccess, "Backup is off for "+p.shortPath(root)+". The versions saved so far stay in its history.")
 }
 
-func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []byte) error, rel string) error {
+func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []byte) error, rel, exports string) error {
 	name := path.Join(rel, ".gitignore")
 	old, _ := read(name)
 	have := map[string]bool{}
@@ -577,7 +581,7 @@ func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []b
 		have[strings.TrimSpace(line)] = true
 	}
 	var add []string
-	for _, rule := range backupIgnore {
+	for _, rule := range append(slices.Clone(backupIgnore), exports+"/") {
 		if !have[rule] {
 			add = append(add, rule)
 		}

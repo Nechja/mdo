@@ -19,6 +19,7 @@ func (p *Plugin) registerDialogs() {
 	p.command("popup", "Open a Popup Menu", p.openPopupMenu)
 	p.documentCommand("context-at-cursor", "Open the Context Menu at the Cursor", p.openContextMenuAtCursor)
 	p.command("toasts", "Show Every Toast Level", p.showEveryToast)
+	p.command("calm-toasts", "Show the Calm Toast Levels", p.showCalmToasts)
 }
 
 type produce struct {
@@ -151,4 +152,9 @@ func (p *Plugin) showEveryToast() {
 	p.h.Toast(plugin.ToastSuccess, "Success toast")
 	p.h.Toast(plugin.ToastWarn, "Warning toast")
 	p.h.Toast(plugin.ToastError, "Error toast")
+}
+
+func (p *Plugin) showCalmToasts() {
+	p.h.Toast(plugin.ToastInfo, "Info toast")
+	p.h.Toast(plugin.ToastSuccess, "Success toast")
 }

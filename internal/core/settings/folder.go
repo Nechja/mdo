@@ -14,6 +14,7 @@ const FolderFile = ".mdo"
 const (
 	FolderNotes     = "notes.folder"
 	FolderTemplates = "notes.templates_folder"
+	FolderExports   = "notes.exports_folder"
 	FolderDaily     = "daily.folder"
 	FolderDailyDate = "daily.format"
 	FolderDailyNote = "daily.template"
@@ -29,6 +30,7 @@ type folderKey struct {
 var folderKeys = []folderKey{
 	{name: FolderNotes, path: true},
 	{name: FolderTemplates, path: true},
+	{name: FolderExports, path: true},
 	{name: FolderDaily, plugin: "daily", option: "folder", path: true},
 	{name: FolderDailyDate, plugin: "daily", option: "format"},
 	{name: FolderDailyNote, plugin: "daily", option: "template", path: true},
@@ -73,6 +75,8 @@ func (k folderKey) get(s Settings) (string, bool) {
 		return s.Notes.Folder, true
 	case FolderTemplates:
 		return s.Notes.TemplatesFolder, true
+	case FolderExports:
+		return s.Notes.ExportsFolder, true
 	}
 	v, ok := s.Plugins[k.plugin].Options[k.option].(string)
 	return v, ok
@@ -85,6 +89,9 @@ func (k folderKey) set(s *Settings, v string, present bool) {
 		return
 	case FolderTemplates:
 		s.Notes.TemplatesFolder = v
+		return
+	case FolderExports:
+		s.Notes.ExportsFolder = v
 		return
 	}
 	plugins := maps.Clone(s.Plugins)
@@ -193,7 +200,7 @@ func ParseFolder(tree map[string]any) (Folder, []string) {
 
 func (f Folder) TOML() string {
 	var b strings.Builder
-	b.WriteString("# mdo settings for this folder: where new notes, daily notes and templates go.\n")
+	b.WriteString("# mdo settings for this folder: where new notes, daily notes, templates and exports go.\n")
 	b.WriteString("# Only these folder settings are read from here; everything else stays in your own config.\n")
 	section := ""
 	for _, k := range folderKeys {

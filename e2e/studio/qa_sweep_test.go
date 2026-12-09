@@ -124,7 +124,10 @@ func qaSweepStyleDiffers(a, b rig.Cell) bool {
 }
 
 func (r *qaSweepRun) differ(surface, what string, s *rig.Screen, x1, y1, x2, y2 int, want float64) {
-	a, b := s.Cell(x1, y1), s.Cell(x2, y2)
+	r.differCells(surface, what, s.Cell(x1, y1), s.Cell(x2, y2), want)
+}
+
+func (r *qaSweepRun) differCells(surface, what string, a, b rig.Cell, want float64) {
 	if !r.colour {
 		if !qaSweepStyleDiffers(a, b) {
 			r.audit.fail(surface, "state", what+": identical style without colour")
@@ -382,16 +385,35 @@ func (r *qaSweepRun) toasts(tm *rig.Term) {
 	tm.WaitFor("# Heading one")
 	runFromPalette(tm, "Test: Show Every Toast Level")
 	tm.WaitFor("Error toast")
-	s := r.shot("toasts", nil)
-	labels := []string{"Info toast", "Success toast", "Warning toast", "Error toast"}
+	alarms := r.shot("toasts", nil)
+	tm.ClickText("Error toast")
+	tm.WaitGone("Error toast")
+	tm.ClickText("Warning toast")
+	tm.WaitGone("Warning toast")
+	runFromPalette(tm, "Test: Show the Calm Toast Levels")
+	tm.WaitFor("Success toast")
+	calm := r.shot("calm-toasts", nil)
+	type label struct {
+		text  string
+		label rig.Cell
+		icon  rig.Cell
+	}
+	var labels []label
+	for _, shot := range []struct {
+		s     *rig.Screen
+		texts []string
+	}{{calm, []string{"Info toast", "Success toast"}}, {alarms, []string{"Warning toast", "Error toast"}}} {
+		for _, text := range shot.texts {
+			x, y := find(r.t, shot.s, text)
+			labels = append(labels, label{text, shot.s.Cell(x, y), shot.s.Cell(x-2, y)})
+		}
+	}
 	for i, a := range labels {
-		ax, ay := find(r.t, s, a)
 		for _, b := range labels[i+1:] {
-			bx, by := find(r.t, s, b)
 			if r.colour {
-				r.differ("toasts", a+" vs "+b, s, ax, ay, bx, by, qaSweepStateDistance)
-			} else if s.Cell(ax-2, ay).Content == s.Cell(bx-2, by).Content {
-				r.audit.fail("toasts", "state", a+" and "+b+" carry the same icon without colour")
+				r.differCells("toasts", a.text+" vs "+b.text, a.label, b.label, qaSweepStateDistance)
+			} else if a.icon.Content == b.icon.Content {
+				r.audit.fail("toasts", "state", a.text+" and "+b.text+" carry the same icon without colour")
 			}
 		}
 	}

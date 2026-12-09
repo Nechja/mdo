@@ -10,6 +10,7 @@ import (
 var folderLabels = map[string]string{
 	settings.FolderNotes:     "New notes folder",
 	settings.FolderTemplates: "Templates folder",
+	settings.FolderExports:   "Exports folder",
 	settings.FolderDaily:     "Daily notes folder",
 	settings.FolderDailyNote: "Daily note template",
 }
@@ -30,6 +31,7 @@ func (m *Model) configuredFolders() settings.Folder {
 	if folders[settings.FolderTemplates] == "" {
 		folders[settings.FolderTemplates] = settings.DefaultTemplatesFolder
 	}
+	folders[settings.FolderExports] = m.settings.Notes.ExportsDir()
 	return folders
 }
 

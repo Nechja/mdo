@@ -547,7 +547,7 @@ func TestToastsExpireByLevel(t *testing.T) {
 	}
 }
 
-func TestToastsDedupeRefreshesTimerAndCapDropsOldest(t *testing.T) {
+func TestToastsDedupeRefreshesTimerAndCapDropsOldestCalmToast(t *testing.T) {
 	ts := NewToasts()
 	ts.Push(plugin.ToastInfo, "saved", at(0))
 	ts.Push(plugin.ToastInfo, "saved", at(1000))
@@ -569,7 +569,7 @@ func TestToastsDedupeRefreshesTimerAndCapDropsOldest(t *testing.T) {
 	f := newFrame(40, 20)
 	ts.Draw(f.Canvas(), at(7000), false, draw.Rect{})
 	text := f.PlainText()
-	if ts.Len() != 2 || strings.Contains(text, "n3") || strings.Contains(text, "saved") || !strings.Contains(text, "n4") {
+	if ts.Len() != 2 || strings.Contains(text, "n4") || !strings.Contains(text, "saved") || !strings.Contains(text, "n5") {
 		t.Fatalf("cap: %d toasts\n%s", ts.Len(), text)
 	}
 }

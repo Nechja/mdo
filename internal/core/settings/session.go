@@ -9,6 +9,8 @@ type Session struct {
 	RecentFiles  []string       `toml:"recent_files"`
 	RecentVaults []string       `toml:"recent_vaults"`
 	Vaults       []VaultSession `toml:"vault"`
+
+	FolderSetupHidden []string `toml:"folder_setup_hidden,omitempty"`
 }
 
 type VaultSession struct {

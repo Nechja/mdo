@@ -136,7 +136,7 @@ func TestUJAutoCommitLeavesAnUnrelatedRepositoryAlone(t *testing.T) {
 	runPalette(tm, "Git: Commit Vault Now")
 	waitGit(t, "the explicit commit", func() bool { return strings.TrimSpace(s.git("rev-parse", "HEAD")) != head }, tm)
 	time.Sleep(2 * time.Second)
-	if sc := tm.Screen(); strings.Contains(statusLine(sc), "last backup") {
+	if sc := tm.Screen(); strings.Contains(statusLine(sc), "last backup") || strings.Contains(statusLine(sc), "Backed up") {
 		t.Fatalf("an unrelated repository shows a backup time:\n%s", statusLine(sc))
 	}
 	tm.Type(" again")
@@ -227,4 +227,15 @@ func TestUJAutoCommitWithNoBackedUpFolderOffersToBackUpThisOne(t *testing.T) {
 	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n"})
 	waitStatus(tm, "main")
 	tm.WaitFor("Back Up This Folder")
+}
+
+func TestUJBackedUpNotesFolderStillOffersSetUpThisFolder(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	s.git("init", "-q")
+	s.write("memo.md", "# Memo\n")
+	s.git("add", "-A")
+	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start vault backup")
+	tm := s.start(harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir), Cols: 140, Rows: 44})
+	tm.WaitFor("Set Up This Folder…")
 }

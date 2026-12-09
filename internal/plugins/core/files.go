@@ -168,7 +168,7 @@ func (p *Plugin) quickOpen() {
 	picker.SetBusy(true)
 	p.h.FilesAsync(func(files []string) {
 		items, seen = slices.Clip(recent), maps.Clone(recentSeen)
-		exports := root + "exports/"
+		exports := plugin.ExportsDir(p.h) + "/"
 		for _, file := range files {
 			if !strings.HasPrefix(file, exports) || vault.IsNote(file) {
 				add(file, "Files")

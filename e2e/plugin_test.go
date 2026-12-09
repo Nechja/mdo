@@ -1054,17 +1054,28 @@ func TestPluginPickPromptConfirmAndMenus(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("nested popup action ran")
 
-	pluginRun(tm, "testplugin.toasts")
-	s = tm.WaitFor("Error toast")
-	tm.SnapshotPNG("toasts")
-	for text, role := range map[string]theme.Role{
+	toastColours := map[string]theme.Role{
 		"Info toast": theme.ToastInfo, "Success toast": theme.ToastSuccess, "Warning toast": theme.ToastWarn, "Error toast": theme.ToastError,
-	} {
-		want := pluginColor(th.Style(role).BG)
+	}
+	expectToast := func(text string) {
+		want := pluginColor(th.Style(toastColours[text]).BG)
 		tm.ExpectStyleAt(text, func(c rig.Cell) bool { return c.Bg == want })
 	}
+	pluginRun(tm, "testplugin.toasts")
+	tm.WaitFor("Error toast")
+	tm.SnapshotPNG("toasts")
+	expectToast("Warning toast")
+	expectToast("Error toast")
+	tm.ClickText("Error toast")
+	tm.WaitGone("Error toast")
+	tm.ClickText("Warning toast")
+	tm.WaitGone("Warning toast")
+	pluginRun(tm, "testplugin.calm-toasts")
+	tm.WaitFor("Success toast")
+	expectToast("Info toast")
+	expectToast("Success toast")
 	tm.WaitGone("Info toast", 15*time.Second)
-	tm.WaitGone("Error toast", 15*time.Second)
+	tm.WaitGone("Success toast", 15*time.Second)
 	quit(t, tm)
 }
 

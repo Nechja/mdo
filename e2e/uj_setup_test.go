@@ -91,3 +91,45 @@ func readFileQuiet(path string) string {
 	data, _ := os.ReadFile(path)
 	return string(data)
 }
+
+func TestUJSetupRowStaysOutOfCodeProjects(t *testing.T) {
+	t.Parallel()
+	for name, marker := range map[string]string{"go project": "go.mod", "repository": ".git/HEAD"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, marker), "module example\n")
+			writeFile(t, filepath.Join(dir, "notes.md"), "# Notes\n")
+			tm := start(t, launch{dir: dir, cols: 140, rows: 44})
+			tm.WaitFor("(the folder you started mdo in)")
+			tm.ExpectNoText("Set Up This Folder…")
+			quit(t, tm)
+		})
+	}
+}
+
+func TestUJSetupRowCanBeHiddenForThisFolder(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "Home.md"), "# Home\n")
+	tm := start(t, launch{dir: dir, cols: 140, rows: 44})
+	tm.WaitFor("Set Up This Folder…")
+	tm.ClickText("Del hides")
+	tm.WaitGone("Set Up This Folder…")
+	tm.WaitFor("Folder set-up hidden here")
+	quit(t, tm)
+	again := start(t, launch{home: tm.Home(), dir: dir, cols: 140, rows: 44})
+	again.WaitFor("(the folder you started mdo in)")
+	again.ExpectNoText("Set Up This Folder…")
+	quit(t, again)
+	other := t.TempDir()
+	writeFile(t, filepath.Join(other, "Home.md"), "# Home\n")
+	elsewhere := start(t, launch{home: tm.Home(), dir: other, cols: 140, rows: 44})
+	s := elsewhere.WaitFor("Set Up This Folder…")
+	x, y, _ := s.Find("Set Up This Folder…")
+	elsewhere.MouseMove(x, y)
+	elsewhere.Press("delete")
+	elsewhere.WaitFor("Folder set-up hidden here")
+	elsewhere.ExpectNoText("Set Up This Folder…")
+	quit(t, elsewhere)
+}

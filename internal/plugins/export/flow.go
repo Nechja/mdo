@@ -263,7 +263,7 @@ func escapePath(rel string) string {
 }
 
 func (p *Plugin) exportsDir() string {
-	return filepath.ToSlash(filepath.Join(p.h.VaultRoot(), exportsFolder))
+	return plugin.ExportsDir(p.h)
 }
 
 func (p *Plugin) inExports(target string) bool {

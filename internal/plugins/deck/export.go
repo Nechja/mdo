@@ -17,9 +17,7 @@ import (
 	"mdoffice/internal/plugins/deck/slide"
 )
 
-const exportsFolder = "exports"
-
-func exportPath(vaultRoot, documentPath, ext string) string {
+func exportPath(vaultRoot, exportsFolder, documentPath, ext string) string {
 	slashed := filepath.ToSlash(documentPath)
 	stem := strings.TrimSuffix(slashed, path.Ext(slashed))
 	rel, err := filepath.Rel(vaultRoot, documentPath)
@@ -85,7 +83,7 @@ func (p *Plugin) exportSlides(d plugin.Document, e slideExport) {
 		th = zerocool()
 	}
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
-	target := exportPath(p.h.VaultRoot(), d.Path(), e.ext)
+	target := exportPath(p.h.VaultRoot(), p.h.Settings().Notes.ExportsDir(), d.Path(), e.ext)
 	root := p.h.VaultFiles().Root(p.h.VaultRoot(), d.Path())
 	if err := p.checkWrite(target); err != nil {
 		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": "+reason(err))

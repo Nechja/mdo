@@ -10,13 +10,14 @@ import (
 )
 
 type welcomeAction struct {
-	icon   string
-	label  string
-	detail string
-	hint   string
-	accent int
-	app    bool
-	run    func()
+	icon    string
+	label   string
+	detail  string
+	hint    string
+	accent  int
+	app     bool
+	run     func()
+	dismiss func()
 }
 
 type welcomeState struct {
@@ -142,6 +143,13 @@ func (m *Model) welcomeKey(e plugin.KeyEvent) bool {
 		if run := items[selected].run; run != nil {
 			run()
 		}
+	case "delete", "backspace":
+		dismiss := items[selected].dismiss
+		if dismiss == nil {
+			return false
+		}
+		dismiss()
+		selected = min(selected, len(m.welcomeLayout(m.layout.document.H).items())-1)
 	default:
 		return false
 	}
@@ -326,8 +334,10 @@ func (m *Model) drawWelcomeRow(c draw.Canvas, x, y, width int, columns welcomeCo
 	hint := m.icons.Label(a.hint)
 	cx := x + c.Text(x, y, a.icon, iconStyle) + 1
 	right := x + width
+	hintRect := draw.Rect{}
 	if hint != "" && right-columns.hint-2 >= cx+max(columns.label, min(draw.TextWidth(label), welcomeMinLabel)) {
 		c.TextRight(right, y, hint, muted)
+		hintRect = draw.Rect{X: right - draw.TextWidth(hint), Y: y, W: draw.TextWidth(hint), H: 1}
 		right -= columns.hint + 2
 	}
 	used := c.TextTruncated(cx, y, right-cx, label, text)
@@ -345,6 +355,16 @@ func (m *Model) drawWelcomeRow(c draw.Canvas, x, y, width int, columns welcomeCo
 			}
 		}
 	})
+	if a.dismiss != nil && !hintRect.Empty() {
+		c.OnMouse(hintRect, func(e draw.MouseEvent) {
+			switch {
+			case e.Action == draw.MouseHover:
+				m.welcome.selected = index
+			case e.Action == draw.MousePress && e.Button == draw.ButtonLeft:
+				a.dismiss()
+			}
+		})
+	}
 }
 
 const welcomeMinLabel = 12

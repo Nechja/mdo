@@ -24,7 +24,7 @@ const (
 	defaultAutoMinutes   = 10
 )
 
-var defaultAutoSkip = []string{"*.pdf", "exports/"}
+var defaultAutoSkip = []string{"*.pdf"}
 
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
@@ -37,7 +37,7 @@ func (p *Plugin) declareOptions() {
 		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Save a version every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
 			Description: "How long after the first save a version is kept. 0 saves one a few seconds after each save."},
 		plugin.OptionSpec{Key: optionAutoSkip, Label: "Leave these new files out", Kind: plugin.OptionList, Default: defaultAutoSkip,
-			Description: "New files matching these patterns are not backed up, e.g. *.pdf or exports/. Hidden folders and files that are not notes or pictures always stay out."},
+			Description: "New files matching these patterns are not backed up, e.g. *.pdf or drafts/. The exports folder, hidden folders and files that are not notes or pictures always stay out."},
 		plugin.OptionSpec{Key: optionShowTools, Label: "Show Git tools", Kind: plugin.OptionBool, Default: false,
 			Description: "Show branches, staging, the Git status and file badges in a backed-up notes folder too. Without it, a backed-up folder only shows backup commands."},
 		plugin.OptionSpec{Key: optionPullOnOpen, Label: "Pull when the folder opens", Kind: plugin.OptionBool, Default: false,

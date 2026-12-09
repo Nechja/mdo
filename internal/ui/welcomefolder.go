@@ -2,14 +2,18 @@ package ui
 
 import (
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
 )
 
 const (
 	folderSetupCommand = "settingsui.folder"
+	backUpNowCommand   = "git.back-up-now"
 	welcomeFolderWidth = 24
 )
 
@@ -40,8 +44,33 @@ func (m *Model) welcomeFolder() []welcomeAction {
 		label += " (" + m.opts.VaultReason + ")"
 	}
 	out := []welcomeAction{{icon: m.icons.Glyph(icons.Folder), label: label, run: run}}
-	if ok && !m.folderSetUp() {
-		out = append(out, welcomeAction{icon: m.icons.Glyph(icons.Settings), label: cmd.Title, run: run})
+	if ok && m.offerFolderSetUp() {
+		out = append(out, welcomeAction{icon: m.icons.Glyph(icons.Settings), label: cmd.Title, hint: "Del hides", run: run, dismiss: m.hideFolderSetUp})
 	}
 	return out
+}
+
+func (m *Model) offerFolderSetUp() bool {
+	if m.folderSetUp() || slices.Contains(m.session.FolderSetupHidden, m.folderKey()) {
+		return false
+	}
+	return !m.codeFolder() || m.commandActive(backUpNowCommand)
+}
+
+func (m *Model) codeFolder() bool {
+	root := m.workspace.Root()
+	for _, name := range append([]string{".git"}, projectMarkers...) {
+		if _, err := m.opts.FS.Stat(path.Join(root, name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) folderKey() string { return filepath.Clean(m.workspace.Root()) }
+
+func (m *Model) hideFolderSetUp() {
+	m.session.FolderSetupHidden = append(m.session.FolderSetupHidden, m.folderKey())
+	m.saveSessionSoon()
+	m.toast(plugin.ToastInfo, "Folder set-up hidden here · it stays in the Command Palette")
 }

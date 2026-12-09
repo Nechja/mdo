@@ -159,10 +159,20 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	}
 	next.born, next.expires = now, expires
 	t.items = append(t.items, next)
-	if extra := len(t.items) - toastCapacity; extra > 0 {
-		t.items = append([]*toast(nil), t.items[extra:]...)
+	t.items = slices.DeleteFunc(t.items, func(item *toast) bool { return item.gone(now) })
+	for len(t.items) > toastCapacity {
+		i := slices.IndexFunc(t.items, func(item *toast) bool { return item.leaving(now) })
+		if i < 0 {
+			i = slices.IndexFunc(t.items, func(item *toast) bool { return item != next && !item.alarming() })
+		}
+		if i < 0 {
+			break
+		}
+		t.items = slices.Delete(t.items, i, i+1)
 	}
 }
+
+func (t *toast) alarming() bool { return t.level == plugin.ToastWarn || t.level == plugin.ToastError }
 
 func (t *Toasts) Advance(now time.Time) (active bool) {
 	kept := t.items[:0]

@@ -72,6 +72,12 @@ func MergeSession(disk, mine settings.Session, key string) settings.Session {
 	}
 	out.RecentFiles = mergeRecent(mine.RecentFiles, disk.RecentFiles)
 	out.RecentVaults = mergeRecent(mine.RecentVaults, disk.RecentVaults)
+	out.FolderSetupHidden = slices.Clone(mine.FolderSetupHidden)
+	for _, folder := range disk.FolderSetupHidden {
+		if !slices.Contains(out.FolderSetupHidden, folder) {
+			out.FolderSetupHidden = append(out.FolderSetupHidden, folder)
+		}
+	}
 	return out
 }
 
