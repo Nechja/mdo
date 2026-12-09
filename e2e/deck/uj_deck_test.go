@@ -13,33 +13,35 @@ func rowOf(t testing.TB, s *rig.Screen, text string) int {
 	return y
 }
 
-func TestUJDeckFileMenuOffersSlideExportsFirst(t *testing.T) {
+func TestUJDeckFileExportOffersSlideExportsFirst(t *testing.T) {
 	t.Parallel()
 	tm := startOps(t, launch{cols: 120, rows: 36})
 	clickMenu(t, tm, "File")
-	s := tm.WaitFor("Export Slides…")
-	if rowOf(t, s, "Export Slides…") > rowOf(t, s, "Export…") {
-		t.Fatalf("Export Slides… is not above Export…:\n%s", s.Text())
+	s := tm.WaitFor("Export…")
+	if s.Contains("Export Slides…") {
+		t.Fatalf("the File menu still has a separate slide export:\n%s", s.Text())
 	}
-	tm.ClickText("Export Slides…")
+	tm.ClickText("Export…")
 	s = tm.WaitFor("Slides (PDF)")
 	pdf, html := rowOf(t, s, "Slides (PDF)"), rowOf(t, s, "Slides (HTML)")
-	document := rowOf(t, s, "Export as Plain Text")
+	document := rowOf(t, s, "Plain text")
 	if pdf > html || html > document {
 		t.Fatalf("the slide formats are not first:\n%s", s.Text())
 	}
-	tm.Press("esc")
-	tm.WaitGone("Slides (PDF)")
+	tm.Press("2")
+	tm.WaitFor("Exported 3 slides to")
 	quit(t, tm)
 }
 
-func TestUJDeckFileMenuHidesSlideExportsOutsideDecks(t *testing.T) {
+func TestUJDeckFileExportHidesSlideExportsOutsideDecks(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"note.md": "# Note\n\njust prose\n"}})
 	tm.WaitFor("just prose")
 	clickMenu(t, tm, "File")
-	s := tm.WaitFor("Export…")
-	if s.Contains("Export Slides…") {
+	tm.WaitFor("Export…")
+	tm.ClickText("Export…")
+	s := tm.WaitFor("Plain text")
+	if s.Contains("Slides (PDF)") {
 		t.Fatalf("a plain note offers slide exports:\n%s", s.Text())
 	}
 	tm.Press("esc")

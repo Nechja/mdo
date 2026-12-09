@@ -459,6 +459,21 @@ type ToastAction struct {
 }
 
 const (
+	SharedRename      = "rename-request"
+	CommandRenameNote = "links.rename-note"
+)
+
+type RenameRequest struct {
+	From, To string
+	Done     bool
+	Err      error
+}
+
+func SharedRenameRequest(h Environment) *RenameRequest {
+	return h.Shared(SharedRename, func() any { return &RenameRequest{} }).(*RenameRequest)
+}
+
+const (
 	ToastInfo ToastLevel = iota
 	ToastSuccess
 	ToastWarn

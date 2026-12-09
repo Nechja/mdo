@@ -572,13 +572,13 @@ func TestZenModeUsesTheWholeScreenAndCentresOnWideTerminals(t *testing.T) {
 	h, buf := openHarness(t, "zen text", p)
 	h.m.zen = true
 	l := h.resize(zenAutoMin+8, 30)
-	if l.editor != (draw.Rect{W: zenAutoMin + 8, H: 30}) || !l.left.Empty() || !l.menuBar.Empty() || !l.statusBar.Empty() || !l.tabBar.Empty() {
+	if l.editor != (draw.Rect{W: zenAutoMin + 8, H: 29}) || l.zenFooter != (draw.Rect{Y: 29, W: zenAutoMin + 8, H: 1}) || !l.left.Empty() || !l.menuBar.Empty() || !l.statusBar.Empty() || !l.tabBar.Empty() {
 		t.Fatalf("zen at %d columns = %+v", zenAutoMin+8, l)
 	}
 	for w, want := range map[int]int{zenAutoMin + 9: zenAutoMin, 120: 90, 121: 90, 160: 120, 200: zenAutoMax, 250: zenAutoMax} {
 		l := h.resize(w, 36)
 		leftMargin, rightMargin := l.editor.X, w-l.editor.Right()
-		if l.editor.W != want || l.editor.Y != 0 || l.editor.H != 36 || leftMargin < 4 || rightMargin-leftMargin < 0 || rightMargin-leftMargin > 1 {
+		if l.editor.W != want || l.editor.Y != 0 || l.editor.H != 35 || leftMargin < 4 || rightMargin-leftMargin < 0 || rightMargin-leftMargin > 1 {
 			t.Fatalf("zen at %d columns: editor = %+v margins %d/%d, want width %d", w, l.editor, leftMargin, rightMargin, want)
 		}
 	}

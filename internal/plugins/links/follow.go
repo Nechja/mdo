@@ -22,8 +22,25 @@ func (p *Plugin) registerFollow() {
 		ID: ID + ".rename-target", Title: "Rename Link Target…", Category: "Links", Scope: plugin.ScopeEditor,
 		Run: p.renameTargetAtCursor,
 	})
+	p.h.AddCommand(plugin.Command{ID: plugin.CommandRenameNote, Hidden: true, Run: p.renameRequested})
 	p.h.AddClickHandler(p.clickLink)
 	p.h.AddContextMenu(plugin.ContextEditor, p.linkContextMenu)
+}
+
+func (p *Plugin) renameRequested() {
+	req := plugin.SharedRenameRequest(p.h)
+	current := strings.TrimSuffix(path.Base(req.From), path.Ext(req.From))
+	mentioned, mentions := p.mentionsOf(req.From, current)
+	links, err := p.h.RenamePath(req.From, req.To)
+	req.Done, req.Err = true, err
+	if err != nil {
+		return
+	}
+	message := "Renamed to " + path.Base(req.To)
+	if links > 0 {
+		message += ", updated " + plural(links, "link")
+	}
+	p.offerMentionRename(message, current, strings.TrimSuffix(path.Base(req.To), path.Ext(req.To)), mentioned, mentions)
 }
 
 func (p *Plugin) followAtCursor() {

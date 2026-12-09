@@ -43,7 +43,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Run: func() { p.step(-1) }})
 	h.AddCommand(plugin.Command{ID: "daily.next", Title: "Next Daily Note", Category: "Go", Keys: []string{"alt+shift+pgdown"},
 		Run: func() { p.step(1) }})
-	h.AddMenuItems(plugin.MenuFile, 15, plugin.CommandItem("daily.today"), plugin.CommandItem("daily.yesterday"), plugin.CommandItem("daily.carry-over"))
+	h.AddMenuItems(plugin.MenuFile, 10, plugin.Submenu("Daily Notes", plugin.CommandItem("daily.today"), plugin.CommandItem("daily.yesterday"), plugin.CommandItem("daily.carry-over")))
 	h.AddMenuItems(plugin.MenuGo, 30, plugin.CommandItem("daily.previous"), plugin.CommandItem("daily.next"))
 }
 

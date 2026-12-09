@@ -457,12 +457,12 @@ func TestMenuKeyboardNavigatesMenusAndItems(t *testing.T) {
 	menuSelected(tm, "New File")
 	tm.Press("down", "down", "down")
 	rows := menuRows(t, menuSelected(tm, "Open Recent"))
-	if len(rows) < 12 || !menuParseRow(rows[4]).separator || menuParseRow(rows[5]).separator {
+	if len(rows) < 12 || menuParseRow(rows[4]).title != "Daily Notes" || !menuParseRow(rows[5]).separator || menuParseRow(rows[6]).separator {
 		t.Fatalf("the File menu must separate its first group from the next: %q", rows)
 	}
-	tm.Press("down")
-	menuSelected(tm, menuParseRow(rows[5]).title)
-	tm.Press("up")
+	tm.Press("down", "down")
+	menuSelected(tm, menuParseRow(rows[6]).title)
+	tm.Press("up", "up")
 	menuSelected(tm, "Open Recent")
 	tm.Press("end")
 	menuSelected(tm, "Quit")

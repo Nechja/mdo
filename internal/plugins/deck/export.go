@@ -196,7 +196,7 @@ func plural(n int, noun string) string {
 	return itoa(n) + " " + noun + "s"
 }
 
-var documentExports = []string{"export.html", "export.html-print", "export.text", "export.pdf", "export.copy-html", "export.copy-text"}
+var documentExports = []string{"export.html", "export.html-theme", "export.html-neutral", "export.text", "export.pdf", "export.copy-html", "export.copy-text"}
 
 func (p *Plugin) pickExport(d plugin.Document) {
 	items := []plugin.PickItem{

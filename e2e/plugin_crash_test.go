@@ -91,8 +91,16 @@ var crashCases = []crashCase{
 			return "1 of 1"
 		}},
 	{id: "mdedit", name: "Markdown Editing", command: "Toggle Task Checkbox",
-		open:    func(tm *rig.Term) string { return "  Format  " },
-		provoke: func(tm *rig.Term) { tm.Press("right") }},
+		open:    func(tm *rig.Term) string { return "" },
+		provoke: func(tm *rig.Term) { tm.Press("right") },
+		after: func(t *testing.T, tm *rig.Term) {
+			tm.Press("alt+o")
+			tm.WaitFor(menuCorner)
+			tm.WaitFor("Slides  ")
+			tm.ExpectNoText("Strikethrough")
+			tm.Press("esc")
+			tm.WaitGone(menuCorner)
+		}},
 	{id: "outline", name: "Outline", command: "Go to Heading",
 		open: func(tm *rig.Term) string {
 			suitePalette(tm, "Focus Outline")
@@ -194,7 +202,9 @@ func TestEveryRealPluginCrashIsIsolated(t *testing.T) {
 				c.provoke(tm)
 			}
 			tm.WaitFor("Plugin " + c.name + " crashed")
-			tm.WaitGone(owned)
+			if owned != "" {
+				tm.WaitGone(owned)
+			}
 			if c.after != nil {
 				c.after(t, tm)
 			}

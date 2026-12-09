@@ -122,7 +122,8 @@ func TestExportHTMLFromFileMenuFollowsTheCurrentTheme(t *testing.T) {
 	tm.WaitFor("Export As")
 	tm.ClickText("Export…")
 	tm.WaitFor("Export README.md")
-	tm.Press("down")
+	tm.WaitFor("Slides (PDF)")
+	tm.Press("down", "down", "down")
 	tm.WaitFor("One self-contained file styled with " + th.Name)
 	tm.SnapshotPNG("chooser-dark")
 	tm.Press("enter")
@@ -233,7 +234,7 @@ func TestExportPlainTextIsStrippedAndWrappedAtTheConfiguredWidth(t *testing.T) {
 	t.Parallel()
 	tm := exportStart(t, harness.Launch{Config: "[plugins.export]\nwrap = 40\n"}, "README.md")
 	exportOpenChooser(tm)
-	tm.Press("down", "down", "down")
+	tm.Press("down", "down", "down", "down", "down")
 	tm.WaitFor("Markup stripped, wrapped at 40 columns.")
 	tm.Press("enter")
 	exportAccept(tm, "Export as Plain Text", "exports/README.txt")
@@ -367,7 +368,7 @@ func TestExportPrintFriendlyUsesTheLightCounterpartOnWhite(t *testing.T) {
 	t.Parallel()
 	tm := exportStart(t, harness.Launch{Config: exportTheme("lesbian-dark")}, "README.md")
 	exportOpenChooser(tm)
-	tm.Press("1")
+	tm.Press("3")
 	exportAccept(tm, "Export as HTML", "exports/README.html")
 	page := exportRead(t, tm, "exports/README.html")
 	exportScreenshot(t, tm, "exports/README.html", "page-print")
@@ -419,7 +420,9 @@ func TestExportPDFIsDisabledWithAHintWhenNoBrowserIsInstalled(t *testing.T) {
 	scr := tm.WaitFor("needs Chrome")
 	x, y := find(t, scr, "PDF (via browser)")
 	tm.ExpectCellFg(x, y, rigColor(th.Style(theme.MenuItemDisabled).FG))
-	tm.Press("5")
+	sx, sy := find(t, scr, "Slides (PDF)")
+	tm.ExpectCellFg(sx, sy, rigColor(th.Style(theme.MenuItemDisabled).FG))
+	tm.Press("7")
 	scr = tm.WaitFor("PDF needs Chrome or Chromium on your PATH.")
 	tm.SnapshotPNG("pdf-disabled")
 	wx, wy := find(t, scr, "PDF needs Chrome")
@@ -445,6 +448,7 @@ func TestExportChooserWorksWithTheMouseInALightTheme(t *testing.T) {
 	tm := exportStart(t, harness.Launch{Config: exportTheme("nonbinary-light")}, "README.md")
 	th := builtinTheme("nonbinary-light")
 	exportOpenChooser(tm)
+	tm.Press("down", "down")
 	scr := tm.WaitFor("One file in light colours on white paper.")
 	tm.SnapshotPNG("chooser-light")
 	x, y := find(t, scr, "HTML, print-friendly light")
@@ -473,7 +477,8 @@ func TestExportChooserFitsATinyTerminalSurvivesResizeAndASCIIIcons(t *testing.T)
 	t.Parallel()
 	tm := exportStart(t, harness.Launch{Cols: 60, Rows: 16, Env: []string{"MDO_ICONS=ascii"}}, "README.md")
 	exportOpenChooser(tm)
-	labels := []string{"1  HTML, print-friendly light", "2  HTML in app theme", "3  HTML, neutral black on white", "4  Plain text", "5  PDF (via browser)", "6  Copy as HTML", "7  Copy as plain text", "One file in light colours", "b  Keep line breaks: off", "Enter export . 1-7 quick pick . Esc cancel"}
+	tm.Press("down", "down")
+	labels := []string{"1  Slides (PDF)", "2  Slides (HTML)", "3  HTML, print-friendly light", "4  HTML in app theme", "5  HTML, neutral black on white", "6  Plain text", "7  PDF (via browser)", "8  Copy as HTML", "One file in light colours", "b  Keep line breaks: off", "Enter export . 1-9 quick pick . Esc cancel"}
 	for _, label := range labels {
 		tm.WaitFor(label)
 	}
@@ -487,11 +492,11 @@ func TestExportChooserFitsATinyTerminalSurvivesResizeAndASCIIIcons(t *testing.T)
 		}
 	}
 	tm.Resize(100, 30)
-	for _, label := range labels {
+	for _, label := range append(labels, "9  Copy as plain text") {
 		tm.WaitFor(label)
 	}
 	tm.Resize(60, 16)
-	tm.WaitFor("7  Copy as plain text")
+	tm.WaitFor("8  Copy as HTML")
 	tm.Press("down", "down", "down", "enter")
 	tm.WaitFor("Save to")
 	tm.Resize(44, 12)

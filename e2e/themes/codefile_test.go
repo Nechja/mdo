@@ -87,15 +87,16 @@ func TestGoFileKeepsTabsAndHasNoMarkdownAutoPairs(t *testing.T) {
 	s := openFile(t, "x.go", "package x\n\nfunc f() {\n}\n", "rainbow-dark")
 	s.expectStatus("Go")
 	s.expectStatus("Tabs:")
-	s.Press("ctrl+home", "down", "down", "end", "enter", "home", "home")
-	s.Press("tab")
+	s.Press("ctrl+home", "down", "down", "end", "enter")
 	s.Type("s := *p_ + (q")
+	s.Press("end", "enter")
+	s.Type("t")
 	s.Press("ctrl+s")
 	s.WaitForFunc("saved", func(*rig.Screen) bool {
-		return strings.Contains(harness.ReadFile(t, s.path), "s := *p_")
+		return strings.Contains(harness.ReadFile(t, s.path), "\tt\n")
 	})
 	got := harness.ReadFile(t, s.path)
-	if !strings.Contains(got, "{\n\ts := *p_ + (q)\n}") && !strings.Contains(got, "{\n\t\ts := *p_ + (q)\n}") {
+	if !strings.Contains(got, "{\n\ts := *p_ + (q)\n\tt\n}") {
 		t.Fatalf("saved file:\n%q", got)
 	}
 }

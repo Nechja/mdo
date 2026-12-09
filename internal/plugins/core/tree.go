@@ -449,6 +449,9 @@ func (t *fileTree) promptRename() {
 				return
 			}
 			target := path.Join(path.Dir(row.Path), name)
+			if !row.IsDir && t.renameByLinks(row.Path, target) {
+				return
+			}
 			links, err := t.p.h.RenamePath(row.Path, target)
 			if err != nil {
 				t.p.fail("Rename", err)
@@ -467,6 +470,22 @@ func (t *fileTree) promptRename() {
 			t.p.h.Toast(plugin.ToastSuccess, message)
 		},
 	})
+}
+
+func (t *fileTree) renameByLinks(from, to string) bool {
+	req := plugin.SharedRenameRequest(t.p.h)
+	*req = plugin.RenameRequest{From: from, To: to}
+	t.p.h.RunCommand(plugin.CommandRenameNote)
+	if !req.Done {
+		return false
+	}
+	if req.Err != nil {
+		t.p.fail("Rename", req.Err)
+		return true
+	}
+	t.refresh()
+	t.select_(to)
+	return true
 }
 
 func plural(n int, noun string) string {
