@@ -236,7 +236,7 @@ func TestPrefsSecondaryBindingRemoveAndRefusedKeys(t *testing.T) {
 func TestPrefsResetPageRestoresEveryKeyBinding(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{Config: "[keybindings]\n\"edit.insert-date\" = [\"f7\"]\n\"file.save\" = [\"f6\"]\n"})
-	prefsPage(tm, "Keyboard", "Editor: Copy")
+	prefsKeyboardPage(t, tm)
 	tm.ClickText("Reset page")
 	tm.WaitFor("Remove every custom key binding")
 	tm.Press("esc")

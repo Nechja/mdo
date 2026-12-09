@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
@@ -61,10 +62,12 @@ func (r *qaSweepRun) gitTour(dir string, env []string) {
 		}
 		return false
 	})
+	tm.WaitStable(250 * time.Millisecond)
 	r.shot("git-gutter", nil)
 	runFromPalette(tm, "Git: Show Source Control")
 	tm.WaitFor("Untracked.md")
 	tm.WaitFor("Gone.md")
+	tm.WaitStable(250 * time.Millisecond)
 	r.shot("git-panel", nil)
 }
 

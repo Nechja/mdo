@@ -54,17 +54,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 		ID: previewCommand, Title: "Diagram Previews in Write", Category: category,
 		Checked: func() bool { return p.previews }, Run: p.togglePreviews,
 	})
-	for _, t := range templates {
-		t := t
-		h.AddCommand(plugin.Command{
-			ID: ID + ".insert-" + t.id, Title: "Insert " + t.name, Category: category,
-			Run: func() { p.insertTemplate(t) },
-		})
-	}
 	h.AddMenuItems(plugin.MenuInsert, 62, plugin.CommandItem(insertCommand))
 	h.AddMenuItems(plugin.MenuFile, 13, plugin.CommandItem(newDocument))
 	h.AddMenuItems(plugin.MenuTools, 31, plugin.CommandItem(editCommand))
-	p.registerViewCommands()
 	h.AddDecorator(p.decorate)
 	h.AddHoverProvider(p.hover)
 	h.AddDocumentListener(p.documentEvent)

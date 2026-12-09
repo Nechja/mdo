@@ -57,6 +57,29 @@ func prefsPage(tm *rig.Term, title, expect string) {
 	tm.WaitFor(expect)
 }
 
+func prefsKeyboardPage(t testing.TB, tm *rig.Term) (firstRow string) {
+	t.Helper()
+	tm.ClickText("Keyboard")
+	tm.WaitForFunc("the Keyboard page's command rows", func(s *rig.Screen) bool {
+		_, y, ok := s.Find("Appearance")
+		if !ok {
+			return false
+		}
+		parts := strings.Split(s.Line(y), "│")
+		for i, part := range parts {
+			if strings.Contains(part, "Appearance") && i+1 < len(parts) {
+				firstRow = strings.TrimSpace(parts[i+1])
+				if cut := strings.Index(firstRow, "  "); cut > 0 {
+					firstRow = firstRow[:cut]
+				}
+				return strings.Contains(firstRow, ": ")
+			}
+		}
+		return false
+	})
+	return firstRow
+}
+
 func prefsRowHas(tm *rig.Term, label, value string) {
 	tm.WaitForFunc(label+" to show "+value, func(s *rig.Screen) bool {
 		for _, line := range s.Lines() {
@@ -524,13 +547,14 @@ func TestPrefsMouseDrivesEveryControl(t *testing.T) {
 	prefsRowHas(tm, "Date format", "2006/01/02")
 	prefsWaitConfig(tm, `date_format = "2006/01/02"`)
 
-	prefsPage(tm, "Keyboard", "Editor: Copy")
+	first := prefsKeyboardPage(t, tm)
 	tm.ExpectNoText("View: Zen Mode")
-	lx, ly := find(t, tm.Screen(), "Editor: Copy")
+	lx, ly := find(t, tm.Screen(), first)
 	tm.Wheel(lx, ly, 200)
 	tm.WaitFor("View: Zen Mode")
+	tm.ExpectNoText(first)
 	tm.Wheel(lx, ly, -200)
-	tm.WaitFor("Editor: Copy")
+	tm.WaitFor(first)
 	ax, ay := find(t, tm.Screen(), "Appearance")
 	tm.Wheel(ax, ay, 1)
 	tm.WaitFor("Plugins")

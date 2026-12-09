@@ -36,7 +36,11 @@ func TestInsertSequenceStaysInWriteWithTheCursorAtTheEndOfTheBlock(t *testing.T)
 	t.Parallel()
 	tm := open(t, "# Notes\n\nBefore the diagram.\n", harness.Launch{})
 	tm.Press("ctrl+end")
-	runFromPalette(tm, "Insert Sequence Diagram")
+	runFromPalette(tm, "Insert Diagram…")
+	tm.WaitFor("What kind of diagram?")
+	tm.Type("sequence")
+	tm.WaitFor("Sequence Diagram")
+	tm.Press("enter")
 	tm.WaitFor("sequence · 2 participants")
 	tm.Press("enter")
 	tm.Type("A->>U: Bye")
@@ -62,4 +66,30 @@ func TestNewDiagramOpensAnUntitledDocumentInTheEditor(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitFor("stateDiagram-v2")
 	tm.WaitFor("# State Diagram")
+}
+
+func TestThePaletteOffersOnlyTheFourDiagramCommandsEvenInsideTheEditor(t *testing.T) {
+	t.Parallel()
+	tm := openEditor(t, note(small), harness.Launch{Cols: 140, Rows: 40})
+	tm.Press("f1")
+	tm.WaitFor("Type a command")
+	tm.Type("Diagrams:")
+	s := tm.WaitFor("Edit Diagram")
+	for _, want := range []string{"Insert Diagram…", "New Diagram…", "Diagram Previews in Write"} {
+		if !s.Contains(want) {
+			t.Fatalf("the palette is missing %q:\n%s", want, s.Text())
+		}
+	}
+	for _, unwanted := range []string{"Zoom In", "Shape: Decision", "Auto-Layout", "Insert Flowchart"} {
+		if s.Contains(unwanted) {
+			t.Fatalf("the palette lists the editor action %q:\n%s", unwanted, s.Text())
+		}
+	}
+	tm.Press("esc")
+	tm.WaitGone("Type a command")
+	tm.Press("-")
+	tm.WaitFor("Zoom 50%")
+	tm.Press("+")
+	tm.WaitFor("Zoom 100%")
+	harness.Quit(t, tm)
 }

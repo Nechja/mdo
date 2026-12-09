@@ -144,35 +144,6 @@ func (v *diagramView) run(a action) {
 	a.run(v)
 }
 
-func (p *Plugin) registerViewCommands() {
-	for _, a := range viewActions {
-		a := a
-		p.h.AddCommand(plugin.Command{
-			ID: ID + "." + a.id, Title: a.title, Category: category,
-			Enabled: func() bool {
-				v := p.activeView()
-				return v != nil && a.allowed(v)
-			},
-			Checked: p.commandChecked(a),
-			Run: func() {
-				if v := p.activeView(); v != nil {
-					v.run(a)
-				}
-			},
-		})
-	}
-}
-
-func (p *Plugin) commandChecked(a action) func() bool {
-	if a.checked == nil {
-		return nil
-	}
-	return func() bool {
-		v := p.activeView()
-		return v != nil && a.checked(v)
-	}
-}
-
 func (v *diagramView) menuItem(a action) plugin.MenuItem {
 	item := plugin.MenuItem{
 		Title: a.menuTitle(), Shortcut: a.shortcut(), Radio: a.radio,

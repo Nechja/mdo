@@ -30,7 +30,7 @@ func TestPrefsTourInDarkAndLightThemes(t *testing.T) {
 			tm.WaitFor("Aromantic Dark")
 			tm.SnapshotPNG("dropdown")
 			tm.Press("esc")
-			prefsPage(tm, "Keyboard", "Editor: Copy")
+			prefsKeyboardPage(t, tm)
 			tm.Press("right", "down", "down", "enter")
 			tm.WaitFor("press a key…")
 			tm.SnapshotPNG("capture")
