@@ -314,7 +314,7 @@ func (p *Plugin) flagChoices() []paletteChoice {
 func hexList(colours []px.RGB) string {
 	parts := make([]string, len(colours))
 	for i, colour := range colours {
-		parts[i] = colour.Hex()
+		parts[i] = px.Hex(colour)
 	}
 	return strings.Join(parts, " ")
 }
@@ -360,7 +360,7 @@ func (v *canvasView) colourItems(skip int) []plugin.PickItem {
 		}
 		label := string(entry.Key) + "  transparent"
 		if !entry.Transparent {
-			label = strings.TrimSpace(string(entry.Key) + "  " + entry.Colour.Hex() + " " + entry.Name)
+			label = strings.TrimSpace(string(entry.Key) + "  " + px.Hex(entry.Colour) + " " + entry.Name)
 		}
 		items = append(items, plugin.PickItem{
 			Label: label, Detail: plural(usage[i], "pixel"), Current: i == int(v.primary), Data: uint8(i),

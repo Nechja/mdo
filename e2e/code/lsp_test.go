@@ -225,7 +225,7 @@ func TestLanguageServersWaitForProjectTrustWhichPersistsAndCanBeRevoked(t *testi
 	tm = open(t, dir, "cmd/shop/main.go", harness.Launch{Home: home, Config: config})
 	tm.WaitFor("Language servers can run code")
 	expectStatus(t, tm, "fakelsp untrusted")
-	tm.Press("shift+f4")
+	tm.Press("alt+shift+a")
 	waitForLog(t, log, "initialize")
 	if logHas(log, "shutdown") {
 		t.Fatal("the trusted server was shut down right after starting")
