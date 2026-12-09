@@ -479,7 +479,7 @@ func TestExportToHTML(t *testing.T) {
 	for _, want := range []string{
 		"<!DOCTYPE html>", "<title>Plain text slides</title>", `id="slide-7"`, "<h1", "Why plain text",
 		`<aside class="notes" hidden>Welcome everyone.`, `src="data:image/png;base64,`, "<td", ">5250<", "你好，世界 🌍",
-		"--bg:" + th.Style(theme.EditorBG).BG.Hex(), "Markdown Office", "ArrowRight",
+		"--bg:" + th.Style(theme.EditorBG).BG.Hex(), "MDO", "ArrowRight",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("exported HTML lacks %q", want)

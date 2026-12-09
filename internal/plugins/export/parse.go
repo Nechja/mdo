@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"mdoffice/internal/core/diagram"
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/pixels"
 	"mdoffice/internal/core/sheet"
@@ -344,6 +345,9 @@ func (p *parser) fenced(f fenceInfo, body []string) node {
 				return node{kind: nodePixels, png: png, width: canvas.Width(), height: canvas.Height()}
 			}
 		}
+	}
+	if f.lang == diagram.Language {
+		return node{kind: nodeDiagram, svg: diagram.SVG(code, diagram.SVGOptions{CSS: true}), code: diagram.Text(code, false)}
 	}
 	return node{kind: nodeCode, lang: f.lang, code: code}
 }

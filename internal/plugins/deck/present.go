@@ -38,7 +38,14 @@ type transition struct {
 	started       time.Time
 	forward       bool
 	width, height int
-	kind          string
+	spec          slide.Transition
+	seed          uint64
+}
+
+type reveal struct {
+	index, step int
+	effect      string
+	started     time.Time
 }
 
 type presenter struct {
@@ -57,6 +64,10 @@ type presenter struct {
 	timerBanked         time.Duration
 	timerPaused         bool
 	trans               *transition
+	reveal              *reveal
+	seed                uint64
+	boot                bootState
+	dark                bool
 	animating           bool
 	clockRunning        bool
 	closed              bool
@@ -84,10 +95,14 @@ type presenter struct {
 	anchorTitle    string
 	overview       overviewState
 	help           helpState
+	preview        *stagePreview
+	previewOpened  bool
+	previewPage    *slide.Page
+	previewKey     string
 }
 
 func (p *Plugin) openPresenter(d plugin.Document, line int) plugin.DocumentView {
-	v := &presenter{p: p, doc: d, timerStart: time.Now()}
+	v := &presenter{p: p, doc: d, timerStart: time.Now(), dark: p.h.Theme().Dark}
 	st := p.fresh(d)
 	switch p.start {
 	case startAtFirst:
@@ -100,6 +115,7 @@ func (p *Plugin) openPresenter(d plugin.Document, line int) plugin.DocumentView 
 		v.overview.selected = v.index
 		v.overview.reveal = true
 	}
+	p.stage = v
 	v.applyDeckTheme(st)
 	return v
 }
@@ -113,13 +129,30 @@ func (v *presenter) state() *docState {
 }
 
 func (v *presenter) applyDeckTheme(st *docState) {
-	if st.meta.Theme == v.deckTheme {
+	meta := st.meta
+	if v.preview != nil {
+		if v.preview.Theme != "" {
+			meta.Theme = v.preview.Theme
+		}
+		if v.preview.Look != "" {
+			meta.Look = v.preview.Look
+		}
+	}
+	key := meta.Theme + "\x00" + meta.Look
+	if key == v.deckTheme {
 		return
 	}
-	v.deckTheme = st.meta.Theme
-	if t, ok := v.p.deckTheme(st.meta); ok {
+	v.deckTheme = key
+	switch t, ok := v.p.deckTheme(meta); {
+	case meta.Look == lookZerocool:
+		v.p.h.PreviewTheme(zerocool())
+		v.themed = true
+	case ok:
 		v.p.h.PreviewTheme(t)
 		v.themed = true
+	case v.themed:
+		v.p.h.PreviewTheme(nil)
+		v.themed = false
 	}
 }
 
@@ -175,6 +208,9 @@ func (v *presenter) Close() {
 		return
 	}
 	v.closed = true
+	if v.p.stage == v {
+		v.p.stage = nil
+	}
 	if v.themed {
 		v.p.h.PreviewTheme(nil)
 	}
@@ -207,25 +243,20 @@ func (v *presenter) currentPage(st *docState) (*slide.Page, int) {
 	if a.Empty() {
 		return nil, 0
 	}
-	page := v.p.page(st, v.index, a.W, a.H, false)
+	page := v.pageFor(st, a.W, a.H)
 	if page == nil || page.MaxScroll() == 0 || a.H < scrollFrameMinHeight {
 		return page, 0
 	}
-	return v.p.page(st, v.index, a.W, a.H-2, false), 1
+	return v.pageFor(st, a.W, a.H-2), 1
 }
 
 func (v *presenter) show(index, step int, forward bool) {
 	st := v.state()
 	index = min(max(index, 0), st.count()-1)
-	kind := strings.ToLower(strings.TrimSpace(v.p.styleOf(st, index).Value(slide.KeyTransition)))
-	if index != v.index && !v.reducedMotion() && v.mode == modeSlides && !v.blank && kind != "none" {
-		if page, top := v.currentPage(st); page != nil {
-			v.trans = &transition{
-				from: page, fromTop: top, step: v.step, scroll: v.scroll, started: time.Now(), forward: forward,
-				width: v.slideArea.W, height: v.slideArea.H, kind: kind,
-			}
-			v.animate()
-		}
+	if index != v.index {
+		v.reveal = nil
+		spec := v.transitionFor(st, index)
+		v.begin(st, spec, forward)
 	}
 	if index != v.index {
 		v.notesScroll = 0
@@ -236,14 +267,68 @@ func (v *presenter) show(index, step int, forward bool) {
 	v.remember(st)
 }
 
+func (v *presenter) transitionFor(st *docState, index int) slide.Transition {
+	value := v.p.styleOf(st, index).Value(slide.KeyTransition)
+	if v.preview != nil && v.preview.Style.Value(slide.KeyTransition) != "" {
+		value = v.preview.Style.Value(slide.KeyTransition)
+	}
+	if value == "" && v.look() == "zerocool" {
+		value = zerocoolTransitions[index%len(zerocoolTransitions)]
+	}
+	spec, _ := slide.ParseTransition(value)
+	return cheapen(spec)
+}
+
+func (v *presenter) begin(st *docState, spec slide.Transition, forward bool) {
+	if v.reducedMotion() || v.mode != modeSlides || v.blank || spec.Name == "none" {
+		return
+	}
+	page, top := v.currentPage(st)
+	if page == nil {
+		return
+	}
+	v.seed++
+	v.trans = &transition{
+		from: page, fromTop: top, step: v.step, scroll: v.scroll, started: time.Now(), forward: forward,
+		width: v.slideArea.W, height: v.slideArea.H, spec: spec, seed: v.seed*0x9e37 + uint64(time.Now().UnixNano()),
+	}
+	v.animate()
+}
+
+func (v *presenter) replay(value string) {
+	st := v.state()
+	spec, _ := slide.ParseTransition(value)
+	spec = cheapen(spec)
+	if spec.Name == "none" || v.reducedMotion() {
+		v.trans = nil
+		return
+	}
+	v.trans = nil
+	v.trans = &transition{fromTop: 0, started: time.Now(), forward: true, width: v.slideArea.W, height: v.slideArea.H, spec: spec, seed: uint64(time.Now().UnixNano())}
+	if v.index > 0 && !v.slideArea.Empty() {
+		v.trans.from = v.p.page(st, v.index-1, v.slideArea.W, v.slideArea.H, false)
+	}
+	v.animate()
+}
+
+func (v *presenter) skip() bool {
+	busy := v.trans != nil || v.reveal != nil || !v.boot.done
+	v.trans, v.reveal, v.boot.done = nil, nil, true
+	return busy
+}
+
 func (v *presenter) animate() {
 	if v.animating || v.closed {
 		return
 	}
 	v.animating = true
-	v.p.h.After(frameInterval, func() {
+	interval := frameEvery()
+	if v.trans == nil && v.reveal == nil && v.boot.done {
+		interval = idleFrame
+	}
+	v.p.h.After(interval, func() {
 		v.animating = false
-		if v.trans != nil && !v.closed {
+		if (v.trans != nil || v.reveal != nil || v.looping()) && !v.closed {
 			v.animate()
 		}
 	})
@@ -268,6 +353,7 @@ func (v *presenter) next() {
 	case v.step < v.steps(st)-1:
 		v.step++
 		v.stepShown = false
+		v.startReveal(st)
 	case v.index < st.count()-1:
 		v.show(v.index+1, 0, true)
 	default:
@@ -369,6 +455,7 @@ func (v *presenter) HandleKey(e plugin.KeyEvent) bool {
 		return v.overviewKey(e)
 	}
 	v.fromOverview = false
+	v.skip()
 	if v.jump != "" && v.jumpKey(e) {
 		return true
 	}
@@ -512,6 +599,9 @@ func (v *presenter) HandleMouse(e plugin.MouseEvent) bool {
 		v.blank = false
 		return true
 	}
+	if e.Action == draw.MousePress || e.Action == draw.MouseWheel {
+		v.skip()
+	}
 	if e.Action == draw.MousePress {
 		repeat := v.fromOverview && e.Clicks > 1
 		v.fromOverview = false
@@ -576,6 +666,10 @@ func (v *presenter) Draw(c draw.Canvas, focused bool) {
 	if v.blank {
 		return
 	}
+	if v.mode == modeSlides && v.bootActive(st) {
+		v.drawBoot(c, st)
+		return
+	}
 	if v.mode == modeOverview || (v.mode == modeHelp && v.back == modeOverview) {
 		v.drawOverview(c, st)
 	} else {
@@ -593,6 +687,11 @@ func (v *presenter) drawStage(c draw.Canvas, st *docState) {
 		footer = 1
 	}
 	stage, bar := stage.SplitBottom(footer)
+	if v.preview != nil && stage.H >= 16 {
+		reserve := min(stage.H/2, 20)
+		c.Fill(draw.Rect{X: stage.X, Y: stage.Y, W: stage.W, H: reserve}, c.StyleOn(theme.TextMuted, theme.EditorBG))
+		stage = draw.Rect{X: stage.X, Y: stage.Y + reserve, W: stage.W, H: stage.H - reserve}
+	}
 	area := stage
 	if v.notes {
 		area = v.drawNotes(c, st, stage)
@@ -626,6 +725,7 @@ func (v *presenter) drawStage(c draw.Canvas, st *docState) {
 		v.drawHeader(c.Sub(headerRow), page, header)
 	}
 	v.drawPage(c.Sub(area), page, top)
+	v.zerocoolPost(c.Sub(area), st, page, top)
 	v.drawScrollHints(c.Sub(area), area, page)
 	v.drawFooter(c.Sub(bar), st, page, style)
 }
@@ -694,68 +794,53 @@ func fade(st draw.Style, bg draw.Color, amount float64) draw.Style {
 
 func (v *presenter) drawPage(c draw.Canvas, page *slide.Page, top int) {
 	t := v.trans
-	if t != nil {
-		if v.reducedMotion() || time.Since(t.started) >= transitionDuration {
-			v.trans, t = nil, nil
-		}
+	if t != nil && (v.reducedMotion() || time.Since(t.started) >= t.spec.Duration) {
+		v.trans, t = nil, nil
 	}
 	if t == nil {
 		page.Draw(c.Sub(draw.Rect{Y: top, W: page.Width, H: page.Height}), v.step, v.scroll)
+		v.drawReveal(c, page, top)
 		return
 	}
 	v.animate()
 	bg := c.StyleOn(theme.Text, theme.EditorBG).BG
-	progress := min(1, float64(time.Since(t.started))/float64(transitionDuration))
-	width := page.Width
-	put := func(x int, source *slide.Page, sx, sourceTop, step, scroll int, amount float64) {
-		for y := 0; y < c.Height(); y++ {
-			if cell, ok := source.Cell(sx, y-sourceTop, step, scroll); ok && cell.Width > 0 {
-				c.Set(x, y, cell.Text, int(cell.Width), fade(cell.Style, bg, amount))
+	source := func(p *slide.Page, pageTop, step, scroll int) cellSource {
+		return func(x, y int) draw.Cell {
+			if p == nil {
+				return blankCell(bg)
 			}
+			cell, ok := p.Cell(x, y-pageTop, step, scroll)
+			if !ok || cell.Width == 0 {
+				if ok && cell.Width == 0 {
+					return draw.Cell{}
+				}
+				return blankCell(bg)
+			}
+			if !cell.Style.BG.Set {
+				cell.Style.BG = bg
+			}
+			return cell
 		}
 	}
-	switch t.kind {
-	case "fade":
-		for x := 0; x < width; x++ {
-			if progress < 0.5 {
-				put(x, t.from, x, t.fromTop, t.step, t.scroll, progress*2)
-			} else {
-				put(x, page, x, top, v.step, v.scroll, 2-progress*2)
-			}
+	from := source(t.from, t.fromTop, t.step, t.scroll)
+	to := source(page, top, v.step, v.scroll)
+	progress := min(1, float64(time.Since(t.started))/float64(max(t.spec.Duration, time.Millisecond)))
+	m := v.motion(t)
+	m.frame(c.Width(), c.Height(), progress, from, to, func(x, y int, cell draw.Cell) {
+		if cell.Width == 0 {
+			return
 		}
-	case "push":
-		eased := 1 - (1-progress)*(1-progress)
-		shift := int(eased * float64(width))
-		for x := 0; x < width; x++ {
-			sx := x + shift
-			if !t.forward {
-				sx = x - shift
-			}
-			switch {
-			case sx >= 0 && sx < width:
-				put(x, t.from, sx, t.fromTop, t.step, t.scroll, 0)
-			case sx >= width:
-				put(x, page, sx-width, top, v.step, v.scroll, 0)
-			default:
-				put(x, page, sx+width, top, v.step, v.scroll, 0)
-			}
-		}
-	default:
-		band := float64(max(8, width/3))
-		front := progress * (float64(width) + band)
-		for x := 0; x < width; x++ {
-			position := float64(x)
-			if !t.forward {
-				position = float64(width - 1 - x)
-			}
-			local := min(1, max(0, (front-position)/band))
-			if local < 0.5 {
-				put(x, t.from, x, t.fromTop, t.step, t.scroll, local*2)
-			} else {
-				put(x, page, x, top, v.step, v.scroll, 2-local*2)
-			}
-		}
+		c.Set(x, y, cell.Text, int(cell.Width), cell.Style)
+	})
+}
+
+func (v *presenter) motion(t *transition) motion {
+	th := v.p.h.Theme()
+	m := motion{spec: t.spec, forward: t.forward, seed: t.seed, blocks: v.p.h.Icons().Kind() != icons.KindASCII}
+	for _, c := range neonOf(th) {
+		m.neon = append(m.neon, draw.FromThemeColor(c))
 	}
+	return m
 }
 
 func (v *presenter) drawScrollHints(c draw.Canvas, area draw.Rect, page *slide.Page) {

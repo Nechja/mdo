@@ -84,19 +84,6 @@ func (h *History) Forward(current Place) (Place, bool) {
 	return to, true
 }
 
-func (h *History) Forget(path string) {
-	keep := func(list []Place) []Place {
-		out := list[:0]
-		for _, p := range list {
-			if p.Path != path {
-				out = append(out, p)
-			}
-		}
-		return out
-	}
-	h.back, h.forward = keep(h.back), keep(h.forward)
-}
-
 func (h *History) Rename(from, to string) {
 	for _, list := range [][]Place{h.back, h.forward} {
 		for i := range list {

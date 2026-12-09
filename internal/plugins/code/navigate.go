@@ -15,12 +15,13 @@ const (
 )
 
 type tracker struct {
-	here cc.Place
+	here   cc.Place
+	expect cc.Place
 }
 
 func (p *Plugin) registerNavigation() {
 	p.h.AddCommand(plugin.Command{
-		ID: "code.go-to-definition", Title: "Go to Definition", Category: "Go", Keys: []string{"f12"},
+		ID: "code.go-to-definition", Title: "Go to Definition", Category: "Go",
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: func() { p.definitionAtCursor(false) },
 	})
 	p.h.AddCommand(plugin.Command{
@@ -32,19 +33,19 @@ func (p *Plugin) registerNavigation() {
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.referencesAtCursor,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "code.back", Title: "Go Back", Category: "Go",
+		ID: "code.back", Title: "Back to Previous Location", Category: "Go",
 		Enabled: p.history.CanBack, Run: p.goBack,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "code.forward", Title: "Go Forward", Category: "Go",
+		ID: "code.forward", Title: "Forward to Next Location", Category: "Go",
 		Enabled: p.history.CanForward, Run: p.goForward,
 	})
 	p.h.AddMenuItems(plugin.MenuGo, 5,
-		plugin.MenuItem{Command: "code.back", Shortcut: "Alt+Left"},
-		plugin.MenuItem{Command: "code.forward", Shortcut: "Alt+Right"},
+		p.keyedItem("code.back", "Alt+←"),
+		p.keyedItem("code.forward", "Alt+→"),
 	)
 	p.h.AddMenuItems(plugin.MenuGo, 12,
-		plugin.CommandItem("code.go-to-definition"),
+		p.keyedItem("code.go-to-definition", "F12"),
 		plugin.CommandItem("code.peek-definition"),
 		plugin.CommandItem("code.find-references"),
 	)
@@ -84,7 +85,18 @@ func (p *Plugin) track(d plugin.Document) {
 		return
 	}
 	cur := placeOf(d)
-	here := p.nav.tracker.here
+	t := &p.nav.tracker
+	if t.expect.Path != "" {
+		if cur.Path == t.expect.Path {
+			if cur.Pos.Line == t.expect.Pos.Line {
+				t.expect = cc.Place{}
+			}
+			t.here = cur
+			return
+		}
+		t.expect = cc.Place{}
+	}
+	here := t.here
 	if here.Path != "" {
 		lines := cur.Pos.Line - here.Pos.Line
 		if here.Path != cur.Path || lines >= bigJumpLines || -lines >= bigJumpLines {
@@ -98,19 +110,40 @@ func (p *Plugin) navigationKey(d plugin.Document, e plugin.KeyEvent) bool {
 	if !isCode(d) {
 		return false
 	}
-	switch e.Key {
-	case "alt+left":
-		if p.history.CanBack() {
-			p.goBack()
-			return true
-		}
-	case "alt+right":
-		if p.history.CanForward() {
-			p.goForward()
-			return true
-		}
+	if run, ok := codeKeys[e.Key]; ok {
+		run(p)
+		return true
 	}
 	return false
+}
+
+func (p *Plugin) keyedItem(id, shortcut string) plugin.MenuItem {
+	c, _ := p.commandByID(id)
+	return plugin.MenuItem{
+		Title: c.Title, Shortcut: shortcut,
+		Enabled: func() bool { return p.h.CommandEnabled(id) },
+		Run:     func() { p.h.RunCommand(id) },
+	}
+}
+
+func (p *Plugin) commandByID(id string) (plugin.Command, bool) {
+	for _, c := range p.h.Commands() {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return plugin.Command{}, false
+}
+
+var codeKeys = map[string]func(p *Plugin){
+	"alt+left":     (*Plugin).goBack,
+	"alt+right":    (*Plugin).goForward,
+	"f12":          func(p *Plugin) { p.definitionAtCursor(false) },
+	"ctrl+shift+o": (*Plugin).goToSymbol,
+	"alt+m":        (*Plugin).goToSymbol,
+	"ctrl+t":       (*Plugin).goToProjectSymbol,
+	"ctrl+shift+f": (*Plugin).openSearch,
+	"ctrl+p":       (*Plugin).quickOpen,
 }
 
 func (p *Plugin) currentPlace() cc.Place {
@@ -139,7 +172,7 @@ func (p *Plugin) goForward() {
 }
 
 func (p *Plugin) travel(to cc.Place) {
-	p.nav.tracker.here = to
+	p.nav.tracker.here, p.nav.tracker.expect = to, to
 	d, err := p.h.OpenDocumentAt(to.Path, to.Pos)
 	if err != nil {
 		p.h.SetStatusMessage("Cannot open " + p.rel(to.Path) + ": " + plugin.ErrorReason(err))
@@ -147,7 +180,17 @@ func (p *Plugin) travel(to cc.Place) {
 	}
 	p.h.FocusEditor()
 	p.h.RevealPosition(d, d.Buffer().Clamp(to.Pos))
+	p.settle(d)
+}
+
+func (p *Plugin) settle(d plugin.Document) {
 	p.nav.tracker.here = placeOf(d)
+	p.h.Post(func() {
+		p.nav.tracker.expect = cc.Place{}
+		if a := p.h.ActiveDocument(); a != nil && a.Path() != "" {
+			p.nav.tracker.here = placeOf(a)
+		}
+	})
 }
 
 func (p *Plugin) jump(file string, r buffer.Range, selectIt bool) {
@@ -156,6 +199,7 @@ func (p *Plugin) jump(file string, r buffer.Range, selectIt bool) {
 		p.history.Push(from)
 	}
 	p.nav.tracker.here = cc.Place{Path: file, Pos: r.Start}
+	p.nav.tracker.expect = p.nav.tracker.here
 	d, err := p.h.OpenDocumentAt(file, r.Start)
 	if err != nil {
 		p.h.SetStatusMessage("Cannot open " + p.rel(file) + ": " + plugin.ErrorReason(err))
@@ -167,7 +211,7 @@ func (p *Plugin) jump(file string, r buffer.Range, selectIt bool) {
 	} else {
 		p.h.RevealPosition(d, r.Start)
 	}
-	p.nav.tracker.here = placeOf(d)
+	p.settle(d)
 }
 
 func (p *Plugin) ctrlClick(e plugin.ClickEvent) bool {
@@ -290,9 +334,6 @@ func (p *Plugin) presentDefinitions(q symbolQuery, found []cc.Candidate, how str
 		p.h.SetStatusMessage("No definition found for " + q.name)
 	case len(found) == 1 || decisive(found):
 		p.goToCandidate(q, found[0], peek)
-		if how != "language server" && len(found) > 1 {
-			p.h.SetStatusMessage(q.name + ": best of " + plural(len(found), "candidate") + " (text search) · Shift+F12 lists references")
-		}
 	default:
 		p.pickCandidate(q, found, how, peek)
 	}

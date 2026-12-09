@@ -6,7 +6,7 @@ const exampleDeck = "---\n" +
 	"title: A tour of Deck\n" +
 	"deck:\n" +
 	"  theme: rainbow\n" +
-	"  author: Markdown Office\n" +
+	"  author: MDO\n" +
 	"  date: December 2026\n" +
 	"  header: A tour of Deck\n" +
 	"  footer: Plain markdown, slides separated by ---\n" +
@@ -18,7 +18,20 @@ const exampleDeck = "---\n" +
 	"\n" +
 	"## Every slide feature in one plain markdown file\n" +
 	"\n" +
+	"MDO · press F5 to present\n" +
+	"\n" +
 	"<!-- notes: Welcome! Press N while presenting to see these notes. Everything here is ordinary markdown, open the file in Write to see how each slide is made. -->\n" +
+	"\n" +
+	"---\n" +
+	"<!-- _transition: slide-up -->\n" +
+	"## Find your way around\n" +
+	"\n" +
+	"- **Insert ▸ Slide Element…** adds bands, images, columns, quotes, diagrams with a live preview\n" +
+	"- **Insert ▸ New Slide from Layout…** adds a ready-made slide\n" +
+	"- **Deck Style…** restyles the whole deck, **Slide Transition…** previews motion\n" +
+	"- Right-click a slide for Layout, Background, Band and Transition\n" +
+	"- Type `<!--` or `:::` on an empty line for suggestions, hover a directive to see what it does\n" +
+	"- After an insert, Tab jumps to the next field to fill in\n" +
 	"\n" +
 	"---\n" +
 	"<!-- layout: section -->\n" +
@@ -154,6 +167,15 @@ const exampleDeck = "---\n" +
 	"```\n" +
 	"\n" +
 	"---\n" +
+	"<!-- layout: image-right -->\n" +
+	"## A photo from disk\n" +
+	"\n" +
+	"Pictures are ordinary markdown images.\n" +
+	"If the file is missing you see a friendly placeholder.\n" +
+	"\n" +
+	"![The team on launch day](team-photo.png)\n" +
+	"\n" +
+	"---\n" +
 	"<!-- layout: statement -->\n" +
 	"<!-- _bg: gradient -->\n" +
 	"<!-- _color: heading -->\n" +
@@ -250,17 +272,44 @@ const exampleDeck = "---\n" +
 	"> Could go wrong.\n" +
 	"\n" +
 	"---\n" +
-	"<!-- _build: items -->\n" +
+	"<!-- layout: split -->\n" +
+	"## Where we are\n" +
+	"\n" +
+	"- [x] Write the slides\n" +
+	"- [x] Pick a style\n" +
+	"- [ ] Rehearse\n" +
+	"\n" +
+	"<!-- column -->\n" +
+	"\n" +
+	"**Launch readiness** `███████░░░` 70%\n" +
+	"\n" +
+	"**Rehearsal** `███░░░░░░░` 30%\n" +
+	"\n" +
+	"---\n" +
+	"## A diagram, drawn on the slide\n" +
+	"\n" +
+	"```mermaid\n" +
+	"flowchart LR\n" +
+	"  A[Plain text] --> B[Slides]\n" +
+	"  B --> C[HTML]\n" +
+	"  B --> D[PDF]\n" +
+	"```\n" +
+	"\n" +
+	"<!-- notes: Mermaid blocks are drawn as diagrams while presenting and in the export. -->\n" +
+	"\n" +
+	"---\n" +
+	"<!-- _build: items fade -->\n" +
 	"<!-- _band: banner -->\n" +
 	"## Building a slide\n" +
 	"\n" +
 	"- Each list item\n" +
-	"- appears on\n" +
+	"- fades in on\n" +
 	"- its own step\n" +
 	"\n" +
 	"<!-- pause -->\n" +
 	"\n" +
 	"A pause reveals whatever follows it.\n" +
+	"Try build: items appear, fade or slide.\n" +
 	"\n" +
 	"---\n" +
 	"\n" +
@@ -275,6 +324,60 @@ const exampleDeck = "---\n" +
 	"Formulas are computed live[^calc].\n" +
 	"\n" +
 	"[^calc]: By the same engine as Mathlines.\n" +
+	"\n" +
+	"---\n" +
+	"<!-- layout: section -->\n" +
+	"<!-- _transition: zoom -->\n" +
+	"# Part three\n" +
+	"\n" +
+	"## Motion\n" +
+	"\n" +
+	"---\n" +
+	"<!-- _transition: dissolve 900ms ease-in-out -->\n" +
+	"## Transitions\n" +
+	"\n" +
+	"- `<!-- transition: fade -->` sets the deck's motion from here on\n" +
+	"- `<!-- _transition: zoom 400ms -->` sets this slide only\n" +
+	"- wipe, fade, slide-left, slide-right, slide-up, dissolve, zoom, typewriter\n" +
+	"- add a duration like 800ms and an easing like ease-in-out\n" +
+	"\n" +
+	"This slide dissolved in over 900ms.\n" +
+	"\n" +
+	"---\n" +
+	"<!-- _transition: hack -->\n" +
+	"<!-- _bg: black -->\n" +
+	"<!-- _color: success -->\n" +
+	"<!-- _class: lead -->\n" +
+	"# Zerocool\n" +
+	"\n" +
+	"Slides that decrypt themselves into place.\n" +
+	"\n" +
+	"<!-- notes: hack, glitch and matrix are the hacker transitions. For the whole deck in green on black, put style: zerocool under deck: in the front matter, or pick Zerocool in Deck Style. -->\n" +
+	"\n" +
+	"---\n" +
+	"<!-- layout: statement -->\n" +
+	"<!-- _transition: glitch -->\n" +
+	"<!-- _bg: black -->\n" +
+	"<!-- _color: success -->\n" +
+	"Hack the planet.\n" +
+	"\n" +
+	"---\n" +
+	"<!-- _transition: matrix -->\n" +
+	"<!-- _bg: black -->\n" +
+	"<!-- _color: success -->\n" +
+	"## Follow the white rabbit\n" +
+	"\n" +
+	"```sh {1|2}\n" +
+	"$ mdo talk.md\n" +
+	"$ press F5\n" +
+	"```\n" +
+	"\n" +
+	"---\n" +
+	"<!-- _transition: typewriter -->\n" +
+	"<!-- _band: frame -->\n" +
+	"## Back to calm\n" +
+	"\n" +
+	"The typewriter transition types each slide in.\n" +
 	"\n" +
 	"---\n" +
 	"<!-- bg: accent paper -->\n" +
@@ -297,7 +400,7 @@ const exampleDeck = "---\n" +
 	"<!-- _class: lead -->\n" +
 	"# Thank you 🌈\n" +
 	"\n" +
-	"Make your own: File, New Presentation\n"
+	"Make your own: File ▸ New Presentation, then Insert ▸ Slide Element…\n"
 
 func (p *Plugin) newExamplePresentation() {
 	d := p.h.NewDocument(exampleDeck)

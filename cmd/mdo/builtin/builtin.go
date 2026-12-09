@@ -1,13 +1,18 @@
 package builtin
 
 import (
+	"mdoffice/internal/adapters/lsp"
 	"mdoffice/internal/plugin"
+	codeplugin "mdoffice/internal/plugins/code"
 	"mdoffice/internal/plugins/core"
 	"mdoffice/internal/plugins/daily"
 	"mdoffice/internal/plugins/deck"
+	"mdoffice/internal/plugins/diagrams"
 	"mdoffice/internal/plugins/export"
 	"mdoffice/internal/plugins/find"
+	"mdoffice/internal/plugins/git"
 	"mdoffice/internal/plugins/grammar"
+	"mdoffice/internal/plugins/images"
 	"mdoffice/internal/plugins/links"
 	"mdoffice/internal/plugins/mathlines"
 	"mdoffice/internal/plugins/mdedit"
@@ -33,8 +38,12 @@ func Plugins() []plugin.Plugin {
 		mathlines.New(),
 		deck.New(),
 		pixels.New(),
+		diagrams.New(),
+		images.New(),
 		themestudio.New(),
 		settingsui.New(),
 		export.New(),
+		git.New(),
+		codeplugin.New(lsp.New(lsp.Options{})),
 	}
 }

@@ -3,7 +3,7 @@ title: Plain text slides
 deck:
   author: Ada Lovelace
   date: December 2026
-  footer: Markdown Office
+  footer: MDO
 ---
 # Plain Text Slides
 

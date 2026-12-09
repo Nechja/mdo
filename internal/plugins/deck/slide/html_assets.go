@@ -1,6 +1,8 @@
 package slide
 
 import (
+	"html"
+	"regexp"
 	"strings"
 
 	"mdoffice/internal/core/markdown"
@@ -182,14 +184,35 @@ section.slide.layout-bleed{justify-content:flex-end;padding:0}
 .card h3{margin:0 0 .35em;color:var(--fg)}
 .card>ul,.card>ol{list-style:none;padding:0}
 [data-step].pending{visibility:hidden}
+figure[style*="--w"] img{width:var(--w);max-width:var(--w)}
+figure.diagram{--text:var(--fg);--row-bg:color-mix(in srgb,var(--fg) 5%,transparent);--mark-bg:var(--mark);--callout:var(--note);margin:.6em auto;text-align:center}
+figure.diagram svg{width:min(100%,48em);max-height:62vh;height:auto}
 #progress{position:fixed;left:0;bottom:0;height:.5vh;width:0;background:var(--gradient);background-size:100vw 100%;transition:width .2s;z-index:5}
-.slide.enter[data-transition=fade]{animation:mdo-fade .5s ease both}
-.slide.enter[data-transition=wipe]{animation:mdo-wipe .6s cubic-bezier(.65,0,.35,1) both}
+.slide.enter{animation-duration:var(--dur,.55s)!important;animation-timing-function:var(--ease,cubic-bezier(.2,.7,.2,1))!important;animation-fill-mode:both}
+.slide[class*=leave-]{animation-duration:var(--dur,.55s)!important;animation-timing-function:var(--ease,cubic-bezier(.2,.7,.2,1))!important;animation-fill-mode:both}
+.slide.enter[data-transition=fade]{animation-name:mdo-fade}
+.slide.enter[data-transition=wipe]{animation-name:mdo-wipe}
 .back .slide.enter[data-transition=wipe]{animation-name:mdo-wipe-back}
-.slide.enter[data-transition=push]{animation:mdo-push .55s cubic-bezier(.2,.7,.2,1) both}
-.back .slide.enter[data-transition=push]{animation-name:mdo-push-back}
-.slide.leave-push{animation:mdo-push-out .55s cubic-bezier(.2,.7,.2,1) both}
-.back .slide.leave-push{animation-name:mdo-push-out-back}
+.slide.enter[data-transition=slide-left]{animation-name:mdo-push}
+.back .slide.enter[data-transition=slide-left]{animation-name:mdo-push-back}
+.slide.leave-slide-left{animation-name:mdo-push-out}
+.back .slide.leave-slide-left{animation-name:mdo-push-out-back}
+.slide.enter[data-transition=slide-right]{animation-name:mdo-push-back}
+.back .slide.enter[data-transition=slide-right]{animation-name:mdo-push}
+.slide.leave-slide-right{animation-name:mdo-push-out-back}
+.back .slide.leave-slide-right{animation-name:mdo-push-out}
+.slide.enter[data-transition=slide-up]{animation-name:mdo-up}
+.back .slide.enter[data-transition=slide-up]{animation-name:mdo-down}
+.slide.leave-slide-up{animation-name:mdo-up-out}
+.back .slide.leave-slide-up{animation-name:mdo-down-out}
+.slide.enter[data-transition=dissolve]{animation-name:mdo-dissolve}
+.slide.enter[data-transition=zoom]{animation-name:mdo-zoom}
+.slide.enter[data-transition=typewriter]{animation-name:mdo-type;animation-timing-function:steps(28,end)!important}
+.slide.enter[data-transition=matrix]{animation-name:mdo-matrix}
+.slide.enter[data-transition=hack]{animation-name:mdo-hack;animation-timing-function:steps(16,end)!important}
+.slide.enter[data-transition=glitch]{animation-name:mdo-glitch;animation-timing-function:steps(10,end)!important}
+.slide[data-build=fade] .rev{animation:mdo-fade .35s ease-out both}
+.slide[data-build=slide] .rev{animation:mdo-rise .35s cubic-bezier(.2,.7,.2,1) both}
 @keyframes mdo-fade{from{opacity:0}to{opacity:1}}
 @keyframes mdo-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes mdo-wipe-back{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0 0 0 0)}}
@@ -197,7 +220,18 @@ section.slide.layout-bleed{justify-content:flex-end;padding:0}
 @keyframes mdo-push-back{from{transform:translateX(-100%)}to{transform:none}}
 @keyframes mdo-push-out{from{transform:none}to{transform:translateX(-100%)}}
 @keyframes mdo-push-out-back{from{transform:none}to{transform:translateX(100%)}}
-@media (prefers-reduced-motion:reduce){.slide{animation:none!important}pre .line,#progress{transition:none}}
+@keyframes mdo-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes mdo-down{from{transform:translateY(-100%)}to{transform:none}}
+@keyframes mdo-up-out{from{transform:none}to{transform:translateY(-100%)}}
+@keyframes mdo-down-out{from{transform:none}to{transform:translateY(100%)}}
+@keyframes mdo-dissolve{from{opacity:0;filter:blur(6px) contrast(1.6)}to{opacity:1;filter:none}}
+@keyframes mdo-zoom{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
+@keyframes mdo-type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes mdo-matrix{0%{clip-path:inset(0 0 100% 0);filter:hue-rotate(90deg) saturate(3) brightness(1.4)}70%{filter:hue-rotate(40deg) saturate(2)}100%{clip-path:inset(0 0 0 0);filter:none}}
+@keyframes mdo-hack{0%{clip-path:inset(0 100% 0 0);filter:hue-rotate(120deg) saturate(3)}60%{filter:hue-rotate(60deg) saturate(2)}100%{clip-path:inset(0 0 0 0);filter:none}}
+@keyframes mdo-glitch{0%{opacity:0;transform:translate(-2%,0);filter:drop-shadow(4px 0 #ff2bd6) drop-shadow(-4px 0 #00e5ff)}20%{opacity:1;transform:translate(2%,1%);clip-path:inset(10% 0 60% 0)}40%{transform:translate(-1%,-1%);clip-path:inset(50% 0 20% 0)}60%{transform:translate(1%,0);clip-path:inset(0 0 0 0);filter:drop-shadow(2px 0 #ff2bd6) drop-shadow(-2px 0 #00e5ff)}100%{transform:none;filter:none}}
+@keyframes mdo-rise{from{opacity:0;transform:translateX(-1.2em)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.slide,.slide .rev{animation:none!important}pre .line,#progress{transition:none}}
 @page{size:13.333in 7.5in;margin:0}
 `
 
@@ -239,11 +273,11 @@ function show(i,s){
 var was=index;
 index=Math.max(0,Math.min(slides.length-1,i));step=Math.max(0,Math.min(steps(index)-1,s));
 var cur=slides[index],moved=ready&&index!==was,t=cur.dataset.transition;
-slides.forEach(function(el,n){el.classList.remove('enter','leaving','leave-push');el.classList.toggle('current',n===index)});
+slides.forEach(function(el,n){el.classList.remove('enter','leaving','leave-slide-left','leave-slide-right','leave-slide-up');el.classList.toggle('current',n===index)});
 if(moved&&t&&t!=='none'&&!still.matches&&!root.classList.contains('printing')){
-root.classList.toggle('back',index<was);slides[was].classList.add('leaving');if(t==='push')slides[was].classList.add('leave-push');
+root.classList.toggle('back',index<was);slides[was].classList.add('leaving');if(t.indexOf('slide-')===0)slides[was].classList.add('leave-'+t);
 void cur.offsetWidth;cur.classList.add('enter')}
-[].forEach.call(cur.querySelectorAll('[data-step]'),function(el){el.classList.toggle('pending',+el.dataset.step>step)});
+[].forEach.call(cur.querySelectorAll('[data-step]'),function(el){var was=el.classList.contains('pending');el.classList.toggle('pending',+el.dataset.step>step);el.classList.toggle('rev',was&&!moved&&+el.dataset.step===step&&!still.matches)});
 marks(cur,step);
 if(!root.classList.contains('printing')){fitOne(cur);flags(cur)}
 document.getElementById('progress').style.width=((index+(step+1)/steps(index))/slides.length*100)+'%';
@@ -251,7 +285,7 @@ if(location.hash!=='#'+(index+1))history.replaceState(null,'','#'+(index+1));
 ready=true;
 }
 slides.forEach(function(el){el.addEventListener('animationend',function(e){if(e.target!==el||!el.classList.contains('current'))return;
-el.classList.remove('enter');slides.forEach(function(o){o.classList.remove('leaving','leave-push')})})});
+el.classList.remove('enter');slides.forEach(function(o){o.classList.remove('leaving','leave-slide-left','leave-slide-right','leave-slide-up')})})});
 function next(){if(step<steps(index)-1)show(index,step+1);else show(index+1,0)}
 function prev(){if(step>0)show(index,step-1);else if(index>0)show(index-1,steps(index-1)-1)}
 document.addEventListener('keydown',function(e){
@@ -281,14 +315,38 @@ if(printing)fit();
 </script>
 `
 
-func ExportHTML(d *Deck, th *theme.Theme, title string) string {
+var imgSource = regexp.MustCompile(`<img src="([^"]*)"`)
+
+func ExportHTML(d *Deck, th *theme.Theme, title string, embed ...func(src string) (string, bool)) string {
+	page := exportHTML(d, th, title)
+	if len(embed) == 0 || embed[0] == nil {
+		return page
+	}
+	return imgSource.ReplaceAllStringFunc(page, func(m string) string {
+		src := html.UnescapeString(imgSource.FindStringSubmatch(m)[1])
+		if strings.HasPrefix(src, "data:") {
+			return m
+		}
+		if uri, ok := embed[0](src); ok {
+			return `<img src="` + uri + `"`
+		}
+		return m
+	})
+}
+
+func exportHTML(d *Deck, th *theme.Theme, title string) string {
 	w := &htmlWriter{th: th}
 	if d.Meta.Title != "" {
 		title = d.Meta.Title
 	}
-	w.printf("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"generator\" content=\"Markdown Office Deck\">\n<title>%s</title>\n", esc(title))
+	w.printf("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"generator\" content=\"MDO Deck\">\n<title>%s</title>\n", esc(title))
 	w.style(d)
-	w.b.WriteString("</head>\n<body>\n")
+	if d.Meta.Look == "zerocool" {
+		w.b.WriteString(zerocoolCSS)
+		w.b.WriteString("</head>\n<body class=\"zerocool\">\n")
+	} else {
+		w.b.WriteString("</head>\n<body>\n")
+	}
 	for _, s := range d.Slides {
 		w.slide(d, s)
 	}
@@ -297,3 +355,15 @@ func ExportHTML(d *Deck, th *theme.Theme, title string) string {
 	w.b.WriteString("</body>\n</html>\n")
 	return w.b.String()
 }
+
+const zerocoolCSS = `<style>
+body.zerocool::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:6;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.22) 3px,rgba(0,0,0,0) 4px),radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
+body.zerocool h1,body.zerocool h2{text-shadow:0 0 .35em currentColor;animation:zc-flicker 4s infinite steps(1)}
+body.zerocool .slide h1:first-of-type::after,body.zerocool .layout-title h1::after{content:"█";margin-left:.25em;animation:zc-blink 1.06s infinite steps(1)}
+body.zerocool .layout-title,body.zerocool .layout-section{background-image:linear-gradient(transparent 60%,rgba(255,43,214,.10) 60%),repeating-linear-gradient(90deg,rgba(255,43,214,.28) 0 1px,transparent 1px 7%),repeating-linear-gradient(0deg,rgba(255,43,214,.22) 0 1px,transparent 1px 5%);background-blend-mode:screen}
+@keyframes zc-blink{50%{opacity:0}}
+@keyframes zc-flicker{0%,100%{opacity:1}47%{opacity:.86}48%{opacity:1}83%{opacity:.93}}
+@media (prefers-reduced-motion:reduce){body.zerocool h1,body.zerocool h2,body.zerocool h1::after{animation:none!important}body.zerocool::after{display:none}}
+@media print{body.zerocool::after{display:none}body.zerocool h1::after{content:none}}
+</style>
+`

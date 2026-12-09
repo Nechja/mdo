@@ -25,7 +25,8 @@ type slideParser struct {
 
 func parseSlide(lines []string, align Align, comma bool, inherited Style) *Slide {
 	p := &slideParser{lines: lines, slide: &Slide{Text: strings.Join(lines, "\n")}, align: align, comma: comma}
-	p.items = strings.EqualFold(inherited.Value(KeyBuild), "items")
+	build, _ := ParseBuild(inherited.Value(KeyBuild))
+	p.items, p.slide.Build = build.Items, build
 	p.tokenize()
 	for i := 0; i < len(lines); {
 		i = p.block(i)
@@ -333,7 +334,8 @@ func (p *slideParser) directive(inner string) {
 			}
 			return
 		}
-		p.items = strings.EqualFold(value, "items")
+		build, _ := ParseBuild(value)
+		p.items, p.slide.Build = build.Items, build
 		p.styleDirective(key, value)
 	case "column", "col", "split":
 		p.add(Block{Kind: BlockColumnBreak})
@@ -452,6 +454,8 @@ func MetaProblem(line string) (key, value, problem string) {
 		return key, value, ""
 	case "theme", "author", "date", "title":
 		return key, value, ""
+	case "style", "look":
+		return key, value, LookProblem(value)
 	}
 	if k, _, ok := parseStyleDirective(key, value); ok {
 		return key, value, styleProblem(k, value)
@@ -721,13 +725,19 @@ func (p *slideParser) paragraphRange(i, j int) int {
 	for k := i; k < j; k++ {
 		runs = joinRuns(runs, inlineRuns(p.lines[k], p.spans[k], 0))
 	}
+	scale := 0
+	if n := len(runs); n > 1 {
+		if pct, ok := sizeHint(runs[n-1].Text); ok && picturesOnly(runs[:n-1]) {
+			runs, scale = runs[:n-1], pct
+		}
+	}
 	switch {
 	case len(runs) == 0:
 	case picturesOnly(runs):
 		var row []Block
 		for _, r := range runs {
 			if r.Image() {
-				row = append(row, Block{Kind: BlockImage, Text: []Run{r}, Source: r.URL, Step: p.step, Align: p.align})
+				row = append(row, Block{Kind: BlockImage, Text: []Run{r}, Source: r.URL, Step: p.step, Align: p.align, Scale: scale})
 			}
 		}
 		if len(row) == 1 {
@@ -752,4 +762,27 @@ func picturesOnly(runs []Run) bool {
 		}
 	}
 	return pictures > 0
+}
+
+func sizeHint(text string) (int, bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "{") || !strings.HasSuffix(t, "}") {
+		return 0, false
+	}
+	t = strings.TrimSpace(t[1 : len(t)-1])
+	key, value, ok := strings.Cut(t, "=")
+	if !ok {
+		return 0, false
+	}
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "width", "w", "size", "scale":
+	default:
+		return 0, false
+	}
+	value = strings.TrimSuffix(strings.TrimSpace(value), "%")
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 5 || n > 100 {
+		return 0, false
+	}
+	return n, true
 }

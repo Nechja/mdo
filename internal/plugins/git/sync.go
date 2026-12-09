@@ -1,0 +1,216 @@
+package git
+
+import (
+	"context"
+	"time"
+
+	gitcli "mdoffice/internal/adapters/git"
+	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/plugin"
+)
+
+func (p *Plugin) fetch() {
+	r, ok := p.requireRepo()
+	if !ok {
+		return
+	}
+	repo := r.repo
+	r.run("Fetching…", remoteTimeout, func(ctx context.Context) error { return repo.Fetch(ctx) }, func(err error) {
+		if err != nil {
+			p.fail("fetch", err)
+			return
+		}
+		p.h.SetStatusMessage("Fetched")
+	})
+}
+
+func (p *Plugin) pull() {
+	r, ok := p.requireWorkTree()
+	if !ok {
+		return
+	}
+	p.pullRepo(r, false)
+}
+
+func (p *Plugin) pullRepo(r *repoState, quiet bool) {
+	p.saveRepoDocs(r)
+	repo := r.repo
+	r.run("Pulling…", remoteTimeout, func(ctx context.Context) error { return repo.Pull(ctx) }, func(err error) {
+		if gitcli.KindOf(err) == gitstate.FailNoUpstream {
+			if !quiet {
+				p.h.Toast(plugin.ToastInfo, "This branch has no upstream to pull from. Push it first to publish it.")
+			}
+			return
+		}
+		if err != nil {
+			p.fail("pull", err)
+			return
+		}
+		p.reloadAll(r)
+		if !quiet {
+			p.h.Toast(plugin.ToastSuccess, "Pulled.")
+		}
+	})
+}
+
+func (p *Plugin) push() {
+	r, ok := p.requireRepo()
+	if !ok {
+		return
+	}
+	p.pushRepo(r, false)
+}
+
+func (p *Plugin) pushRepo(r *repoState, quiet bool) {
+	b := r.status.Branch
+	if b.Detached {
+		p.h.Toast(plugin.ToastWarn, "You are not on a branch (detached HEAD). Create a branch to push.")
+		return
+	}
+	if b.Upstream == "" && r.loaded && quiet {
+		return
+	}
+	repo := r.repo
+	r.run("Pushing…", remoteTimeout, func(ctx context.Context) error { return repo.Push(ctx) }, func(err error) {
+		if gitcli.KindOf(err) == gitstate.FailNoUpstream && !quiet {
+			p.publish(r, b.Head)
+			return
+		}
+		if err != nil {
+			p.fail("push", err)
+			return
+		}
+		if !quiet {
+			p.h.Toast(plugin.ToastSuccess, "Pushed.")
+		}
+	})
+}
+
+func (p *Plugin) publish(r *repoState, branch string) {
+	remotes := r.repo.Remotes(context.Background())
+	if len(remotes) == 0 {
+		p.h.Toast(plugin.ToastInfo, gitstate.Friendly(gitstate.FailNoRemote, "push to")+" Add one with `git remote add origin <url>` in a terminal.")
+		return
+	}
+	remote := remotes[0]
+	for _, name := range remotes {
+		if name == "origin" {
+			remote = name
+		}
+	}
+	repo := r.repo
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title: "Publish Branch", Message: "The branch " + branch + " has no upstream. Push it to " + remote + " and track it there?",
+		Buttons: []plugin.Button{{Label: "Publish", Default: true}, {Label: "Cancel"}},
+		OnChoice: func(i int) {
+			if i != 0 {
+				return
+			}
+			r.run("Publishing "+branch+"…", remoteTimeout, func(ctx context.Context) error { return repo.Publish(ctx, remote, branch) }, func(err error) {
+				if err != nil {
+					p.fail("push", err)
+					return
+				}
+				p.h.Toast(plugin.ToastSuccess, "Published "+branch+" to "+remote+".")
+			})
+		},
+	})
+}
+
+func (p *Plugin) cancel() {
+	r := p.current()
+	if r == nil || !r.cancelOp() {
+		p.h.SetStatusMessage("No git operation is running")
+		return
+	}
+	if r.cancel != nil {
+		r.cancel()
+	}
+}
+
+type autoCommit struct {
+	timer  func()
+	armed  bool
+	pulled bool
+}
+
+func (a *autoCommit) noteSave(p *Plugin) {
+	if !p.boolOption(optionAutoCommit, false) || a.armed || p.vault == nil || p.vault.repo == nil || p.vault.repo.Bare {
+		return
+	}
+	a.armed = true
+	minutes := max(1, p.intOption(optionAutoMinutes, defaultAutoMinutes))
+	a.timer = p.h.After(time.Duration(minutes)*time.Minute, func() {
+		a.armed = false
+		p.autoCommitVault(true)
+	})
+}
+
+func (p *Plugin) vaultOpened(r *repoState) {
+	if p.auto.pulled || r.repo.Bare || !p.boolOption(optionPullOnOpen, false) {
+		return
+	}
+	p.auto.pulled = true
+	p.later(func() { p.pullRepo(r, true) })
+}
+
+func (p *Plugin) autoCommitNow() {
+	if p.vault == nil || p.vault.repo == nil {
+		p.h.Toast(plugin.ToastInfo, "The vault folder is not a git repository.")
+		return
+	}
+	p.autoCommitVault(false)
+}
+
+func (p *Plugin) autoCommitVault(quiet bool) {
+	r := p.vault
+	if r == nil || r.repo == nil || r.repo.Bare {
+		return
+	}
+	if r.busy() {
+		p.auto.noteSave(p)
+		return
+	}
+	if len(r.status.Conflicts()) > 0 {
+		if !quiet {
+			p.h.Toast(plugin.ToastWarn, gitstate.Friendly(gitstate.FailUnmerged, "commit"))
+		}
+		return
+	}
+	p.saveRepoDocs(r)
+	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
+	r.run("Committing vault…", localTimeout, func(ctx context.Context) error {
+		s, err := repo.Status(ctx)
+		if err != nil {
+			return err
+		}
+		if s.Dirty() == 0 {
+			return errNothing
+		}
+		if err := repo.StageAll(ctx); err != nil {
+			return err
+		}
+		_, err = repo.Commit(ctx, gitcli.CommitOptions{Message: gitstate.AutoCommitMessage(now, s.Entries)})
+		return err
+	}, func(err error) {
+		switch {
+		case err == errNothing:
+			if !quiet {
+				p.h.Toast(plugin.ToastInfo, "Nothing to commit: the vault is clean.")
+			}
+		case err != nil:
+			p.fail("commit", err)
+		default:
+			p.h.SetStatusMessage("Vault committed")
+			if push && r.status.Branch.Upstream != "" {
+				p.later(func() { p.pushRepo(r, true) })
+			}
+		}
+	})
+}
+
+type sentinel string
+
+func (s sentinel) Error() string { return string(s) }
+
+const errNothing = sentinel("nothing to commit")

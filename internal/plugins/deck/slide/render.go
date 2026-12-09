@@ -351,56 +351,6 @@ func visual(b Block) bool {
 	return false
 }
 
-func splitColumns(blocks []Block) (head, left, right []Block) {
-	i := 0
-	for i < len(blocks) && blocks[i].Kind == BlockHeading {
-		i++
-	}
-	head, rest := blocks[:i], blocks[i:]
-	for j, b := range rest {
-		if b.Kind == BlockColumnBreak {
-			return head, rest[:j], rest[j+1:]
-		}
-	}
-	for j, b := range rest {
-		if visual(b) && j > 0 {
-			return head, rest[:j], rest[j:]
-		}
-	}
-	half := (len(rest) + 1) / 2
-	return head, rest[:half], rest[half:]
-}
-
-func (c *composer) split(blocks []Block, width int) []Row {
-	head, left, right := splitColumns(blocks)
-	rows := c.stack(head, width)
-	columnWidth := (width - splitGap) / 2
-	l := fillRules(c.stack(left, columnWidth), c.k)
-	r := fillRules(c.stack(right, columnWidth), c.k)
-	height := max(len(l), len(r))
-	if height == 0 {
-		return rows
-	}
-	if len(rows) > 0 {
-		rows = append(rows, blankRow(width, 0))
-	}
-	lTop, rTop := (height-len(l))/2, (height-len(r))/2
-	for y := 0; y < height; y++ {
-		row := blankRow(width, 0)
-		row.Split = columnWidth + splitGap
-		if i := y - lTop; i >= 0 && i < len(l) {
-			copy(row.Cells, l[i].Cells)
-			row.Step = l[i].Step
-		}
-		if i := y - rTop; i >= 0 && i < len(r) {
-			copy(row.Cells[row.Split:], r[i].Cells)
-			row.Step2 = r[i].Step
-		}
-		rows = append(rows, row)
-	}
-	return rows
-}
-
 func fillRules(rows []Row, k *look) []Row {
 	left, right, ok := rowsExtent(rows)
 	if !ok && len(rows) > 0 {

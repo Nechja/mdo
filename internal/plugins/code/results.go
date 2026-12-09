@@ -96,7 +96,10 @@ func (l *resultList) rebuild() {
 			emitted[m.line] = true
 			l.rows = append(l.rows, listRow{kind: rowHit, group: gi, match: mi, line: m.line, text: m.text})
 			for _, ln := range afterKeys(g.after, m.line) {
-				if !shown[ln] && !emitted[ln] {
+				if shown[ln] {
+					break
+				}
+				if !emitted[ln] {
 					emitted[ln] = true
 					l.rows = append(l.rows, listRow{kind: rowContext, group: gi, match: -1, line: ln, text: g.after[ln]})
 				}
@@ -404,8 +407,7 @@ func splitDir(rel string) (dir, name string) {
 
 func excerpt(line string, ranges [][2]int, width int) (string, [][2]int) {
 	expanded, mapped := expandTabs(line, ranges)
-	trimmed := len(expanded) - len(strings.TrimLeft(expanded, " "))
-	cut := trimmed
+	cut := 0
 	if len(mapped) > 0 && width > 0 {
 		start := mapped[0][0]
 		if draw.TextWidth(expanded[cut:start]) > max(width-matchLeadContext, matchLeadContext) {

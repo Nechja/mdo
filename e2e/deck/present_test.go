@@ -20,7 +20,7 @@ func TestPresentHidesChromeAndNavigatesWithKeys(t *testing.T) {
 	if strings.Contains(s.Line(0), "File") || s.Contains("Ln 1, Col 1") || s.Contains("talk.md") {
 		t.Fatalf("the shell chrome is still visible while presenting:\n%s", s.Text())
 	}
-	if !hasBlockGlyphs(s) || !s.Contains("Ada Lovelace  ·  December 2026") || !strings.Contains(s.Line(rows-2), "Markdown Office") {
+	if !hasBlockGlyphs(s) || !s.Contains("Ada Lovelace  ·  December 2026") || !strings.Contains(s.Line(rows-2), "MDO") {
 		t.Fatalf("title slide lacks the big title, byline or footer:\n%s", s.Text())
 	}
 	if s.Contains("# Plain") || s.Contains("notes:") || s.Contains("Welcome everyone") {
@@ -540,7 +540,7 @@ func TestPresentResizeRelaysOut(t *testing.T) {
 	tm.SnapshotPNG("huge-overview")
 	tm.Press("esc")
 	s = tm.WaitFor("1 / 7")
-	if !hasBlockGlyphs(s) || !strings.Contains(s.Line(58), "Markdown Office") {
+	if !hasBlockGlyphs(s) || !strings.Contains(s.Line(58), "MDO") {
 		t.Fatalf("huge title slide:\n%s", s.Text())
 	}
 	tm.SnapshotPNG("huge-title")

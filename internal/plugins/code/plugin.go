@@ -12,16 +12,18 @@ import (
 const ID = "code"
 
 type Plugin struct {
-	h       plugin.Host
-	servers cc.LanguageServers
-	index   *index
-	history cc.History
-	results *resultsPanel
-	lsp     *clients
-	view    *viewMode
-	brace   *braces
-	nav     navState
-	syms    symbolState
+	h        plugin.Host
+	servers  cc.LanguageServers
+	index    *index
+	history  cc.History
+	results  *resultsPanel
+	lsp      *clients
+	view     *viewMode
+	brace    *braces
+	nav      navState
+	syms     symbolState
+	docked   bool
+	problems bool
 }
 
 func New(servers cc.LanguageServers) *Plugin { return &Plugin{servers: servers} }
@@ -43,6 +45,8 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerViewMode()
 	p.registerBraces()
 	p.registerBreadcrumbs()
+	p.registerDiagnostics()
+	p.registerQuickOpen()
 }
 
 func isCode(d plugin.Document) bool {

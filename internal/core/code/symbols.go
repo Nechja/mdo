@@ -260,7 +260,7 @@ type commentStyle struct {
 
 var (
 	scriptComments = commentStyle{line: []string{"//"}, blockOpen: "/*", blockClose: "*/", quotes: `"'`, multiQuote: '`'}
-	rustComments   = commentStyle{line: []string{"//"}, blockOpen: "/*", blockClose: "*/", quotes: `"`, lifetimes: true}
+	rustComments   = commentStyle{line: []string{"//"}, blockOpen: "/*", blockClose: "*/", quotes: `"'`, lifetimes: true}
 	cComments      = commentStyle{line: []string{"//"}, blockOpen: "/*", blockClose: "*/", quotes: `"'`}
 	jvmComments    = commentStyle{line: []string{"//"}, blockOpen: "/*", blockClose: "*/", quotes: `"'`, multiQuote: '`', triple: true}
 	goComments     = commentStyle{line: []string{"//"}, blockOpen: "/*", blockClose: "*/", quotes: `"'`, multiQuote: '`'}

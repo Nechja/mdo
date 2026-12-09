@@ -50,6 +50,10 @@ const (
 	cmdSlideLayout     = ID + ".slide-layout"
 	cmdSlideBackground = ID + ".slide-background"
 	cmdNewExample      = ID + ".new-example-presentation"
+	cmdSlideElement    = ID + ".slide-element"
+	cmdSlideFromLayout = ID + ".new-slide-from-layout"
+	cmdSlideTransition = ID + ".slide-transition"
+	cmdDeckStyle       = ID + ".deck-style"
 	category           = "Deck"
 )
 
@@ -116,7 +120,16 @@ func (p *Plugin) registerCommands() {
 	p.h.AddContextMenu(plugin.ContextEditor, p.fixMenu)
 	p.slideCommand(cmdSlideLayout, "Slide Layout…", p.writing, p.pickLayout)
 	p.slideCommand(cmdSlideBackground, "Slide Background…", p.writing, p.pickBackground)
-	p.registerCompletion()
+	a := &author{p: p}
+	a.snip.p = p
+	a.registerCompletion()
+	a.snip.register()
+	p.slideCommand(cmdSlideFromLayout, "New Slide from Layout…", p.writing, a.pickNewSlide)
+	p.slideCommand(cmdSlideElement, "Slide Element…", p.writing, a.pickElement)
+	p.slideCommand(cmdSlideTransition, "Slide Transition…", p.writing, a.pickTransition)
+	p.slideCommand(cmdDeckStyle, "Deck Style…", p.writing, a.pickDeckStyle)
+	p.h.AddContextMenu(plugin.ContextEditor, a.slideMenu)
+	p.h.AddHoverProvider(p.directiveHover)
 	p.h.AddCommand(plugin.Command{ID: cmdNewPresentation, Title: "New Presentation", Category: category, Run: p.newPresentation})
 	p.h.AddCommand(plugin.Command{ID: cmdNewExample, Title: "New Example Presentation", Category: category, Run: p.newExamplePresentation})
 	p.h.AddCommand(plugin.Command{
@@ -130,7 +143,9 @@ func (p *Plugin) registerCommands() {
 func (p *Plugin) registerMenus() {
 	h := p.h
 	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdNewExample))
-	h.AddMenuItems(plugin.MenuInsert, 60, plugin.CommandItem(cmdNewSlide), plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground))
+	h.AddMenuItems(plugin.MenuInsert, 60,
+		plugin.CommandItem(cmdNewSlide), plugin.CommandItem(cmdSlideFromLayout), plugin.CommandItem(cmdSlideElement),
+		plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground), plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdDeckStyle))
 	presentItem := plugin.CommandItem(cmdPresent)
 	presentItem.Title = "Present"
 	h.AddMenuItems(plugin.MenuView, 24, presentItem, plugin.CommandItem(cmdPresentCurrent))
@@ -139,9 +154,11 @@ func (p *Plugin) registerMenus() {
 	h.AddMenuItems(plugin.MenuTools, 30, plugin.Submenu("Deck",
 		plugin.CommandItem(cmdPresent), plugin.CommandItem(cmdPresentCurrent), plugin.CommandItem(cmdOverview),
 		plugin.Separator(),
-		plugin.CommandItem(cmdNewSlide), plugin.CommandItem(cmdDuplicateSlide), plugin.CommandItem(cmdDeleteSlide),
+		plugin.CommandItem(cmdNewSlide), plugin.CommandItem(cmdSlideFromLayout), plugin.CommandItem(cmdDuplicateSlide), plugin.CommandItem(cmdDeleteSlide),
 		plugin.CommandItem(cmdMoveSlideUp), plugin.CommandItem(cmdMoveSlideDown), plugin.CommandItem(cmdFixSlideBreak),
-		plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground), plugin.CommandItem(cmdFixDirective),
+		plugin.Separator(),
+		plugin.CommandItem(cmdSlideElement), plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground),
+		plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdDeckStyle), plugin.CommandItem(cmdFixDirective),
 		plugin.Separator(),
 		plugin.CommandItem(cmdTogglePanel), plugin.CommandItem(cmdExportHTML), plugin.CommandItem(cmdExportPDF), plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdNewExample),
 	))

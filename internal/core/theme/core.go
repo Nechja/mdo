@@ -137,7 +137,7 @@ var looks = []look{
 		stripes: []string{"#3a3f3a", "#6d7f68", "#8a8399", "#b3a596"},
 		dark: variant{
 			bg: "#1e2022", fg: "#c8cbc5",
-			accents: []string{"#a5b39a", "#9a93b5", "#b39a86", "#8aa0b0", "#b59aa0", "#8fa58a"},
+			accents: []string{"#9db58c", "#9a93b5", "#c4957f", "#8aa0b0", "#b59aa0", "#8fa58a"},
 			code:    codeSeeds("#9a93b5", "#8fa58a", "#b39a86", "#7b807a", "#8aa0b0", "#a5b39a", "#9ea19c", "#b39a86", "#8aa0b0", "#9a93b5", "#a5b39a", "#9fb0bc", "#b59aa0", "#8fa58a", "#8fa58a", "#b5867f", "#a5b39a"),
 		},
 		light: variant{
@@ -206,12 +206,12 @@ var looks = []look{
 		id: "solarized", name: "Solarized", collection: CollectionClassic,
 		stripes: []string{"#b58900", "#cb4b16", "#dc322f", "#d33682", "#6c71c4", "#268bd2", "#2aa198", "#859900"},
 		dark: variant{
-			bg: "#002b36", fg: "#93a1a1",
+			bg: "#002b36", fg: "#a3b1b1",
 			accents: []string{"#268bd2", "#2aa198", "#859900", "#b58900", "#cb4b16", "#d33682"},
 			code:    codeSeeds("#859900", "#2aa198", "#d33682", "#586e75", "#268bd2", "#b58900", "#859900", "#cb4b16", "#268bd2", "#268bd2", "#b58900", "#268bd2", "#dc322f", "#dc322f", "#859900", "#dc322f", "#268bd2"),
 		},
 		light: variant{
-			bg: "#fdf6e3", fg: "#405860",
+			bg: "#fdf6e3", fg: "#36505a",
 			accents: []string{"#268bd2", "#2aa198", "#859900", "#b58900", "#cb4b16", "#d33682"},
 			code:    codeSeeds("#859900", "#2aa198", "#d33682", "#93a1a1", "#268bd2", "#b58900", "#859900", "#cb4b16", "#268bd2", "#268bd2", "#b58900", "#268bd2", "#dc322f", "#dc322f", "#859900", "#dc322f", "#268bd2"),
 		},

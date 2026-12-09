@@ -172,7 +172,7 @@ func (p *Plugin) noteNoGit() {
 		return
 	}
 	p.noGitNoted = true
-	p.h.Toast(plugin.ToastInfo, "Git features are off: the git program was not found on PATH.")
+	p.later(func() { p.h.Toast(plugin.ToastInfo, "Git features are off: the git program was not found on PATH.") })
 }
 
 func (p *Plugin) forgetDocsOf(r *repoState) {
@@ -228,7 +228,7 @@ func (p *Plugin) requireRepo() (*repoState, bool) {
 	if r == nil || r.repo == nil {
 		switch {
 		case !p.client.Available():
-			p.h.Toast(plugin.ToastInfo, "Git features are off: the git program was not found on PATH.")
+			p.h.Toast(plugin.ToastInfo, "git is not installed or not on PATH.")
 		default:
 			p.h.Toast(plugin.ToastInfo, "This folder is not a git repository.")
 		}
@@ -256,7 +256,7 @@ func (p *Plugin) fail(op string, err error) {
 	kind := gitcli.KindOf(err)
 	switch {
 	case errors.Is(err, gitcli.ErrNoGit):
-		p.h.Toast(plugin.ToastError, "Git features are off: the git program was not found on PATH.")
+		p.h.Toast(plugin.ToastError, "git is not installed or not on PATH.")
 		return
 	case errors.Is(err, context.Canceled):
 		p.h.Toast(plugin.ToastInfo, "Cancelled.")
@@ -283,3 +283,7 @@ func lastLine(s string) string {
 	}
 	return ""
 }
+
+func (p *Plugin) later(fn func()) { p.h.After(0, fn) }
+
+func contextBackground() context.Context { return context.Background() }

@@ -42,6 +42,7 @@ const (
 	nodeTable
 	nodeRule
 	nodePixels
+	nodeDiagram
 )
 
 type node struct {
@@ -58,6 +59,7 @@ type node struct {
 	code     []string
 	table    *tableNode
 	png      []byte
+	svg      string
 	width    int
 	height   int
 	callout  string

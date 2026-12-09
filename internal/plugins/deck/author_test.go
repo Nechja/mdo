@@ -1,9 +1,11 @@
 package deck
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/plugins/deck/slide"
 )
 
@@ -179,11 +181,137 @@ func TestExampleDeckIsCleanAndCoversEverySyntax(t *testing.T) {
 	if steps < 1 || notes < 3 || footnotes != 1 || marks < 3 || pixels < 3 || tables != 1 {
 		t.Errorf("steps %d, notes %d, footnotes %d, code mark groups %d, drawings %d, tables %d", steps, notes, footnotes, marks, pixels, tables)
 	}
-	for _, want := range []string{"_bg: gradient", "_bg: flag", "bg: accent paper", "band: top", "_band: bottom", "_band: frame", "_band: left", "_band: right", "_band: side", "_band: diagonal", "_band: banner", "_class: invert", "_class: spotlight", "_build: items", "<!-- pause -->", "header:", "footer:", "paginate:", "🌈"} {
+	for _, want := range []string{"_bg: gradient", "_bg: flag", "bg: accent paper", "band: top", "_band: bottom", "_band: frame", "_band: left", "_band: right", "_band: side", "_band: diagonal", "_band: banner", "_class: invert", "_class: spotlight", "_build: items", "<!-- pause -->", "header:", "footer:", "paginate:", "🌈", "_transition: hack", "_transition: glitch", "_transition: matrix", "_transition: dissolve 900ms ease-in-out", "_build: items fade", "```mermaid", "](team-photo.png)", "Slide Element…", "Deck Style…"} {
 		if !strings.Contains(exampleDeck, want) {
 			t.Errorf("the example deck does not show %q", want)
 		}
 	}
 }
 
-const exampleSlides = 22
+const exampleSlides = 32
+
+func TestExpandSnippetFindsPlaceholdersInOrder(t *testing.T) {
+	lines, marks := expandSnippet("```${go} {${2|3}}\nplain\n> ${a} and ${b}")
+	if strings.Join(lines, "\n") != "```go {2|3}\nplain\n> a and b" {
+		t.Fatalf("lines %q", lines)
+	}
+	want := []snippetMark{{0, 3, 5}, {0, 7, 10}, {2, 2, 3}, {2, 8, 9}}
+	if len(marks) != len(want) {
+		t.Fatalf("marks %+v", marks)
+	}
+	for i := range want {
+		if marks[i] != want[i] {
+			t.Fatalf("mark %d = %+v, want %+v", i, marks[i], want[i])
+		}
+	}
+}
+
+func snippetSession(text string, first int) *placeholders {
+	lines, marks := expandSnippet(text)
+	s := &placeholders{first: first, lines: lines}
+	for _, m := range marks {
+		s.marks = append(s.marks, buffer.Range{Start: buffer.Pos{Line: m.line, Col: m.start}, End: buffer.Pos{Line: m.line, Col: m.end}})
+	}
+	return s
+}
+
+func TestPlaceholdersFollowTypingNewlinesAndEditsAbove(t *testing.T) {
+	s := snippetSession("> ${quote} by ${name}\n— ${who}", 10)
+	doc := map[int]string{10: "> Hello there by name", 11: "— who"}
+	line := func(i int) string { return doc[i] }
+	if !s.edited(buffer.Change{FirstLine: 10, OldLastLine: 10, NewLastLine: 10}, line) {
+		t.Fatal("typing over the first placeholder ended the session")
+	}
+	if got := s.marks[0]; got.Start.Col != 2 || got.End.Col != 13 {
+		t.Fatalf("first mark %+v", got)
+	}
+	if got := s.marks[1]; got.Start.Col != 17 || got.End.Col != 21 {
+		t.Fatalf("second mark did not shift: %+v", got)
+	}
+	doc = map[int]string{10: "> Hello", 11: "there by name", 12: "— who"}
+	if !s.edited(buffer.Change{FirstLine: 10, OldLastLine: 10, NewLastLine: 11}, line) {
+		t.Fatal("a newline inside the placeholder ended the session")
+	}
+	if got := s.mark(0); got.Start != (buffer.Pos{Line: 10, Col: 2}) || got.End != (buffer.Pos{Line: 11, Col: 5}) {
+		t.Fatalf("first mark after newline %+v", got)
+	}
+	if got := s.mark(2); got.Start.Line != 12 || got.Start.Col != len("— ") {
+		t.Fatalf("third mark after newline %+v", got)
+	}
+	if !s.edited(buffer.Change{FirstLine: 2, OldLastLine: 2, NewLastLine: 4}, line) || s.mark(2).Start.Line != 14 {
+		t.Fatalf("an edit above did not move the session: %+v", s.mark(2))
+	}
+	if !s.edited(buffer.Change{FirstLine: 30, OldLastLine: 30, NewLastLine: 30}, line) {
+		t.Fatal("an edit below ended the session")
+	}
+	if s.edited(buffer.Change{FirstLine: 11, OldLastLine: 13, NewLastLine: 12}, line) {
+		t.Fatal("an edit reaching outside the snippet kept the session")
+	}
+}
+
+func TestPlaceElementKeepsBlankLinesAndDirectivesTidy(t *testing.T) {
+	body := []string{"", "## Two", "", "- a", "- b", ""}
+	pl := placeElement(body, 3, true, []string{"layout: split", "_band: top"}, "> ${quote}", false)
+	want := []string{"<!-- layout: split -->", "<!-- _band: top -->", "", "## Two", "", "- a", "- b", "", "> quote", ""}
+	if strings.Join(pl.body, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("body %q", pl.body)
+	}
+	if pl.textFirst != 8 || pl.textLines != 1 || pl.marks[0] != (snippetMark{0, 2, 7}) {
+		t.Fatalf("placement %+v", pl)
+	}
+	pl = placeElement([]string{"<!-- layout: grid -->", "## Two", "text"}, 2, true, []string{"layout: number"}, "# ${42%}", true)
+	want = []string{"<!-- layout: number -->", "", "# 42%", "", "## Two", "text"}
+	if strings.Join(pl.body, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("lead body %q", pl.body)
+	}
+	pl = placeElement([]string{"## Last", "```go", "", "x", "```"}, 2, false, nil, "${tip}", false)
+	if pl.textFirst != 6 || pl.body[5] != "" || len(pl.body) != 7 {
+		t.Fatalf("a fence with a blank line was split: %q", pl.body)
+	}
+}
+
+func TestDeckMetaEditCreatesAndUpdatesTheDeckBlock(t *testing.T) {
+	values := []metaValue{{"theme", "rainbow"}, {"style", ""}, {"band", "frame"}}
+	apply := func(lines []string) string {
+		e := deckMetaEdit(lines, values)
+		out := append(append(append([]string{}, lines[:e.First]...), e.Lines...), lines[e.Last+1:]...)
+		return strings.Join(out, "\n")
+	}
+	cases := []struct{ in, want string }{
+		{"# Talk\n\n---\n\n## Two", "---\ndeck:\n  theme: rainbow\n  band: frame\n---\n# Talk\n\n---\n\n## Two"},
+		{"---\ntitle: Talk\n---\n# One", "---\ntitle: Talk\ndeck:\n  theme: rainbow\n  band: frame\n---\n# One"},
+		{"---\ndeck:\n    theme: paper\n    style: zerocool\n    footer: x\ntitle: T\n---\n# One", "---\ndeck:\n    theme: rainbow\n    footer: x\n    band: frame\ntitle: T\n---\n# One"},
+	}
+	for _, c := range cases {
+		if got := apply(strings.Split(c.in, "\n")); got != c.want {
+			t.Errorf("%q\ngot  %q\nwant %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestTransitionQueryKeepsTimingOnEveryMatch(t *testing.T) {
+	items := transitionItems("fa 800ms ease-in", "")
+	if len(items) == 0 || items[0].Label != "fade 800ms ease-in" || items[0].Hint != "800ms ease-in" {
+		t.Fatalf("items %+v", items)
+	}
+	items = transitionItems("1.2s", "")
+	if len(items) != len(slide.TransitionNames()) || items[0].Data != "wipe 1.2s" {
+		t.Fatalf("a bare duration should apply to every transition: %+v", items[0])
+	}
+	items = transitionItems("zoom 12parsecs", "")
+	if len(items) == 0 || items[0].Label != "zoom" || !strings.Contains(items[0].Detail, "not a duration") {
+		t.Fatalf("a bad duration should be explained: %+v", items)
+	}
+}
+
+func TestValueChoicesFollowWhatIsTyped(t *testing.T) {
+	if got := valueChoices("_transition", "fade 800ms"); slices.Contains(got, "500ms") || !slices.Contains(got, "ease-out") {
+		t.Fatalf("after a duration only easings remain: %v", got)
+	}
+	if got := valueChoices("build", "items fade"); slices.Contains(got, "fade") || !slices.Contains(got, "slide") {
+		t.Fatalf("build effects %v", got)
+	}
+	if got := valueChoices("_transition", ""); !slices.Contains(got, "hack") {
+		t.Fatalf("transition names %v", got)
+	}
+}

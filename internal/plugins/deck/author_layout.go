@@ -58,8 +58,11 @@ func soleDirective(line string, parts directiveParts) bool {
 }
 
 func (p *Plugin) setSlideDirective(d plugin.Document, key, value string, remove bool, keys ...string) {
+	p.setSlideDirectiveAt(d, p.fresh(d).slideAt(d.Buffer().Cursor().Line), key, value, remove, keys...)
+}
+
+func (p *Plugin) setSlideDirectiveAt(d plugin.Document, k int, key, value string, remove bool, keys ...string) {
 	st := p.fresh(d)
-	k := st.slideAt(d.Buffer().Cursor().Line)
 	if !p.validSlide(st, k) {
 		return
 	}
@@ -100,15 +103,18 @@ func (p *Plugin) setSlideDirective(d plugin.Document, key, value string, remove 
 	d.Buffer().MoveTo(cur, false)
 	p.h.FocusEditor()
 	if remove {
-		p.say(d, "Slide "+itoa(k+1)+" uses the default "+key)
+		p.say(d, "Slide "+itoa(k+1)+" uses the default "+strings.TrimPrefix(key, "_"))
 		return
 	}
-	p.say(d, "Slide "+itoa(k+1)+" "+key+": "+value)
+	p.say(d, "Slide "+itoa(k+1)+" "+strings.TrimPrefix(key, "_")+": "+value)
 }
 
 func (p *Plugin) currentLayout(d plugin.Document) string {
+	return p.slideLayout(d, p.fresh(d).slideAt(d.Buffer().Cursor().Line))
+}
+
+func (p *Plugin) slideLayout(d plugin.Document, k int) string {
 	st := p.fresh(d)
-	k := st.slideAt(d.Buffer().Cursor().Line)
 	if !p.validSlide(st, k) {
 		return "default"
 	}

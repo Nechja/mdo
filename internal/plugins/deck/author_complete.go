@@ -1,6 +1,7 @@
 package deck
 
 import (
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/buffer"
@@ -17,13 +18,17 @@ const (
 	authorValue
 	authorDeckKey
 	authorDeckValue
+	authorElement
 )
+
+const elementTrigger = ":::"
 
 type authorContext struct {
 	kind  authorKind
 	line  int
 	start int
 	key   string
+	prior string
 }
 
 type authorCompletion struct {
@@ -50,7 +55,7 @@ func nameText(s string) bool {
 
 func multiWord(key string) bool {
 	switch strings.TrimPrefix(key, "_") {
-	case "bg", "background", "backgroundcolor", "background-color", "band", "bands", "stripe", "stripes", "class":
+	case "bg", "background", "backgroundcolor", "background-color", "band", "bands", "stripe", "stripes", "class", "transition", "build":
 		return true
 	}
 	return false
@@ -97,7 +102,8 @@ func slideDirectiveContext(line string, col int) (authorContext, bool) {
 		return authorContext{}, false
 	}
 	start, ok := valueStart(line, nameStart+colon+1, col, key)
-	return authorContext{kind: authorValue, start: start, key: key}, ok
+	prior := strings.TrimSpace(line[min(directiveSkipSpaces(line, nameStart+colon+1), start):start])
+	return authorContext{kind: authorValue, start: start, key: key, prior: prior}, ok
 }
 
 func underDeck(lines func(int) string, line int) bool {
@@ -132,13 +138,15 @@ func deckKeyContext(line string, col int) (authorContext, bool) {
 		return authorContext{}, false
 	}
 	start, ok := valueStart(line, indent+colon+1, col, key)
-	return authorContext{kind: authorDeckValue, start: start, key: key}, ok
+	prior := strings.TrimSpace(line[min(directiveSkipSpaces(line, indent+colon+1), start):start])
+	return authorContext{kind: authorDeckValue, start: start, key: key, prior: prior}, ok
 }
 
 func (p *Plugin) authorContextAt(d plugin.Document, pos buffer.Pos) (authorContext, bool) {
 	b := d.Buffer()
 	line := b.Line(pos.Line)
-	if pos.Col > len(line) || !strings.Contains(line[:pos.Col], "<!--") && line == strings.TrimLeft(line, " \t") && !insideComment(d, pos.Line, line) {
+	element := strings.HasPrefix(line, elementTrigger) && pos.Col >= len(elementTrigger)
+	if pos.Col > len(line) || !element && !strings.Contains(line[:pos.Col], "<!--") && line == strings.TrimLeft(line, " \t") && !insideComment(d, pos.Line, line) {
 		return authorContext{}, false
 	}
 	if !d.Markdown().IsMarkdown() || inFence(d, pos.Line) {
@@ -150,6 +158,9 @@ func (p *Plugin) authorContextAt(d plugin.Document, pos buffer.Pos) (authorConte
 	}
 	var ctx authorContext
 	var ok bool
+	if element && st.onSlide(pos.Line) {
+		return authorContext{kind: authorElement, line: pos.Line, start: len(elementTrigger)}, nameText(strings.ReplaceAll(line[len(elementTrigger):pos.Col], " ", "-"))
+	}
 	if st.onSlide(pos.Line) {
 		ctx, ok = slideDirectiveContext(line, pos.Col)
 	} else if st.meta.Deck && pos.Line > 0 && underDeck(b.Line, pos.Line) {
@@ -162,11 +173,11 @@ func (p *Plugin) authorContextAt(d plugin.Document, pos buffer.Pos) (authorConte
 type author struct {
 	p     *Plugin
 	state authorCompletion
+	snip  snippets
 }
 
-func (p *Plugin) registerCompletion() {
-	a := &author{p: p}
-	p.h.AddTextInputObserver(a.completeDirective)
+func (a *author) registerCompletion() {
+	a.p.h.AddTextInputObserver(a.completeDirective)
 }
 
 func (a *author) completeDirective(d plugin.Document, _ string) {
@@ -240,18 +251,25 @@ func (p *Plugin) authorOptions(ctx authorContext) []plugin.CompletionItem {
 			valued := n.Name != "pause" && n.Name != "column"
 			out = append(out, plugin.CompletionItem{Label: n.Name, Detail: n.Detail, Data: authorChoice{name: n.Name, valued: valued}})
 		}
+	case authorElement:
+		for _, el := range slideElements {
+			out = append(out, plugin.CompletionItem{Label: el.label, Detail: el.detail, Data: el})
+		}
 	case authorDeckKey:
 		for _, n := range slide.DeckKeys() {
 			out = append(out, plugin.CompletionItem{Label: n.Name, Detail: n.Detail, Data: authorChoice{name: n.Name, valued: true}})
 		}
 	case authorValue:
-		for _, v := range slide.DirectiveValues(strings.TrimPrefix(ctx.key, "_")) {
+		for _, v := range valueChoices(ctx.key, ctx.prior) {
 			out = append(out, plugin.CompletionItem{Label: v, Detail: valueDetail(ctx.key, v), Data: authorChoice{name: v, closing: true}})
 		}
 	case authorDeckValue:
-		values := slide.DirectiveValues(ctx.key)
-		if ctx.key == "theme" {
+		values := valueChoices(ctx.key, ctx.prior)
+		switch ctx.key {
+		case "theme":
 			values = p.themeNames()
+		case "style", "look":
+			values = slide.LookNames()
 		}
 		for _, v := range values {
 			out = append(out, plugin.CompletionItem{Label: v, Detail: valueDetail(ctx.key, v), Data: authorChoice{name: v}})
@@ -260,11 +278,100 @@ func (p *Plugin) authorOptions(ctx authorContext) []plugin.CompletionItem {
 	return out
 }
 
+var transitionDurations = []string{"300ms", "500ms", "800ms", "1s", "1.5s"}
+
+func valueChoices(key, prior string) []string {
+	bare := strings.TrimPrefix(key, "_")
+	words := strings.Fields(strings.ToLower(prior))
+	switch bare {
+	case "transition":
+		if len(words) == 0 {
+			return slide.TransitionNames()
+		}
+		var out []string
+		timed, eased := false, false
+		for _, w := range words {
+			timed = timed || slices.Contains(transitionDurations, w) || strings.HasSuffix(w, "s") && strings.ContainsAny(w, "0123456789")
+			eased = eased || slices.Contains(slide.EasingNames(), w)
+		}
+		if !timed {
+			out = append(out, transitionDurations...)
+		}
+		if !eased {
+			out = append(out, slide.EasingNames()...)
+		}
+		return out
+	case "build":
+		if len(words) == 0 {
+			return append([]string{"items", "none"}, slide.BuildEffects()...)
+		}
+		if slices.Contains(words, "items") {
+			var out []string
+			for _, e := range slide.BuildEffects() {
+				if !slices.Contains(words, e) {
+					out = append(out, e)
+				}
+			}
+			return out
+		}
+		return nil
+	}
+	return slide.DirectiveValues(bare)
+}
+
 func valueDetail(key, value string) string {
-	if strings.TrimPrefix(key, "_") == "layout" {
+	switch strings.TrimPrefix(key, "_") {
+	case "layout":
 		return layoutDescription(value)
+	case "transition":
+		if d := transitionDescription(value); d != "" {
+			return d
+		}
+		if d := easingDescriptions[value]; d != "" {
+			return d
+		}
+		if strings.HasSuffix(value, "s") {
+			return "how long it takes"
+		}
+	case "build":
+		return buildDescriptions[value]
+	case "style", "look":
+		return lookDescriptions[value]
+	case "band", "bands":
+		return bandDescriptions[value]
+	case "bg", "background":
+		for _, c := range backgroundChoices {
+			if c.value == value {
+				return c.detail
+			}
+		}
 	}
 	return ""
+}
+
+var buildDescriptions = map[string]string{
+	"items":  "each list item on its own step",
+	"none":   "show everything at once",
+	"appear": "items pop in",
+	"fade":   "items fade in",
+	"slide":  "items slide in",
+}
+
+var lookDescriptions = map[string]string{
+	"default":  "the theme's own look",
+	"zerocool": "hacker green on black",
+}
+
+var bandDescriptions = map[string]string{
+	"top":      "stripes across the top",
+	"bottom":   "stripes across the bottom",
+	"frame":    "stripes top and bottom",
+	"left":     "a stripe down the left edge",
+	"right":    "a stripe down the right edge",
+	"side":     "a wide striped panel on the left",
+	"diagonal": "a sash across the corner",
+	"banner":   "a bar behind the first heading",
+	"none":     "no stripes",
 }
 
 func (p *Plugin) authorItems(ctx authorContext, query string) []plugin.CompletionItem {
@@ -282,6 +389,10 @@ func (p *Plugin) authorItems(ctx authorContext, query string) []plugin.Completio
 
 func (a *author) acceptAuthor(d plugin.Document, ctx authorContext, item plugin.CompletionItem) {
 	p := a.p
+	if el, ok := item.Data.(element); ok {
+		a.acceptElement(d, ctx, el)
+		return
+	}
 	choice, ok := item.Data.(authorChoice)
 	if !ok {
 		return
@@ -339,4 +450,21 @@ func (a *author) acceptAuthor(d plugin.Document, ctx authorContext, item plugin.
 	if ok && (next.kind == authorValue || next.kind == authorDeckValue) && len(p.authorItems(next, "")) > 0 {
 		a.showAuthorCompletion(d, next)
 	}
+}
+
+func (a *author) acceptElement(d plugin.Document, ctx authorContext, el element) {
+	b := d.Buffer()
+	if b.Cursor().Line != ctx.line || !strings.HasPrefix(b.Line(ctx.line), elementTrigger) {
+		return
+	}
+	if el.more {
+		target, ok := a.p.targetSlide(d, ctx.line)
+		if !ok {
+			return
+		}
+		a.completeElement(d, ctx.line, element{label: "Transition"})
+		a.pickTransitionWith(d, target, a.p.openLivePreview(d))
+		return
+	}
+	a.completeElement(d, ctx.line, el)
 }

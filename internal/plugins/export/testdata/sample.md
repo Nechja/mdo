@@ -3,7 +3,7 @@ title: Quarterly Notes
 tags: [demo, office]
 ---
 
-# Markdown Office export
+# MDO export
 
 Welcome to the **sample document**. It exercises *every* corner of the exporter:
 ***bold italic***, ~~strikethrough~~, ==highlight==, `inline code`, a

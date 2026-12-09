@@ -46,6 +46,7 @@ type Meta struct {
 	Deck         bool
 	DecimalComma bool
 	Style        Style
+	Look         string
 }
 
 type BlockKind uint8
@@ -112,6 +113,7 @@ type Block struct {
 	Source   string
 	Marks    [][]int
 	ArtLines []string
+	Scale    int
 	Row      []Block
 	lead     bool
 }
@@ -128,6 +130,7 @@ type Slide struct {
 	Footnotes []Footnote
 	Text      string
 	Spot      Style
+	Build     Build
 	layoutSet bool
 }
 
@@ -273,6 +276,8 @@ func (m *Meta) applyDeckKey(key, value string) {
 		m.Align, _ = parseAlign(value)
 	case "paginate":
 		m.Paginate = truthy(value)
+	case "style", "look":
+		m.Look = strings.ToLower(strings.TrimSpace(value))
 	}
 	m.Style.apply(key, value)
 }

@@ -1,6 +1,7 @@
 package deck
 
 import (
+	"encoding/base64"
 	"path"
 	"path/filepath"
 	"strings"
@@ -53,13 +54,17 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 	if t, ok := p.deckTheme(st.meta); ok {
 		th = t
 	}
+	if st.meta.Look == lookZerocool {
+		th = zerocool()
+	}
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
 	target := exportPath(d.Path(), ext)
 	fs := p.h.FS()
 	done := p.h.Busy("Exporting slides to " + format)
+	embed := p.embedder(st.dir)
 	plugin.Async(p.h, func() (int, error) {
 		deck := slide.Parse(lines)
-		data, err := encode(slide.ExportHTML(deck, th, name))
+		data, err := encode(slide.ExportHTML(deck, th, name, embed))
 		if err != nil {
 			return 0, err
 		}
@@ -72,6 +77,34 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 		}
 		p.h.Toast(plugin.ToastSuccess, "Exported "+plural(count, "slide")+" to "+p.h.RelPath(target))
 	})
+}
+
+var embedTypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp"}
+
+func (p *Plugin) embedder(dir string) func(string) (string, bool) {
+	fs := p.h.FS()
+	if dir == "" {
+		dir = p.h.VaultRoot()
+	}
+	return func(src string) (string, bool) {
+		if remote(src) {
+			return "", false
+		}
+		target := p.picturePath(dir, src)
+		kind, ok := embedTypes[strings.ToLower(filepath.Ext(target))]
+		if !ok {
+			return "", false
+		}
+		info, err := fs.Stat(target)
+		if err != nil || info.IsDir() || info.Size() > maxPictureBytes {
+			return "", false
+		}
+		data, err := fs.ReadFile(target)
+		if err != nil {
+			return "", false
+		}
+		return "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(data), true
+	}
 }
 
 func plural(n int, noun string) string {

@@ -1,0 +1,48 @@
+package diagram
+
+import (
+	"mdoffice/internal/core/diagram/graph"
+	"mdoffice/internal/core/diagram/layout"
+	"mdoffice/internal/core/diagram/mermaid"
+	"mdoffice/internal/core/diagram/render"
+	"mdoffice/internal/core/diagram/svg"
+)
+
+type Options struct {
+	Compact bool
+}
+
+func Draw(body []string, o Options) (*graph.Diagram, *graph.Scene) {
+	d := mermaid.Parse(body)
+	return d, layout.Layout(d, layout.Options{Compact: o.Compact})
+}
+
+func Text(body []string, ascii bool) []string {
+	_, scene := Draw(body, Options{})
+	return render.Lines(scene, render.Options{ASCII: ascii})
+}
+
+type SVGOptions struct {
+	Title string
+	Dark  bool
+	CSS   bool
+}
+
+func SVG(body []string, o SVGOptions) string {
+	d, scene := Draw(body, Options{})
+	palette := svg.LightPalette()
+	switch {
+	case o.CSS:
+		palette = svg.CSSPalette()
+	case o.Dark:
+		palette = svg.DarkPalette()
+	}
+	title := o.Title
+	if title == "" {
+		title = d.Title
+	}
+	if title == "" {
+		title = "Diagram: " + d.Kind.String()
+	}
+	return svg.Render(scene, svg.Options{Title: title, Palette: palette})
+}

@@ -44,7 +44,7 @@ func RenderHTML(doc *document, look Look) string {
 	w := &htmlWriter{noteRefs: map[int]bool{}}
 	w.b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
 	w.b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	w.b.WriteString("<meta name=\"generator\" content=\"Markdown Office\">\n")
+	w.b.WriteString("<meta name=\"generator\" content=\"MDO\">\n")
 	fmt.Fprintf(&w.b, "<meta name=\"mdo-theme\" content=\"%s\">\n", esc(look.Theme.ID))
 	if doc.author != "" {
 		fmt.Fprintf(&w.b, "<meta name=\"author\" content=\"%s\">\n", esc(doc.author))
@@ -139,6 +139,8 @@ func (w *htmlWriter) block(n node) {
 	case nodePixels:
 		fmt.Fprintf(&w.b, "<figure class=\"pixels\"><img alt=\"Pixel art, %d×%d\" width=\"%d\" height=\"%d\" src=\"data:image/png;base64,%s\"></figure>\n",
 			n.width, n.height, n.width*pixelDisplayScale(n), n.height*pixelDisplayScale(n), base64.StdEncoding.EncodeToString(n.png))
+	case nodeDiagram:
+		fmt.Fprintf(&w.b, "<figure class=\"diagram\">%s</figure>\n", n.svg)
 	case nodeQuote:
 		w.b.WriteString("<blockquote>\n")
 		w.blocks(n.children)

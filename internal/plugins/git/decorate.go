@@ -1,0 +1,192 @@
+package git
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
+)
+
+type conflictTag struct{ line int }
+
+var (
+	roleAdded    = theme.CodeInserted
+	roleModified = theme.GutterWarning
+	roleDeleted  = theme.CodeDeleted
+	roleConflict = theme.GutterError
+)
+
+func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
+	ds, ok := p.docs[d.ID()]
+	if !ok {
+		return plugin.LineDecorations{}
+	}
+	var out plugin.LineDecorations
+	if line < len(ds.marks) {
+		switch ds.marks[line] {
+		case gitstate.MarkAdded:
+			out.Gutter = append(out.Gutter, plugin.GutterMark{Glyph: p.h.Icons().Glyph(icons.Stripe), Role: roleAdded})
+		case gitstate.MarkModified:
+			out.Gutter = append(out.Gutter, plugin.GutterMark{Glyph: p.h.Icons().Glyph(icons.Stripe), Role: roleModified})
+		case gitstate.MarkDeleted:
+			out.Gutter = append(out.Gutter, plugin.GutterMark{Glyph: p.h.Icons().Glyph(icons.Overline), Role: roleDeleted})
+		}
+	}
+	if len(ds.conflicts) > 0 {
+		p.decorateConflict(ds, line, &out)
+	}
+	if p.blameOn && line == d.Buffer().Cursor().Line {
+		if note := p.blameNote(ds, line); note != "" {
+			out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: note, Role: theme.TextMuted})
+		}
+	}
+	return out
+}
+
+func (p *Plugin) decorateConflict(ds *docState, line int, out *plugin.LineDecorations) {
+	c, ok := gitstate.ConflictAt(ds.conflicts, line)
+	if !ok {
+		return
+	}
+	text := ds.doc.Buffer().Line(line)
+	out.Gutter = append(out.Gutter, plugin.GutterMark{Glyph: p.h.Icons().Glyph(icons.Stripe), Role: roleConflict})
+	switch line {
+	case c.Start:
+		out.Spans = append(out.Spans, plugin.SpanDecoration{Start: 0, End: len(text), Role: theme.DiagError, Priority: plugin.LayerError, Tag: conflictTag{line}})
+		out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: "Accept Current · Accept Incoming · Accept Both  (click or " + p.keyHint("git.conflict-resolve") + ")", Role: theme.TextMuted})
+	case c.Separator, c.End, c.Base:
+		out.Spans = append(out.Spans, plugin.SpanDecoration{Start: 0, End: len(text), Role: theme.DiagError, Priority: plugin.LayerError, Tag: conflictTag{line}})
+	}
+}
+
+func (p *Plugin) keyHint(command string) string {
+	if k := p.h.CommandKeys(command); k != "" {
+		return k
+	}
+	return "right-click"
+}
+
+func (p *Plugin) click(e plugin.ClickEvent) bool {
+	for _, tag := range e.Tags {
+		if t, ok := tag.(conflictTag); ok && e.Clicks == 1 && !e.Shift && !e.Ctrl && !e.Alt {
+			p.later(func() { p.resolvePicker(e.Doc, t.line) })
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Plugin) scanConflicts(ds *docState) {
+	b := ds.doc.Buffer()
+	if ds.conflictV == b.Version() && ds.conflictV != 0 {
+		return
+	}
+	ds.conflictV = b.Version()
+	entry, ok := ds.repo.status.Lookup(ds.rel)
+	if !ok || !entry.Conflict() {
+		ds.conflicts = nil
+		return
+	}
+	ds.conflicts = gitstate.FindConflicts(snapshot(b))
+}
+
+func (p *Plugin) cursorMoved(d plugin.Document) {
+	if !p.blameOn {
+		return
+	}
+	if ds, ok := p.docState(d); ok {
+		p.ensureBlame(ds)
+	}
+}
+
+func (p *Plugin) blameNote(ds *docState, line int) string {
+	p.ensureBlame(ds)
+	if ds.blameV != ds.doc.Buffer().Version() || line >= len(ds.blame) {
+		return ""
+	}
+	c := ds.blame[line].Commit
+	if c == nil {
+		return ""
+	}
+	if c.Uncommitted() {
+		return "You · uncommitted change"
+	}
+	return c.Author + ", " + gitstate.Ago(p.now(), c.When) + " · " + c.Subject
+}
+
+func (p *Plugin) ensureBlame(ds *docState) {
+	b := ds.doc.Buffer()
+	if ds.blaming || ds.blameV == b.Version() || ds.repo == nil || ds.repo.repo == nil {
+		return
+	}
+	entry, known := ds.repo.status.Lookup(ds.rel)
+	if known && entry.Untracked() {
+		return
+	}
+	ds.blaming = true
+	version, content, repo, rel := b.Version(), b.Bytes(), ds.repo.repo, ds.rel
+	plugin.Async(p.h, func() ([]gitstate.BlameLine, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return repo.Blame(ctx, rel, content)
+	}, func(lines []gitstate.BlameLine, err error) {
+		ds.blaming = false
+		if err != nil {
+			ds.blame, ds.blameV = nil, version
+			return
+		}
+		ds.blame, ds.blameV = lines, version
+		p.h.Redraw()
+	})
+}
+
+func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
+	if !p.blameOn {
+		return plugin.Hover{}, false
+	}
+	ds, ok := p.docState(d)
+	if !ok || ds.blameV != d.Buffer().Version() || pos.Line >= len(ds.blame) {
+		return plugin.Hover{}, false
+	}
+	c := ds.blame[pos.Line].Commit
+	if c == nil {
+		return plugin.Hover{}, false
+	}
+	line := d.Buffer().Line(pos.Line)
+	r := buffer.Range{Start: buffer.Pos{Line: pos.Line}, End: buffer.Pos{Line: pos.Line, Col: len(line)}}
+	if c.Uncommitted() {
+		return plugin.Hover{Range: r, Title: "Blame", Lines: []string{"Not committed yet"}}, true
+	}
+	lines := []string{
+		c.Short + " · " + c.Author + " <" + c.Email + ">",
+		c.When.Local().Format("2006-01-02 15:04") + " (" + gitstate.Ago(p.now(), c.When) + ")",
+		"",
+		c.Subject,
+	}
+	return plugin.Hover{Range: r, Title: "Blame", Lines: lines}, true
+}
+
+func (p *Plugin) toggleBlame() {
+	if _, ok := p.requireWorkTree(); !ok {
+		return
+	}
+	p.blameOn = !p.blameOn
+	if p.blameOn {
+		if ds, ok := p.docState(p.h.ActiveDocument()); ok {
+			p.ensureBlame(ds)
+		}
+		p.h.SetStatusMessage("Blame on: the cursor line shows who last changed it; hover a line for details")
+	} else {
+		p.h.SetStatusMessage("Blame off")
+	}
+	p.h.Redraw()
+}
+
+func trimMessage(s string) string { return strings.TrimSpace(s) }
+
+func (conflictTag) PlainClick() bool { return true }

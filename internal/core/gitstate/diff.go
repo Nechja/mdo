@@ -19,6 +19,23 @@ func (h Hunk) Contains(newLine int) bool {
 const maxEditCost = 2000
 
 func DiffLines(old, cur []string) []Hunk {
+	prefix := 0
+	for prefix < len(old) && prefix < len(cur) && old[prefix] == cur[prefix] {
+		prefix++
+	}
+	suffix := 0
+	for suffix < len(old)-prefix && suffix < len(cur)-prefix && old[len(old)-1-suffix] == cur[len(cur)-1-suffix] {
+		suffix++
+	}
+	hunks := diffMiddle(old[prefix:len(old)-suffix], cur[prefix:len(cur)-suffix])
+	for i := range hunks {
+		hunks[i].OldStart += prefix
+		hunks[i].NewStart += prefix
+	}
+	return hunks
+}
+
+func diffMiddle(old, cur []string) []Hunk {
 	ids := map[string]int{}
 	intern := func(lines []string) []int {
 		out := make([]int, len(lines))

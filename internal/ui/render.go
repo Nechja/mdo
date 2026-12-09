@@ -250,6 +250,7 @@ var (
 		theme.ToastInfo, theme.ToastSuccess, theme.ToastWarn, theme.ToastError,
 	}
 	underlinedHighlightRoles = []theme.Role{theme.FindMatch}
+	distinctHighlightRoles   = []theme.Role{theme.ButtonDanger}
 )
 
 var transparentRoles = []theme.Role{theme.AppBG, theme.EditorBG, theme.Sidebar, theme.SidebarItem, theme.TabBar, theme.MenuBar}
@@ -275,7 +276,7 @@ func highlightBackgrounds(th *theme.Theme) (surfaces, highlights []draw.Color) {
 	for _, role := range plainSurfaceRoles {
 		surfaces = append(surfaces, draw.FromThemeColor(th.Style(role).BG))
 	}
-	for _, role := range append(append([]theme.Role(nil), reversedHighlightRoles...), underlinedHighlightRoles...) {
+	for _, role := range slices.Concat(reversedHighlightRoles, underlinedHighlightRoles, distinctHighlightRoles) {
 		if bg := draw.FromThemeColor(th.Style(role).BG); bg.Set && !slices.Contains(surfaces, bg) {
 			highlights = append(highlights, bg)
 		}

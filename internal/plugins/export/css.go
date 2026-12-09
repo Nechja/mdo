@@ -249,6 +249,8 @@ td.computed{font-weight:600}
 .al{text-align:left}.ac{text-align:center}.ar{text-align:right}
 hr{border:0;height:2px;margin:2.2em 0;background:var(--rule)}
 figure.pixels{margin:0 0 1.2em}
+figure.diagram{margin:0 0 1.2em;overflow-x:auto}
+figure.diagram svg{max-width:100%%;height:auto}
 figure.pixels img,img.pixels{image-rendering:pixelated;image-rendering:crisp-edges;max-width:100%%;height:auto;border:1px solid var(--border);border-radius:4px}
 img{max-width:100%%}
 sup.fn{line-height:0}

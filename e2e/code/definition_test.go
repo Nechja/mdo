@@ -1,0 +1,156 @@
+package code_test
+
+import (
+	"strings"
+	"testing"
+
+	"mdoffice/e2e/harness"
+	"mdoffice/e2e/rig"
+)
+
+func expectStatus(t testing.TB, tm *rig.Term, want string) {
+	t.Helper()
+	tm.WaitForFunc("status bar shows "+want, func(s *rig.Screen) bool {
+		return strings.Contains(statusLine(s), want)
+	})
+}
+
+func activeTab(s *rig.Screen) string {
+	return s.Line(1)
+}
+
+func TestF12JumpsAcrossPackagesAndAltArrowsWalkTheHistory(t *testing.T) {
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{})
+	goTo(tm, 10, 17)
+	tm.Press("f12")
+	tm.WaitFor("func Open(path string) (*Store, error)")
+	expectStatus(t, tm, "4 selected")
+	expectStatus(t, tm, "Ln 13, Col 10")
+	if strings.Contains(tm.Screen().Text(), `func Open() string`) {
+		t.Fatal("jumped to web.Open although the call is store.Open")
+	}
+	tm.Press("alt+left")
+	expectStatus(t, tm, "Ln 10, Col 17")
+	tm.WaitFor(`s, _ := store.Open("db")`)
+	tm.Press("alt+right")
+	expectStatus(t, tm, "Ln 13, Col 10")
+	tm.WaitFor("func Open(path string)")
+	tm.Press("alt+left")
+	expectStatus(t, tm, "Ln 10, Col 17")
+	tm.Press("alt+left")
+	expectStatus(t, tm, "No earlier location")
+	expectStatus(t, tm, "Ln 10, Col 17")
+}
+
+func TestCtrlClickGoesToTheDefinitionInTheSameFile(t *testing.T) {
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{})
+	s := tm.WaitFor("fmt.Println(total(s))")
+	x, y, _ := s.Find("total(s))")
+	tm.Click(x+2, y, rig.Ctrl)
+	expectStatus(t, tm, "5 selected")
+	expectStatus(t, tm, "Ln 15, Col 11")
+	tm.Press("alt+left")
+	expectStatus(t, tm, "Ln 1, Col 1")
+}
+
+func TestF12OnADefinitionListsItsReferences(t *testing.T) {
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{})
+	goTo(tm, 15, 7)
+	tm.Press("f12")
+	tm.WaitFor("References to total")
+	tm.WaitFor("2 references in 1 file (text search)")
+}
+
+func TestFindAllReferencesOpensAtTheChosenUse(t *testing.T) {
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{})
+	goTo(tm, 11, 4)
+	tm.Press("shift+f12")
+	tm.WaitFor("References to Add")
+	tm.WaitFor("2 references in 2 files")
+	s := tm.WaitFor("func (s *Store) Add(name string, n int) {")
+	if !s.Contains("main.go") || !s.Contains("store.go") {
+		t.Fatalf("both files should be listed:\n%s", s.Text())
+	}
+	tm.Press("down", "down", "enter")
+	tm.WaitFor("s.items[name] += n")
+	expectStatus(t, tm, "Ln 9, Col 20")
+	if !strings.Contains(activeTab(tm.Screen()), "store.go") {
+		t.Fatalf("store.go should be open:\n%s", tm.Screen().Text())
+	}
+}
+
+func TestPythonDefinitionCrossesModulesAndSkipsTheVirtualenv(t *testing.T) {
+	tm := open(t, project(t, pyProject), "zoo/main.py", harness.Launch{})
+	goTo(tm, 5, 12)
+	tm.Press("f12")
+	tm.WaitFor("def make_animal(name):")
+	expectStatus(t, tm, "Ln 9, Col ")
+	if tm.Screen().Contains("site.py") {
+		t.Fatal("jumped into .venv")
+	}
+	tm.Press("alt+left")
+	goTo(tm, 6, 16)
+	tm.Press("f12")
+	tm.WaitFor("def speak(self):")
+	expectStatus(t, tm, "Ln 5, Col 14")
+}
+
+func TestAmbiguousDefinitionOffersAPickerWithPreview(t *testing.T) {
+	tm := open(t, project(t, jsProject), "src/main.js", harness.Launch{})
+	goTo(tm, 4, 14)
+	tm.Press("f12")
+	tm.WaitFor("Definitions of render (text search)")
+	s := tm.WaitFor("src/text/label.js:1")
+	if !s.Contains("src/draw/canvas.js:1") {
+		t.Fatalf("both candidates should be offered:\n%s", s.Text())
+	}
+	tm.WaitFor("return scene.length;")
+	tm.Type("label")
+	tm.WaitGone("src/draw/canvas.js:1")
+	tm.Press("enter")
+	tm.WaitGone("Definitions of render")
+	tm.WaitFor("return text.trim();")
+	if !strings.Contains(activeTab(tm.Screen()), "label.js") {
+		t.Fatalf("label.js should be the active tab:\n%s", tm.Screen().Text())
+	}
+}
+
+func TestArrowFunctionConstIsFoundInTheSameFile(t *testing.T) {
+	tm := open(t, project(t, jsProject), "src/main.js", harness.Launch{})
+	goTo(tm, 7, 14)
+	tm.Press("f12")
+	expectStatus(t, tm, "3 selected")
+	expectStatus(t, tm, "Ln 6, Col 17")
+}
+
+func TestPeekShowsTheDefinitionWithoutLeavingTheFile(t *testing.T) {
+	tm := open(t, project(t, pyProject), "zoo/main.py", harness.Launch{})
+	goTo(tm, 5, 12)
+	tm.Press("alt+f12")
+	s := tm.WaitFor("zoo/animals.py:9")
+	if !s.Contains("def make_animal(name):") || !strings.Contains(activeTab(s), "main.py") || strings.Contains(activeTab(s), "animals.py") {
+		t.Fatalf("peek should overlay the definition while main.py stays active:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	tm.WaitGone("zoo/animals.py:9")
+	expectStatus(t, tm, "Ln 5, Col 12")
+	tm.Press("alt+f12")
+	tm.WaitFor("zoo/animals.py:9")
+	tm.Press("enter")
+	tm.WaitGone("zoo/animals.py:9")
+	expectStatus(t, tm, "Ln 9, Col ")
+}
+
+func TestNoSymbolUnderTheCursorSaysSo(t *testing.T) {
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{})
+	goTo(tm, 2, 1)
+	tm.Press("f12")
+	expectStatus(t, tm, "No symbol under the cursor")
+}
+
+func TestF12StillSavesAsInMarkdown(t *testing.T) {
+	dir := project(t, map[string]string{"notes.md": "# Notes\n"})
+	tm := open(t, dir, "notes.md", harness.Launch{})
+	tm.Press("f12")
+	tm.WaitFor("Save As")
+}

@@ -36,7 +36,6 @@ func (p *Plugin) registerResults() {
 	r.input.OnChange = func(string) { p.searchSoon() }
 	r.input.OnPress = r.openSelectedOrFirst
 	p.results = r
-	p.h.AddPanel(plugin.Panel{ID: resultsPanelID, Title: "Search", Icon: icons.Search, Dock: plugin.DockBottom, Order: 30, Component: r})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.next-result", Title: "Next Search Result", Category: "Go", Keys: []string{"f4"},
 		Enabled: func() bool { return r.list.total > 0 }, Run: func() { r.step(1) },
@@ -54,10 +53,17 @@ func (p *Plugin) registerResults() {
 				p.h.FocusEditor()
 				return
 			}
-			p.h.FocusPanel(resultsPanelID)
+			p.showResults()
 		},
 	})
-	p.h.AddMenuItems(plugin.MenuView, 25, plugin.CommandItem("code.results-panel"))
+}
+
+func (p *Plugin) showResults() {
+	if !p.docked {
+		p.docked = true
+		p.h.AddPanel(plugin.Panel{ID: resultsPanelID, Title: "Search", Icon: icons.Search, Dock: plugin.DockBottom, Order: 30, Component: p.results})
+	}
+	p.h.FocusPanel(resultsPanelID)
 }
 
 func (r *resultsPanel) header() int {

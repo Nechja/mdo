@@ -131,7 +131,7 @@ func (b *builder) anchor(spec Spec) {
 			*f = math.Min(1, math.Max(0, *f+d))
 		}
 		if b.dark && !spec.HighContrast {
-			b.lv.current, b.lv.hover, b.lv.sel = b.lv.editor+0.035, b.lv.editor+0.03, b.lv.editor+0.09
+			b.lv.current, b.lv.hover, b.lv.sel = b.lv.editor+0.035, b.lv.editor+0.03, b.lv.editor+0.08
 		}
 		b.lv.bgC = c
 		b.lv.selC = math.Max(b.lv.selC, c*1.5)
@@ -157,6 +157,9 @@ func (b *builder) seed(t *Theme, spec Spec) {
 		for _, r := range []Role{AppBG, EditorBG, StatusBar, Input, Button, Tooltip, Dialog, MenuItem, MenuBar, PickerItem, SidebarItem, TabHover} {
 			t.styles[r].FG = b.fg
 		}
+	}
+	if spec.Background.IsSet() {
+		t.styles[MenuItemDisabled].Italic = true
 	}
 	for r, c := range spec.Seeds {
 		if r >= 0 && r < roleCount && c.IsSet() {

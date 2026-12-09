@@ -121,12 +121,17 @@ func Resolve(th *theme.Theme, st Style) Palette {
 			p.Center = true
 		}
 	}
+	painted := false
 	if bg := strings.TrimSpace(st.Value(KeyBackground)); bg != "" {
 		if stops, flag, ok := backgroundStops(th, bg); ok {
-			p.Paper, p.Flag, p.Custom = stops, flag, true
+			p.Paper, p.Flag, p.Custom, painted = stops, flag, true, true
 		}
 	}
-	if p.Custom {
+	if painted && st.HasClass("invert") {
+		base := p.Base()
+		p.Paper, p.Flag = []theme.Color{bestInk(p.Paper, inkOf(th), paperOf(th))}, false
+		p.Ink = bestInk(p.Paper, base, inkOf(th), paperOf(th))
+	} else if p.Custom {
 		p.Ink = bestInk(p.Paper, inkOf(th), paperOf(th))
 		if p.Mono {
 			p.Ink = bestInk(p.Paper, theme.RGB(255, 255, 255), theme.RGB(0x10, 0x10, 0x14), inkOf(th), paperOf(th))

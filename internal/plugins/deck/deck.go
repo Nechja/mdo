@@ -47,6 +47,7 @@ type Plugin struct {
 	title   titlePlaceholder
 
 	pictures map[string]pictureEntry
+	stage    *presenter
 }
 
 type titlePlaceholder struct {
@@ -352,10 +353,17 @@ func (p *Plugin) deckTheme(meta slide.Meta) (*theme.Theme, bool) {
 		return nil, false
 	}
 	themes := p.h.Themes()
+	dark := p.h.Theme().Dark
+	if p.stage != nil && !p.stage.closed {
+		dark = p.stage.dark
+	}
+	explicit := strings.HasSuffix(name, "-dark") || strings.HasSuffix(name, "-light")
+	if t, ok := themes.Get(theme.CounterpartID(name, dark)); ok && !explicit {
+		return t, true
+	}
 	if t, ok := themes.Get(theme.NormalizeID(name)); ok {
 		return t, true
 	}
-	dark := p.h.Theme().Dark
 	for _, id := range []string{theme.CounterpartID(name, dark), theme.CounterpartID(name, !dark)} {
 		if t, ok := themes.Get(id); ok {
 			return t, true

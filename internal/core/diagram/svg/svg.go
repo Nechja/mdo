@@ -167,6 +167,9 @@ func (w *writer) body() string {
 		w.pathLabels(p)
 	}
 	for _, t := range s.Texts {
+		if pie && t.Role != graph.TextTitle {
+			continue
+		}
 		w.text(t)
 	}
 	if pie {

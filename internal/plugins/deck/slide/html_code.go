@@ -1,6 +1,7 @@
 package slide
 
 import (
+	"mdoffice/internal/core/diagram"
 	"strconv"
 	"strings"
 
@@ -44,6 +45,12 @@ func hasInt(ns []int, n int) bool {
 }
 
 func (w *htmlWriter) code(b Block, attr string) {
+	if Diagram(b) {
+		if svg := diagram.SVG(codeLines(b), diagram.SVGOptions{CSS: true}); svg != "" {
+			w.printf("<figure class=\"diagram\"%s>%s</figure>\n", attr, svg)
+			return
+		}
+	}
 	steps := markSteps(b)
 	if steps == nil {
 		w.printf("<pre%s>", attr)

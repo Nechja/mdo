@@ -184,8 +184,8 @@ func TestQA8AuthorExamplePresentationOpensCleanAndPresents(t *testing.T) {
 	tm.ClickText("New Example Presentation")
 	tm.WaitFor("Untitled-1")
 	tm.WaitFor("# A Tour of Deck")
-	tm.WaitFor("Slide 1/22")
-	for range 12 {
+	tm.WaitFor("Slide 1/32")
+	for range 20 {
 		s := tm.WaitStable(50 * time.Millisecond)
 		for _, bad := range []string{"did you mean", "unknown ", "heading underline", "▲"} {
 			if s.Contains(bad) {
@@ -195,10 +195,10 @@ func TestQA8AuthorExamplePresentationOpensCleanAndPresents(t *testing.T) {
 		tm.Press("pgdown")
 	}
 	tm.Press("ctrl+home")
-	tm.WaitFor("Slide 1/22")
-	present(tm, 22)
+	tm.WaitFor("Slide 1/32")
+	present(tm, 32)
 	tm.Press("end")
-	tm.WaitFor("22 / 22")
+	tm.WaitFor("32 / 32")
 	tm.Press("esc")
 	tm.WaitFor("Slide ")
 	quitDiscarding(t, tm, "Untitled-1")

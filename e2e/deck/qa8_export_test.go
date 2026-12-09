@@ -84,7 +84,7 @@ func TestQA8ExportCarriesSlideStylesLayoutsAndSteps(t *testing.T) {
 	}
 
 	three := qa8Section(t, out, 3)
-	for _, want := range []string{`data-steps="2" data-transition="push"`, `<pre class="marked focus" data-marks="0-1">`,
+	for _, want := range []string{`data-steps="2" data-transition="slide-left"`, `<pre class="marked focus" data-marks="0-1">`,
 		`<span class="line mark on" data-on="0">`, `<span class="line mark" data-on="1">`,
 		`<blockquote class="callout callout-warning tone-warning"`, `<blockquote class="callout callout-tip tone-tip"`, `<svg viewBox="0 0 16 16"`} {
 		if !strings.Contains(three, want) {

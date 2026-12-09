@@ -15,17 +15,10 @@ func (c *composer) arranged(s *Slide, blocks []Block, width int) ([]Row, bool) {
 			return nil, false
 		}
 		n := ColumnCount(s)
-		for n > 2 && (width-splitGap*(n-1))/n < 24 {
-			n--
+		if (width-splitGap*(n-1))/n < 16 {
+			return nil, false
 		}
 		head, cols := Columns(blocks, n)
-		if len(cols) > n {
-			last := cols[n-1]
-			for _, extra := range cols[n:] {
-				last = append(last, extra...)
-			}
-			cols = append(cols[:n-1], last)
-		}
 		return c.columns(head, cols, width, true), true
 	case LayoutImageLeft, LayoutImageRight:
 		picture, rest, ok := ImageSplit(blocks)
@@ -145,7 +138,9 @@ func (c *composer) section(blocks []Block, width int) []Row {
 		} else {
 			saved := c.k.text
 			c.k.text = c.k.muted
+			c.plainHeading = true
 			part = c.block(b, width)
+			c.plainHeading = false
 			c.k.text = saved
 		}
 		if len(part) == 0 {
@@ -354,7 +349,9 @@ func (c *composer) bleed(blocks []Block, width int) ([]Row, bool) {
 		c.artRows = c.opts.Height
 	}
 	picture.Align = AlignCenter
-	rows := c.image(picture, width)
+	c.bare = true
+	rows := c.block(picture, width)
+	c.bare = false
 	if len(text) == 0 {
 		return rows, true
 	}

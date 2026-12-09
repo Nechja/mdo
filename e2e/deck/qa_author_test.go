@@ -99,7 +99,7 @@ func TestQABadDirectivesAreFlaggedInWrite(t *testing.T) {
 	t.Parallel()
 	source := "---\ndeck:\n  theme: no-such-theme\n  align: sideways\n---\n# One\n\n---\n<!-- layout: nonsense -->\n## Two\n\n<!-- align: diagonal -->\n\n<!-- layout: split -->\n<!-- just a comment -->\n\n---\n\n```pixels\nsize: 2x1\npalette:\n  r: #E40303\n---\nrr\n```\n"
 	tm := start(t, launch{files: map[string]string{"bad.md": source}})
-	s := tm.WaitFor(`unknown layout "nonsense", use title, section, center, split, grid…`)
+	s := tm.WaitFor(`unknown layout "nonsense", pick one with Slide Layout…`)
 	for _, want := range []string{
 		`unknown theme "no-such-theme", the current theme is used`,
 		`unknown align "sideways", use left, center or right`,

@@ -2,6 +2,8 @@ package code
 
 import (
 	"io/fs"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -30,7 +32,11 @@ func newIndex(p *Plugin) *index {
 	ix := &index{p: p}
 	p.h.AddDocumentListener(func(e plugin.DocumentEvent) {
 		switch e.Kind {
-		case plugin.DocumentSaved, plugin.DocumentRenamed, plugin.DocumentClosed:
+		case plugin.DocumentSaved:
+			if _, found := slices.BinarySearch(ix.files, e.Doc.Path()); !found {
+				ix.valid = false
+			}
+		case plugin.DocumentRenamed:
 			ix.valid = false
 		}
 	})
@@ -76,18 +82,13 @@ func (ix *index) with(fn func(files []string)) {
 	})
 }
 
-func (ix *index) cancel() {
-	ix.stop.Store(true)
-}
-
 func walkedDir(walk func(root string, fn func(path string, info fs.FileInfo) error) error) func(string) ([]fs.FileInfo, error) {
 	return func(dir string) ([]fs.FileInfo, error) {
 		var out []fs.FileInfo
 		seen := map[string]bool{}
 		err := walk(dir, func(p string, info fs.FileInfo) error {
 			rest := p[min(len(p), len(dir)+1):]
-			name, below, nested := cutSlash(rest)
-			_ = below
+			name, _, nested := strings.Cut(rest, "/")
 			if seen[name] {
 				return nil
 			}
@@ -101,15 +102,6 @@ func walkedDir(walk func(root string, fn func(path string, info fs.FileInfo) err
 		})
 		return out, err
 	}
-}
-
-func cutSlash(s string) (string, string, bool) {
-	for i := 0; i < len(s); i++ {
-		if s[i] == '/' {
-			return s[:i], s[i+1:], true
-		}
-	}
-	return s, "", false
 }
 
 type dirInfo string

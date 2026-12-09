@@ -121,6 +121,16 @@ func (w *textWriter) block(n node, first, rest string) {
 		})
 	case nodePixels:
 		w.separated(first, rest, func() { w.emit(first, rest, fmt.Sprintf("[Pixel art, %d×%d]", n.width, n.height)) })
+	case nodeDiagram:
+		w.separated(first, rest, func() {
+			for i, line := range n.code {
+				prefix := rest
+				if i == 0 {
+					prefix = first
+				}
+				w.lines = append(w.lines, strings.TrimRight(prefix+codeIndent+line, " "))
+			}
+		})
 	case nodeQuote:
 		w.separated(first, rest, func() { w.blocks(n.children, first+"> ", rest+"> ") })
 	case nodeCallout:

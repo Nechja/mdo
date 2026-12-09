@@ -1,0 +1,160 @@
+package git
+
+import (
+	"context"
+	"os"
+	"strings"
+	"time"
+
+	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/plugins/git/diffview"
+)
+
+type diffRequest struct {
+	title     string
+	oldRev    string
+	oldPath   string
+	newRev    string
+	newPath   string
+	fromDisk  bool
+	plain     bool
+	line      int
+	current   []string
+	hasOld    bool
+	hasNew    bool
+	untracked bool
+}
+
+const headRev = "HEAD"
+
+func (p *Plugin) openActiveDiff(staged bool) {
+	_, ds, ok := p.activeEntry()
+	if !ok {
+		return
+	}
+	p.openDiffFor(ds, staged, ds.doc.Buffer().Cursor().Line)
+}
+
+func (p *Plugin) openDiffFor(ds *docState, staged bool, line int) {
+	entry, _ := ds.repo.status.Lookup(ds.rel)
+	req := p.entryRequest(ds.repo, entry, ds.rel, staged)
+	req.line = line
+	if !staged {
+		req.current, req.fromDisk = gitstate.TrimCR(snapshot(ds.doc.Buffer())), false
+		req.title = ds.rel + " · Working Tree ↔ HEAD"
+	}
+	p.openDiff(ds.repo, req)
+}
+
+func (p *Plugin) entryRequest(r *repoState, e gitstate.Entry, rel string, staged bool) diffRequest {
+	oldPath := rel
+	if e.Orig != "" {
+		oldPath = e.Orig
+	}
+	req := diffRequest{oldRev: headRev, oldPath: oldPath, newPath: rel, line: -1, hasOld: true, hasNew: true}
+	if staged {
+		req.newRev, req.title = "", rel+" · Index ↔ HEAD"
+		if e.X == 'D' {
+			req.hasNew = false
+		}
+	} else {
+		req.fromDisk, req.title = true, rel+" · Working Tree ↔ HEAD"
+		if e.Y == 'D' {
+			req.hasNew = false
+		}
+	}
+	switch {
+	case e.Untracked():
+		req.hasOld, req.untracked, req.title = false, true, rel+" · Untracked"
+	case e.X == 'A' || r.status.Branch.Initial:
+		req.hasOld = false
+	}
+	return req
+}
+
+func (p *Plugin) openActiveAtHead() {
+	r, ds, ok := p.activeEntry()
+	if !ok {
+		return
+	}
+	p.openRevision(r, headRev, ds.rel, "")
+}
+
+func (p *Plugin) openRevision(r *repoState, rev, path, label string) {
+	if label == "" {
+		label = rev
+	}
+	p.openDiff(r, diffRequest{title: path + " @ " + label, newRev: rev, newPath: path, plain: true, line: 0, hasNew: true})
+}
+
+func (p *Plugin) openCommitDiff(r *repoState, c gitstate.Commit, path string) {
+	p.openDiff(r, diffRequest{title: path + " · " + c.Short + " " + c.Subject, oldRev: c.Hash + "^", oldPath: path, newRev: c.Hash, newPath: path, line: -1, hasOld: true, hasNew: true})
+}
+
+type diffResult struct {
+	old, cur gitstate.Text
+	binary   bool
+}
+
+func (p *Plugin) openDiff(r *repoState, req diffRequest) {
+	repo := r.repo
+	done := p.h.Busy("Loading diff…")
+	plugin.Async(p.h, func() (diffResult, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		var res diffResult
+		if req.hasOld {
+			data, err := repo.Show(ctx, req.oldRev, req.oldPath)
+			if err != nil && !strings.HasSuffix(req.oldRev, "^") {
+				return res, err
+			}
+			res.old = gitstate.SplitText(data)
+		}
+		switch {
+		case req.current != nil:
+			res.cur = textOf(req.current, false)
+		case !req.hasNew:
+		case req.fromDisk:
+			data, err := os.ReadFile(repo.Abs(req.newPath))
+			if err != nil {
+				return res, err
+			}
+			res.cur = gitstate.SplitText(data)
+		default:
+			data, err := repo.Show(ctx, req.newRev, req.newPath)
+			if err != nil {
+				return res, err
+			}
+			res.cur = gitstate.SplitText(data)
+		}
+		res.binary = res.old.Binary || res.cur.Binary
+		return res, nil
+	}, func(res diffResult, err error) {
+		done()
+		if err != nil {
+			p.fail("show", err)
+			return
+		}
+		p.showDiff(req, res)
+	})
+}
+
+func (p *Plugin) showDiff(req diffRequest, res diffResult) {
+	opts := diffview.Options{
+		Title: req.title, Old: res.old.Lines, New: res.cur.Lines, Plain: req.plain, Binary: res.binary, Line: req.line,
+		SideBySide: p.boolOption(optionSideBySide, false),
+		OnLayout:   func(side bool) { _ = p.h.SetOption(optionSideBySide, side) },
+	}
+	if opts.Old == nil && !req.plain {
+		opts.Old = []string{}
+	}
+	if opts.New == nil {
+		opts.New = []string{}
+	}
+	v := diffview.New(opts)
+	p.h.OpenOverlay(plugin.Overlay{
+		Component: v, Modal: true,
+		Measure: func(maxW, maxH int) (int, int) { return maxW, maxH },
+	})
+}

@@ -127,7 +127,11 @@ func (w *htmlWriter) block(b Block) {
 			w.b.WriteString("</div>\n")
 			break
 		}
-		w.printf("<figure class=\"%s\"%s>%s<figcaption>%s</figcaption></figure>\n", class, attr, w.inline(b.Text), esc(plainRuns(b.Text)))
+		size := ""
+		if b.Scale > 0 {
+			size = fmt.Sprintf(" style=\"--w:%d%%\"", b.Scale)
+		}
+		w.printf("<figure class=\"%s\"%s%s>%s<figcaption>%s</figcaption></figure>\n", class, attr, size, w.inline(b.Text), esc(plainRuns(b.Text)))
 	case BlockPixels:
 		w.art(b, attr, class)
 	case BlockRule:

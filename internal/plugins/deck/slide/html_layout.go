@@ -7,14 +7,33 @@ import (
 	"mdoffice/internal/core/theme"
 )
 
-var transitions = []string{"wipe", "fade", "push", "none"}
+var cssEasings = map[string]string{
+	"linear":      "linear",
+	"ease":        "ease",
+	"ease-in":     "cubic-bezier(.55,0,1,.45)",
+	"ease-out":    "cubic-bezier(.2,.7,.2,1)",
+	"ease-in-out": "cubic-bezier(.65,0,.35,1)",
+}
 
 func transitionOf(st Style) string {
-	v := strings.ToLower(strings.TrimSpace(st.Value(KeyTransition)))
-	if contains(transitions, v) {
-		return v
+	t, _ := ParseTransition(st.Value(KeyTransition))
+	return t.Name
+}
+
+func motionAttrs(s *Slide, st Style) string {
+	var out string
+	if v := strings.TrimSpace(st.Value(KeyTransition)); v != "" {
+		t, _ := ParseTransition(v)
+		out += fmt.Sprintf(" style=\"--dur:%dms;--ease:%s\"", t.Duration.Milliseconds(), cssEasings[t.Easing])
 	}
-	return "wipe"
+	build := s.Build
+	if build.Effect == "" {
+		build, _ = ParseBuild(st.Value(KeyBuild))
+	}
+	if build.Effect != "" && build.Effect != "appear" {
+		out += " data-build=\"" + build.Effect + "\""
+	}
+	return out
 }
 
 func layoutClass(l Layout) string {
@@ -43,8 +62,8 @@ func (w *htmlWriter) slide(d *Deck, s *Slide) {
 		w.banner = w.bannerVars(p)
 	}
 	w.cards = bandColors(p)
-	w.printf("<section class=\"%s\" id=\"slide-%d\" data-steps=\"%d\" data-transition=\"%s\">\n",
-		sectionClasses(s, st, p), s.Index+1, slideSteps(s), transitionOf(st))
+	w.printf("<section class=\"%s\" id=\"slide-%d\" data-steps=\"%d\" data-transition=\"%s\"%s>\n",
+		sectionClasses(s, st, p), s.Index+1, slideSteps(s), transitionOf(st), motionAttrs(s, st))
 	w.bands(p)
 	if header := strings.TrimSpace(st.Value(KeyHeader)); header != "" {
 		w.printf("<header>%s</header>\n", esc(header))

@@ -91,17 +91,16 @@ var styleVocabulary = []keyInfo{
 	{KeyColor, []string{"color", "colour", "ink"}, nil, "text colour on the slide", false},
 	{KeyBand, []string{"band", "bands", "stripe", "stripes"}, bandNames, "flag stripes: top, bottom, left, right, side, diagonal, banner, frame or none", false},
 	{KeyClass, []string{"class"}, classNames, "invert, spotlight or lead", false},
-	{KeyTransition, []string{"transition"}, transitionNames, "none, fade, wipe or push", false},
+	{KeyTransition, []string{"transition"}, transitionNames, "how the slide arrives: name, duration, easing", false},
 	{KeyHeader, []string{"header"}, nil, "text at the top of the slide", true},
 	{KeyFooter, []string{"footer"}, nil, "text at the bottom of the slide", true},
 	{KeyPaginate, []string{"paginate", "pagination", "page-numbers"}, []string{"true", "false"}, "show the slide number", false},
-	{KeyBuild, []string{"build"}, buildNames, "items reveals list items one by one", false},
+	{KeyBuild, []string{"build"}, buildNames, "items reveals list items one by one, with appear, fade or slide", false},
 }
 
 var (
 	bandNames       = []string{"top", "bottom", "left", "right", "side", "diagonal", "banner", "frame", "none"}
 	classNames      = []string{"invert", "spotlight", "lead", "none"}
-	transitionNames = []string{"wipe", "fade", "push", "none"}
 	buildNames      = []string{"items", "none"}
 	backgroundWords = []string{"gradient", "flag"}
 )
@@ -172,12 +171,12 @@ func styleProblem(k StyleKey, value string) string {
 			}
 		}
 	case KeyTransition:
-		if !contains(transitionNames, strings.ToLower(value)) {
-			return "unknown transition " + strconv.Quote(value) + suggestion(value, transitionNames) + ", use wipe, fade, push or none"
+		if _, problem := ParseTransition(value); problem != "" {
+			return problem
 		}
 	case KeyBuild:
-		if !contains(buildNames, strings.ToLower(value)) {
-			return "unknown build " + strconv.Quote(value) + suggestion(value, buildNames) + ", use items or none"
+		if _, problem := ParseBuild(value); problem != "" {
+			return problem
 		}
 	case KeyPaginate:
 		switch strings.ToLower(value) {
@@ -337,6 +336,7 @@ func DeckKeys() []DirectiveName {
 		{"author", "shown on the title slide"},
 		{"date", "shown on the title slide"},
 		{"title", "deck title"},
+		{"style", "a whole-deck look: " + strings.Join(LookNames(), ", ")},
 	}
 	for _, info := range styleVocabulary {
 		out = append(out, DirectiveName{info.names[0], info.detail})

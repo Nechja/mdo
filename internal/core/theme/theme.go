@@ -197,6 +197,7 @@ func buildPairings() []Pairing {
 	add(TierDim, true, editor, DiagSpelling, DiagGrammar, DiagInfo, DiagWarning, DiagError)
 	add(TierFaint, false, []Role{EditorBG}, IndentGuide, Whitespace)
 	add(TierDim, false, []Role{AppBG, EditorBG, Sidebar}, Border, BorderFocused)
+	add(TierDim, false, []Role{MenuItem, PickerItem, Dialog}, Border)
 
 	add(TierBody, false, nil,
 		AppBG, EditorBG, Cursor, FindMatch, FindMatchActive, MatchingBracket, MDHighlight,

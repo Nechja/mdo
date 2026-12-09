@@ -242,6 +242,10 @@ func (l *clients) started(c *client, r startResult) {
 	}
 	waiting := c.waiting
 	c.waiting = nil
+	if r.err == nil && c.state == serverFailed {
+		r.err = constError(c.err)
+		go r.server.Shutdown(context.Background())
+	}
 	if r.err != nil {
 		c.state, c.err = serverFailed, plugin.ErrorReason(r.err)
 		l.p.h.SetStatusMessage(c.spec.Name + " did not start: " + c.err + " — using text search")
@@ -432,6 +436,7 @@ func (l *clients) publish(c *client, file string, diags []cc.Diagnostic) {
 		delete(l.diags, file)
 	} else {
 		l.diags[file] = diags
+		l.p.attachProblems()
 	}
 	l.revision++
 	l.p.h.Redraw()
@@ -503,4 +508,61 @@ func (l *clients) statusClicked() {
 		text = c.spec.Name + " is running for this project"
 	}
 	l.p.h.SetStatusMessage(text)
+}
+
+const (
+	hoverWait     = 2 * time.Second
+	hoverMaxLines = 14
+)
+
+func (l *clients) hoverAt(d plugin.Document, pos buffer.Pos) ([]string, buffer.Range, bool) {
+	line := d.Buffer().Line(pos.Line)
+	start, end, ok := cc.IdentifierAt(line, pos.Col)
+	if !ok {
+		return nil, buffer.Range{}, false
+	}
+	at := buffer.Range{Start: buffer.Pos{Line: pos.Line, Col: start}, End: buffer.Pos{Line: pos.Line, Col: end}}
+	version := d.Buffer().Version()
+	hc := l.hover
+	if hc.docID == d.ID() && hc.version == version && hc.at == at {
+		if hc.text == "" {
+			return nil, at, false
+		}
+		return hoverLines(hc.text), at, true
+	}
+	c := l.clientFor(d)
+	if c == nil || c.state != serverReady || c.server == nil {
+		return nil, at, false
+	}
+	l.hover = hoverCache{docID: d.ID(), version: version, at: at, pending: true}
+	l.flushAll(c)
+	server, file, asked := c.server, d.Path(), time.Now()
+	plugin.Async(l.p.h, func() (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), hoverWait)
+		defer cancel()
+		return server.Hover(ctx, file, pos)
+	}, func(text string, err error) {
+		if l.hover.docID != d.ID() || l.hover.version != version || l.hover.at != at {
+			return
+		}
+		l.hover.pending, l.hover.text = false, strings.TrimSpace(text)
+		if err != nil || l.hover.text == "" || time.Since(asked) > hoverWait || l.p.h.ActiveDocument() != d {
+			return
+		}
+		if h, ok := l.p.hover(d, pos); ok {
+			l.p.h.ShowHover(d, pos, h)
+		}
+	})
+	return nil, at, false
+}
+
+func hoverLines(text string) []string {
+	lines := strings.Split(text, "\n")
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) > hoverMaxLines {
+		lines = append(lines[:hoverMaxLines], "…")
+	}
+	return lines
 }

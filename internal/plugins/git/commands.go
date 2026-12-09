@@ -1,0 +1,254 @@
+package git
+
+import (
+	"strconv"
+
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
+)
+
+const (
+	optionAutoCommit   = "auto_commit"
+	optionAutoMinutes  = "auto_commit_minutes"
+	optionPullOnOpen   = "pull_on_open"
+	optionPushAfter    = "push_after_commit"
+	optionCommitAll    = "commit_when_nothing_staged"
+	optionSideBySide   = "diff_side_by_side"
+	commitAllAsk       = "ask"
+	commitAllAlways    = "commit all"
+	commitAllNever     = "never"
+	defaultAutoMinutes = 10
+)
+
+func (p *Plugin) declareOptions() {
+	declarer, ok := p.h.(plugin.OptionRegistrar)
+	if !ok {
+		return
+	}
+	declarer.DeclareOptions(
+		plugin.OptionSpec{Key: optionAutoCommit, Label: "Auto-commit notes", Kind: plugin.OptionBool, Default: false,
+			Description: "Commit every changed file in the vault repository on a timer, with a generated message."},
+		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Auto-commit every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 1, Max: 1440,
+			Description: "How long after the first unsaved-to-git change the auto-commit runs."},
+		plugin.OptionSpec{Key: optionPullOnOpen, Label: "Pull when the vault opens", Kind: plugin.OptionBool, Default: false,
+			Description: "Run a fast-forward-only pull when mdo opens a vault that is a git repository."},
+		plugin.OptionSpec{Key: optionPushAfter, Label: "Push after auto-commit", Kind: plugin.OptionBool, Default: false,
+			Description: "Push to the upstream after each auto-commit. Never force-pushes."},
+		plugin.OptionSpec{Key: optionCommitAll, Label: "Commit with nothing staged", Kind: plugin.OptionChoice, Default: commitAllAsk,
+			Choices:     []string{commitAllAsk, commitAllAlways, commitAllNever},
+			Description: "What Commit does when nothing is staged: ask, commit all changes, or refuse."},
+		plugin.OptionSpec{Key: optionSideBySide, Label: "Side-by-side diffs", Kind: plugin.OptionBool, Default: false,
+			Description: "Open diffs side by side when the window is wide enough."},
+	)
+}
+
+func (p *Plugin) boolOption(key string, fallback bool) bool {
+	if v, ok := p.h.Option(key); ok {
+		if b, ok := v.(bool); ok {
+			return b
+		}
+	}
+	return fallback
+}
+
+func (p *Plugin) intOption(key string, fallback int) int {
+	if v, ok := p.h.Option(key); ok {
+		switch n := v.(type) {
+		case int:
+			return n
+		case int64:
+			return int(n)
+		case float64:
+			return int(n)
+		}
+	}
+	return fallback
+}
+
+func (p *Plugin) textOption(key, fallback string) string {
+	if v, ok := p.h.Option(key); ok {
+		if s, ok := v.(string); ok && s != "" {
+			return s
+		}
+	}
+	return fallback
+}
+
+func (p *Plugin) command(id, title string, run func(), keys ...string) {
+	p.h.AddCommand(plugin.Command{ID: id, Title: title, Category: category, Keys: keys, Run: run})
+}
+
+func (p *Plugin) editorCommand(id, title string, run func(), keys ...string) {
+	p.h.AddCommand(plugin.Command{ID: id, Title: title, Category: category, Keys: keys, Scope: plugin.ScopeEditor, Run: run})
+}
+
+func (p *Plugin) registerCommands() {
+	h := p.h
+	h.AddCommand(plugin.Command{
+		ID: "git.show-scm", Title: "Git: Show Source Control", Category: category, Keys: []string{"ctrl+shift+g", "ctrl+alt+g"},
+		Checked: func() bool { return p.registered && h.PanelVisible(panelID) },
+		Run:     p.showPanel,
+	})
+	p.command("git.refresh", "Git: Refresh", p.refreshCommand)
+	p.command("git.commit", "Git: Commit…", func() { p.commitCommand(false) })
+	p.command("git.commit-amend", "Git: Commit (Amend)…", func() { p.commitCommand(true) })
+	p.command("git.stage-file", "Git: Stage File", p.stageActive)
+	p.command("git.unstage-file", "Git: Unstage File", p.unstageActive)
+	p.command("git.discard-file", "Git: Discard Changes in File…", p.discardActive)
+	p.command("git.stage-all", "Git: Stage All Changes", p.stageAll)
+	p.command("git.unstage-all", "Git: Unstage All Changes", p.unstageAll)
+	p.command("git.discard-all", "Git: Discard All Changes…", p.discardAll)
+	p.editorCommand("git.next-change", "Git: Next Change", func() { p.jumpChange(true) }, "alt+f5")
+	p.editorCommand("git.prev-change", "Git: Previous Change", func() { p.jumpChange(false) }, "alt+shift+f5")
+	p.editorCommand("git.peek-change", "Git: Peek Change", p.peekChange, "alt+f3")
+	p.editorCommand("git.revert-change", "Git: Revert Change", p.revertChangeAtCursor)
+	p.editorCommand("git.stage-change", "Git: Stage Change", p.stageChangeAtCursor)
+	p.command("git.open-changes", "Git: Open Changes", func() { p.openActiveDiff(false) })
+	p.command("git.open-staged", "Git: Open Staged Changes", func() { p.openActiveDiff(true) })
+	p.command("git.open-head", "Git: Open File at HEAD", p.openActiveAtHead)
+	p.command("git.branches", "Git: Switch Branch…", p.branchPicker)
+	p.command("git.create-branch", "Git: Create Branch…", p.createBranch)
+	p.command("git.delete-branch", "Git: Delete Branch…", p.deleteBranchPicker)
+	p.command("git.file-history", "Git: File History…", p.fileHistory)
+	p.command("git.log", "Git: Repository History…", p.repoHistory)
+	p.h.AddCommand(plugin.Command{ID: "git.toggle-blame", Title: "Git: Toggle Blame", Category: category, Checked: func() bool { return p.blameOn }, Run: p.toggleBlame})
+	p.command("git.fetch", "Git: Fetch", p.fetch)
+	p.command("git.pull", "Git: Pull", p.pull)
+	p.command("git.push", "Git: Push", p.push)
+	p.command("git.cancel", "Git: Cancel Running Operation", p.cancel)
+	p.editorCommand("git.conflict-resolve", "Git: Resolve Conflict…", p.resolveAtCursor)
+	p.editorCommand("git.conflict-current", "Git: Accept Current Change", func() { p.acceptAtCursor(0) })
+	p.editorCommand("git.conflict-incoming", "Git: Accept Incoming Change", func() { p.acceptAtCursor(1) })
+	p.editorCommand("git.conflict-both", "Git: Accept Both Changes", func() { p.acceptAtCursor(2) })
+	p.command("git.mark-resolved", "Git: Mark Resolved", p.markResolved)
+	p.command("git.auto-commit-now", "Git: Commit Vault Now", p.autoCommitNow)
+}
+
+func (p *Plugin) registerPanel() {
+	p.h.AddPanel(plugin.Panel{ID: panelID, Title: "Source Control", Icon: icons.Data, Dock: plugin.DockLeft, Order: 15, Component: p.panel})
+}
+
+func (p *Plugin) registerMenu() {
+	items := func(ids ...string) []plugin.MenuItem {
+		out := make([]plugin.MenuItem, len(ids))
+		for i, id := range ids {
+			out[i] = plugin.CommandItem(id)
+		}
+		return out
+	}
+	p.h.AddMenuItems(menuGit, 10, items("git.show-scm", "git.refresh")...)
+	p.h.AddMenuItems(menuGit, 20, items("git.commit", "git.commit-amend", "git.stage-all", "git.unstage-all", "git.discard-all")...)
+	p.h.AddMenuItems(menuGit, 30, items("git.open-changes", "git.open-staged", "git.next-change", "git.prev-change", "git.peek-change")...)
+	p.h.AddMenuItems(menuGit, 40, items("git.branches", "git.create-branch", "git.delete-branch")...)
+	p.h.AddMenuItems(menuGit, 50, items("git.file-history", "git.log", "git.toggle-blame")...)
+	p.h.AddMenuItems(menuGit, 60, items("git.fetch", "git.pull", "git.push", "git.cancel")...)
+}
+
+func (p *Plugin) registerStatus() {
+	p.h.AddStatusSegment(plugin.StatusSegment{
+		ID: ID + ".branch", Side: plugin.SideLeft, Priority: 88, Role: theme.StatusMuted, HasRole: true,
+		Text: p.statusText, Compact: p.statusCompact, OnClick: p.showPanel,
+	})
+}
+
+func (p *Plugin) statusText() string {
+	r := p.current()
+	if r == nil || r.repo == nil {
+		return ""
+	}
+	if r.repo.Bare {
+		return "git: bare"
+	}
+	if !r.loaded {
+		return "git…"
+	}
+	b := r.status.Branch
+	ic := p.h.Icons()
+	text := b.Name()
+	if b.Detached {
+		text = "(detached " + text + ")"
+	}
+	if r.op != "" {
+		text += " " + ic.Glyph(icons.Clock) + " " + r.op
+	}
+	if b.Ahead > 0 {
+		text += " " + ic.Glyph(icons.ArrowUp) + strconv.Itoa(b.Ahead)
+	}
+	if b.Behind > 0 {
+		text += " " + ic.Glyph(icons.ArrowDown) + strconv.Itoa(b.Behind)
+	}
+	if n := r.status.Dirty(); n > 0 {
+		text += " " + ic.Glyph(icons.Dirty) + strconv.Itoa(n)
+	}
+	if c := len(r.status.Conflicts()); c > 0 {
+		text += " " + ic.Glyph(icons.Warning) + strconv.Itoa(c)
+	}
+	return text
+}
+
+func (p *Plugin) statusCompact() string {
+	r := p.current()
+	if r == nil || r.repo == nil || !r.loaded || r.repo.Bare {
+		return ""
+	}
+	text := r.status.Branch.Name()
+	if n := r.status.Dirty(); n > 0 {
+		text += " " + p.h.Icons().Glyph(icons.Dirty) + strconv.Itoa(n)
+	}
+	return text
+}
+
+func (p *Plugin) showPanel() {
+	if _, ok := p.requireRepo(); !ok {
+		return
+	}
+	if p.h.PanelVisible(panelID) {
+		p.h.FocusPanel(panelID)
+		return
+	}
+	p.h.ShowPanel(panelID)
+	p.h.FocusPanel(panelID)
+}
+
+func (p *Plugin) refreshCommand() {
+	r, ok := p.requireRepo()
+	if !ok {
+		return
+	}
+	r.stamp = ""
+	r.load()
+	p.h.SetStatusMessage("Refreshing git status…")
+}
+
+func (p *Plugin) editorContextMenu(ctx plugin.ContextInfo) []plugin.MenuItem {
+	ds, ok := p.docState(ctx.Doc)
+	if !ok {
+		return nil
+	}
+	var out []plugin.MenuItem
+	if _, inConflict := conflictAt(ds, ctx.Pos.Line); inConflict {
+		line := ctx.Pos.Line
+		doc := ctx.Doc
+		out = append(out,
+			plugin.ActionItem("Accept Current Change", func() { p.accept(doc, line, 0) }),
+			plugin.ActionItem("Accept Incoming Change", func() { p.accept(doc, line, 1) }),
+			plugin.ActionItem("Accept Both Changes", func() { p.accept(doc, line, 2) }),
+		)
+	}
+	if hunks := p.freshHunks(ds); len(hunks) > 0 {
+		line := ctx.Pos.Line
+		if _, onChange := hunkAtLine(hunks, line); onChange {
+			doc := ctx.Doc
+			out = append(out,
+				plugin.ActionItem("Peek Change", func() { p.peekAt(doc, line) }),
+				plugin.ActionItem("Revert Change", func() { p.revertAt(doc, line) }),
+				plugin.ActionItem("Stage Change", func() { p.stageAt(doc, line) }),
+			)
+		}
+	}
+	if len(out) > 0 {
+		out = append([]plugin.MenuItem{plugin.Separator()}, out...)
+	}
+	return out
+}

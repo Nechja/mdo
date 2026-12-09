@@ -128,13 +128,24 @@ func (v *View) syncChange() {
 	if len(v.firsts) == 0 {
 		return
 	}
-	for i := len(v.firsts) - 1; i >= 0; i-- {
-		if v.firsts[i] >= 0 && v.firsts[i] <= v.top+v.height/3 {
-			if v.change != i && (v.change < 0 || v.firsts[v.change] < v.top || v.firsts[v.change] >= v.top+v.height) {
-				v.change = i
-			}
-			return
+	if v.change >= 0 && v.firsts[v.change] >= v.top && v.firsts[v.change] < v.top+v.height {
+		return
+	}
+	pick := -1
+	for i, row := range v.firsts {
+		if row < 0 {
+			continue
 		}
+		if row >= v.top {
+			if row < v.top+v.height || pick < 0 {
+				pick = i
+			}
+			break
+		}
+		pick = i
+	}
+	if pick >= 0 {
+		v.change = pick
 	}
 }
 

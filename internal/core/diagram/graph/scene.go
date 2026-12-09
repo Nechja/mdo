@@ -82,6 +82,7 @@ type Wedge struct {
 	Value   float64
 	Percent float64
 	Index   int
+	Rect    Rect
 }
 
 type Scene struct {

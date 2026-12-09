@@ -197,7 +197,7 @@ func (p *Plugin) showReferences(q symbolQuery) {
 	r.list.reset()
 	r.title = "References to " + q.name
 	r.problem, r.status, r.running = "", "", true
-	p.h.FocusPanel(resultsPanelID)
+	p.showResults()
 	done := p.h.Busy("Finding references to " + q.name)
 	accept := func(groups []fileGroup, how string) {
 		done()

@@ -1,0 +1,261 @@
+package imagecell
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/png"
+	"io/fs"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+func solid(w, h int, c color.NRGBA) *image.NRGBA {
+	m := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			m.SetNRGBA(x, y, c)
+		}
+	}
+	return m
+}
+
+func encodePNG(t *testing.T, m image.Image) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, m); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestFitKeepsAspectWithSquarePixelsInHalfCells(t *testing.T) {
+	cases := []struct {
+		pw, ph, cols, rows int
+		w, h               int
+	}{
+		{100, 100, 40, 40, 40, 20},
+		{100, 100, 80, 10, 20, 10},
+		{200, 50, 40, 40, 40, 5},
+		{10, 10, 80, 40, 10, 5},
+		{3, 3, 80, 40, 3, 2},
+		{1000, 1, 40, 40, 40, 1},
+		{1, 1000, 40, 40, 1, 40},
+		{64, 32, 0, 10, 0, 0},
+	}
+	for _, c := range cases {
+		im := FromImage(solid(c.pw, c.ph, color.NRGBA{A: 255}))
+		w, h := im.Fit(c.cols, c.rows)
+		if w != c.w || h != c.h {
+			t.Errorf("%dx%d px in %dx%d cells = %dx%d, want %dx%d", c.pw, c.ph, c.cols, c.rows, w, h, c.w, c.h)
+		}
+		if w > c.cols || h > c.rows {
+			t.Errorf("%dx%d px overflows %dx%d cells", c.pw, c.ph, c.cols, c.rows)
+		}
+	}
+}
+
+func TestCellsPutTopPixelInForegroundAndBottomInBackground(t *testing.T) {
+	m := image.NewNRGBA(image.Rect(0, 0, 2, 3))
+	red, green, blue := color.NRGBA{255, 0, 0, 255}, color.NRGBA{0, 255, 0, 255}, color.NRGBA{0, 0, 255, 255}
+	m.SetNRGBA(0, 0, red)
+	m.SetNRGBA(1, 0, red)
+	m.SetNRGBA(0, 1, green)
+	m.SetNRGBA(1, 1, green)
+	m.SetNRGBA(0, 2, blue)
+	m.SetNRGBA(1, 2, blue)
+	bg := color.RGBA{10, 20, 30, 255}
+	cells := FromImage(m).Cells(10, 10, ModeTrueColor, bg)
+	if len(cells) != 2 || len(cells[0]) != 2 {
+		t.Fatalf("got %dx%d cells", len(cells), len(cells[0]))
+	}
+	if c := cells[0][1]; c.Text != UpperHalf || c.FG != (color.RGBA{255, 0, 0, 255}) || c.BG != (color.RGBA{0, 255, 0, 255}) {
+		t.Errorf("first row cell = %+v", c)
+	}
+	if c := cells[1][0]; c.FG != (color.RGBA{0, 0, 255, 255}) || c.BG != bg {
+		t.Errorf("the odd last pixel row should sit on the background: %+v", c)
+	}
+}
+
+func TestTransparencyBlendsOntoTheBackground(t *testing.T) {
+	bg := color.RGBA{200, 100, 0, 255}
+	if got := Blend(color.NRGBA{0, 0, 255, 0}, bg); got != bg {
+		t.Errorf("fully transparent = %v, want background %v", got, bg)
+	}
+	if got := Blend(color.NRGBA{0, 0, 255, 255}, bg); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("opaque = %v", got)
+	}
+	if got := Blend(color.NRGBA{0, 0, 255, 128}, bg); got != (color.RGBA{100, 50, 128, 255}) {
+		t.Errorf("half = %v", got)
+	}
+}
+
+func TestDownscaleAveragesAreasAndIgnoresColourOfTransparentPixels(t *testing.T) {
+	m := image.NewNRGBA(image.Rect(0, 0, 4, 2))
+	for y := range 2 {
+		m.SetNRGBA(0, y, color.NRGBA{255, 255, 255, 255})
+		m.SetNRGBA(1, y, color.NRGBA{0, 0, 0, 255})
+		m.SetNRGBA(2, y, color.NRGBA{255, 0, 0, 255})
+		m.SetNRGBA(3, y, color.NRGBA{0, 255, 0, 0})
+	}
+	got := boxScale(m, 2, 1)
+	if got[0] != (color.NRGBA{128, 128, 128, 255}) {
+		t.Errorf("black and white average = %v", got[0])
+	}
+	if got[1] != (color.NRGBA{255, 0, 0, 128}) {
+		t.Errorf("red beside a transparent green = %v, want pure red at half alpha", got[1])
+	}
+}
+
+func TestHugeImagesAreShrunkOnDecodeKeepingAspect(t *testing.T) {
+	im, err := Decode(bytes.NewReader(encodePNG(t, solid(2000, 500, color.NRGBA{9, 8, 7, 255}))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, h := im.Size(); w != MaxSide || h != MaxSide/4 {
+		t.Errorf("size after decode = %dx%d", w, h)
+	}
+	if w, h := im.SourceSize(); w != 2000 || h != 500 {
+		t.Errorf("source size = %dx%d", w, h)
+	}
+	if c := im.At(100, 100); c != (color.NRGBA{9, 8, 7, 255}) {
+		t.Errorf("colour after shrink = %v", c)
+	}
+}
+
+func TestDecodeRefusesTooManyPixelsBeforeDecoding(t *testing.T) {
+	var b bytes.Buffer
+	b.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\xff\xff\x00\x00\xff\xff\x08\x06\x00\x00\x00"))
+	b.Write([]byte{0, 0, 0, 0})
+	if _, err := Decode(&b); err == nil {
+		t.Fatal("a 65535x65535 header decoded")
+	}
+}
+
+func TestAnimatedGIFUsesTheFirstFrame(t *testing.T) {
+	pal := color.Palette{color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}}
+	first := image.NewPaletted(image.Rect(0, 0, 2, 2), pal)
+	second := image.NewPaletted(image.Rect(0, 0, 2, 2), pal)
+	for i := range second.Pix {
+		second.Pix[i] = 1
+	}
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{1, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	im, err := Decode(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := im.At(1, 1); c != (color.NRGBA{255, 0, 0, 255}) {
+		t.Errorf("gif pixel = %v, want the first frame's red", c)
+	}
+}
+
+func TestQuantizeTo256AndTo16(t *testing.T) {
+	cases := []struct {
+		c      color.RGBA
+		i256   int
+		i16    int
+		reason string
+	}{
+		{color.RGBA{255, 0, 0, 255}, 196, 9, "pure red"},
+		{color.RGBA{0, 0, 0, 255}, 16, 0, "black"},
+		{color.RGBA{255, 255, 255, 255}, 231, 15, "white"},
+		{color.RGBA{128, 128, 128, 255}, 244, 8, "mid grey prefers the grey ramp"},
+		{color.RGBA{60, 60, 230, 255}, 62, 12, "bright blue"},
+		{color.RGBA{0, 200, 0, 255}, 40, 2, "dark green"},
+	}
+	for _, c := range cases {
+		if got := Index256(c.c); got != c.i256 {
+			t.Errorf("%s: 256 index %d (%v), want %d (%v)", c.reason, got, Palette256[got], c.i256, Palette256[c.i256])
+		}
+		if got := Index16(c.c); got != c.i16 {
+			t.Errorf("%s: 16 index %d, want %d", c.reason, got, c.i16)
+		}
+	}
+	cells := FromImage(solid(1, 2, color.NRGBA{250, 5, 5, 255})).Cells(4, 4, Mode16, color.RGBA{A: 255})
+	if cells[0][0].FG != Palette16[9] || cells[0][0].BG != Palette16[9] {
+		t.Errorf("Mode16 cell = %+v", cells[0][0])
+	}
+}
+
+func TestPlaceholderFramesTheLabelAndThePath(t *testing.T) {
+	rows := Placeholder("A cat", "pics/cat.png", 40, 6, true)
+	got := make([]string, len(rows))
+	for i, r := range rows {
+		got[i] = Text(r)
+	}
+	expect := []string{
+		"+----------------+",
+		"| [image: A cat] |",
+		"| pics/cat.png   |",
+		"+----------------+",
+	}
+	if len(got) != len(expect) {
+		t.Fatalf("placeholder = %q", got)
+	}
+	for i := range expect {
+		if got[i] != expect[i] {
+			t.Errorf("row %d = %q, want %q", i, got[i], expect[i])
+		}
+	}
+	narrow := Placeholder("A very long description", "", 12, 3, false)
+	if s := Text(narrow[1]); s != "│ [image:… │" {
+		t.Errorf("narrow = %q", s)
+	}
+	if one := Placeholder("x", "", 30, 1, false); len(one) != 1 {
+		t.Errorf("one row = %d rows", len(one))
+	}
+}
+
+type countingFS struct {
+	fstest.MapFS
+	reads int
+}
+
+func (c *countingFS) Stat(path string) (fs.FileInfo, error) { return c.MapFS.Stat(path) }
+
+func (c *countingFS) ReadFile(path string) ([]byte, error) {
+	c.reads++
+	return c.MapFS.ReadFile(path)
+}
+
+func TestCacheReusesDecodesUntilModTimeOrSizeChanges(t *testing.T) {
+	red := encodePNG(t, solid(4, 4, color.NRGBA{255, 0, 0, 255}))
+	blue := encodePNG(t, solid(4, 4, color.NRGBA{0, 0, 255, 255}))
+	when := time.Unix(1000, 0)
+	src := &countingFS{MapFS: fstest.MapFS{"a.png": {Data: red, ModTime: when}}}
+	c := NewCache(2)
+	for range 3 {
+		if _, err := c.Load(src, "a.png"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if src.reads != 1 {
+		t.Fatalf("read %d times for an unchanged file", src.reads)
+	}
+	src.MapFS["a.png"] = &fstest.MapFile{Data: blue, ModTime: when.Add(time.Second)}
+	im, _ := c.Load(src, "a.png")
+	if im.At(0, 0) != (color.NRGBA{0, 0, 255, 255}) || src.reads != 2 {
+		t.Fatalf("a newer file was not decoded again (reads %d)", src.reads)
+	}
+	bigger := encodePNG(t, solid(5, 4, color.NRGBA{0, 255, 0, 255}))
+	src.MapFS["a.png"] = &fstest.MapFile{Data: bigger, ModTime: when.Add(time.Second)}
+	if im, _ := c.Load(src, "a.png"); im.At(0, 0) != (color.NRGBA{0, 255, 0, 255}) {
+		t.Fatal("a file with a new size but the same time was not decoded again")
+	}
+	src.MapFS["b.png"] = &fstest.MapFile{Data: red, ModTime: when}
+	src.MapFS["c.png"] = &fstest.MapFile{Data: red, ModTime: when}
+	c.Load(src, "b.png")
+	c.Load(src, "c.png")
+	if c.Len() != 2 {
+		t.Fatalf("cache holds %d entries, limit 2", c.Len())
+	}
+	delete(src.MapFS, "c.png")
+	if _, err := c.Load(src, "c.png"); err == nil {
+		t.Fatal("a deleted file still loads from the cache")
+	}
+}

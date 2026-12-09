@@ -16,6 +16,7 @@ import (
 
 type composer struct {
 	k            *look
+	bare         bool
 	opts         Options
 	big          bool
 	titleMode    bool
@@ -43,6 +44,11 @@ func (c *composer) block(b Block, width int) []Row {
 	case BlockQuote:
 		return c.quote(b, width)
 	case BlockCode:
+		if Diagram(b) {
+			if rows, ok := c.diagram(b, width); ok {
+				return rows
+			}
+		}
 		return c.code(b, width)
 	case BlockTable:
 		return c.table(b, width)
@@ -147,7 +153,7 @@ func (c *composer) underline(rows []Row, width int, b Block, gradient bool) Row 
 }
 
 func (c *composer) readable(col theme.Color) draw.Color {
-	if c.k.pal.Mono {
+	if c.k.pal.Mono || c.k.pal.Flag {
 		return draw.FromThemeColor(c.k.pal.Ink)
 	}
 	return draw.FromThemeColor(col.WithContrast(2.2, c.k.pal.Paper...))
@@ -685,8 +691,15 @@ func (c *composer) image(b Block, width int) []Row {
 	}
 	pic := c.opts.Picture(b.Source)
 	if pic.Art != nil {
-		rows := c.art(Block{Kind: BlockPixels, Art: pic.Art, Align: b.Align, Step: b.Step}, width)
-		if caption := c.k.runGlyphs(b.Text, c.k.muted.With(draw.Italic)); glyphsWidth(caption) > 1 && !c.opts.Thumbnail {
+		artWidth := width
+		if b.Scale > 0 {
+			artWidth = max(4, width*b.Scale/100)
+		}
+		rows := c.art(Block{Kind: BlockPixels, Art: pic.Art, Align: AlignLeft, Step: b.Step}, artWidth)
+		for i := range rows {
+			rows[i] = widenRow(rows[i], width, b.Align)
+		}
+		if caption := c.k.runGlyphs(b.Text, c.k.muted.With(draw.Italic)); glyphsWidth(caption) > 1 && !c.opts.Thumbnail && !c.bare {
 			caption = truncateGlyphs(caption, width, c.k.icons.Glyph(icons.Ellipsis), c.k.muted)
 			rows = append(rows, lineRow(caption, width, 0, b.Align, b.Step))
 		}
@@ -865,4 +878,20 @@ func litGroups(marks [][]int, line int) []bool {
 		}
 	}
 	return lit
+}
+
+func widenRow(row Row, width int, align Align) Row {
+	if len(row.Cells) >= width {
+		return row
+	}
+	used := 0
+	for x, cell := range row.Cells {
+		if cell.Width > 0 && cell.Text != "" {
+			used = x + 1
+		}
+	}
+	out := blankRow(width, row.Step)
+	x0 := alignOffset(width, used, align)
+	copy(out.Cells[x0:], row.Cells[:used])
+	return out
 }
