@@ -42,7 +42,10 @@ func paintKeepsPrefix(t *testing.T, prefix string) {
 	if strings.HasPrefix(prefix, " ") {
 		doc = "# Art\n\nBefore the drawing.\n\n1. Step one\n\n" + strings.Join(block, "\n") + "\n\nAfter the drawing.\n"
 	}
-	tm := openCanvas(t, doc, harness.Launch{})
+	tm := openArt(t, doc, harness.Launch{})
+	tm.WaitFor("2×2 · 1 colour · Alt+U to paint")
+	tm.Press("alt+u")
+	tm.WaitFor("Zoom ")
 	g := locate(t, tm)
 	expectPixel(t, tm, g, 1, 1, red)
 	dragPixels(tm, g, rig.MouseLeft, 1, 0, 1, 0)

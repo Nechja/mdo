@@ -60,7 +60,7 @@ func Quotes(line string) (pos, depth int) {
 	return pos, depth
 }
 
-func Indentation(line string, pos int) (end, columns int) {
+func indentation(line string, pos int) (end, columns int) {
 	end = pos
 	for end < len(line) {
 		switch line[end] {
@@ -98,7 +98,7 @@ func Run(line string, i int) (run, infoStart, infoEnd int, ok bool) {
 	if run < 3 {
 		return 0, 0, 0, false
 	}
-	infoStart, _ = Indentation(line, j)
+	infoStart, _ = indentation(line, j)
 	infoEnd = len(strings.TrimRight(line, " \t"))
 	infoEnd = max(infoEnd, infoStart)
 	if c == '`' && strings.IndexByte(line[infoStart:infoEnd], '`') >= 0 {
@@ -107,7 +107,7 @@ func Run(line string, i int) (run, infoStart, infoEnd int, ok bool) {
 	return run, infoStart, infoEnd, true
 }
 
-func Language(info string) string {
+func language(info string) string {
 	s := strings.TrimLeft(info, "{. ")
 	if k := strings.IndexAny(s, " \t,:;{}="); k >= 0 {
 		s = s[:k]
@@ -128,7 +128,7 @@ func OpenAt(line string, i, indent, quote int, listed bool) (Fence, bool) {
 	}
 	f := Fence{
 		Quote: quote, Prefix: line[:i], Indent: indent, Marker: line[i],
-		Length: run, Language: Language(line[infoStart:infoEnd]),
+		Length: run, Language: language(line[infoStart:infoEnd]),
 	}
 	if listed {
 		f.Base = indent
@@ -136,14 +136,8 @@ func OpenAt(line string, i, indent, quote int, listed bool) (Fence, bool) {
 	return f, true
 }
 
-func Open(line string, listed bool) (Fence, bool) {
-	pos, depth := Quotes(line)
-	i, indent := Indentation(line, pos)
-	return OpenAt(line, i, indent, depth, listed && indent > 0)
-}
-
 func Parse(line string) (Fence, bool) {
-	i, indent := Indentation(line, 0)
+	i, indent := indentation(line, 0)
 	return OpenAt(line, i, indent, 0, false)
 }
 
@@ -152,7 +146,7 @@ func (f Fence) Classify(line string) (Line, int) {
 	if !ok {
 		return Broken, 0
 	}
-	i, indent := Indentation(line, pos)
+	i, indent := indentation(line, pos)
 	if indent <= f.Base+3 {
 		j := i
 		for j < len(line) && line[j] == f.Marker {
@@ -271,7 +265,7 @@ func scan(lines []string, each func(f Fence, start, end int, closed bool)) {
 	for i := 0; i < len(lines); {
 		line := lines[i]
 		pos, depth := Quotes(line)
-		at, indent := Indentation(line, pos)
+		at, indent := indentation(line, pos)
 		if at == len(line) {
 			i++
 			continue
@@ -312,7 +306,7 @@ func (f Fence) block(start, end int, closed bool) Block {
 func (f Fence) Block(lines []string, start int) Block {
 	if start < len(lines) {
 		if pos, ok := StripQuotes(lines[start], f.Quote); ok {
-			at, _ := Indentation(lines[start], pos)
+			at, _ := indentation(lines[start], pos)
 			f.Prefix = lines[start][:at]
 		}
 	}

@@ -294,3 +294,20 @@ func TestQC5PinTableFormatLinesUpCellsWithTabs(t *testing.T) {
 	}
 	e.discard()
 }
+
+func TestTableFormatUsesTheTabWidthFromSettings(t *testing.T) {
+	t.Parallel()
+	e := open(t, "|a|b|\n|-|-|\n|a\tb|z|\n|plain|w|\n", harness.Launch{Config: "[editor]\ntab_width = 8\n"})
+	e.WaitFor("Spaces: 8")
+	e.Click(e.x+1, e.y+2)
+	e.at(3, 2)
+	e.contextMenu(1, 2, "Table", "Format Table")
+	s := e.WaitForFunc("the table to be formatted", func(s *rig.Screen) bool { return strings.HasPrefix(e.rowsOf(s, 2)[1], "| -") })
+	rows := e.rowsOf(s, 4)
+	for _, row := range rows {
+		if !slices.Equal(pipeColumns(row), []int{0, 10, 16}) {
+			t.Fatalf("misaligned at tab width 8:\n%s", strings.Join(rows, "\n"))
+		}
+	}
+	e.discard()
+}
