@@ -27,6 +27,7 @@ type resultsPanel struct {
 	problem string
 	running bool
 	title   string
+	origin  string
 }
 
 func (p *Plugin) registerResults() {
@@ -56,6 +57,24 @@ func (p *Plugin) registerResults() {
 			p.showResults()
 		},
 	})
+}
+
+func (r *resultsPanel) unrelatedTo(d plugin.Document) bool {
+	if r.mode != modeReferences || d == nil || d.Path() == "" || d.Path() == r.origin {
+		return false
+	}
+	for _, g := range r.list.groups {
+		if g.path == d.Path() {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Plugin) dropStaleReferences(d plugin.Document) {
+	if p.docked && p.h.PanelVisible(resultsPanelID) && p.results.unrelatedTo(d) {
+		p.h.HidePanel(resultsPanelID)
+	}
 }
 
 func (p *Plugin) showResults() {
@@ -167,6 +186,16 @@ func (r *resultsPanel) HandleKey(e plugin.KeyEvent) bool {
 		r.p.stepResults(-1)
 		return true
 	}
+	if r.mode == modeReferences {
+		switch e.Key {
+		case "alt+left":
+			r.p.goBack()
+			return true
+		case "alt+right":
+			r.p.goForward()
+			return true
+		}
+	}
 	if r.mode == modeSearch {
 		switch e.Key {
 		case "alt+c":
@@ -237,7 +266,14 @@ func (r *resultsPanel) open(row listRow) {
 	if len(m.ranges) > 0 {
 		rng.Start.Col, rng.End.Col = m.ranges[0][0], m.ranges[0][1]
 	}
-	r.p.jump(g.path, rng, true)
+	r.p.jump(g.path, rng, r.landing())
+}
+
+func (r *resultsPanel) landing() landing {
+	if r.mode == modeReferences {
+		return landOnName
+	}
+	return landSelected
 }
 
 func (r *resultsPanel) step(delta int) {

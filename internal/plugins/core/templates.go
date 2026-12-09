@@ -124,6 +124,9 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 		}
 	}
 	content, cursor := notetmpl.Fill(text, notetmpl.Values{Title: values["title"], Now: time.Now(), DateFormat: p.h.Settings().DateFormat, Extra: extra})
+	if content != "" && !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
 	key := p.h.RelPath(file)
 	if folder == "" {
 		folder = memory.Folders[key]
@@ -166,13 +169,22 @@ func (p *Plugin) writeNewNote(target, content string) (plugin.Document, error) {
 }
 
 func (p *Plugin) freeNotePath(folder, name string) string {
-	target := path.Join(folder, name+".md")
-	for n := 2; ; n++ {
-		if _, err := p.h.FS().Stat(target); err != nil {
+	dated := name + " " + time.Now().Format("2006-01-02")
+	for _, candidate := range []string{name, dated} {
+		if target := path.Join(folder, candidate+".md"); !p.exists(target) {
 			return target
 		}
-		target = path.Join(folder, fmt.Sprintf("%s %d.md", name, n))
 	}
+	for n := 2; ; n++ {
+		if target := path.Join(folder, fmt.Sprintf("%s %d.md", dated, n)); !p.exists(target) {
+			return target
+		}
+	}
+}
+
+func (p *Plugin) exists(file string) bool {
+	_, err := p.h.FS().Stat(file)
+	return err == nil
 }
 
 func noteFileName(title string) string {
@@ -280,8 +292,9 @@ func (p *Plugin) saveAsTemplate(d plugin.Document) {
 		name = "Template"
 	}
 	p.h.Prompt(plugin.PromptOptions{
-		Title:   "Save as Template",
-		Label:   "Template name, saved in " + p.h.RelPath(folder) + "/. Use {{title}}, {{date}} and {{cursor}} in the text.",
+		Title: "Save as Template",
+		Label: "Template name, saved in " + p.h.RelPath(folder) + "/. Any {{word}} in the text, like {{client}}, becomes a question when you use it; " +
+			"{{title}}, {{date}} and {{cursor}} fill themselves in. A folder: line in the front matter says where new notes go.",
 		Initial: name,
 		Validate: func(value string) string {
 			if problem := requireName(value); problem != "" {
@@ -331,8 +344,14 @@ func (p *Plugin) writeTemplate(target, text string) {
 		p.fail("Save as Template", err)
 		return
 	}
-	p.fail("Save as Template", p.h.FS().WriteFile(target, []byte(text)))
-	p.h.SetStatusMessage("Saved template " + p.h.RelPath(target))
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	if err := p.h.FS().WriteFile(target, []byte(text)); err != nil {
+		p.fail("Save as Template", err)
+		return
+	}
+	p.h.Toast(plugin.ToastInfo, "Saved template "+p.h.RelPath(target))
 }
 
 func titleHeading(text string) (int, string) {

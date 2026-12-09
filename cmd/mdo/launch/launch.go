@@ -96,16 +96,23 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	cfg, loadWarnings := store.LoadSettings()
 	warnings = append(warnings, warningTexts(loadWarnings)...)
 
-	root, targets, why, err := resolveTargets(parsed.targets, cfg)
+	cwd, err := absolute(".")
+	if err != nil {
+		fmt.Fprintf(stderr, "mdo: %v\n", err)
+		return 1
+	}
+	root, targets, why, err := resolveTargets(parsed.targets, cfg, cwd)
 	if err != nil {
 		fmt.Fprintf(stderr, "mdo: %v\n", err)
 		return 1
 	}
 	folderStore := config.ForFolder(store, root)
-	cfg, loadWarnings = folderStore.Adopt(cfg)
-	warnings = append(warnings, warningTexts(loadWarnings)...)
+	cfg, folderWarnings := folderStore.Adopt(cfg)
 	logger, closeLog := openLog(paths.StateDir)
 	defer closeLog()
+	for _, w := range folderWarnings {
+		logger.Print(w.String())
+	}
 
 	lock := acquireInstance(paths.StateDir, filepath.ToSlash(filepath.Clean(root)))
 	defer lock.release()
@@ -127,7 +134,7 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	model = ui.New(ui.Options{
 		Workspace: workspace, Store: folderStore, Settings: cfg, Themes: themes, ThemeOverride: parsed.theme,
 		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv, Services: builtin.Services(os.Getenv),
-		Version: Version, VaultReason: why, StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
+		Version: Version, VaultReason: why, FolderNotice: folderNotice(folderWarnings), StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
 		Logf: logger.Printf, Warnings: warnings, SessionKey: sessionKeyFor(workspace.Root(), len(sharing)),
 		DebugCommands: os.Getenv("MDO_DEBUG_COMMANDS") != "",
 		DebugFaultIn:  os.Getenv("MDO_DEBUG_PANIC_PLUGIN"),
@@ -147,6 +154,18 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func folderNotice(warnings []ports.ConfigWarning) string {
+	switch len(warnings) {
+	case 0:
+		return ""
+	case 1:
+		w := warnings[0]
+		w.File = settings.FolderFile
+		return w.String()
+	}
+	return fmt.Sprintf("%d settings in %s ignored", len(warnings), settings.FolderFile)
 }
 
 func versionStore(fsys *osfs.FS, stateDir string) ports.History {
@@ -265,6 +284,8 @@ func absolute(path string) (string, error) {
 	return filepath.ToSlash(abs), nil
 }
 
+const fileOwnFolder = "the file's own folder"
+
 func vaultOf(file, configured string) (root, why string) {
 	dir := filepath.Dir(file)
 	if configured != "" {
@@ -281,13 +302,13 @@ func vaultOf(file, configured string) (root, why string) {
 			return filepath.ToSlash(at), "the nearest folder with .git"
 		}
 		if filepath.Dir(at) == at {
-			return filepath.ToSlash(dir), "the file's own folder"
+			return filepath.ToSlash(dir), fileOwnFolder
 		}
 	}
 }
 
 func vaultMarker(dir string) string {
-	if _, err := os.Stat(filepath.Join(dir, ".mdo")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, ".mdo")); err == nil && !settings.HomeLike(dir, os.Getenv) {
 		return ".mdo"
 	}
 	if info, err := os.Stat(filepath.Join(dir, ".obsidian")); err == nil && info.IsDir() {
@@ -323,7 +344,16 @@ func isRepoTop(dir, home string) bool {
 	return err == nil
 }
 
-func resolveTargets(targets []target, cfg settings.Settings) (root string, open []ui.OpenTarget, why string, err error) {
+func containsFile(dir, file string) bool {
+	if atOrAboveHome(dir) || !strings.HasPrefix(file, strings.TrimSuffix(dir, "/")+"/") {
+		return false
+	}
+	info, err := os.Stat(filepath.Dir(file))
+	return err == nil && info.IsDir()
+}
+
+func resolveTargets(targets []target, cfg settings.Settings, cwd string) (root string, open []ui.OpenTarget, why string, err error) {
+	cwd = filepath.ToSlash(filepath.Clean(cwd))
 	for _, t := range targets {
 		abs, err := absolute(t.path)
 		if err != nil {
@@ -338,15 +368,14 @@ func resolveTargets(targets []target, cfg settings.Settings) (root string, open 
 		default:
 			if root == "" {
 				root, why = vaultOf(abs, cfg.Vault.Root)
+				if why == fileOwnFolder && containsFile(cwd, abs) {
+					root, why = cwd, "the folder you started mdo in"
+				}
 			}
 			open = append(open, ui.OpenTarget{Path: abs, Line: t.line, Col: t.col})
 		}
 	}
 	if root == "" {
-		cwd, err := absolute(".")
-		if err != nil {
-			return "", nil, "", err
-		}
 		root, why = startingRoot(cwd, cfg.Vault.Root)
 	}
 	if info, statErr := os.Stat(root); statErr != nil || !info.IsDir() {

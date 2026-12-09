@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -46,11 +47,24 @@ func exportOpenChooser(tm *rig.Term) {
 	tm.WaitFor("HTML, print-friendly light")
 }
 
-func exportAccept(tm *rig.Term, prompt, wantPath string) {
-	tm.WaitFor(prompt)
-	tm.WaitFor(wantPath)
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
+func exportDone(tm *rig.Term, wantPath string) {
+	tm.WaitFor("Exported " + path.Base(wantPath))
+}
+
+func exportToFolder(tm *rig.Term, format, folder string) {
+	exportOpenChooser(tm)
+	tm.Type(format)
+	tm.WaitFor("Find: " + format)
+	tm.Press("esc")
+	tm.WaitGone("Find: ")
+	tm.Type("f")
+	tm.WaitFor("Change Folder")
+	tm.Press("ctrl+a", "backspace")
+	if folder == "" {
+		return
+	}
+	tm.Type(folder)
+	tm.WaitFor(folder[max(0, len(folder)-12):])
 }
 
 func exportRead(t testing.TB, tm *rig.Term, rel string) string {
@@ -127,9 +141,7 @@ func TestExportHTMLFromFileMenuFollowsTheCurrentTheme(t *testing.T) {
 	tm.WaitFor("One self-contained file styled with " + th.Name)
 	tm.SnapshotPNG("chooser-dark")
 	tm.Press("enter")
-	tm.WaitFor("Export as HTML in App Theme")
-	tm.SnapshotPNG("prompt-dark")
-	exportAccept(tm, "Save to", "exports/README.html")
+	exportDone(tm, "exports/README.html")
 	tm.SnapshotPNG("toast-dark")
 	page := exportRead(t, tm, "exports/README.html")
 	exportScreenshot(t, tm, "exports/README.html", "page-trans-dark")
@@ -180,7 +192,7 @@ func TestExportTablesShowComputedValuesAndRelativeLinks(t *testing.T) {
 	t.Parallel()
 	tm := exportStart(t, harness.Launch{}, "projects/Budget.md")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/projects/Budget.html")
+	exportDone(tm, "exports/projects/Budget.html")
 	page := exportRead(t, tm, "exports/projects/Budget.html")
 	exportExpect(t, page,
 		`<td class="computed" title="=B2-C2">400</td>`, `<td class="computed" title="=B3-C3">560</td>`,
@@ -196,7 +208,7 @@ func TestExportLinkExtensionOptionKeepsMarkdownTargets(t *testing.T) {
 	t.Parallel()
 	tm := exportStart(t, harness.Launch{Config: "[plugins.export]\nlink_extension = \"md\"\n"}, "projects/Budget.md")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/projects/Budget.html")
+	exportDone(tm, "exports/projects/Budget.html")
 	exportExpect(t, exportRead(t, tm, "exports/projects/Budget.html"), `<a class="wikilink" href="../../Roadmap.md">Roadmap</a>`)
 }
 
@@ -206,7 +218,7 @@ func TestExportPixelsBlocksBecomePNGDataURIs(t *testing.T) {
 	tm := exportStart(t, harness.Launch{Dir: dir, Config: "[plugins.export]\npixel_scale = 5\n"}, "Art.md")
 	exportOpenChooser(tm)
 	tm.Press("1")
-	exportAccept(tm, "Save to", "exports/Art.html")
+	exportDone(tm, "exports/Art.html")
 	page := exportRead(t, tm, "exports/Art.html")
 	m := regexp.MustCompile(`<img alt="Pixel art, 4×2" width="\d+" height="\d+" src="data:image/png;base64,([A-Za-z0-9+/=]+)">`).FindStringSubmatch(page)
 	if m == nil {
@@ -237,7 +249,7 @@ func TestExportPlainTextIsStrippedAndWrappedAtTheConfiguredWidth(t *testing.T) {
 	tm.Type("plain")
 	tm.WaitFor("Markup stripped, wrapped at 40 columns.")
 	tm.Press("enter")
-	exportAccept(tm, "Export as Plain Text", "exports/README.txt")
+	exportDone(tm, "exports/README.txt")
 	text := exportRead(t, tm, "exports/README.txt")
 	exportExpect(t, text,
 		"Markdown Office sample vault\n", "Welcome to the sample vault. It", "- [x] Write the shell\n", "  1. Cake\n",
@@ -293,13 +305,13 @@ func TestExportAsksBeforeReplacingAndEveryCancelLeavesTheDiskAlone(t *testing.T)
 	tm.WaitGone("HTML, print-friendly light")
 
 	exportOpenChooser(tm)
-	tm.Press("enter")
-	tm.WaitFor("Save to")
+	tm.Type("f")
+	tm.WaitFor("Change Folder")
 	tm.Press("esc")
-	tm.WaitGone("Save to")
+	tm.WaitGone("Change Folder")
 	tm.WaitFor("Export cancelled")
 
-	qaExportPrompt(tm, "Export as HTML", "Note.html")
+	exportToFolder(tm, "light", ".")
 	tm.Press("enter")
 	tm.WaitFor("Note.html already exists")
 	tm.SnapshotPNG("replace")
@@ -309,8 +321,7 @@ func TestExportAsksBeforeReplacingAndEveryCancelLeavesTheDiskAlone(t *testing.T)
 		t.Fatalf("Cancel replaced the file: %q", got)
 	}
 
-	qaExportPrompt(tm, "Export as HTML", "Note.html")
-	tm.Press("enter")
+	runFromPalette(tm, "Export as HTML")
 	tm.WaitFor("Note.html already exists")
 	tm.Press("esc")
 	tm.WaitGone("already exists")
@@ -318,13 +329,12 @@ func TestExportAsksBeforeReplacingAndEveryCancelLeavesTheDiskAlone(t *testing.T)
 		t.Fatalf("Esc replaced the file: %q", got)
 	}
 
-	qaExportPrompt(tm, "Export as HTML", "Note.html")
-	tm.Press("enter")
+	runFromPalette(tm, "Export as HTML")
 	tm.WaitFor("Note.html already exists")
 	buttons := tm.Screen().FindAll("Replace")
 	last := buttons[len(buttons)-1]
 	tm.Click(last.X+1, last.Y)
-	tm.WaitFor("Exported to")
+	tm.WaitFor("Exported ")
 	waitFile(tm, target, "<h1 id=\"export-me\">")
 }
 
@@ -333,35 +343,36 @@ func TestExportPathPromptValidatesAndAcceptsOtherLocations(t *testing.T) {
 	dir := vaultWith(t, map[string]string{"Note.md": exportNote})
 	outside := t.TempDir()
 	tm := exportStart(t, harness.Launch{Dir: dir}, "Note.md")
-	runFromPalette(tm, "Export as HTML")
-	tm.WaitFor("Save to")
-	tm.Press("ctrl+a", "backspace")
-	tm.WaitFor("Enter a file name")
+	exportToFolder(tm, "light", "missing")
+	tm.WaitFor("No such folder")
 	tm.Press("enter")
-	tm.WaitFor("Enter a file name")
-	tm.Type("missing/out.html")
-	tm.WaitFor("The folder missing does not exist")
+	tm.WaitFor("No such folder")
 	tm.Press("ctrl+a")
 	tm.Type("Note.md")
-	tm.WaitFor("That would overwrite the document itself")
+	tm.WaitFor("No such folder")
 	tm.Press("ctrl+a")
 	tm.Type("projects")
-	tm.WaitFor("That is a folder")
+	tm.WaitGone("No such folder")
 	tm.Press("enter")
-	tm.WaitFor("That is a folder")
-	tm.Press("ctrl+a")
-	tm.Type("projects/copy")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
-	waitFile(tm, filepath.Join(dir, "projects", "copy.html"), "Export Me")
+	exportDone(tm, "Note.html")
+	waitFile(tm, filepath.Join(dir, "projects", "Note.html"), "Export Me")
 
+	exportOpenChooser(tm)
+	tm.WaitFor("saving to projects/")
+	tm.Press("esc")
 	runFromPalette(tm, "Export as Plain Text")
-	tm.WaitFor("Save to")
-	tm.Press("ctrl+a")
-	tm.Type(filepath.Join(outside, "elsewhere.txt"))
+	exportDone(tm, "Note.txt")
+	waitFile(tm, filepath.Join(dir, "projects", "Note.txt"), "Export Me")
+
+	exportToFolder(tm, "plain", outside)
 	tm.Press("enter")
-	tm.WaitFor("Exported to")
-	waitFile(tm, filepath.Join(outside, "elsewhere.txt"), "Export Me")
+	exportDone(tm, "Note.txt")
+	waitFile(tm, filepath.Join(outside, "Note.txt"), "Export Me")
+
+	exportToFolder(tm, "light", "")
+	tm.Press("enter")
+	exportDone(tm, "Note.html")
+	waitFile(tm, filepath.Join(dir, "exports", "Note.html"), "Export Me")
 }
 
 func TestExportPrintFriendlyUsesTheLightCounterpartOnWhite(t *testing.T) {
@@ -369,7 +380,7 @@ func TestExportPrintFriendlyUsesTheLightCounterpartOnWhite(t *testing.T) {
 	tm := exportStart(t, harness.Launch{Config: exportTheme("lesbian-dark")}, "README.md")
 	exportOpenChooser(tm)
 	tm.Press("1")
-	exportAccept(tm, "Export as HTML", "exports/README.html")
+	exportDone(tm, "exports/README.html")
 	page := exportRead(t, tm, "exports/README.html")
 	exportScreenshot(t, tm, "exports/README.html", "page-print")
 	exportExpect(t, page, `<meta name="mdo-theme" content="lesbian-light">`, "--bg:#ffffff;", "color-scheme:light")
@@ -397,12 +408,9 @@ func TestExportPDFThroughTheBrowser(t *testing.T) {
 	tm := exportStart(t, harness.Launch{Dir: dir}, "Note.md")
 	exportOpenChooser(tm)
 	tm.Press("down", "down", "down", "down")
-	tm.WaitFor("PDF made with your browser (Chrome).")
+	tm.WaitFor("Printed to PDF by Chrome")
 	tm.Press("enter")
-	tm.WaitFor("Export as PDF")
-	tm.WaitFor("exports/Note.pdf")
-	tm.Press("enter")
-	tm.WaitFor("Exported to", 90*time.Second)
+	tm.WaitFor("Exported Note.pdf", 90*time.Second)
 	data, err := os.ReadFile(filepath.Join(dir, "exports", "Note.pdf"))
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +426,7 @@ func TestExportPDFIsDisabledWithAHintWhenNoBrowserIsInstalled(t *testing.T) {
 	th := builtinTheme(theme.DefaultID)
 	exportOpenChooser(tm)
 	scr := tm.WaitFor("needs Chrome")
-	x, y := find(t, scr, "PDF (via browser)")
+	x, y := find(t, scr, "5  PDF")
 	tm.ExpectCellFg(x, y, rigColor(th.Style(theme.MenuItemDisabled).FG))
 	if scr.Contains("Slides (PDF)") {
 		sx, sy := find(t, scr, "Slides (PDF)")
@@ -432,7 +440,7 @@ func TestExportPDFIsDisabledWithAHintWhenNoBrowserIsInstalled(t *testing.T) {
 	tm.Press("enter")
 	tm.Click(x+2, y)
 	tm.WaitFor("PDF needs Chrome or Chromium on your PATH.")
-	tm.ExpectNoText("Save to")
+	tm.ExpectNoText("Exported")
 	tm.Press("esc")
 	tm.WaitGone("needs Chrome")
 
@@ -459,14 +467,12 @@ func TestExportChooserWorksWithTheMouseInALightTheme(t *testing.T) {
 	px, py := find(t, scr, "Plain text")
 	tm.ExpectCellBg(px, py, rigColor(th.Style(theme.PickerItem).BG))
 	tm.Click(px+1, py)
-	tm.WaitFor("Export as Plain Text")
-	tm.SnapshotPNG("prompt-light")
-	exportAccept(tm, "Save to", "exports/README.txt")
+	exportDone(tm, "exports/README.txt")
 	tm.SnapshotPNG("toast-light")
 	exportExpect(t, exportRead(t, tm, "exports/README.txt"), "Markdown Office sample vault")
 
 	runFromPalette(tm, "Export as HTML in App Theme")
-	exportAccept(tm, "Save to", "exports/README.html")
+	exportDone(tm, "exports/README.html")
 	page := exportRead(t, tm, "exports/README.html")
 	exportScreenshot(t, tm, "exports/README.html", "page-nonbinary-light")
 	if got, want := exportVariable(t, page, "bg"), th.Style(theme.EditorBG).BG.Hex(); got != want {
@@ -480,7 +486,7 @@ func TestExportChooserFitsATinyTerminalSurvivesResizeAndASCIIIcons(t *testing.T)
 	tm := exportStart(t, harness.Launch{Cols: 60, Rows: 16, Env: []string{"MDO_ICONS=ascii"}}, "README.md")
 	exportOpenChooser(tm)
 	tm.Press("down", "down")
-	labels := []string{"1  HTML, print-friendly light", "2  HTML in app theme", "3  HTML, neutral black on white", "4  Plain text", "5  PDF (via browser)", "6  Copy as HTML", "One file in light colours", "b  Keep line breaks: off", " pick . type to find . Esc cancel"}
+	labels := []string{"1  HTML, print-friendly light", "2  HTML in app theme", "3  HTML, neutral black on white", "4  Plain text", "5  PDF", "6  Copy as HTML", "One file in light colours", "f  Change folder", "b  Keep line breaks: off", " pick . type to find . Esc cancel"}
 	for _, label := range labels {
 		tm.WaitFor(label)
 	}
@@ -502,12 +508,7 @@ func TestExportChooserFitsATinyTerminalSurvivesResizeAndASCIIIcons(t *testing.T)
 	tm.Type("plain")
 	tm.WaitFor("Markup stripped")
 	tm.Press("enter")
-	tm.WaitFor("Save to")
-	tm.Resize(44, 12)
-	tm.WaitFor("README.txt")
-	tm.SnapshotPNG("tiny-prompt")
-	tm.Resize(60, 16)
-	exportAccept(tm, "Save to", "exports/README.txt")
+	exportDone(tm, "exports/README.txt")
 	exportExpect(t, exportRead(t, tm, "exports/README.txt"), "Markdown Office sample vault")
 }
 
@@ -523,10 +524,7 @@ func TestExportUntitledUnsavedAndEmptyDocuments(t *testing.T) {
 	tm.WaitFor("Not saved")
 	exportOpenChooser(tm)
 	tm.Press("1")
-	tm.WaitFor("Save to")
-	tm.WaitFor("exports/Untitled.html")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
+	tm.WaitFor("Exported Untitled.html")
 	exportExpect(t, exportRead(t, tm, "exports/Untitled.html"), `<h1 id="fresh">Fresh</h1>`, "<p>Not saved <em>yet</em>.</p>", "<title>Fresh</title>")
 	tm.Press("ctrl+z")
 	tm.WaitGone("yet")

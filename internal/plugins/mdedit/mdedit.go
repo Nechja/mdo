@@ -15,6 +15,7 @@ type Plugin struct {
 	pairs     pairState
 	tables    tableWatch
 	continued *continuation
+	filling   *fillIn
 }
 
 func New() *Plugin { return &Plugin{} }
@@ -48,7 +49,7 @@ func (p *Plugin) interceptKey(d plugin.Document, e plugin.KeyEvent) bool {
 	}
 	switch e.Key {
 	case "enter":
-		return p.enter(d)
+		return p.finishFillIn(d) || p.enter(d)
 	case "tab":
 		return p.tab(d, 1)
 	case "shift+tab":
@@ -78,6 +79,7 @@ func (p *Plugin) cursorMoved(d plugin.Document) {
 			p.continued = nil
 		}
 	}
+	p.fillInMoved(d)
 	p.pairs.cursorMoved(d)
 	p.tableCursorMoved(d)
 }
@@ -108,7 +110,7 @@ func (p *Plugin) command(id, title, category string, run func(d plugin.Document)
 
 func (p *Plugin) commandWhen(id, title, category string, when func(d plugin.Document) bool, run func(d plugin.Document), keys ...string) {
 	p.h.AddCommand(plugin.Command{
-		ID: id, Title: title, Category: category, Keys: keys, Scope: plugin.ScopeEditor,
+		ID: id, Title: title, Category: category, Keys: keys, Keywords: commandKeywords[id], Scope: plugin.ScopeEditor,
 		Enabled: func() bool {
 			d := p.document()
 			return d != nil && (when == nil || when(d))

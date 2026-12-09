@@ -20,6 +20,7 @@ type gridCommand struct {
 	id           string
 	title        string
 	keys         []string
+	keywords     []string
 	run          func(g *gridView)
 	enabled      func(g *gridView) bool
 	checked      func(g *gridView) bool
@@ -59,8 +60,11 @@ func (p *Plugin) gridCommands() []gridCommand {
 		{id: gridID("insert-date"), title: "Insert Today's Date", keys: []string{"ctrl+;", "alt+;"}, run: (*gridView).insertToday, whileEditing: true},
 		{id: gridID("fill-down"), title: "Fill Down", keys: []string{"ctrl+d"}, run: (*gridView).fillDown},
 		{id: gridID("fill-right"), title: "Fill Right", keys: []string{"ctrl+r"}, run: (*gridView).fillRight},
-		{id: gridID("insert-row-above"), title: "Insert Row Above", keys: []string{"insert"}, run: func(g *gridView) { g.insertRow(false) }},
-		{id: gridID("insert-row-below"), title: "Insert Row Below", keys: []string{"alt+r"}, run: func(g *gridView) { g.insertRow(true) }},
+		{id: gridID("insert-row-above"), title: "Insert Row Above", keys: []string{"insert"}, keywords: []string{"add row", "new row"}, run: func(g *gridView) { g.insertRow(false) }},
+		{id: gridID("insert-row-below"), title: "Insert Row Below", keys: []string{"alt+r"}, keywords: []string{"add row", "new row", "append row"}, run: func(g *gridView) { g.insertRow(true) }},
+		{id: gridID("insert-total-row"), title: "Insert Total Row", keywords: []string{"sum", "total", "autosum", "add up", "subtotal"}, run: (*gridView).insertTotalRow},
+		{id: gridID("extend-total"), title: "Extend Total to Include Missing Rows", keywords: []string{"sum", "total", "range", "missing row"}, run: (*gridView).extendTotal,
+			enabled: func(g *gridView) bool { _, ok := g.shortTotalHere(); return ok }, refusal: "This cell's total already covers the rows above"},
 		{id: gridID("insert-column-left"), title: "Insert Column Left", keys: []string{"alt+insert"}, run: func(g *gridView) { g.insertColumn(false) }},
 		{id: gridID("insert-column-right"), title: "Insert Column Right", keys: []string{"alt+c"}, run: func(g *gridView) { g.insertColumn(true) }},
 		{id: gridID("delete-row"), title: "Delete Row", keys: []string{"alt+delete"}, run: (*gridView).deleteRows},
@@ -110,7 +114,7 @@ func (p *Plugin) registerGridCommand(command gridCommand) {
 		return g, command.enabled == nil || command.enabled(g)
 	}
 	registered := plugin.Command{
-		ID: command.id, Title: command.title, Category: category, Keys: command.keys,
+		ID: command.id, Title: command.title, Category: category, Keys: command.keys, Keywords: command.keywords,
 		Scope: plugin.ScopeView, View: viewID,
 		Enabled: func() bool { _, ok := active(); return ok },
 		Run: func() {
@@ -206,7 +210,7 @@ func (g *gridView) sheetItems() []plugin.MenuItem {
 func (g *gridView) Menu() (string, []plugin.MenuItem) {
 	menu := gridItems("edit", "go-to-cell", "find", "", "undo", "redo", "", "cut", "copy", "copy-values", "paste", "clear", "select-all", "", "fill-down", "fill-right", "")
 	menu = append(menu,
-		plugin.Submenu("Insert", gridItems("insert-row-above", "insert-row-below", "insert-column-left", "insert-column-right")...),
+		plugin.Submenu("Insert", gridItems("insert-row-above", "insert-row-below", "insert-column-left", "insert-column-right", "", "insert-total-row")...),
 		plugin.Submenu("Delete", gridItems("delete-row", "delete-column")...),
 		plugin.Submenu("Move", gridItems("move-row-up", "move-row-down", "move-column-left", "move-column-right")...),
 		plugin.Submenu("Sort", gridItems("sort-ascending", "sort-descending")...),
@@ -221,7 +225,7 @@ func (g *gridView) Menu() (string, []plugin.MenuItem) {
 }
 
 func (g *gridView) cellMenu() []plugin.MenuItem {
-	menu := gridItems("edit", "", "cut", "copy", "paste", "clear", "", "fill-down", "fill-right", "")
+	menu := append(g.extendTotalItems(), gridItems("edit", "", "cut", "copy", "paste", "clear", "", "fill-down", "fill-right", "")...)
 	return append(menu,
 		plugin.Submenu("Insert", gridItems("insert-row-above", "insert-row-below", "insert-column-left", "insert-column-right")...),
 		plugin.Submenu("Delete", gridItems("delete-row", "delete-column")...),

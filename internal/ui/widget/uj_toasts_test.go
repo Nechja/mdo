@@ -22,7 +22,7 @@ func TestUJANewerToastFromTheSameSourceReplacesTheOlder(t *testing.T) {
 func TestUJInformationalActionToastsLeaveSoonButTheActionStays(t *testing.T) {
 	ts := NewToasts()
 	ran := 0
-	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastSuccess, "Exported to Note.html", "Open or Copy Path", "Alt+Shift+A", func() { ran++ }, at(0))
+	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastSuccess, "Exported to Note.html", "Open · Copy Path", "Alt+Shift+A", func() { ran++ }, at(0))
 	if ts.Advance(at(5200)) {
 		t.Fatal("an informational toast with an action is gone after about five seconds")
 	}

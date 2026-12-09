@@ -17,6 +17,8 @@ type CommitOptions struct {
 	Amend   bool
 	All     bool
 	Paths   []string
+	Name    string
+	Email   string
 }
 
 type Git interface {

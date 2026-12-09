@@ -20,24 +20,23 @@ func TestUJPreviousVersionWorksWithoutGit(t *testing.T) {
 	tm.Type("We cross at dawn.")
 	waitFileContains(t, file, "dawn")
 	runCompare(tm, "previous version", "Compare with Previous Version")
-	s := tm.WaitFor("Compare trip.md with")
-	for _, want := range []string{"Today", "· saved", "· before your edits"} {
+	s := tm.WaitFor("· before your edits")
+	for _, want := range []string{"Compare trip.md with", "Today"} {
 		if !s.Contains(want) {
 			t.Fatalf("version list lacks %q:\n%s", want, s.Text())
 		}
 	}
+	if s.Contains("· saved") {
+		t.Fatalf("lists the version that matches the note now:\n%s", s.Text())
+	}
 	tm.Type("dawn")
-	tm.WaitGone("before your edits")
-	tm.ExpectText("· saved")
+	tm.WaitFor("No version matches that")
 	tm.Press("ctrl+a")
 	tm.Type("river")
 	tm.WaitFor("before your edits")
-	tm.Press("ctrl+a")
-	tm.Type("before")
-	tm.WaitGone("· saved")
 	tm.Press("enter")
 	s = tm.WaitFor("→ Now")
-	if !s.Contains("u use this") || !s.Contains("dawn") {
+	if !s.Contains("b take back") || !s.Contains("dawn") {
 		t.Fatalf("compare with the local version:\n%s", s.Text())
 	}
 	tm.Press("esc")
@@ -55,17 +54,17 @@ func TestUJReloadFromOutsideIsAnnouncedAndUndoable(t *testing.T) {
 	tm.Blur()
 	tm.Focus()
 	s := tm.WaitFor("Reloaded a.md — changed outside MDO")
-	if !s.Contains("View Changes") || !s.Contains("undoes it") {
+	if !s.Contains("View Changes") || !s.Contains("brings your text back") {
 		t.Fatalf("reload toast:\n%s", s.Text())
 	}
 	tm.WaitFor("their plan")
 	tm.ClickText("View Changes")
-	s = tm.WaitFor("Before reload → Now")
+	s = tm.WaitFor("Yours before reload → Theirs")
 	if !s.Contains("my plan") {
 		t.Fatalf("reload changes:\n%s", s.Text())
 	}
 	tm.Press("esc")
-	tm.WaitGone("Before reload → Now")
+	tm.WaitGone("Yours before reload → Theirs")
 	tm.Press("ctrl+z")
 	tm.WaitFor("my plan")
 	tm.ExpectNoText("their plan")
@@ -127,8 +126,8 @@ func TestUJMergeBothShowsConflictsToPickFrom(t *testing.T) {
 	theirs := strings.Replace(rows, "plums", "PLUMS", 1)
 	tm, file := teammateChanged(t, theirs, func(tm *rig.Term) { editRow(tm, 3, " ripe") })
 	tm.ClickText("Merge Both")
-	s := tm.WaitFor("Theirs (on disk) → Yours")
-	for _, want := range []string{"u use theirs", "k keep mine", "PLUMS", "plums ripe"} {
+	s := tm.WaitFor("Theirs → Yours")
+	for _, want := range []string{"u use theirs", "k keep yours", "PLUMS", "plums ripe"} {
 		if !s.Contains(want) {
 			t.Fatalf("conflict view lacks %q:\n%s", want, s.Text())
 		}
@@ -139,7 +138,7 @@ func TestUJMergeBothShowsConflictsToPickFrom(t *testing.T) {
 	tm.Press("k")
 	tm.WaitFor("no changes")
 	tm.Press("esc")
-	tm.WaitGone("Theirs (on disk)")
+	tm.WaitGone("Theirs → Yours")
 	tm.ExpectText("row 3 plums ripe")
 	tm.Press("ctrl+s")
 	tm.WaitForFunc("saved", func(*rig.Screen) bool { return strings.Contains(readFile(t, file), "plums ripe") })
@@ -151,11 +150,11 @@ func TestUJConflictCanUseTheirs(t *testing.T) {
 	theirs := strings.Replace(rows, "plums", "PLUMS", 1)
 	tm, _ := teammateChanged(t, theirs, func(tm *rig.Term) { editRow(tm, 3, " ripe") })
 	tm.ClickText("Merge Both")
-	tm.WaitFor("Theirs (on disk) → Yours")
+	tm.WaitFor("Theirs → Yours")
 	tm.Press("u")
 	tm.WaitFor("no changes")
 	tm.Press("esc")
-	tm.WaitGone("Theirs (on disk)")
+	tm.WaitGone("Theirs → Yours")
 	tm.WaitFor("row 3 PLUMS")
 	tm.ExpectNoText("ripe")
 	quitDiscardingAll(t, tm)
@@ -207,16 +206,16 @@ func TestUJCompareWithEarlierTodayAnswersWhatChanged(t *testing.T) {
 	tm.WaitFor("Compare with Earlier Today…")
 	tm.ClickText("Compare with Earlier Today…")
 	s := tm.WaitFor("→ Now")
-	if !s.Contains("no changes") {
-		t.Fatalf("earlier today before any edit:\n%s", s.Text())
+	if !s.Contains("Bring maps.") || !s.Contains("change 1 of 1") {
+		t.Fatalf("earlier today starts at the first version of today:\n%s", s.Text())
 	}
 	tm.Press("esc")
 	tm.WaitGone("→ Now")
 	tm.Type("Also snacks. ")
 	waitFileContains(t, filepath.Join(dir, "trip.md"), "snacks")
 	runCompare(tm, "earlier today", "Compare with Earlier Today")
-	tm.WaitForFunc("the edit since this morning", func(s *rig.Screen) bool {
-		return s.Contains("→ Now") && s.Contains("Also snacks.") && s.Contains("change 1 of 1")
+	tm.WaitForFunc("the edits since this morning", func(s *rig.Screen) bool {
+		return s.Contains("→ Now") && s.Contains("Also snacks.") && s.Contains("Bring maps.")
 	})
 	tm.Press("esc")
 	quit(t, tm)
@@ -237,7 +236,7 @@ func TestUJPreviousVersionWorksWithTheGitPluginOff(t *testing.T) {
 	tm.Type("river")
 	tm.Press("enter")
 	s := tm.WaitFor("→ Now")
-	if !s.Contains("u use this") {
+	if !s.Contains("b take back") {
 		t.Fatalf("compare with the local version:\n%s", s.Text())
 	}
 	tm.Press("esc")

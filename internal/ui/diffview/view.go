@@ -37,11 +37,14 @@ type Options struct {
 	OnCopy      func(ref string)
 	Empty       string
 	Detail      string
+	Base        []string
+	AtEnd       bool
 }
 
 type Action struct {
 	Key   string
 	Label string
+	Minor bool
 	Run   func(c Change)
 }
 
@@ -78,6 +81,7 @@ type View struct {
 	curCode  [][]markdown.Span
 	notice   string
 	queued   []plugin.KeyEvent
+	atEnd    bool
 }
 
 func New(o Options) *View {
@@ -86,6 +90,7 @@ func New(o Options) *View {
 		return v
 	}
 	v.m = newModel(o.Old, o.New, o.Plain, o.IgnoreSpace)
+	v.m.origins = origins(o.Base, o.Old, o.New, v.m.hunks)
 	if o.Language != "" && sourceLanguage(o.Language) {
 		v.oldCode, v.curCode = highlight(o.Language, o.Old), highlight(o.Language, o.New)
 	}
@@ -126,9 +131,16 @@ func (v *View) stepFile(e plugin.KeyEvent) bool {
 	if e.Key == "[" {
 		delta = -1
 	}
+	if delta > 0 && v.o.AtEnd && !v.atEnd {
+		v.atEnd = true
+		return true
+	}
+	v.atEnd = false
 	v.o.OnStep(delta)
 	return true
 }
+
+const endOfReview = "End of review · ] starts over"
 
 func (v *View) holdKey(e plugin.KeyEvent) bool {
 	switch {
@@ -317,6 +329,7 @@ func (v *View) toggleSpace() {
 	anchor := v.anchorLine()
 	v.o.IgnoreSpace = !v.o.IgnoreSpace
 	v.m = newModel(v.o.Old, v.o.New, false, v.o.IgnoreSpace)
+	v.m.origins = origins(v.o.Base, v.o.Old, v.o.New, v.m.hunks)
 	v.built, v.change = false, -1
 	v.rebuild()
 	if anchor >= 0 {
@@ -589,12 +602,18 @@ func (v *View) hints() []hint {
 		return []hint{{v.stepHint(), 0}, {"Esc close", 1}}
 	}
 	var out []hint
+	if v.atEnd {
+		out = append(out, hint{endOfReview, 0})
+	}
 	spaceOnly := false
 	switch n := v.ChangeCount(); {
 	case n > 0:
 		status := "change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n)
 		if spaceOnly = v.SpaceOnly(max(v.change, 0)); spaceOnly {
 			status += " (whitespace only)"
+		}
+		if origin := v.m.origin(max(v.change, 0)); origin != "" {
+			status += hintSep + origin
 		}
 		out = append(out, hint{status, 0}, hint{"n/p next/prev", 2})
 	case v.diffing():
@@ -606,7 +625,7 @@ func (v *View) hints() []hint {
 	if v.o.OnStep != nil {
 		out = append(out, hint{v.stepHint(), 3})
 	}
-	if v.diffing() {
+	if v.diffing() && (v.sideActive() || v.width >= minSideWidth) {
 		mode := "side by side"
 		if v.sideActive() {
 			mode = "inline"
@@ -617,7 +636,10 @@ func (v *View) hints() []hint {
 		out = append(out, hint{"g go to line", 4})
 	}
 	for _, a := range v.o.Actions {
-		if a.Label != "" {
+		switch {
+		case a.Label != "" && a.Minor:
+			out = append(out, hint{a.Key + " " + a.Label, 5})
+		case a.Label != "":
 			out = append(out, hint{a.Key + " " + a.Label, 3})
 		}
 	}
@@ -698,27 +720,47 @@ const (
 func (v *View) drawHeader(c draw.Canvas, pal palette) {
 	w := c.Width()
 	c.Clear(c.Style(theme.Dialog))
+	name, folder := splitTitle(v.o.Title)
 	labels := ""
 	if v.o.Before != "" || v.o.After != "" {
 		labels = hintSep + v.o.Before + " → " + v.o.After
 	}
-	floor := min(draw.TextWidth(v.o.Title+labels), max(titleFloor, draw.TextWidth(labels)+titleMinRoom))
+	full := name + labels
+	if folder != "" {
+		full += hintSep + folder
+	}
+	floor := max(draw.TextWidth(name), min(draw.TextWidth(full), max(titleFloor, draw.TextWidth(name+labels))))
 	right := fitHints(v.hints(), w-floor-headerPadding, hintSep)
 	room := max(0, w-draw.TextWidth(right)-headerPadding)
-	c.TextTruncated(1, 0, room, fitTitle(v.o.Title, labels, room), pal.header)
+	c.TextTruncated(1, 0, room, fitTitle(name, labels, folder, room), pal.header)
 	if right != "" {
 		c.TextRight(w-1, 0, right, pal.headerMuted)
 	}
 }
 
-func fitTitle(title, labels string, room int) string {
-	if draw.TextWidth(title+labels) <= room {
-		return title + labels
+func splitTitle(title string) (name, folder string) {
+	i := strings.LastIndex(title, "/")
+	if i < 0 || i == len(title)-1 {
+		return title, ""
 	}
-	if keep := room - draw.TextWidth(labels); keep >= titleMinRoom {
-		return TruncateLeft(title, keep) + labels
+	return title[i+1:], title[:i]
+}
+
+func fitTitle(name, labels, folder string, room int) string {
+	text := name + labels
+	if folder == "" {
+		if draw.TextWidth(text) <= room {
+			return text
+		}
+		return name
 	}
-	return TruncateLeft(title, room)
+	if keep := room - draw.TextWidth(text+hintSep); keep >= titleMinRoom {
+		return text + hintSep + TruncateLeft(folder, keep)
+	}
+	if draw.TextWidth(text) <= room {
+		return text
+	}
+	return name
 }
 
 func (v *View) rowStyle(k kind, pal palette) (line, word draw.Style, sign string) {

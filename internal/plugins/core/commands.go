@@ -125,6 +125,9 @@ func (p *Plugin) registerViewCommands() {
 	p.command("view.theme-picker", "Color Theme…", "View", p.themePicker)
 	p.command("view.next-theme", "Next Theme", "View", func() { p.cycleTheme(1) }, "f8")
 	p.command("view.previous-theme", "Previous Theme", "View", func() { p.cycleTheme(-1) }, "shift+f8")
+	p.h.AddThemeListener(p.themeChanged)
+	p.h.AddCommand(plugin.Command{ID: "view.saved-theme", Title: "Back to the Saved Theme", Category: "View", Keys: []string{"esc"}, Hidden: true,
+		Enabled: p.sessionThemeFresh, Run: p.backToSavedTheme})
 	p.command("view.icons", "Icon Set…", "View", p.pickIcons)
 	p.h.AddCommand(plugin.Command{
 		ID: "view.write", Title: "Back to Write", Category: "View", Keys: []string{"ctrl+e"},
@@ -146,11 +149,39 @@ func (p *Plugin) cycleTheme(direction int) {
 	if direction < 0 {
 		undo = "view.next-theme"
 	}
-	text := next.Name + " for this session only"
+	p.session = sessionTheme{id: next.ID, since: time.Now()}
+	text := next.Name + " for this session only · Esc"
 	if back := p.h.CommandKeys(undo); back != "" {
-		text += " · " + back + " goes back"
+		text += " or " + back
 	}
+	text += " goes back"
 	p.h.ToastWithAction(plugin.ToastInfo, text, plugin.ToastAction{Label: "Keep", Run: p.keepTheme})
+}
+
+const sessionThemeEsc = 5 * time.Second
+
+type sessionTheme struct {
+	id    string
+	since time.Time
+}
+
+func (p *Plugin) themeChanged(t *theme.Theme) {
+	if t.ID != p.session.id {
+		p.session = sessionTheme{id: t.ID, since: time.Now()}
+	}
+}
+
+func (p *Plugin) sessionThemeFresh() bool {
+	id := p.h.Theme().ID
+	return id != p.h.Settings().Theme && id == p.session.id && time.Since(p.session.since) < sessionThemeEsc
+}
+
+func (p *Plugin) backToSavedTheme() {
+	if err := p.h.SetTheme(p.h.Settings().Theme, false); err != nil {
+		p.fail("Theme", err)
+		return
+	}
+	p.h.SetStatusMessage("Back to " + p.h.Theme().Name)
 }
 
 func (p *Plugin) keepTheme() {

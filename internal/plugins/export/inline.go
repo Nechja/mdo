@@ -322,6 +322,9 @@ func (p *parser) wikilink(rest string, embed bool, b *spanBuilder) int {
 		return end + 2
 	}
 	if note, ok := p.withinSet(target, heading); ok {
+		if !hasAlias || strings.TrimSpace(alias) == "" {
+			label = p.chapterLabel(note, target, heading)
+		}
 		b.add(span{kind: spanWiki, text: label, note: note, anchor: heading})
 		return end + 2
 	}
@@ -532,4 +535,19 @@ func writePlain(b *strings.Builder, spans []span) {
 			writePlain(b, s.children)
 		}
 	}
+}
+
+var orderingPrefix = regexp.MustCompile(`^\d+[\s._-]+`)
+
+func (p *parser) chapterLabel(note, target, heading string) string {
+	if heading != "" {
+		return heading
+	}
+	if title := p.opts.NoteTitles[note]; title != "" {
+		return title
+	}
+	if stripped := orderingPrefix.ReplaceAllString(target, ""); stripped != "" {
+		return stripped
+	}
+	return target
 }

@@ -26,11 +26,24 @@ func validateNewSize(value string) string {
 	return ""
 }
 
-func (p *Plugin) promptNewDrawing() { p.promptNew("Insert Drawing", false) }
+func (p *Plugin) promptNewDrawing() { p.promptNew("Insert Drawing", "") }
 
-func (p *Plugin) promptNewPicture() { p.promptNew("New Picture", true) }
+func (p *Plugin) promptNewPicture() {
+	p.h.Prompt(plugin.PromptOptions{
+		Title:   "New Picture",
+		Label:   "Picture name",
+		Initial: "Picture",
+		Validate: func(value string) string {
+			if strings.TrimSpace(value) == "" {
+				return "Enter a name"
+			}
+			return ""
+		},
+		OnAccept: func(value string) { p.promptNew("New Picture", strings.TrimSpace(value)) },
+	})
+}
 
-func (p *Plugin) promptNew(title string, document bool) {
+func (p *Plugin) promptNew(title, picture string) {
 	p.h.Prompt(plugin.PromptOptions{
 		Title:    title,
 		Label:    fmt.Sprintf("Canvas size in pixels, %d to %d a side. One number makes a square.", minNewSide, maxNewSide),
@@ -38,7 +51,7 @@ func (p *Plugin) promptNew(title string, document bool) {
 		Validate: validateNewSize,
 		OnAccept: func(value string) {
 			width, height, _ := parseSize(value)
-			p.pickNewPalette(width, height, document)
+			p.pickNewPalette(width, height, picture)
 		},
 	})
 }
@@ -61,11 +74,11 @@ func paletteEntries(choice paletteChoice) []px.PaletteEntry {
 	return append([]px.PaletteEntry{{Key: '.', Transparent: true}}, px.NamedEntries(choice.colours)...)
 }
 
-func (p *Plugin) pickNewPalette(width, height int, document bool) {
+func (p *Plugin) pickNewPalette(width, height int, picture string) {
 	chooser := &paletteChooser{
 		choices: p.newPaletteChoices(),
 		accept: func(choice paletteChoice) {
-			p.createDrawing(px.NewWithPalette(width, height, paletteEntries(choice)), document)
+			p.createDrawing(px.NewWithPalette(width, height, paletteEntries(choice)), picture)
 		},
 	}
 	chooser.open(p.h, plugin.Overlay{
@@ -73,10 +86,15 @@ func (p *Plugin) pickNewPalette(width, height int, document bool) {
 	})
 }
 
-func (p *Plugin) createDrawing(canvas *px.Canvas, document bool) {
+func (p *Plugin) createDrawing(canvas *px.Canvas, picture string) {
 	block := px.FencedBlock(canvas)
 	d := p.h.ActiveDocument()
-	if d == nil || document {
+	if picture != "" {
+		d = p.h.NewDocument("# " + picture + "\n\n" + strings.Join(block, "\n") + "\n")
+		p.report("Pixels", p.h.OpenView(d, viewID, 2))
+		return
+	}
+	if d == nil {
 		d = p.h.NewDocument(strings.Join(block, "\n") + "\n")
 		p.report("Pixels", p.h.OpenView(d, viewID, 0))
 		return

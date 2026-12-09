@@ -22,6 +22,8 @@ func (p *Plugin) declareOptions() {
 			Description: "Page size for PDF and printing; auto follows your language and region settings, Letter when unknown."},
 		plugin.OptionSpec{Key: optionPDFStyle, Label: "PDF style", Kind: plugin.OptionChoice, Default: pdfNeutral, Choices: []string{pdfNeutral, pdfLight},
 			Description: "Neutral prints black on white; light uses the light theme's colours and stripes."},
+		plugin.OptionSpec{Key: optionSlidesStyle, Label: "Slides PDF style", Kind: plugin.OptionChoice, Default: slidesLight, Choices: []string{slidesLight, slidesTheme},
+			Description: "Light prints slides in light colours; theme keeps the deck's own colours."},
 		plugin.OptionSpec{Key: optionCompileCover, Label: "Compile: title page", Kind: plugin.OptionBool, Default: false,
 			Description: "Start a compiled folder with a page showing its title."},
 		plugin.OptionSpec{Key: optionCompileTOC, Label: "Compile: table of contents", Kind: plugin.OptionBool, Default: false,

@@ -1,6 +1,7 @@
 package slide
 
 import (
+	"mdoffice/internal/core/texmath"
 	"strings"
 
 	"mdoffice/internal/core/buffer"
@@ -128,6 +129,8 @@ func (k *look) runGlyphs(runs []Run, base draw.Style) []glyph {
 			out = append(out, textGlyphs(r.Text, st)...)
 		case r.Kind == markdown.KindFootnote:
 			out = append(out, textGlyphs(k.footnoteMark(r.Text), st)...)
+		case r.Kind == markdown.KindMath:
+			out = append(out, textGlyphs(texmath.Unicode(r.Text), st)...)
 		default:
 			out = append(out, textGlyphs(r.Text, st)...)
 		}

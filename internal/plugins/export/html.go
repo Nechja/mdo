@@ -63,7 +63,7 @@ func (w *htmlWriter) body(doc *document) {
 	if doc.subtitle != "" {
 		fmt.Fprintf(&w.b, "<p class=\"doc-title\">%s</p>\n", esc(doc.subtitle))
 	}
-	if byline := doc.byline(); byline != "" {
+	if byline := doc.byline(); byline != "" && !doc.titlePage {
 		fmt.Fprintf(&w.b, "<p class=\"doc-meta\">%s</p>\n", esc(byline))
 	}
 	w.contents(doc)

@@ -100,7 +100,7 @@ func TestQC6AutoCommitDoesNotCommitOntoADetachedHead(t *testing.T) {
 	tm.Press("ctrl+end")
 	tm.Type("notes written while looking at history")
 	tm.Press("ctrl+s")
-	tm.WaitFor("Vault not committed", 15*time.Second)
+	tm.WaitFor("Not backed up", 15*time.Second)
 	if s.git("rev-parse", "HEAD") != head {
 		t.Fatal("auto-commit committed onto a detached HEAD")
 	}

@@ -486,7 +486,7 @@ func TestFileExternalChangeDialogReloadDiscardsLocalEdits(t *testing.T) {
 func TestFileExternalChangeDialogKeepThenSaveOverwrites(t *testing.T) {
 	t.Parallel()
 	tm, file := externalConflict(t)
-	tm.Press("enter")
+	tm.ClickText("Keep This Version")
 	tm.WaitGone("File changed on disk")
 	tm.ExpectText("mine one")
 	rowContains(tm, tabRow, "a.md "+dirtyGlyph)

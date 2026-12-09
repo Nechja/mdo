@@ -97,7 +97,7 @@ func TestQAPrefsMousePlacesTheCaretInTheSearchBox(t *testing.T) {
 	tm.WaitFor("View: Word Wrap")
 	x, y := find(t, tm.WaitFor("⌕ wrap"), "wrap")
 	tm.Press("down")
-	tm.WaitFor("Space toggle")
+	tm.WaitFor("Ctrl+R reset")
 	tm.Click(x+1, y)
 	tm.WaitForFunc("the caret to sit after the w", func(s *rig.Screen) bool {
 		return s.CursorVisible && s.Cursor == rig.Pos{X: x + 1, Y: y}
@@ -144,12 +144,12 @@ func TestQAPrefsClickOutsideClosesAfterLeavingAnOpenControl(t *testing.T) {
 func TestQAPrefsVaultFolderRowSaysItAppliesOnRestart(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	prefsPage(tm, "This Folder", "Vault folder")
-	if line := qaPrefsLine(tm.Screen(), "Vault folder"); !strings.Contains(line, "applies on restart") {
+	prefsPage(tm, "This Folder", "Notes folder")
+	if line := qaPrefsLine(tm.Screen(), "Notes folder"); !strings.Contains(line, "applies on restart") {
 		t.Fatalf("the row does not say when the vault folder applies: %q", line)
 	}
 	root := tm.Dir()
-	prefsSearch(tm, "vault.root", "Vault folder")
+	prefsSearch(tm, "vault.root", "Notes folder")
 	tm.Press("enter")
 	tm.WaitFor("Enter save")
 	tm.Type(filepath.Join(root, "projects"))

@@ -11,4 +11,8 @@ type History interface {
 	Write(key, name string, data []byte) error
 	Remove(key, name string) error
 	Move(from, to string) error
+	Label(key, origin string) error
+	Origins() map[string]string
+	Drop(key string) error
+	Dir() string
 }

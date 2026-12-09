@@ -1025,9 +1025,17 @@ func (v *presenter) drawNotesPane(c draw.Canvas, st *docState, side bool) {
 	if v.timerPaused {
 		timerLabel = "Paused "
 	}
-	c.Text(x0, timerY, c.Icon(icons.Clock)+" "+time.Now().Format("15:04"), muted)
-	c.TextRight(width-2, timerY, timerLabel+elapsed+v.pace(st), text.With(draw.Bold))
+	clock := c.Icon(icons.Clock) + " " + time.Now().Format("15:04")
+	timer, pace := timerLabel+elapsed, v.pace(st)
 	bottom := timerY
+	if draw.TextWidth(clock)+2+draw.TextWidth(timer+pace) <= width-2-x0 {
+		timer += pace
+	} else if pace != "" && timerY-1 > y {
+		c.TextRight(width-2, timerY-1, strings.TrimPrefix(pace, " · "), text.With(draw.Bold))
+		bottom--
+	}
+	c.Text(x0, timerY, clock, muted)
+	c.TextRight(width-2, timerY, timer, text.With(draw.Bold))
 	if side {
 		bottom--
 	}
@@ -1038,7 +1046,7 @@ func (v *presenter) drawNotesPane(c draw.Canvas, st *docState, side bool) {
 		y = v.drawNextPreview(c, st, draw.Rect{X: x0, Y: y, W: inner, H: previewHeight}) + 1
 	} else if next := v.nextTitle(st); next != "" {
 		label := "Next: " + next
-		c.TextTruncated(x0+12, timerY, width-x0-12-len(timerLabel)-len(elapsed)-4, label, muted)
+		c.TextTruncated(x0+draw.TextWidth(clock)+2, timerY, width-x0-draw.TextWidth(clock)-draw.TextWidth(timer)-6, label, muted)
 	}
 	if y >= bottom {
 		return

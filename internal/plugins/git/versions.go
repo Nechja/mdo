@@ -15,14 +15,21 @@ func (p *Plugin) registerVersions() {
 }
 
 func (p *Plugin) backupOffer() (plugin.VersionOffer, bool) {
-	if !p.canSetUpBackup() {
-		return plugin.VersionOffer{}, false
+	switch {
+	case p.canSetUpBackup():
+		return plugin.VersionOffer{
+			Action: plugin.PickAction{Label: "Also back up with git", Detail: "Set Up Backup…", Run: p.setUpBackup},
+			Toast:  "To also keep a backup in git, set up Backup.",
+			Label:  "Set Up Backup",
+		}, true
+	case p.canCopyElsewhere():
+		return plugin.VersionOffer{
+			Action: plugin.PickAction{Label: "Also keep copies off this computer", Detail: "Copy Backup to Another Place…", Run: p.copyElsewhere},
+			Toast:  "To also keep copies off this computer, copy the backup to another place.",
+			Label:  "Copy Backup",
+		}, true
 	}
-	return plugin.VersionOffer{
-		Action: plugin.PickAction{Label: "Also keep copies off this computer", Detail: "Set Up Vault Backup…", Run: p.setUpBackup},
-		Toast:  "To also keep copies off this computer, set up Vault Backup.",
-		Label:  "Set Up Vault Backup",
-	}, true
+	return plugin.VersionOffer{}, false
 }
 
 func (p *Plugin) gitVersions(d plugin.Document, done func([]plugin.EarlierVersion)) {
@@ -44,7 +51,7 @@ func (p *Plugin) gitVersions(d plugin.Document, done func([]plugin.EarlierVersio
 		}
 		versions := make([]plugin.EarlierVersion, 0, len(commits))
 		for _, c := range commits {
-			note := gitstate.VersionNote(c.Subject)
+			note := gitstate.VersionNote(c)
 			if note != c.Subject {
 				note = strings.ToLower(note)
 			}

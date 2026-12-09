@@ -58,6 +58,11 @@ func FolderKeyFor(settingKey string) string {
 	return ""
 }
 
+func IsFolderPathKey(name string) bool {
+	k, ok := lookupFolderKey(name)
+	return ok && k.path
+}
+
 func lookupFolderKey(name string) (folderKey, bool) {
 	for _, k := range folderKeys {
 		if k.name == name {

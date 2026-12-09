@@ -51,6 +51,7 @@ var helpSyntax = []helpLine{
 	{heading: true, text: "Front matter"},
 	{"deck:", "theme, align, footer, author,", false},
 	{"", "date, bg, band, style: zerocool", false},
+	{"duration: 20m", "timer pace, or Set Talk Length…", false},
 }
 
 func (v *presenter) openHelp() {

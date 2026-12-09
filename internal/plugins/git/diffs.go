@@ -306,6 +306,7 @@ func (o *diffOverlay) options() diffview.Options {
 	if list := req.list; list != nil && len(list.reqs) > 1 {
 		opts.Position = filePosition(req.at, len(list.reqs))
 		opts.OnStep = o.step
+		opts.AtEnd = req.at == len(list.reqs)-1
 	}
 	return opts
 }

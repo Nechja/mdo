@@ -45,7 +45,7 @@ func (p *Plugin) registerMenus() {
 	h.AddMenuItems(plugin.MenuFormat, 30, tableMenu())
 	h.AddMenuItems(plugin.MenuFormat, 40, plugin.CommandItem("mdedit.toggle-auto-pair"))
 
-	h.AddMenuItems(plugin.MenuInsert, 20, commandItems("mdedit.insert-link", "mdedit.insert-image", "mdedit.insert-table", "mdedit.insert-callout", "mdedit.insert-footnote")...)
+	h.AddMenuItems(plugin.MenuInsert, 20, commandItems("mdedit.insert-link", "mdedit.insert-image", "mdedit.insert-table", "mdedit.insert-callout", "mdedit.insert-footnote", "mdedit.insert-equation")...)
 	h.AddMenuItems(plugin.MenuInsert, 30, commandItems("mdedit.insert-toc", "mdedit.update-toc", "mdedit.insert-front-matter")...)
 
 	h.AddContextMenu(plugin.ContextEditor, p.contextMenu)

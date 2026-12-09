@@ -23,9 +23,7 @@ func ujCompileToHTML(tm *rig.Term, prepare func()) {
 	tm.Press("enter")
 	tm.WaitFor("HTML, print-friendly light")
 	tm.Press("1")
-	tm.WaitFor("Save to")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
+	tm.WaitFor("Exported ")
 }
 
 func TestUJCompileKeepsFootnotesLinksOrderAndChoices(t *testing.T) {
@@ -63,7 +61,7 @@ func TestUJCompileKeepsFootnotesLinksOrderAndChoices(t *testing.T) {
 	exportExpect(t, page,
 		`<p class="cover-title">book</p>`, `<nav class="toc"`,
 		"Intro source.", "Methods source.", `href="#fn-1">1</a>`, `href="#fn-2">2</a>`,
-		`<h2 id="protocol-1">Protocol</h2>`, `href="#protocol-1">02 Methods › Protocol</a>`, `href="#note-02-methods">02 Methods</a>`,
+		`<h2 id="protocol-1">Protocol</h2>`, `href="#protocol-1">Protocol</a>`, `href="#note-02-methods">Methods</a>`,
 		"and Roadmap.</p>", `<a href="#protocol">Back</a>`,
 	)
 	if strings.Contains(page, "draft") {
@@ -91,7 +89,7 @@ func TestUJMasterNoteEmbedsSectionsAndBreaksBetweenChapters(t *testing.T) {
 	})
 	tm := exportStart(t, harness.Launch{Dir: dir}, "Book.md")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/Book.html")
+	exportDone(tm, "exports/Book.html")
 	page := exportRead(t, tm, "exports/Book.html")
 	exportExpect(t, page, "First note.", "Second note.", "Usage text", "Detail text.", "Usage note.", `<h2 id="usage">Usage</h2>`)
 	for _, absent := range []string{"Setup text.", "Later text."} {
@@ -114,11 +112,9 @@ func TestUJExportChooserFindsAndRemembersTheFormat(t *testing.T) {
 	tm.WaitFor("Find: plain")
 	tm.WaitFor("Markup stripped")
 	tm.Press("enter")
-	exportAccept(tm, "Save to", "exports/Note.txt")
+	exportDone(tm, "exports/Note.txt")
 	exportOpenChooser(tm)
 	tm.WaitFor("Markup stripped")
-	tm.Press("enter")
-	tm.WaitFor("exports/Note.txt")
 	tm.Press("esc")
 	if !strings.Contains(configFile(t, tm), `last_format = "export.text"`) {
 		t.Errorf("the format was not remembered:\n%s", configFile(t, tm))
@@ -135,8 +131,8 @@ func TestUJExportToastOpensTheFile(t *testing.T) {
 	dir := vaultWith(t, map[string]string{"Note.md": exportNote})
 	tm := exportStart(t, harness.Launch{Dir: dir, Env: []string{"MDO_OPENER=" + script}}, "Note.md")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/Note.html")
-	tm.WaitFor("Open or Copy Path")
+	exportDone(tm, "exports/Note.html")
+	tm.WaitFor("Open · Copy Path")
 	runFromPalette(tm, "Run Last Notification Action")
 	tm.WaitFor("Show in Folder")
 	tm.Press("enter")
@@ -156,7 +152,7 @@ func TestUJInsertPageBreakReachesTheExport(t *testing.T) {
 	tm.WaitFor("<!-- pagebreak -->")
 	tm.Type("Second page.")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/Note.html")
+	exportDone(tm, "exports/Note.html")
 	page := exportRead(t, tm, "exports/Note.html")
 	exportExpect(t, page, "<p>First page.</p>\n<div class=\"page-break\"></div>\n<p>Second page.</p>")
 	clickMenu(t, tm, "Insert")
@@ -170,15 +166,15 @@ func TestUJPDFUsesTheLocalePaper(t *testing.T) {
 	t.Parallel()
 	dir := vaultWith(t, map[string]string{"Tasks.md": "# Tasks\n\n- [x] done\n- [ ] open\n"})
 	tm := exportStart(t, harness.Launch{Dir: dir, Env: []string{"LC_ALL=", "LC_PAPER=en_GB.UTF-8"}}, "Tasks.md")
-	runFromPalette(tm, "Export as PDF (via Browser)")
-	tm.WaitFor("exports/Tasks.pdf")
+	runFromPalette(tm, "Export as PDF…")
+	tm.WaitFor("← → paper")
 	tm.Press("enter")
 	pdf := filepath.Join(dir, "exports", "Tasks.pdf")
 	tm.WaitForFunc("Tasks.pdf to be written", func(*rig.Screen) bool {
 		info, err := os.Stat(pdf)
 		return err == nil && info.Size() > 0
 	}, 90*time.Second)
-	tm.WaitFor("Exported to", 90*time.Second)
+	tm.WaitFor("Exported ", 90*time.Second)
 	data, err := os.ReadFile(pdf)
 	if err != nil || !bytes.HasPrefix(data, []byte("%PDF-")) {
 		t.Fatalf("no PDF: %v", err)
@@ -189,15 +185,15 @@ func TestUJPDFUsesTheLocalePaper(t *testing.T) {
 	}
 }
 
-func TestUJDeckChooserKeepsDocumentNumbers(t *testing.T) {
+func TestUJDeckChooserNumbersRowsInDisplayOrder(t *testing.T) {
 	t.Parallel()
 	deck := "# One\n\nfirst\n\n---\n\n# Two\n\nsecond\n\n---\n\n# Three\n\nthird\n"
 	dir := vaultWith(t, map[string]string{"Talk.md": deck})
 	tm := exportStart(t, harness.Launch{Dir: dir, Env: []string{"PATH=" + t.TempDir()}}, "Talk.md")
 	th := builtinTheme(theme.DefaultID)
 	exportOpenChooser(tm)
-	scr := tm.WaitFor("8  Slides (PDF)")
-	for _, want := range []string{"9  Slides (HTML)", "1  HTML, print-friendly light", "4  Plain text", "5  PDF (via browser)", "7  Copy as plain text"} {
+	scr := tm.WaitFor("1  Slides (PDF)")
+	for _, want := range []string{"2  Slides (HTML)", "3  HTML, print-friendly light", "6  Plain text", "7  PDF", "9  Copy as plain text"} {
 		if !scr.Contains(want) {
 			t.Errorf("the deck chooser lacks %q:\n%s", want, scr.Text())
 		}
@@ -208,6 +204,6 @@ func TestUJDeckChooserKeepsDocumentNumbers(t *testing.T) {
 	tm.WaitFor("One self-contained file styled with")
 	tm.Press("esc")
 	tm.WaitGone("Find: app theme")
-	tm.Press("4")
-	exportAccept(tm, "Save to", "exports/Talk.txt")
+	tm.Press("6")
+	exportDone(tm, "exports/Talk.txt")
 }

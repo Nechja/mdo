@@ -69,7 +69,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Text: func() string {
 			d := h.ActiveDocument()
 			switch {
-			case d == nil:
+			case d == nil || h.ActiveViewID(d) != "":
 				return ""
 			case !d.Markdown().IsMarkdown() && d.Markdown().Language() != markdown.LanguageText:
 				return ""

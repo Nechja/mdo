@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"mdoffice/e2e/harness"
-	"mdoffice/e2e/rig"
 )
 
 const qaExportHostileNote = `---
@@ -33,14 +32,6 @@ See [[Roadmap]], [[Nowhere|the void]], [plan](Roadmap.md), [lost](Lost.md) and [
 
 Supercalifragilisticexpialidociouspneumonoultramicroscopicsilicovolcanoconiosissupercalifragilisticexpialidocious
 `
-
-func qaExportPrompt(tm *rig.Term, command, path string) {
-	runFromPalette(tm, command)
-	tm.WaitFor("Save to")
-	tm.Press("ctrl+a")
-	tm.Type(path)
-	tm.WaitFor(path)
-}
 
 func qaExportChromeRun(t testing.TB, args ...string) string {
 	t.Helper()
@@ -66,7 +57,7 @@ func TestQAExportHostileDocumentRunsNoScriptAndMarksMissingNotes(t *testing.T) {
 	dir := vaultWith(t, map[string]string{"Hostile.md": qaExportHostileNote})
 	tm := exportStart(t, harness.Launch{Dir: dir, Config: "[plugins.export]\ntoc = true\n"}, "Hostile.md")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/Hostile.html")
+	exportDone(tm, "exports/Hostile.html")
 	page := exportRead(t, tm, "exports/Hostile.html")
 	exportExpect(t, page,
 		"<title>Review</title>", `<meta name="author" content="Ada Lovelace">`, `<p class="doc-meta">Ada Lovelace · 2026-12-02</p>`,
@@ -95,36 +86,25 @@ func TestQAExportHostileDocumentRunsNoScriptAndMarksMissingNotes(t *testing.T) {
 	}
 }
 
-func TestQAExportTildeMeansHomeAndTheToastNamesWhereTheFileWent(t *testing.T) {
+func TestQAExportTildeFolderMeansHome(t *testing.T) {
 	t.Parallel()
 	dir := vaultWith(t, map[string]string{"Note.md": exportNote})
 	home := t.TempDir()
 	tm := exportStart(t, harness.Launch{Dir: dir, Home: home}, "Note.md")
-	qaExportPrompt(tm, "Export as HTML", "~")
-	tm.WaitFor("That is a folder; add a file name")
+	harness.WriteFile(t, filepath.Join(home, "Note.txt"), "mine")
+	exportToFolder(tm, "light", "~")
 	tm.Press("enter")
-	tm.WaitFor("That is a folder; add a file name")
-	tm.Type("/")
-	tm.WaitFor("That is a folder; add a file name")
-	tm.Type("out")
-	tm.WaitGone("That is a folder")
-	tm.Press("enter")
-	tm.WaitFor("Exported to ~/out.html")
-	waitFile(tm, filepath.Join(home, "out.html"), "Export Me")
-	exportAbsent(t, tm, "~.html")
+	exportDone(tm, "Note.html")
+	waitFile(tm, filepath.Join(home, "Note.html"), "Export Me")
 	exportAbsent(t, tm, "~")
 
-	qaExportPrompt(tm, "Export as HTML", "~/out")
-	tm.Press("enter")
-	tm.WaitFor("~/out.html already exists")
+	runFromPalette(tm, "Export as Plain Text")
+	tm.WaitFor("~/Note.txt already exists")
 	tm.Press("esc")
 	tm.WaitGone("already exists")
-
-	qaExportPrompt(tm, "Export as Plain Text", ".notes")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
-	tm.WaitFor(".notes.txt")
-	waitFile(tm, filepath.Join(dir, ".notes.txt"), "Export Me")
+	if got := harness.ReadFile(t, filepath.Join(home, "Note.txt")); got != "mine" {
+		t.Fatalf("Esc replaced a file that is not an export: %q", got)
+	}
 }
 
 func TestQAExportToAReadOnlyFolderSaysSoWithoutTemporaryFileNames(t *testing.T) {
@@ -138,15 +118,15 @@ func TestQAExportToAReadOnlyFolderSaysSoWithoutTemporaryFileNames(t *testing.T) 
 		t.Fatal(err)
 	}
 	tm := exportStart(t, harness.Launch{Dir: dir}, "Note.md")
-	qaExportPrompt(tm, "Export as HTML", "locked/page")
+	exportToFolder(tm, "light", "locked")
 	tm.Press("enter")
 	tm.WaitFor("Export failed: no permission to write to")
-	scr := tm.WaitFor("locked/page.html")
+	scr := tm.WaitFor("locked/Note.html")
 	if scr.Contains(".tmp") {
 		t.Errorf("the failure names a temporary file:\n%s", scr.Text())
 	}
-	exportAbsent(t, tm, "locked/page.html")
-	tm.ExpectNoText("Exported to")
+	exportAbsent(t, tm, "locked/Note.html")
+	tm.ExpectNoText("Exported")
 }
 
 func TestQAExportUsesTheUnsavedBufferAndLeavesTheSourceAlone(t *testing.T) {
@@ -157,7 +137,7 @@ func TestQAExportUsesTheUnsavedBufferAndLeavesTheSourceAlone(t *testing.T) {
 	tm.Type("Unsaved *words*.")
 	tm.WaitFor("Unsaved *words*.")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/Note.html")
+	exportDone(tm, "exports/Note.html")
 	exportExpect(t, exportRead(t, tm, "exports/Note.html"), "<p>Unsaved <em>words</em>.</p>")
 	if got := harness.ReadFile(t, filepath.Join(dir, "Note.md")); got != exportNote {
 		t.Errorf("exporting saved the document: %q", got)
@@ -173,11 +153,10 @@ func TestQAExportPDFOfThreeUnbreakableBlocksHasThreePages(t *testing.T) {
 	block := "```\n" + strings.Repeat("line of code\n", 26) + "```\n\n"
 	dir := vaultWith(t, map[string]string{"Pages.md": strings.Repeat(block, 3)})
 	tm := exportStart(t, harness.Launch{Dir: dir, Config: exportTheme("rainbow-dark")}, "Pages.md")
-	runFromPalette(tm, "Export as PDF (via Browser)")
-	tm.WaitFor("Save to")
-	tm.WaitFor("exports/Pages.pdf")
+	runFromPalette(tm, "Export as PDF…")
+	tm.WaitFor("← → paper")
 	tm.Press("enter")
-	tm.WaitFor("Exported to", 90*time.Second)
+	tm.WaitFor("Exported ", 90*time.Second)
 	data, err := os.ReadFile(filepath.Join(dir, "exports", "Pages.pdf"))
 	if err != nil {
 		t.Fatal(err)

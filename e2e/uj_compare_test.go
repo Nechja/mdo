@@ -45,7 +45,7 @@ func TestUJCompareWithSavedVersionReadsLikeProse(t *testing.T) {
 	editSunday(tm)
 	runCompare(tm, "what changed", "Compare with Saved Version")
 	s := tm.WaitFor("trip.md · Saved → Now")
-	for _, want := range []string{"change 1 of 1", "n/p next/prev", "t inline", "Esc close", "Friday", "Sunday", "b take back", "r restore"} {
+	for _, want := range []string{"change 1 of 1", "n/p next/prev", "t inline", "Esc close", "Friday", "Sunday", "b take back", "a keep both"} {
 		if !s.Contains(want) {
 			t.Fatalf("compare lacks %q:\n%s", want, s.Text())
 		}
@@ -117,7 +117,7 @@ func TestUJFileChangedOnDiskCanShowTheChanges(t *testing.T) {
 	t.Parallel()
 	tm, file := externalConflict(t)
 	tm.ClickText("View Changes")
-	s := tm.WaitFor("a.md · On disk → Yours")
+	s := tm.WaitFor("a.md · Theirs → Yours")
 	if !s.Contains("theirs") || !s.Contains("mine one") {
 		t.Fatalf("changes not shown:\n%s", s.Text())
 	}
@@ -157,7 +157,7 @@ func TestUJCompareWithPreviousVersionExplainsBackup(t *testing.T) {
 	tm, _ := proseVault(t)
 	runCompare(tm, "versions", "Compare with Previous Version")
 	s := tm.WaitFor("no earlier versions yet")
-	if _, err := exec.LookPath("git"); err == nil && !strings.Contains(s.Text(), "Set Up Vault Backup") {
+	if _, err := exec.LookPath("git"); err == nil && !strings.Contains(s.Text(), "Set Up Backup") {
 		t.Fatalf("no backup offer:\n%s", s.Text())
 	}
 	quit(t, tm)

@@ -48,7 +48,7 @@ func TestTheAutoCommitTimerWarnsInsteadOfCommittingAMerge(t *testing.T) {
 	tm.Press("ctrl+end")
 	tm.Type("more")
 	tm.Press("ctrl+s")
-	tm.WaitFor("Vault not committed", 15*time.Second)
+	tm.WaitFor("Not backed up", 15*time.Second)
 	if s.git("rev-parse", "HEAD") != head || !strings.Contains(s.read("a.md"), "<<<<<<<") {
 		t.Fatal("the timer touched the conflicted merge")
 	}
@@ -90,9 +90,9 @@ func TestAStaleLockIsOfferedForTheRepoThatFailedNotTheActiveOne(t *testing.T) {
 	if err := os.Chtimes(lock, old, old); err != nil {
 		t.Fatal(err)
 	}
-	tm := s.open(filepath.Join("sub", "n.md"), harness.Launch{})
+	tm := s.open(filepath.Join("sub", "n.md"), harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main")
-	runPalette(tm, "Git: Commit Vault Now")
+	runPalette(tm, "Backup: Back Up Now")
 	tm.WaitFor("Stale Git Lock")
 	clickLast(tm, "Remove Lock")
 	tm.WaitForFunc("the vault's lock to go", func(*rig.Screen) bool {

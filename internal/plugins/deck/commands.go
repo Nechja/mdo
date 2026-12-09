@@ -29,6 +29,7 @@ Your name
 
 1. Slides are separated by --- lines
 2. Everything stays plain markdown
+3. Set Talk Length… adds a timer to rehearse against
 `
 
 const (
@@ -99,6 +100,7 @@ func (p *Plugin) slideCommand(id, title string, enabled func() bool, run func(d 
 var commandKeywords = map[string][]string{
 	cmdDeckStyle:    {"theme", "look", "colours", "colors"},
 	cmdFromDocument: {"convert", "slides", "deck", "presentation"},
+	cmdSlideElement: {"speaker notes", "notes"},
 }
 
 var preferredInDecks = map[string]bool{cmdExportSlides: true, cmdExportHTML: true, cmdExportPDF: true}
@@ -127,9 +129,9 @@ func (p *Plugin) registerCommands() {
 	p.slideCommand(cmdDeleteSlide, "Delete Slide", p.writingDeck, func(d plugin.Document) { p.deleteSlide(d, p.currentSlide(d)) }, "alt+shift+x")
 	p.slideCommand(cmdMoveSlideUp, "Move Slide Up", p.writingDeck, func(d plugin.Document) { p.moveSlide(d, p.currentSlide(d), -1) })
 	p.slideCommand(cmdMoveSlideDown, "Move Slide Down", p.writingDeck, func(d plugin.Document) { p.moveSlide(d, p.currentSlide(d), 1) })
-	p.documentCommand(cmdExportHTML, "Export to HTML", p.exportHTML)
-	p.documentCommand(cmdExportPDF, "Export Slides to PDF", p.exportPDF)
-	p.documentCommand(cmdExportSlides, "Export Slides…", p.pickExport)
+	p.documentCommand(cmdExportHTML, "Export Slides as HTML", p.exportHTML)
+	p.documentCommand(cmdExportPDF, "Export Slides as PDF", p.exportPDF)
+	p.h.AddCommand(plugin.Command{ID: cmdExportSlides, Title: "Export Slides…", Category: category, Hidden: true, Enabled: p.hasDocument, Run: func() { p.h.RunCommand("export.open") }})
 	p.documentCommand(cmdFromDocument, "New Presentation from This Document…", p.newFromDocument)
 	p.slideCommand(cmdFixSlideBreak, "Turn Heading Underline into Slide Break", p.underlineAtCursor, p.fixSlideBreakAtCursor)
 	p.h.AddContextMenu(plugin.ContextEditor, func(ctx plugin.ContextInfo) []plugin.MenuItem {
@@ -187,9 +189,9 @@ func (p *Plugin) registerMenus() {
 		plugin.CommandItem(cmdMoveSlideUp), plugin.CommandItem(cmdMoveSlideDown), plugin.CommandItem(cmdFixSlideBreak),
 		plugin.Separator(),
 		plugin.CommandItem(cmdSlideElement), plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground),
-		plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdDeckStyle), plugin.CommandItem(cmdFixDirective),
+		plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdDeckStyle), plugin.CommandItem(cmdFixDirective), plugin.CommandItem(cmdTalkLength),
 		plugin.Separator(),
-		plugin.CommandItem(cmdTogglePanel), plugin.CommandItem(cmdExportHTML), plugin.CommandItem(cmdExportPDF), plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdFromDocument), plugin.CommandItem(cmdNewExample),
+		plugin.CommandItem(cmdTogglePanel), plugin.CommandItem("export.open"), plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdFromDocument), plugin.CommandItem(cmdNewExample),
 	))
 }
 

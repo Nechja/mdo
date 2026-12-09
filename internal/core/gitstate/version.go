@@ -23,12 +23,25 @@ func VersionTime(now, then time.Time) string {
 	return then.Format("2 Jan 2006") + " " + clock
 }
 
-func VersionNote(subject string) string {
+const (
+	BackupName  = "MDO backup"
+	BackupEmail = "mdo@localhost"
+	BackupStart = "Start backup"
+	backupHead  = "backup: "
+	legacyHead  = "vault backup:"
+	legacyStart = "Start vault backup"
+)
+
+func (c Commit) ByBackup() bool {
+	return c.Author == BackupName || strings.HasPrefix(c.Subject, legacyHead) || c.Subject == legacyStart
+}
+
+func VersionNote(c Commit) string {
 	switch {
-	case strings.HasPrefix(subject, "vault backup:"):
+	case c.Subject == legacyStart || c.Subject == BackupStart && c.ByBackup():
+		return "Backup started"
+	case strings.HasPrefix(c.Subject, legacyHead) || strings.HasPrefix(c.Subject, backupHead) && c.ByBackup():
 		return "Backed up"
-	case subject == "Start vault backup":
-		return "Vault backup started"
 	}
-	return subject
+	return c.Subject
 }

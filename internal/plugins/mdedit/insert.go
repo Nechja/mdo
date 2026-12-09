@@ -26,9 +26,10 @@ func (p *Plugin) registerInsertCommands() {
 	p.command("edit.insert-code-block", "Insert Code Block…", "Insert", p.pickCodeLanguage)
 	p.command("mdedit.insert-callout", "Insert Callout…", "Insert", p.pickCallout)
 	p.command("mdedit.insert-footnote", "Insert Footnote", "Insert", p.insertFootnote)
+	p.command("mdedit.insert-equation", "Insert Equation", "Insert", p.insertEquation)
 	p.command("mdedit.insert-toc", "Insert Table of Contents", "Insert", p.insertTOC)
 	p.commandWhen("mdedit.update-toc", "Update Table of Contents", "Insert", hasTOC, p.updateTOC)
-	p.command("mdedit.insert-front-matter", "Insert Front Matter", "Insert", p.insertFrontMatter)
+	p.command("mdedit.insert-front-matter", "Insert Note Details (Title, Date, Tags)", "Insert", p.insertFrontMatter)
 }
 
 func (p *Plugin) promptTable(d plugin.Document) {
@@ -43,11 +44,25 @@ func (p *Plugin) promptTable(d plugin.Document) {
 		OnAccept: func(value string) {
 			columns, rows, _ := parseTableSize(value)
 			lines := tableSkeleton(columns, rows)
-			p.insertBlock(d, lines, func(at int) buffer.Selection {
+			at := p.insertBlock(d, lines, func(at int) buffer.Selection {
 				return buffer.Selection{Anchor: buffer.Pos{Line: at, Col: 2}, Head: buffer.Pos{Line: at, Col: 2 + len("Column 1")}}
 			})
+			p.openSheetGrid(d, at)
 		},
 	})
+}
+
+const sheetGridView = "mathlines.grid"
+
+func (p *Plugin) openSheetGrid(d plugin.Document, line int) {
+	for _, view := range p.h.Views() {
+		if view.ID == sheetGridView && (view.Available == nil || view.Available(d, line)) {
+			if err := p.h.OpenView(d, sheetGridView, line); err != nil {
+				p.h.Logf("insert table: %v", err)
+			}
+			return
+		}
+	}
 }
 
 func (p *Plugin) promptLink(d plugin.Document) {
@@ -65,7 +80,10 @@ func (p *Plugin) promptLink(d plugin.Document) {
 			}
 			return ""
 		},
-		OnAccept: func(value string) { p.makeLink(d, r, linkTarget(value)) },
+		OnAccept: func(value string) {
+			p.makeLink(d, r, linkTarget(value))
+			p.startFillIn(d, r.Start.Line)
+		},
 	})
 }
 
@@ -124,9 +142,11 @@ func (p *Plugin) promptImage(d plugin.Document) {
 			}
 			image := "![" + alt + "](" + linkTarget(value) + ")"
 			start := buffer.Pos{Line: r.Start.Line, Col: r.Start.Col + 2}
-			p.apply(d, []buffer.Edit{{Range: r, Text: image}}, buffer.Selection{
+			if p.apply(d, []buffer.Edit{{Range: r, Text: image}}, buffer.Selection{
 				Anchor: start, Head: buffer.Pos{Line: start.Line, Col: start.Col + len(alt)},
-			})
+			}) {
+				p.startFillIn(d, start.Line)
+			}
 		},
 	})
 }
@@ -249,6 +269,23 @@ func appendFootnote(dr *draft, at buffer.Pos, number int) buffer.Pos {
 	}
 	dr.insert(last+1, block...)
 	return buffer.Pos{Line: last + len(block), Col: len(definition)}
+}
+
+var commandKeywords = map[string][]string{
+	"mdedit.insert-footnote":     {"citation", "cite", "reference"},
+	"mdedit.insert-equation":     {"equation", "math", "formula", "latex"},
+	"mdedit.insert-front-matter": {"front matter", "properties", "metadata", "yaml"},
+}
+
+func (p *Plugin) insertEquation(d plugin.Document) {
+	b := d.Buffer()
+	r := trimmedSelection(b).Range()
+	if !r.Empty() && r.Start.Line == r.End.Line {
+		math := "$" + b.TextRange(r) + "$"
+		p.apply(d, []buffer.Edit{{Range: r, Text: math}}, caret(buffer.Pos{Line: r.Start.Line, Col: r.Start.Col + len(math)}))
+		return
+	}
+	p.insertBlock(d, []string{"$$", "", "$$"}, func(at int) buffer.Selection { return caret(buffer.Pos{Line: at + 1}) })
 }
 
 func (p *Plugin) insertFootnote(d plugin.Document) {
@@ -395,7 +432,7 @@ func (p *Plugin) insertFrontMatter(d plugin.Document) {
 	b := d.Buffer()
 	if d.Markdown().Info(0).Block == markdown.BlockFrontMatter {
 		p.h.RevealPosition(d, buffer.Pos{Line: min(1, b.LineCount()-1)})
-		p.h.Toast(plugin.ToastInfo, "This document already has front matter")
+		p.h.Toast(plugin.ToastInfo, "This note already has its details at the top")
 		return
 	}
 	title := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))

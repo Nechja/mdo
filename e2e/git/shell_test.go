@@ -115,7 +115,7 @@ func TestAutoCommitAfterSaveWithZeroMinutes(t *testing.T) {
 	tm.Type("more")
 	tm.Press("ctrl+s")
 	tm.WaitForFunc("an automatic vault commit", func(*rig.Screen) bool {
-		return strings.HasPrefix(s.git("log", "-1", "--format=%s"), "vault backup: ") && s.git("status", "--porcelain") == ""
+		return strings.HasPrefix(s.git("log", "-1", "--format=%s"), "backup: ") && s.git("status", "--porcelain") == ""
 	}, 15*time.Second)
 }
 
@@ -132,7 +132,7 @@ func TestAutoCommitStaysOffByDefault(t *testing.T) {
 	if code := tm.WaitExit(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if strings.Contains(s.git("log", "--format=%s"), "vault backup") {
+	if strings.Contains(s.git("log", "--format=%s"), "backup") {
 		t.Fatal("committed without auto-commit enabled")
 	}
 }
@@ -147,7 +147,7 @@ func TestQuitAutoCommitsTheVault(t *testing.T) {
 	if code := tm.WaitExit(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if got := s.git("log", "-1", "--format=%s"); !strings.HasPrefix(got, "vault backup: ") || s.git("status", "--porcelain") != "" {
+	if got := s.git("log", "-1", "--format=%s"); !strings.HasPrefix(got, "backup: ") || s.git("status", "--porcelain") != "" {
 		t.Fatalf("no commit on quit: %q", got)
 	}
 }

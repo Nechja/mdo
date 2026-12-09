@@ -414,6 +414,7 @@ type PickOptions struct {
 	Bonus       func(query string, item PickItem) int
 	Unfiltered  bool
 	Preview     func(item PickItem) []string
+	WrapPreview bool
 	OnHighlight func(item PickItem)
 	OnAccept    func(item PickItem)
 	OnCancel    func()

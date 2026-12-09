@@ -64,11 +64,13 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Run: p.yesterday})
 	h.AddCommand(plugin.Command{ID: "daily.carry-over", Title: "Carry Over Open Tasks", Category: "File",
 		Run: p.carryOver})
+	h.AddCommand(plugin.Command{ID: "daily.tasks-by-person", Title: "Open Tasks by Person", Category: "File",
+		Keywords: []string{"people", "person", "mentions", "assigned", "who", "todo"}, Run: p.tasksByPerson})
 	h.AddCommand(plugin.Command{ID: "daily.previous", Title: "Previous Daily Note", Category: "Go", Keys: []string{"alt+shift+pgup"},
 		Run: func() { p.step(-1) }})
 	h.AddCommand(plugin.Command{ID: "daily.next", Title: "Next Daily Note", Category: "Go", Keys: []string{"alt+shift+pgdown"},
 		Run: func() { p.step(1) }})
-	h.AddMenuItems(plugin.MenuFile, 10, plugin.Submenu("Daily Notes", plugin.CommandItem("daily.today"), plugin.CommandItem("daily.yesterday"), plugin.CommandItem("daily.carry-over")))
+	h.AddMenuItems(plugin.MenuFile, 10, plugin.Submenu("Daily Notes", plugin.CommandItem("daily.today"), plugin.CommandItem("daily.yesterday"), plugin.CommandItem("daily.carry-over"), plugin.CommandItem("daily.tasks-by-person")))
 	h.AddMenuItems(plugin.MenuGo, 30, plugin.CommandItem("daily.previous"), plugin.CommandItem("daily.next"))
 }
 
@@ -179,8 +181,10 @@ func (p *Plugin) open(day time.Time) {
 		return
 	}
 	p.h.Vault().Update(file, content)
-	if carried != nil {
-		p.fail("Could not mark the carried tasks in "+p.h.RelPath(carried.file), p.markMoved(*carried))
+	if len(carried) > 0 {
+		for _, c := range carried {
+			p.fail("Could not mark the carried tasks in "+p.h.RelPath(c.file), p.markMoved(c))
+		}
 	} else {
 		p.fresh[file] = freshNote{content: content, newDir: newDir}
 	}
@@ -204,7 +208,7 @@ func caretAt(b *buffer.Buffer, content string, cursor int) buffer.Pos {
 	return end
 }
 
-func (p *Plugin) render(day time.Time, file string) (string, int, *carry) {
+func (p *Plugin) render(day time.Time, file string) (string, int, carried) {
 	content := defaultContent
 	if template := p.text(optionTemplate, ""); template != "" {
 		inside, safe := settings.SafeFolderPath(template)
@@ -225,19 +229,21 @@ func (p *Plugin) render(day time.Time, file string) (string, int, *carry) {
 			content = string(data)
 		}
 	}
-	var carried *carry
+	var cs carried
 	tasks := ""
 	if notetmpl.Uses(content, "open_tasks") {
-		if c, ok := p.openTasksBefore(day); ok && len(c.tasks) > 0 {
-			carried = &c
-			tasks = strings.Join(c.carriedLines(), "\n") + "\n"
+		if cs = p.openTasksBefore(day); len(cs) > 0 {
+			tasks = strings.Join(cs.lines(), "\n") + "\n"
 		}
 	}
 	filled, cursor := notetmpl.Fill(content, notetmpl.Values{
 		Title: strings.TrimSuffix(path.Base(file), ".md"), Now: day, Clock: time.Now(),
 		DateFormat: p.headingFormat(), Extra: map[string]string{"open_tasks": tasks},
 	})
-	return filled, cursor, carried
+	if at := strings.Index(filled, tasks); cursor < 0 && tasks != "" && at >= 0 {
+		cursor = at + len(tasks) - 1
+	}
+	return filled, cursor, cs
 }
 
 func (p *Plugin) dropIfUntouched(file string) {

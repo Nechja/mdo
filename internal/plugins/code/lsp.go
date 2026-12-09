@@ -2,6 +2,7 @@ package code
 
 import (
 	"context"
+	"errors"
 	"path"
 	"strings"
 	"sync"
@@ -501,7 +502,7 @@ func (l *clients) locations(q symbolQuery, ask locationsFunc, done func([]cc.Loc
 			return ask(ctx, server, file, pos)
 		}, func(locs []cc.Location, err error) {
 			if err != nil {
-				l.p.h.SetStatusMessage(c.spec.Name + ": " + plugin.ErrorReason(err) + " — using text search")
+				l.p.h.SetStatusMessage(c.spec.Name + ": " + serverProblem(err) + " — using text search")
 				done(nil, false)
 				return
 			}
@@ -712,4 +713,27 @@ func hoverLines(text string) []string {
 		lines = append(lines[:hoverMaxLines], "…")
 	}
 	return lines
+}
+
+func serverProblem(err error) string {
+	text := plugin.ErrorReason(err)
+	if rest, ok := strings.CutPrefix(text, "language server error "); ok {
+		if _, msg, found := strings.Cut(rest, ": "); found {
+			text = msg
+		}
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "it took too long to answer"
+	case strings.Contains(text, "no identifier found"):
+		return "no name under the cursor"
+	case strings.Contains(text, "builtin"):
+		if _, name, ok := strings.Cut(text, `"`); ok {
+			if name, _, ok = strings.Cut(name, `"`); ok {
+				return name + " is built into the language, so it has no references here"
+			}
+		}
+		return "that name is built into the language"
+	}
+	return text
 }

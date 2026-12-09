@@ -19,9 +19,7 @@ func TestQC6ExportedPicturesThatWriteFindsInTheVaultRootAreNotBroken(t *testing.
 	tm := open(t, dir, "talks/note.md", harness.Launch{})
 	waitForPicture(t, tm, rigColor(red), rigColor(red), 3*16*2)
 	runCommand(tm, "Export as HTML")
-	tm.WaitFor("Save to")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
+	tm.WaitFor("Exported ")
 	out := readFile(t, filepath.Join(dir, "exports", "talks", "note.html"))
 	sources := qc6ImgSrc.FindAllStringSubmatch(out, -1)
 	if len(sources) != 3 {
@@ -45,9 +43,7 @@ func TestQC6AWikiPictureEmbedExportsAsThePictureWriteShows(t *testing.T) {
 	tm := open(t, dir, "talks/note.md", harness.Launch{})
 	waitForPicture(t, tm, rigColor(red), rigColor(red), 2*16*2)
 	runCommand(tm, "Export as HTML")
-	tm.WaitFor("Save to")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
+	tm.WaitFor("Exported ")
 	out := readFile(t, filepath.Join(dir, "exports", "talks", "note.html"))
 	sources := qc6ImgSrc.FindAllStringSubmatch(out, -1)
 	if len(sources) != 2 {

@@ -1,7 +1,9 @@
 package core
 
 import (
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,13 +14,22 @@ import (
 
 var versionKeywords = []string{"compare", "changes", "what changed", "diff", "versions", "history", "track changes", "restore", "older", "backup"}
 
-const versionTextLimit = 120
+const (
+	versionTextLimit = 120
+	versionWordLimit = 60
+	sittingGap       = 20 * time.Minute
+)
 
 type version struct {
 	plugin.EarlierVersion
 	local  bool
+	reason history.Reason
+	hash   string
+	start  time.Time
+	saves  int
 	text   string
 	loaded bool
+	words  string
 }
 
 func (p *Plugin) registerVersions() {
@@ -36,10 +47,14 @@ func (p *Plugin) comparePrevious() {
 	}
 	now := time.Now()
 	path := d.Path()
+	text := d.Buffer().Bytes()
+	same := []string{history.Hash(text), history.Hash(append(slices.Clone(text), '\n'))}
 	var versions []*version
 	for _, v := range p.h.LocalVersions(path) {
-		v := v
-		versions = append(versions, &version{local: true, EarlierVersion: plugin.EarlierVersion{
+		if slices.Contains(same, v.Hash) {
+			continue
+		}
+		versions = append(versions, &version{local: true, reason: v.Reason, hash: v.Hash, EarlierVersion: plugin.EarlierVersion{
 			At: v.At, When: gitstate.VersionTime(now, v.At), Label: history.Label(now, v),
 			Load: func() ([]byte, error) { return p.h.ReadLocalVersion(path, v) },
 		}})
@@ -78,21 +93,112 @@ func (p *Plugin) versionOffers() []plugin.VersionOffer {
 	return offers
 }
 
+func sittings(versions []*version) []*version {
+	var out []*version
+	for _, v := range versions {
+		v.saves, v.start = 1, v.At
+		if n := len(out); n > 0 && sameSitting(out[n-1], v) {
+			out[n-1].saves++
+			out[n-1].start = v.At
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+func sameSitting(row, v *version) bool {
+	return row.local && v.local && row.reason == history.Saved && v.reason == history.Saved && row.start.Sub(v.At) < sittingGap
+}
+
+func wordChange(older, newer string) (added, removed int) {
+	a, b := strings.Fields(older), strings.Fields(newer)
+	for _, h := range gitstate.DiffLines(a, b) {
+		added += h.NewCount
+		removed += h.OldCount
+	}
+	return added, removed
+}
+
+var daysAgo = regexp.MustCompile(`^(\d+) days? ago$`)
+
+func dateCutoff(query string, now time.Time) (time.Time, bool) {
+	query = strings.ToLower(strings.TrimSpace(query))
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	endOf := func(days int) (time.Time, bool) { return today.AddDate(0, 0, 1-days), true }
+	switch query {
+	case "today":
+		return endOf(0)
+	case "yesterday":
+		return endOf(1)
+	case "last week", "a week ago":
+		return endOf(7)
+	case "last month", "a month ago":
+		return endOf(30)
+	}
+	if m := daysAgo.FindStringSubmatch(query); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return endOf(n)
+	}
+	for back := 1; back <= 7; back++ {
+		if day := today.AddDate(0, 0, -back); strings.ToLower(day.Weekday().String()) == query {
+			return endOf(back)
+		}
+	}
+	return time.Time{}, false
+}
+
+func (v *version) hint(now time.Time) string {
+	if v.words != "" {
+		return v.words
+	}
+	return gitstate.Ago(now, v.At)
+}
+
+func (v *version) label() string {
+	label := v.Label
+	if !v.local {
+		label = v.When + " · commit" + strings.TrimPrefix(label, v.When)
+	}
+	if v.saves > 1 {
+		label += " · " + strconv.Itoa(v.saves) + " saves since " + v.start.Format("15:04")
+	}
+	return label
+}
+
+func countWords(rows []*version) {
+	for i, v := range rows {
+		if i >= versionWordLimit || !v.loaded {
+			return
+		}
+		if i+1 >= len(rows) || !rows[i+1].loaded {
+			return
+		}
+		added, removed := wordChange(rows[i+1].text, v.text)
+		v.words = "+" + strconv.Itoa(added) + " / −" + strconv.Itoa(removed) + " words"
+	}
+}
+
 func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 	if len(versions) == 0 {
 		p.explainNoVersions(d)
 		return
 	}
 	slices.SortStableFunc(versions, func(a, b *version) int { return b.At.Compare(a.At) })
+	rows := sittings(versions)
 	now := time.Now()
 	items := func(query string) []plugin.PickItem {
+		cutoff, dated := dateCutoff(query, now)
 		query = strings.ToLower(strings.TrimSpace(query))
 		var out []plugin.PickItem
-		for _, v := range versions {
-			if query != "" && !strings.Contains(strings.ToLower(v.Label), query) && !strings.Contains(strings.ToLower(v.text), query) {
+		for _, v := range rows {
+			switch {
+			case dated && !v.At.Before(cutoff):
+				continue
+			case !dated && query != "" && !strings.Contains(strings.ToLower(v.Label), query) && !strings.Contains(strings.ToLower(v.text), query):
 				continue
 			}
-			out = append(out, plugin.PickItem{Label: v.Label, Section: history.Day(now, v.At), Hint: gitstate.Ago(now, v.At), Data: v})
+			out = append(out, plugin.PickItem{Label: v.label(), Section: history.Day(now, v.At), Hint: v.hint(now), Data: v})
 		}
 		return out
 	}
@@ -101,8 +207,8 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 		actions = append(actions, offer.Action)
 	}
 	picker := p.h.Pick(plugin.PickOptions{
-		Title: "Compare " + d.Name() + " with", Placeholder: "Pick an earlier version, or type words it contained",
-		Items: items(""), Unfiltered: true, Actions: actions, EmptyText: "No version contains that",
+		Title: "Compare " + d.Name() + " with", Placeholder: "Pick an earlier version, type words it contained, or a day like yesterday",
+		Items: items(""), Unfiltered: true, Actions: actions, EmptyText: "No version matches that", WrapPreview: true,
 		OnQuery: func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
 		Preview: func(item plugin.PickItem) []string {
 			v := item.Data.(*version)
@@ -114,9 +220,10 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 		OnAccept: func(item plugin.PickItem) { p.compareWithVersion(d, item.Data.(*version)) },
 	})
 	picker.SetBusy(true)
+	current := gitstate.SplitText(d.Buffer().Bytes()).Lines
 	plugin.Async(p.h, func() ([]string, error) {
-		texts := make([]string, len(versions))
-		for i, v := range versions {
+		texts := make([]string, len(rows))
+		for i, v := range rows {
 			if i >= versionTextLimit && !v.local {
 				continue
 			}
@@ -125,9 +232,15 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 		}
 		return texts, nil
 	}, func(texts []string, _ error) {
-		for i, v := range versions {
+		var kept []*version
+		for i, v := range rows {
 			v.text, v.loaded = texts[i], true
+			if !slices.Equal(gitstate.SplitText([]byte(v.text)).Lines, current) {
+				kept = append(kept, v)
+			}
 		}
+		rows = kept
+		countWords(rows)
 		picker.SetItems(items(picker.Query()))
 		picker.SetBusy(false)
 	})
@@ -140,6 +253,9 @@ func versionLines(text string) []string {
 
 func (p *Plugin) explainNoVersions(d plugin.Document) {
 	text := d.Name() + " has no earlier versions yet: MDO keeps one each time the note is saved."
+	if !p.h.KeepsVersions() {
+		text = d.Name() + " has no earlier versions: version history is off (Preferences ▸ This Folder)."
+	}
 	for _, offer := range p.versionOffers() {
 		p.h.ToastWithAction(plugin.ToastInfo, text+" "+offer.Toast, plugin.ToastAction{Label: offer.Label, Run: offer.Action.Run})
 		return
@@ -164,5 +280,5 @@ func (p *Plugin) compareWithVersion(d plugin.Document, v *version) {
 }
 
 func (p *Plugin) openVersion(d plugin.Document, v *version, before string) {
-	p.h.OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: v.When, AfterLabel: "Now", Before: before, Doc: d, Restore: true, UseLabel: "use this"})
+	p.h.OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: v.When, AfterLabel: "Now", Before: before, Doc: d, Restore: true})
 }

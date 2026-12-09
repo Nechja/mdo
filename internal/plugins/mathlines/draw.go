@@ -52,7 +52,7 @@ type gridLayout struct {
 type gridStyles struct {
 	base, band, label, labelActive, header draw.Style
 	separator, selected, ranged            draw.Style
-	formula, failure, muted                draw.Style
+	formula, failure, muted, warning       draw.Style
 	bar, barMuted, button                  draw.Style
 	tabBar, tabActive, tabInactive         draw.Style
 	accents                                []draw.Color
@@ -74,6 +74,7 @@ func (g *gridView) styles(c draw.Canvas) gridStyles {
 		ranged:      base.WithBG(base.BG.Mix(selection.BG, 0.5)),
 		formula:     base.WithFG(base.FG.Mix(c.StyleOn(theme.MDMath, theme.EditorBG).FG, 0.55)).With(draw.Italic),
 		failure:     c.Style(theme.DiagError).Over(base),
+		warning:     c.Style(theme.DiagWarning).Over(base),
 		muted:       c.StyleOn(theme.TextMuted, theme.EditorBG),
 		bar:         c.Style(theme.Input),
 		barMuted:    c.StyleOn(theme.TextMuted, theme.Input),
@@ -331,6 +332,9 @@ func (g *gridView) cellStyle(ref sheet.Ref, st gridStyles, marks cellMarks, sel 
 		style = st.failure.WithBG(style.BG)
 	case g.sh.IsFormula(ref) && ref.Row > 0:
 		style = st.formula.WithBG(style.BG)
+		if _, short := g.sh.ShortTotalAt(ref); short {
+			style = st.warning.WithBG(style.BG)
+		}
 	}
 	if marks.cutting && marks.cut.contains(ref) {
 		style.Underline, style.UL = draw.UnderlineDashed, st.accent(0)
@@ -546,6 +550,12 @@ func (g *gridView) barMessage() (string, bool) {
 		return g.notice, true
 	}
 	_, message, failed := cellError(g.sh, g.cur)
+	if t, short := g.shortTotalHere(); short && !failed {
+		message = shortTotalText(t) + " · the cell menu extends it"
+	}
+	if message == "" && g.cur.Row == 0 && g.empty(g.cur) {
+		message = "Type a heading for column " + sheet.ColumnName(g.cur.Col)
+	}
 	if table := g.unnamedSheetIn(g.cur); table >= 0 {
 		message = g.unnamedSheetHint(table)
 	}

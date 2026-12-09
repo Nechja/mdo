@@ -132,6 +132,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddKeyInterceptor(titleKeyPriority, p.typeOverTitle)
 	h.AddPasteInterceptor(p.pasteOverTitle)
 	p.registerCommands()
+	p.registerTalkLength()
 	p.registerMenus()
 	p.registerPanel()
 	h.AddDecorator(p.decorateLine)

@@ -41,9 +41,13 @@ func TestQA2RenamingOneHalfOfATwinRenamesTheOtherAndKeepsThePair(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Preview: ")
 	tm.Press("f9")
+	tm.WaitFor("for this session only")
+	tm.Press("alt+shift+a")
 	waitConfig(tm, `theme = "sea-light"`)
 	tm.ExpectNoText("has no light counterpart")
 	tm.Press("f9")
+	tm.WaitFor("for this session only")
+	tm.Press("alt+shift+a")
 	waitConfig(tm, `theme = "sea-dark"`)
 	harness.Quit(t, tm)
 }

@@ -36,6 +36,10 @@ type Plugin struct {
 	introduced    bool
 	lastFind      string
 	hinted        tableHint
+	shortSeen     map[int]map[shortKey]sheet.ShortTotal
+	remembered    map[string]int
+	considered    map[int]bool
+	quitting      bool
 }
 
 type tableHint struct {
@@ -43,7 +47,9 @@ type tableHint struct {
 	set        bool
 }
 
-func New() *Plugin { return &Plugin{grids: map[int]*gridView{}} }
+func New() *Plugin {
+	return &Plugin{grids: map[int]*gridView{}, shortSeen: map[int]map[shortKey]sheet.ShortTotal{}, considered: map[int]bool{}}
+}
 
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{ID: ID, Name: "Mathlines", Description: "Spreadsheets: markdown tables with formulas, inline results and a grid view"}
@@ -63,6 +69,13 @@ func (p *Plugin) Activate(h plugin.Host) {
 	})
 	p.registerCommands()
 	p.registerMenus()
+	h.AddDocumentListener(p.reopenGrid)
+	h.AddQuitHook(func(done func()) {
+		p.quitting = true
+		done()
+	})
+	p.registerCompareNotes()
+	h.Post(p.considerActiveGrid)
 }
 
 func optionInt(value any, fallback int) int {

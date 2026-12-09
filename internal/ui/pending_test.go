@@ -61,7 +61,12 @@ func TestAReloadAsksFirstWhenAViewHoldsAnUncommittedEdit(t *testing.T) {
 	}
 	p.view.pending = true
 	change("three!\n")
-	if got := d.Buffer().Text(); got != "two\n" || !h.m.externalPrompts[d.ID()] {
-		t.Fatalf("a pending view edit must hold the reload and ask: %q prompts %v", got, h.m.externalPrompts)
+	if got := d.Buffer().Text(); got != "two\n" || h.m.externalPrompts[d.ID()] {
+		t.Fatalf("a pending view edit must hold the reload and wait to ask: %q prompts %v", got, h.m.externalPrompts)
+	}
+	p.view.pending = false
+	h.m.afterUpdate()
+	if !h.m.externalPrompts[d.ID()] {
+		t.Fatal("finishing the view edit did not ask about the change on disk")
 	}
 }

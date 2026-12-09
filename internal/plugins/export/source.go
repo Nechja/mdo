@@ -29,6 +29,8 @@ type source struct {
 	members   map[string]bool
 	toc       bool
 	titlePage bool
+	author    string
+	titles    map[string]string
 }
 
 func (p *Plugin) documentSource(doc plugin.Document) source {

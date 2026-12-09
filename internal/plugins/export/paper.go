@@ -86,3 +86,24 @@ func localePaper(getenv func(string) string) string {
 func pdfLook(light *theme.Theme, style string) Look {
 	return Look{Theme: light, PrintFriendly: true, Neutral: style != pdfLight}
 }
+
+func (p *Plugin) slidesStyle() string {
+	if p.stringOption(optionSlidesStyle, slidesLight) == slidesTheme {
+		return slidesTheme
+	}
+	return slidesLight
+}
+
+func (p *Plugin) otherSlidesStyle() string {
+	if p.slidesStyle() == slidesTheme {
+		return slidesLight
+	}
+	return slidesTheme
+}
+
+func (p *Plugin) slidesPDFSettings() string {
+	if p.slidesStyle() == slidesTheme {
+		return "16:9 · Deck colours"
+	}
+	return "16:9 · Light"
+}

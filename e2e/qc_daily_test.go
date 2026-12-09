@@ -219,7 +219,7 @@ func TestQCCtrlSRightAfterAnOutsideWriteAsksInsteadOfOverwriting(t *testing.T) {
 	tm.Press("ctrl+s")
 	tm.WaitFor("File changed on disk")
 	expectFile(t, note, "theirs\n")
-	tm.Press("enter")
+	tm.ClickText("Keep This Version")
 	tm.WaitGone("File changed on disk")
 	tm.Press("ctrl+s")
 	tm.WaitFor("Saved a.md")

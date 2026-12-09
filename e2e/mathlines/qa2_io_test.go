@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mdoffice/e2e/harness"
+	"mdoffice/e2e/rig"
 )
 
 func TestQA2CSVEdgeCasesSurviveImportAndExport(t *testing.T) {
@@ -64,7 +65,7 @@ func TestQA2CSVEdgeCasesSurviveImportAndExport(t *testing.T) {
 	}
 }
 
-func TestQA2ExternalChangeCancelsAnEditOfACellThatChanged(t *testing.T) {
+func TestQA2ExternalChangeWaitsForTheCellEditToFinish(t *testing.T) {
 	t.Parallel()
 	tm := openGrid(t, setup{cols: 100, rows: 16})
 	path := filepath.Join(tm.Dir(), "Budget.md")
@@ -72,11 +73,10 @@ func TestQA2ExternalChangeCancelsAnEditOfACellThatChanged(t *testing.T) {
 	tm.Type("777")
 	tm.WaitFor("fx 777")
 	harness.WriteFile(t, path, strings.Replace(budget, "| Feb   |", "| FEB   |", 1))
-	tm.WaitFor("File changed on disk", 15*time.Second)
-	tm.ClickText("Reload from disk")
-	tm.WaitFor("3  FEB")
-	tm.WaitFor("fx 777")
 	tm.Press("enter")
+	tm.WaitFor("File changed on disk", 15*time.Second)
+	tm.ClickText("Merge Both")
+	tm.WaitFor("3  FEB")
 	tm.WaitFor("│ 2  Jan   │    777 │")
 
 	tm.Press("ctrl+s")
@@ -86,11 +86,13 @@ func TestQA2ExternalChangeCancelsAnEditOfACellThatChanged(t *testing.T) {
 	tm.WaitFor("fx 555")
 	moved := strings.Replace(budget, "| Jan   |", "| Dec   |   1 |  1 | =B2-C2 |\n| Jan   |", 1)
 	harness.WriteFile(t, path, moved)
-	tm.WaitFor("File changed on disk", 15*time.Second)
-	tm.ClickText("Reload from disk")
-	tm.WaitFor("C2 changed while being edited, edit cancelled")
-	tm.WaitFor("fx 1")
-	tm.Press("enter")
+	tm.Press("esc")
+	s := tm.WaitForFunc("the change on disk", func(s *rig.Screen) bool {
+		return s.Contains("File changed on disk") || s.Contains("│ 2  Dec   │")
+	}, 15*time.Second)
+	if s.Contains("File changed on disk") {
+		tm.ClickText("Reload from disk")
+	}
 	tm.WaitFor("│ 2  Dec   │      1 │     1 │")
 	tm.Press("esc")
 	harness.Quit(t, tm)

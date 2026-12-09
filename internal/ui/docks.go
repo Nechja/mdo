@@ -489,6 +489,19 @@ func (m *Model) resizeDock(dock plugin.Dock, r draw.Rect, e draw.MouseEvent) {
 	}
 }
 
+const (
+	sideBarStep      = 8
+	narrowestSideBar = 12
+)
+
+func (m *Model) sideBarShown() bool { return m.dockPinned(plugin.DockLeft) }
+
+func (m *Model) resizeSideBar(delta int) {
+	d := &m.docks[plugin.DockLeft]
+	d.size = min(max(narrowestSideBar, d.size+delta), max(narrowestSideBar, m.width-minEditorWidth))
+	m.persistDocks()
+}
+
 type dockTabMode int
 
 const (

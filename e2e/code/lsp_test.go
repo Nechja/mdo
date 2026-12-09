@@ -105,7 +105,7 @@ func TestCrashingLanguageServerFallsBackToTextSearch(t *testing.T) {
 	goTo(tm, 10, 17)
 	tm.Press("f12")
 	tm.WaitFor("func Open(path string) (*Store, error)")
-	expectStatus(t, tm, "Ln 13, Col 10")
+	expectStatus(t, tm, "Ln 13, Col 6")
 	tm.Press("shift+f12")
 	tm.WaitFor("(text search)")
 }
@@ -115,7 +115,7 @@ func TestMissingLanguageServerCommandIsReportedAndTextSearchStillWorks(t *testin
 	tm.WaitFor("did not start")
 	goTo(tm, 12, 19)
 	tm.Press("f12")
-	expectStatus(t, tm, "Ln 15, Col 11")
+	expectStatus(t, tm, "Ln 15, Col 6")
 }
 
 func TestRealGoplsWhenOptedIn(t *testing.T) {
@@ -156,7 +156,7 @@ func TestStoppingAServerThatIsStillStartingReleasesWaitingRequests(t *testing.T)
 	tm.WaitFor("Stop Language Servers")
 	tm.Press("enter")
 	tm.WaitFor("func Open(path string) (*Store, error)")
-	expectStatus(t, tm, "Ln 13, Col 10")
+	expectStatus(t, tm, "Ln 13, Col 6")
 	tm.WaitGone("Finding the definition of Open")
 	waitForNoProcess(t, log)
 }
@@ -183,7 +183,7 @@ func TestLanguageServersWaitForProjectTrustWhichPersistsAndCanBeRevoked(t *testi
 	goTo(tm, 10, 17)
 	tm.Press("f12")
 	tm.WaitFor("func Open(path string) (*Store, error)")
-	expectStatus(t, tm, "Ln 13, Col 10")
+	expectStatus(t, tm, "Ln 13, Col 6")
 	if _, err := os.Stat(log); err == nil {
 		t.Fatalf("the server started before the project was trusted:\n%s", harness.ReadFile(t, log))
 	}

@@ -128,7 +128,7 @@ func TestPluginGridViewIsListedOnTheWelcomeTab(t *testing.T) {
 	t.Parallel()
 	tm := startPlugin(t, launch{})
 	s := tm.WaitFor("Test Grid")
-	_, write := pluginFind(t, s, "Markdown documents")
+	_, write := pluginFind(t, s, "Notes, letters and reports")
 	_, grid := pluginFind(t, s, "Grid view of the table under the cursor")
 	if grid <= write {
 		t.Fatalf("the view is not listed under Write on the welcome tab:\n%s", s.Text())

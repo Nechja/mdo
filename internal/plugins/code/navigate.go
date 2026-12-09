@@ -31,7 +31,7 @@ func (p *Plugin) registerNavigation() {
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.back", Title: "Back to Previous Location", Category: "Go", Keys: []string{"alt+left"},
-		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goBack,
+		Scope: plugin.ScopeEditor, Enabled: p.canGoBack, Run: p.goBack,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.forward", Title: "Forward to Next Location", Category: "Go", Keys: []string{"alt+right"},
@@ -43,6 +43,7 @@ func (p *Plugin) registerNavigation() {
 		switch e.Kind {
 		case plugin.DocumentActivated:
 			p.track(e.Doc)
+			p.dropStaleReferences(e.Doc)
 		case plugin.DocumentRenamed:
 			if p.nav.tracker.here.Path != "" && p.nav.tracker.here.Path != e.Doc.Path() && p.h.ActiveDocument() == e.Doc {
 				p.history.Rename(p.nav.tracker.here.Path, e.Doc.Path())
@@ -101,13 +102,28 @@ func (p *Plugin) track(d plugin.Document) {
 		t.expect = cc.Place{}
 	}
 	here := t.here
-	if here.Path != "" {
-		lines := cur.Pos.Line - here.Pos.Line
-		if here.Path != cur.Path || lines >= bigJumpLines || -lines >= bigJumpLines {
-			p.history.Push(here)
-		}
+	t.here = cur
+	if here.Path == "" {
+		return
 	}
-	p.nav.tracker.here = cur
+	if here.Path != cur.Path {
+		p.history.Push(here)
+		p.arriving(cur.Path)
+		return
+	}
+	if lines := cur.Pos.Line - here.Pos.Line; lines >= bigJumpLines || -lines >= bigJumpLines {
+		p.history.Push(here)
+	}
+}
+
+func (p *Plugin) arriving(file string) {
+	t := &p.nav.tracker
+	t.expect = cc.Place{Path: file, Pos: buffer.Pos{Line: -1}}
+	p.h.Post(func() {
+		if t.expect.Path == file && t.expect.Pos.Line < 0 {
+			t.expect = cc.Place{}
+		}
+	})
 }
 
 func (p *Plugin) stepResults(delta int) {
@@ -125,7 +141,24 @@ func (p *Plugin) currentPlace() cc.Place {
 	return p.nav.tracker.here
 }
 
+func (p *Plugin) canGoBack() bool {
+	return p.codeActive() || p.awayInView()
+}
+
+func (p *Plugin) awayInView() bool {
+	d := p.h.ActiveDocument()
+	if d == nil || d.Path() != "" || p.h.VirtualKey(d) == "" || p.nav.tracker.here.Path == "" {
+		return false
+	}
+	lang := strings.ToLower(d.Markdown().Language())
+	return lang == "diff" || lang == "patch" || lang == "udiff"
+}
+
 func (p *Plugin) goBack() {
+	if p.awayInView() {
+		p.travel(p.nav.tracker.here)
+		return
+	}
 	to, ok := p.history.Back(p.currentPlace())
 	if !ok {
 		p.h.SetStatusMessage("No earlier location")
@@ -165,7 +198,14 @@ func (p *Plugin) settle(d plugin.Document) {
 	})
 }
 
-func (p *Plugin) jump(file string, r buffer.Range, selectIt bool) {
+type landing int
+
+const (
+	landSelected landing = iota
+	landOnName
+)
+
+func (p *Plugin) jump(file string, r buffer.Range, how landing) {
 	from := p.currentPlace()
 	if from.Path != "" {
 		p.history.Push(from)
@@ -178,10 +218,13 @@ func (p *Plugin) jump(file string, r buffer.Range, selectIt bool) {
 		return
 	}
 	p.h.FocusEditor()
-	if selectIt && !r.Empty() {
-		p.h.RevealRange(d, r)
-	} else {
+	switch {
+	case r.Empty():
 		p.h.RevealPosition(d, r.Start)
+	case how == landOnName:
+		p.h.RevealRange(d, buffer.Range{Start: r.End, End: r.Start})
+	default:
+		p.h.RevealRange(d, r)
 	}
 	p.settle(d)
 }
@@ -338,7 +381,7 @@ func (p *Plugin) goToCandidate(q symbolQuery, c cc.Candidate, peek bool) {
 		p.peek(q, c)
 		return
 	}
-	p.jump(c.Path, r, true)
+	p.jump(c.Path, r, landOnName)
 }
 
 func (p *Plugin) pickCandidate(q symbolQuery, found []cc.Candidate, how string, peek bool) {

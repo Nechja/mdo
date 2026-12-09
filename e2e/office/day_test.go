@@ -141,10 +141,8 @@ func TestADayAtTheOfficeByKeyboard(t *testing.T) {
 
 	tm.Press("ctrl+s")
 	tm.WaitFor("Saved Plan.md")
-	palette(tm, "export as plain", "File: Export as Plain Text…")
-	tm.WaitFor("Save to")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
+	palette(tm, "export as plain", "File: Export as Plain Text")
+	tm.WaitFor("Exported ")
 
 	tm.Press("alt+n")
 	tm.WaitFor("Jump to a note by name or alias")

@@ -209,6 +209,7 @@ func (p *Plugin) showReferences(q symbolQuery) {
 	r.mode = modeReferences
 	r.list.reset()
 	r.title = "References to " + q.name
+	r.origin = q.path
 	r.problem, r.status, r.running = "", "", true
 	p.showResults()
 	done := p.h.Busy("Finding references to " + q.name)

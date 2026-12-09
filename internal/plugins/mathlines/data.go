@@ -33,9 +33,6 @@ func blankSheetLines(columns, rows int) []string {
 	for r := range grid {
 		grid[r] = make([]string, columns)
 	}
-	for c := range grid[0] {
-		grid[0][c] = sheet.ColumnName(c)
-	}
 	return sheet.FromRows(grid).Lines()
 }
 
@@ -46,7 +43,7 @@ type starter struct {
 }
 
 var starters = []starter{
-	{name: "Blank", detail: "headers A to D and empty rows"},
+	{name: "Blank", detail: "four columns with empty headings to type into"},
 	{name: "Budget", detail: "household costs, planned and actual, with a total", rows: [][]string{
 		{"Category", "Planned", "Actual", "Difference"},
 		{"Rent", "", "", "=B2-C2"},

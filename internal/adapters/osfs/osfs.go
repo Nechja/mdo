@@ -73,6 +73,8 @@ func (f *FS) Rename(oldPath, newPath string) error {
 
 func (f *FS) Remove(p string) error { return os.Remove(f.abs(p)) }
 
+func (f *FS) Chmod(p string, mode fs.FileMode) error { return os.Chmod(f.abs(p), mode) }
+
 func (f *FS) RemoveAll(p string) error { return os.RemoveAll(f.abs(p)) }
 
 func (f *FS) WriteFile(p string, data []byte) error {

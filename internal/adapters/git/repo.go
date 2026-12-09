@@ -207,6 +207,9 @@ type CommitOptions = gitstate.CommitOptions
 
 func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
 	args := []string{"commit", "--cleanup=whitespace", "-F", "-"}
+	if o.Name != "" {
+		args = append([]string{"-c", "user.name=" + o.Name, "-c", "user.email=" + o.Email}, args...)
+	}
 	if o.Amend {
 		args = append(args, "--amend")
 	}

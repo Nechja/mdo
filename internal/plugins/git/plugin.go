@@ -13,10 +13,12 @@ import (
 )
 
 const (
-	ID       = "git"
-	panelID  = "git.panel"
-	category = "Git"
-	menuGit  = "Git"
+	ID             = "git"
+	panelID        = "git.panel"
+	category       = "Git"
+	backupCategory = "Backup"
+	menuGit        = "Git"
+	menuBackup     = "Backup"
 
 	refreshDelay = 150 * time.Millisecond
 	diffDelay    = 120 * time.Millisecond
@@ -57,10 +59,12 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.panel = newPanel(p)
 	p.declareOptions()
 	p.registerCommands()
+	p.registerMerge()
 	p.registerStatus()
 	p.registerBackup()
 	p.registerPatchDocs()
 	p.registerVersions()
+	p.registerReview()
 	h.AddDecorator(p.decorate)
 	h.AddDocumentListener(p.documentEvent)
 	h.AddCursorListener(p.cursorMoved)
@@ -75,7 +79,8 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddQuitHook(p.quitting)
 	h.AddDeactivateHook(p.deactivate)
 	p.registerMenu()
-	h.ShowMenuWhen(menuGit, func() bool { r := p.current(); return r != nil && r.repo != nil })
+	h.ShowMenuWhen(menuGit, func() bool { r := p.current(); return r != nil && r.repo != nil && !p.notesOnly() })
+	h.ShowMenuWhen(menuBackup, func() bool { return p.vaultIsRepo() && p.notesOnly() })
 	if root := h.VaultRoot(); root != "" {
 		p.vault = p.discover(root)
 	}
@@ -127,15 +132,26 @@ func (p *Plugin) discover(dir string) *repoState {
 	}
 	pending := &repoState{p: p, opening: true}
 	p.dirs[dir] = pending
-	plugin.Async(p.h, func() (gitstate.Repo, error) {
+	plugin.Async(p.h, func() (openedRepo, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return p.client.Open(ctx, dir)
-	}, func(repo gitstate.Repo, err error) { p.opened(dir, pending, repo, err) })
+		repo, err := p.client.Open(ctx, dir)
+		if err != nil {
+			return openedRepo{}, err
+		}
+		commits, _ := repo.Log(ctx, "", historyProbe)
+		return openedRepo{repo: repo, history: historyOf(commits)}, nil
+	}, func(o openedRepo, err error) { p.opened(dir, pending, o, err) })
 	return pending
 }
 
-func (p *Plugin) opened(dir string, pending *repoState, repo gitstate.Repo, err error) {
+type openedRepo struct {
+	repo    gitstate.Repo
+	history authorship
+}
+
+func (p *Plugin) opened(dir string, pending *repoState, o openedRepo, err error) {
+	repo := o.repo
 	pending.opening = false
 	if err != nil {
 		p.dirs[dir] = nil
@@ -158,7 +174,7 @@ func (p *Plugin) opened(dir string, pending *repoState, repo gitstate.Repo, err 
 		existing.scheduleRefresh()
 		return
 	}
-	pending.repo = repo
+	pending.repo, pending.history = repo, o.history
 	p.repos[repo.Root()] = pending
 	pending.refresh = p.h.Debounce(refreshDelay, pending.load)
 	p.ensureRegistered()

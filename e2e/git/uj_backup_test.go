@@ -31,7 +31,7 @@ func TestUJBackupRefusesTheHomeFolder(t *testing.T) {
 	s.write(".bashrc", "export X=1\n")
 	tm := s.start(harness.Launch{Home: s.dir, Args: []string{".", "a.md"}})
 	tm.WaitFor("# A")
-	runPalette(tm, "Git: Set Up Vault Backup")
+	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("Pick a notes folder, not your whole home")
 	if _, err := os.Stat(filepath.Join(s.dir, ".git")); err == nil {
 		t.Fatal("backup set up a repository in the home folder")
@@ -52,10 +52,8 @@ func TestUJBackupCommitsOnlyNotesAndPictures(t *testing.T) {
 	s.write("tool.sh", "echo hi\n")
 	tm := s.open("a.md", harness.Launch{})
 	tm.WaitFor("# A")
-	runPalette(tm, "Git: Set Up Vault Backup")
+	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("2 notes, 1 picture in")
-	tm.Press("enter")
-	tm.WaitFor("Also copy your notes to another place")
 	tm.Press("enter")
 	tm.WaitFor("Backup is set up", 20*time.Second)
 	files := strings.Fields(s.git("ls-files"))
@@ -63,7 +61,7 @@ func TestUJBackupCommitsOnlyNotesAndPictures(t *testing.T) {
 	if strings.Join(files, " ") != strings.Join(want, " ") {
 		t.Fatalf("first commit holds %v, want %v", files, want)
 	}
-	runPalette(tm, "Git: Turn Off Vault Backup")
+	runPalette(tm, "Backup: Turn Off Backup")
 	tm.WaitFor("Backup is off")
 	head := s.git("rev-parse", "HEAD")
 	tm.Press("ctrl+end")
@@ -84,13 +82,11 @@ func TestUJBackupWorksWithoutAGitIdentity(t *testing.T) {
 	s.write("a.md", "# A\n")
 	tm := s.open("a.md", harness.Launch{})
 	tm.WaitFor("# A")
-	runPalette(tm, "Git: Set Up Vault Backup")
+	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Also copy your notes to another place")
-	tm.Press("enter")
 	tm.WaitFor("Backup is set up", 20*time.Second)
-	if log := s.git("log", "--format=%an %s"); !strings.Contains(log, "MDO backup Start vault backup") {
+	if log := s.git("log", "--format=%an %s"); !strings.Contains(log, "MDO backup Start backup") {
 		t.Fatalf("first commit: %q", log)
 	}
 }
@@ -104,10 +100,8 @@ func TestUJBackupResumesAHalfMadeRepository(t *testing.T) {
 	s.git("add", "-A")
 	tm := s.open("a.md", harness.Launch{})
 	waitStatus(tm, "main")
-	runPalette(tm, "Git: Set Up Vault Backup")
+	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
-	tm.Press("enter")
-	tm.WaitFor("Also copy your notes to another place")
 	tm.Press("enter")
 	tm.WaitFor("Backup is set up", 20*time.Second)
 	if files := strings.Fields(s.git("ls-files")); strings.Join(files, " ") != ".gitignore a.md" {
@@ -133,9 +127,7 @@ func TestUJAutoCommitLeavesAnUnrelatedRepositoryAlone(t *testing.T) {
 	if got := strings.TrimSpace(s.git("rev-parse", "HEAD")); got != head {
 		t.Fatalf("auto-commit ran in an unrelated repository:\n%s", s.git("log", "--format=%s"))
 	}
-	runPalette(tm, "Git: Commit Vault Now")
-	waitGit(t, "the explicit commit", func() bool { return strings.TrimSpace(s.git("rev-parse", "HEAD")) != head }, tm)
-	time.Sleep(2 * time.Second)
+	expectAbsent(t, "backup", paletteRows(t, tm, "backup"), "Back Up Now")
 	if sc := tm.Screen(); strings.Contains(statusLine(sc), "last backup") || strings.Contains(statusLine(sc), "Backed up") {
 		t.Fatalf("an unrelated repository shows a backup time:\n%s", statusLine(sc))
 	}
@@ -143,7 +135,7 @@ func TestUJAutoCommitLeavesAnUnrelatedRepositoryAlone(t *testing.T) {
 	tm.Press("ctrl+s")
 	tm.Press("ctrl+q")
 	tm.WaitExit()
-	if n := strings.Count(s.git("log", "--format=%s", head+"..HEAD"), "\n"); n != 1 {
+	if n := strings.Count(s.git("log", "--format=%s", head+"..HEAD"), "\n"); n != 0 {
 		t.Fatalf("auto-commit ran in an unrelated repository:\n%s", s.git("log", "--format=%s"))
 	}
 	if got := strings.TrimSpace(s.gitIn(s.root, "--git-dir", remote, "rev-parse", "main")); got != head {
@@ -151,7 +143,7 @@ func TestUJAutoCommitLeavesAnUnrelatedRepositoryAlone(t *testing.T) {
 	}
 }
 
-func TestUJCommitVaultNowNeedsARepository(t *testing.T) {
+func TestUJBackUpNowNeedsARepository(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t)
 	s.write("a.md", "# A\n")
@@ -160,9 +152,9 @@ func TestUJCommitVaultNowNeedsARepository(t *testing.T) {
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
 	tm.Type("backup")
-	sc := tm.WaitForFunc("Set Up Vault Backup in the palette", func(sc *rig.Screen) bool { return sc.Contains("Set Up Vault Backup") })
-	if sc.Contains("Commit Vault Now") {
-		t.Fatalf("Commit Vault Now offered outside a repository:\n%s", sc.Text())
+	sc := tm.WaitForFunc("Set Up Backup in the palette", func(sc *rig.Screen) bool { return sc.Contains("Set Up Backup") })
+	if sc.Contains("Back Up Now") {
+		t.Fatalf("Back Up Now offered outside a repository:\n%s", sc.Text())
 	}
 }
 
@@ -176,7 +168,7 @@ func TestUJBackupRefusesANotesFolderInsideAHomeRepository(t *testing.T) {
 	tm := s.start(harness.Launch{Home: s.dir, Dir: filepath.Join(s.dir, "Notes"), Args: []string{".", "a.md"}})
 	tm.WaitFor("# A")
 	waitStatus(tm, "main")
-	runPalette(tm, "Git: Set Up Vault Backup")
+	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("Pick a notes folder, not your whole home")
 	if out, err := s.gitTry("rev-parse", "--verify", "HEAD"); err == nil {
 		t.Fatalf("committed in the home repository: %s", out)
@@ -223,9 +215,8 @@ func TestUJOldAutoCommitSettingStillBacksUpTheConfiguredVault(t *testing.T) {
 
 func TestUJAutoCommitWithNoBackedUpFolderOffersToBackUpThisOne(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"a.md": "one\n"})
+	s := mdoRepo(t, map[string]string{"a.md": "one\n"})
 	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n"})
-	waitStatus(tm, "main")
 	tm.WaitFor("Back Up This Folder")
 }
 
@@ -235,7 +226,7 @@ func TestUJBackedUpNotesFolderStillOffersSetUpThisFolder(t *testing.T) {
 	s.git("init", "-q")
 	s.write("memo.md", "# Memo\n")
 	s.git("add", "-A")
-	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start vault backup")
+	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start backup")
 	tm := s.start(harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir), Cols: 140, Rows: 44})
 	tm.WaitFor("Set Up This Folder…")
 }

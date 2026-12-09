@@ -14,6 +14,13 @@ const autoOpenedFile = "daily-auto-opened"
 func (p *Plugin) openToday() {
 	day := p.today()
 	file := p.fileFor(day)
+	if _, err := p.h.FS().Stat(file); err != nil {
+		if other, ok := p.todayElsewhere(day); ok {
+			p.openFile(other)
+			p.h.SetStatusMessage("Today's note is already " + p.h.RelPath(other))
+			return
+		}
+	}
 	previous := p.autoOpened()
 	_, existed := p.h.FS().Stat(file)
 	p.open(day)
@@ -33,23 +40,22 @@ func (p *Plugin) openToday() {
 
 func (p *Plugin) offerCarry(day time.Time, file string) {
 	p.offered[file] = true
-	source, ok := p.noteBefore(day)
-	if !ok {
+	cs := p.openTasksBefore(day)
+	if len(cs) == 0 {
 		return
 	}
-	c, err := p.read(source)
-	if err != nil || len(c.tasks) == 0 {
-		return
-	}
-	when := p.h.RelPath(source)
-	if from, ok := p.dayOf(source); ok && day.Sub(from) < 7*24*time.Hour {
+	when := p.h.RelPath(cs[0].file)
+	if from, ok := p.dayOf(cs[0].file); ok && day.Sub(from) < 7*24*time.Hour {
 		when = from.Format("Monday")
 	}
+	if len(cs) > 1 {
+		when = fmt.Sprintf("the last %d daily notes", len(cs))
+	}
 	noun := "tasks"
-	if len(c.tasks) == 1 {
+	if cs.count() == 1 {
 		noun = "task"
 	}
-	p.h.ToastWithAction(plugin.ToastInfo, fmt.Sprintf("%d open %s from %s", len(c.tasks), noun, when),
+	p.h.ToastWithAction(plugin.ToastInfo, fmt.Sprintf("%d open %s from %s", cs.count(), noun, when),
 		plugin.ToastAction{Label: "Carry Over", Run: p.carryOver})
 }
 

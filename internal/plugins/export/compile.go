@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/icons"
@@ -20,11 +22,14 @@ const (
 	optionCompileTOC   = "compile_toc"
 	optionCompileCover = "compile_title_page"
 	optionOutsideLinks = "outside_links"
+	optionLeftOut      = "compile_left_out"
+	optionSeen         = "compile_seen"
 )
 
 type compileEntry struct {
 	file   string
 	folder bool
+	deck   bool
 	depth  int
 }
 
@@ -72,7 +77,7 @@ func (p *Plugin) folderName(folder string) string {
 
 func (p *Plugin) folderNotes(folder string) []string {
 	var notes []string
-	for _, e := range p.folderEntries(folder, 0) {
+	for _, e := range p.folderEntries(folder, 0, false) {
 		if !e.folder {
 			notes = append(notes, e.file)
 		}
@@ -80,30 +85,120 @@ func (p *Plugin) folderNotes(folder string) []string {
 	return notes
 }
 
-func (p *Plugin) folderEntries(folder string, depth int) []compileEntry {
+func (p *Plugin) folderEntries(folder string, depth int, decks bool) []compileEntry {
 	entries, err := p.h.ListDir(folder)
 	if err != nil {
 		return nil
 	}
-	var files, folders []compileEntry
+	var files, slides, folders []compileEntry
 	for _, e := range entries {
 		file := filepath.ToSlash(filepath.Clean(e.Path))
 		switch {
 		case e.IsDir && file != p.exportsDir():
-			inside := p.folderEntries(file, depth+1)
+			inside := p.folderEntries(file, depth+1, decks)
 			if len(inside) > 0 {
 				folders = append(folders, compileEntry{file: file, folder: true, depth: depth})
 				folders = append(folders, inside...)
 			}
+		case !e.IsDir && vault.IsNote(file) && decks && p.isDeck(file):
+			slides = append(slides, compileEntry{file: file, deck: true, depth: depth})
 		case !e.IsDir && vault.IsNote(file):
 			files = append(files, compileEntry{file: file, depth: depth})
 		}
 	}
-	return append(files, folders...)
+	return append(append(files, slides...), folders...)
+}
+
+func (p *Plugin) isDeck(file string) bool {
+	text, err := p.noteText(file)
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	if fm, ok := mdlink.ParseFrontMatter(text); ok && fm.Present {
+		for _, key := range []string{"deck", "marp"} {
+			if values := fm.Fields[key]; len(values) > 0 && strings.EqualFold(strings.TrimSpace(values[0]), "true") {
+				return true
+			}
+		}
+	}
+	slides := markdown.Slides(markdown.Lines(lines))
+	if len(slides) < 3 {
+		return false
+	}
+	for _, s := range slides {
+		if s.Title == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Plugin) folderKey(folder string) string {
+	if rel, ok := p.vaultRelative(folder); ok {
+		return rel
+	}
+	return filepath.ToSlash(folder)
+}
+
+func (p *Plugin) folderTable(key string) map[string]any {
+	value, _ := p.h.Options().Value(key)
+	table, _ := value.(map[string]any)
+	return table
+}
+
+func (p *Plugin) rememberedFiles(key, folder string) map[string]bool {
+	files := map[string]bool{}
+	add := func(rel string) { files[path.Join(folder, rel)] = true }
+	switch list := p.folderTable(key)[p.folderKey(folder)].(type) {
+	case []string:
+		for _, rel := range list {
+			add(rel)
+		}
+	case []any:
+		for _, item := range list {
+			if rel, ok := item.(string); ok {
+				add(rel)
+			}
+		}
+	}
+	return files
+}
+
+func (c *compilation) remember() {
+	left, seen := []string{}, []string{}
+	for _, e := range c.entries {
+		rel := strings.TrimPrefix(e.file, c.folder+"/")
+		seen = append(seen, rel)
+		if c.skip[e.file] {
+			left = append(left, rel)
+		}
+	}
+	c.p.rememberFiles(optionLeftOut, c.folder, left)
+	c.p.rememberFiles(optionSeen, c.folder, seen)
+}
+
+func (p *Plugin) rememberFiles(key, folder string, files []string) {
+	table := map[string]any{}
+	for k, v := range p.folderTable(key) {
+		table[k] = v
+	}
+	table[p.folderKey(folder)] = files
+	if err := p.h.SetOption(key, table); err != nil {
+		p.h.Logf("export: saving %s: %v", key, err)
+	}
 }
 
 func (p *Plugin) pickChapters(folder string) {
-	c := &compilation{p: p, folder: filepath.ToSlash(folder), entries: p.folderEntries(folder, 0), skip: map[string]bool{}, list: widget.NewList()}
+	folder = filepath.ToSlash(folder)
+	c := &compilation{p: p, folder: folder, entries: p.folderEntries(folder, 0, true), list: widget.NewList()}
+	c.skip = p.rememberedFiles(optionLeftOut, folder)
+	seen := p.rememberedFiles(optionSeen, folder)
+	for _, e := range c.entries {
+		if e.deck && !seen[e.file] {
+			c.skip[e.file] = true
+		}
+	}
 	c.list.OnAccept = func(int) { c.proceed() }
 	c.list.SetRows(c.rows())
 	c.list.SetSelected(0)
@@ -155,6 +250,9 @@ func (c *compilation) rows() []widget.Row {
 		if e.folder {
 			rows[i].Hint = "folder"
 		}
+		if e.deck {
+			rows[i].Hint = "slides"
+		}
 	}
 	return rows
 }
@@ -184,8 +282,9 @@ func (c *compilation) proceed() {
 		return
 	}
 	c.handle.Close()
+	c.remember()
 	p := c.p
-	p.choose("Compile "+p.folderName(c.folder), func(f format) { p.startFrom(p.folderSource(c.folder, notes), f) })
+	p.choose("Compile "+p.folderName(c.folder), func(f format) { p.startFrom(p.folderSource(c.folder, notes), f) }, noFormat)
 }
 
 func (c *compilation) setting(key string) bool { return c.p.boolOption(key, false) }
@@ -243,13 +342,20 @@ func (p *Plugin) folderSource(folder string, notes []string) source {
 		toc: p.boolOption(optionCompileTOC, false), titlePage: p.boolOption(optionCompileCover, false),
 	}
 	e := p.expansion("", src.dir)
+	src.titles = map[string]string{}
 	for _, note := range notes {
 		body, err := p.noteBody(note)
 		if err != nil {
 			continue
 		}
+		title, author := p.noteHeading(note, body)
+		src.titles[note] = title
 		if src.path == "" {
 			src.path = note
+			if fm, ok := p.frontMatter(note); ok && strings.TrimSpace(fm.Title) != "" {
+				src.title = strings.TrimSpace(fm.Title)
+			}
+			src.author = author
 		} else {
 			src.lines = append(src.lines, "", pageBreak)
 		}
@@ -287,4 +393,32 @@ func (p *Plugin) within(members map[string]bool) func(from, target string) (stri
 		resolved = filepath.ToSlash(filepath.Clean(resolved))
 		return resolved, members[resolved]
 	}
+}
+
+func (p *Plugin) frontMatter(note string) (mdlink.FrontMatter, bool) {
+	text, err := p.noteText(note)
+	if err != nil {
+		return mdlink.FrontMatter{}, false
+	}
+	fm, ok := mdlink.ParseFrontMatter(text)
+	return fm, ok && fm.Present
+}
+
+func (p *Plugin) noteHeading(note string, body []string) (title, author string) {
+	if fm, ok := p.frontMatter(note); ok {
+		title = strings.TrimSpace(fm.Title)
+		author = strings.Join(fm.Fields["author"], ", ")
+		if author == "" {
+			author = strings.Join(fm.Fields["authors"], ", ")
+		}
+	}
+	if title != "" {
+		return title, author
+	}
+	for _, line := range body {
+		if heading, ok := strings.CutPrefix(line, "# "); ok {
+			return strings.TrimSpace(heading), author
+		}
+	}
+	return "", author
 }

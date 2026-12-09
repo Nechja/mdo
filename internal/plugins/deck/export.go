@@ -12,7 +12,6 @@ import (
 	"mdoffice/internal/core/printpage"
 	"mdoffice/internal/core/safeurl"
 	"mdoffice/internal/core/theme"
-	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
 )
@@ -40,7 +39,8 @@ func (p *Plugin) exportPDF(d plugin.Document) {
 	}
 	dir := filepath.Dir(d.Path())
 	remote, _ := p.exportOption("remote_images").(bool)
-	p.exportSlides(d, slideExport{ext: ".pdf", format: "PDF", offline: !remote, encode: func(page string) ([]byte, error) {
+	style, _ := p.exportOption("slides_pdf_style").(string)
+	p.exportSlides(d, slideExport{ext: ".pdf", format: "PDF", offline: !remote, light: style != "theme", encode: func(page string) ([]byte, error) {
 		return p.h.Printer().PDF(browser, printpage.WithBase(slide.Printing(page), dir), remote)
 	}})
 }
@@ -58,6 +58,7 @@ func (p *Plugin) exportBrowser() string {
 type slideExport struct {
 	ext, format string
 	offline     bool
+	light       bool
 	encode      func(page string) ([]byte, error)
 }
 
@@ -82,8 +83,14 @@ func (p *Plugin) exportSlides(d plugin.Document, e slideExport) {
 	if st.meta.Look == lookZerocool {
 		th = zerocool()
 	}
+	if e.light {
+		th = p.lightTheme(th)
+	}
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
 	target := exportPath(p.h.VaultRoot(), p.h.Settings().Notes.ExportsDir(), d.Path(), e.ext)
+	if folder := plugin.ChosenExportFolder(p.h); folder != "" {
+		target = path.Join(folder, name+e.ext)
+	}
 	root := p.h.VaultFiles().Root(p.h.VaultRoot(), d.Path())
 	if err := p.checkWrite(target); err != nil {
 		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": "+reason(err))
@@ -92,7 +99,7 @@ func (p *Plugin) exportSlides(d plugin.Document, e slideExport) {
 	write := func() { p.writeSlides(lines, th, name, target, root, st.dir, e) }
 	if p.h.VaultFiles().Exists(target) && !p.ownExport(target) {
 		p.h.Confirm(plugin.ConfirmOptions{
-			Title: "Replace File?", Message: p.h.RelPath(target) + " already exists and was not exported from this presentation.",
+			Title: "Replace File?", Message: path.Base(target) + " already exists and was not exported from this presentation.",
 			Buttons: []plugin.Button{{Label: "Replace", Danger: true}, {Label: "Cancel", Default: true}},
 			OnChoice: func(i int) {
 				if i != 0 {
@@ -149,7 +156,7 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 			return 0, err
 		}
 		return len(deck.Slides), fs.WriteFile(target, data)
-	}, func(count int, err error) {
+	}, func(_ int, err error) {
 		done()
 		if err != nil {
 			p.report("Export to "+format, err)
@@ -163,11 +170,7 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 		if e.offline && notes.web {
 			warnings = append(warnings, "web pictures not loaded")
 		}
-		message, level := "Exported "+plural(count, "slide")+" to "+p.h.RelPath(target), plugin.ToastSuccess
-		if len(warnings) > 0 {
-			joined := strings.Join(warnings, "; ")
-			message, level = strings.ToUpper(joined[:1])+joined[1:]+". "+message, plugin.ToastWarn
-		}
+		message, level := plugin.ExportedMessage(target, warnings)
 		plugin.ToastExported(p.h, level, message, target)
 	})
 }
@@ -205,24 +208,15 @@ func plural(n int, noun string) string {
 	return itoa(n) + " " + noun + "s"
 }
 
-var documentExports = []string{"export.html", "export.html-theme", "export.html-neutral", "export.text", "export.pdf", "export.copy-html", "export.copy-text"}
-
-func (p *Plugin) pickExport(d plugin.Document) {
-	items := []plugin.PickItem{
-		{Label: "Slides (PDF)", Detail: "one landscape page per slide", Section: "Slides", Icon: icons.Deck, HasIcon: true, Data: cmdExportPDF},
-		{Label: "Slides (HTML)", Detail: "the presentation in a browser, F for full screen", Section: "Slides", Icon: icons.Deck, HasIcon: true, Data: cmdExportHTML},
+func (p *Plugin) lightTheme(th *theme.Theme) *theme.Theme {
+	if !th.Dark {
+		return th
 	}
-	titles := map[string]string{}
-	for _, c := range p.h.Commands() {
-		titles[c.ID] = c.Title
+	if light, ok := p.h.Themes().Counterpart(th.ID); ok {
+		return light
 	}
-	for _, id := range documentExports {
-		if title, ok := titles[id]; ok && p.h.CommandEnabled(id) {
-			items = append(items, plugin.PickItem{Label: strings.TrimSuffix(title, "…"), Detail: "as a document", Section: "Document", Icon: icons.File, HasIcon: true, Data: id})
-		}
+	if light, ok := p.h.Themes().Get("rainbow-light"); ok {
+		return light
 	}
-	p.h.Pick(plugin.PickOptions{
-		Title: "Export " + d.Name(), Placeholder: "Slides or document format", Items: items,
-		OnAccept: func(item plugin.PickItem) { p.h.RunCommand(item.Data.(string)) },
-	})
+	return th
 }

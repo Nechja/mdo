@@ -19,7 +19,7 @@ func TestVersionTimeReadsLikeACalendar(t *testing.T) {
 			t.Errorf("VersionTime(%v) = %q, want %q", then, got, want)
 		}
 	}
-	if VersionNote("vault backup: 2026-12-09 10:00 (a.md)") != "Backed up" || VersionNote("Fix intro") != "Fix intro" {
+	if VersionNote(Commit{Subject: "vault backup: 2026-12-09 10:00 (a.md)"}) != "Backed up" || VersionNote(Commit{Subject: "Fix intro"}) != "Fix intro" {
 		t.Error("VersionNote")
 	}
 }

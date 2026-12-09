@@ -86,7 +86,7 @@ func (p *Plugin) pushRepo(r *repoState, quiet bool) {
 	}
 	r.run("Pushing…", remoteTimeout, func(ctx context.Context) error { return repo.Push(ctx) }, func(err error) {
 		if errors.Is(err, gitstate.ErrRepoRemoteCommands) {
-			p.h.Toast(plugin.ToastInfo, "Automatic push skipped: "+err.Error()+". Use Git: Push to push it yourself.")
+			p.h.Toast(plugin.ToastInfo, "The backup was not copied to the other place: "+err.Error()+".")
 			return
 		}
 		if gitstate.KindOf(err) == gitstate.FailNoUpstream && !quiet {
@@ -207,7 +207,7 @@ func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope s
 	if err := stageLiteral(ctx, repo, paths); err != nil {
 		return err
 	}
-	o := gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, changed)}
+	o := gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, changed), Name: backupName, Email: backupEmail}
 	if scope != "" {
 		o.Paths = []string{scope}
 	}
@@ -251,7 +251,6 @@ func (a *autoCommit) noteSave(p *Plugin) {
 
 func (p *Plugin) vaultOpened(r *repoState) {
 	p.loadLastBackup(r)
-	p.offerMigration(r)
 	if p.auto.pulled || r.repo.Bare() || !p.boolOption(optionPullOnOpen, false) {
 		return
 	}
@@ -261,7 +260,7 @@ func (p *Plugin) vaultOpened(r *repoState) {
 
 func (p *Plugin) autoCommitNow() {
 	if p.vault == nil || p.vault.repo == nil {
-		p.offerSetUp("This notes folder does not keep versions yet.")
+		p.offerSetUp("This folder is not backed up with git yet.")
 		return
 	}
 	p.autoCommitVault(false)
@@ -282,7 +281,7 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 	} else {
 		p.saveRepoDocs(r)
 	}
-	r.run("Committing vault…", localTimeout, func(ctx context.Context) error {
+	r.run("Backing up…", localTimeout, func(ctx context.Context) error {
 		return commitVault(ctx, repo, now, scope, filter)
 	}, func(err error) {
 		switch {
@@ -291,14 +290,14 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 				p.h.Toast(plugin.ToastInfo, "Nothing new to save: no notes changed since the last version.")
 			}
 		case err == errUnfinished:
-			p.h.Toast(plugin.ToastWarn, "Vault not committed: finish or abort the merge, rebase or cherry-pick first.")
+			p.h.Toast(plugin.ToastWarn, "Not backed up: finish or abort the merge, rebase or cherry-pick first.")
 		case err == errDetached:
-			p.h.Toast(plugin.ToastWarn, "Vault not committed: HEAD is detached. Switch to a branch first.")
+			p.h.Toast(plugin.ToastWarn, "Not backed up: the folder shows an old version (detached HEAD). Switch back to a branch first.")
 		case err != nil:
 			p.fail(r, "commit", err)
 		default:
 			p.auto.last = now
-			p.h.SetStatusMessage("Version saved")
+			p.h.SetStatusMessage("Backed up")
 			if push && r.status.Branch.Upstream != "" {
 				p.later(func() { p.pushRepo(r, true) })
 			}

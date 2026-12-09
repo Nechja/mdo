@@ -51,6 +51,7 @@ type Settings struct {
 	Grammar  Grammar  `toml:"grammar"`
 	Vault    Vault    `toml:"vault"`
 	Notes    Notes    `toml:"notes"`
+	History  History  `toml:"history"`
 
 	Keybindings map[string][]string `toml:"keybindings"`
 
@@ -134,6 +135,10 @@ type Vault struct {
 	FollowOutsideSymlinks bool `toml:"follow_outside_symlinks"`
 }
 
+type History struct {
+	Enabled bool `toml:"enabled"`
+}
+
 type Notes struct {
 	Folder string `toml:"folder"`
 
@@ -197,6 +202,7 @@ func Default() Settings {
 		},
 		Vault:       Vault{Ignore: []string{".git/**", "node_modules/**", ".obsidian/**", ".trash/**"}},
 		Notes:       Notes{},
+		History:     History{Enabled: true},
 		Keybindings: map[string][]string{},
 		Plugins:     map[string]Plugin{},
 	}

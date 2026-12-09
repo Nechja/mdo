@@ -93,9 +93,9 @@ func (g *gridView) visit(table int) {
 	}
 }
 
-func (g *gridView) commitEdit() (clean bool) { return g.commitEditGrowing(false) }
+func (g *gridView) commitEdit() (clean bool) { return g.commitEditGrowing(false, false) }
 
-func (g *gridView) commitEditGrowing(grow bool) (clean bool) {
+func (g *gridView) commitEditGrowing(grow, tabRun bool) (clean bool) {
 	ed := g.edit
 	if ed == nil {
 		return true
@@ -119,7 +119,7 @@ func (g *gridView) commitEditGrowing(grow bool) (clean bool) {
 	if !failed && grow {
 		before = g.bookLines()
 	}
-	grew := !failed && grow && changed != nil && g.growBelow(ed.ref.Row)
+	grew := !failed && grow && changed != nil && g.growBelow(ed.ref.Row, tabRun)
 	if changed != nil || grew {
 		g.write("Edit cell")
 	}
@@ -163,10 +163,12 @@ func (g *gridView) rowBlank(row int) bool {
 	return true
 }
 
-func (g *gridView) growBelow(row int) bool {
+func (g *gridView) growBelow(row int, tabRun bool) bool {
 	next := row + 1
 	switch {
-	case g.rowBlank(row), g.sh.AggregatesRowsAbove(row):
+	case g.rowBlank(row):
+		return false
+	case g.sh.AggregatesRowsAbove(row) && !(tabRun && next == g.sh.Rows()):
 		return false
 	case next == g.sh.Rows():
 	case g.sh.AggregatesRowsAbove(next) && row >= 1:
@@ -180,9 +182,9 @@ func (g *gridView) growBelow(row int) bool {
 	return true
 }
 
-func (g *gridView) addRowBelow(row int) bool {
+func (g *gridView) addRowBelow(row int, tabRun bool) bool {
 	before := g.bookLines()
-	if !g.growBelow(row) {
+	if !g.growBelow(row, tabRun) {
 		return false
 	}
 	g.write("Add row")
@@ -219,7 +221,7 @@ func (g *gridView) resumeSpareRow(key string, typed bool) {
 	if spare == nil || spare.table != g.table || g.cur != spare.at || g.anchor != g.cur {
 		return
 	}
-	if (typed || key == "enter" || key == "down") && g.addRowBelow(spare.at.Row) {
+	if (typed || key == "enter" || key == "down") && g.addRowBelow(spare.at.Row, false) {
 		g.moveTo(sheet.Ref{Col: spare.at.Col, Row: spare.at.Row + 1}, false)
 	}
 }
@@ -290,9 +292,13 @@ func (g *gridView) commitAndMove(dCol, dRow int) {
 func (g *gridView) commitAndReturn() {
 	start := g.tabStart
 	g.tabStart = -1
-	if !g.commitEditGrowing(start >= 0 || g.edit != nil && g.edit.original == "") {
+	tabRun := start >= 0
+	if !g.commitEditGrowing(tabRun || g.edit != nil && g.edit.original == "", tabRun) {
 		g.reveal = true
 		return
+	}
+	if tabRun && g.cur.Row == g.sh.Rows()-1 {
+		g.addRowBelow(g.cur.Row, true)
 	}
 	col := g.cur.Col
 	if start >= 0 {

@@ -132,16 +132,16 @@ func TestStructuralEditsOfNestedTablesKeepEveryPrefix(t *testing.T) {
 	insert := func(s *Sheet) { _ = s.InsertRow(2) }
 	cases := []struct{ source, want string }{
 		{"1. | a | b |\n   |---|---|\n   | 1 | =A2*2 |", `
-1. | a | b     |
-   |---|-------|
+1. | a | b |
+   |---|---|
    | 1 | =A2*2 |
    |   |       |
 `},
 		{">> | a | b |\n>> |---|---|\n> > | 1 | =A2*2 |", `
->> | a | b     |
->> |---|-------|
->> | 1 | =A2*2 |
->> |   |       |
+>> | a | b |
+>> |---|---|
+> > | 1 | =A2*2 |
+> > |   |       |
 `},
 	}
 	for _, c := range cases {

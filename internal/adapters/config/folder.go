@@ -1,9 +1,11 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 
 	"mdoffice/internal/core/settings"
@@ -55,7 +57,32 @@ func (f *FolderStore) read() (settings.Folder, []ports.ConfigWarning) {
 	for _, n := range notes {
 		warnings = append(warnings, ports.ConfigWarning{File: path, Message: n})
 	}
+	for _, key := range settings.FolderKeys() {
+		if v, ok := folder[key]; ok && settings.IsFolderPathKey(key) && v != "" && !f.staysInside(v) {
+			delete(folder, key)
+			warnings = append(warnings, ports.ConfigWarning{File: path, Message: fmt.Sprintf("%s = %q is a link to a folder outside this one; ignoring it", key, v)})
+		}
+	}
 	return folder, warnings
+}
+
+func (f *FolderStore) staysInside(rel string) bool {
+	root, err := filepath.EvalSymlinks(f.root)
+	if err != nil {
+		return false
+	}
+	at := filepath.Join(f.root, filepath.FromSlash(rel))
+	for rest := ""; ; {
+		if real, err := filepath.EvalSymlinks(at); err == nil {
+			real = filepath.Join(real, rest)
+			return real == root || strings.HasPrefix(real, root+string(filepath.Separator))
+		}
+		if at == filepath.Clean(f.root) || filepath.Dir(at) == at {
+			return true
+		}
+		rest = filepath.Join(filepath.Base(at), rest)
+		at = filepath.Dir(at)
+	}
 }
 
 func (f *FolderStore) kept() bool {

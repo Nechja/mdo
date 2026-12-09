@@ -306,7 +306,7 @@ func TestPresentNotesBlankThemeHelpAndPicker(t *testing.T) {
 	tm.Type("?")
 	s = tm.WaitFor("Deck help")
 	tm.SnapshotPNG("help")
-	for _, want := range []string{"next step or slide", "speaker notes and timer", "<!-- pause -->", "<!-- layout: title -->", "theme, align, footer, author,", "Any key closes"} {
+	for _, want := range []string{"next step or slide", "speaker notes and timer", "<!-- pause -->", "<!-- layout: title -->", "theme, align, footer, author,", "key closes"} {
 		if !s.Contains(want) {
 			t.Fatalf("help lacks %q:\n%s", want, s.Text())
 		}
@@ -820,7 +820,7 @@ func TestPresentEdgeDocuments(t *testing.T) {
 	tm.Press("right")
 	s = tm.WaitFor("3 / 3")
 	tm.SnapshotPNG("mixed")
-	for _, want := range []string{"1. one", "2. two", "e = mc^2", "▣ Chart of growth", "chart.png · not found", "────"} {
+	for _, want := range []string{"1. one", "2. two", "e = mc²", "▣ Chart of growth", "chart.png · not found", "────"} {
 		if !s.Contains(want) {
 			t.Fatalf("mixed slide lacks %q:\n%s", want, s.Text())
 		}

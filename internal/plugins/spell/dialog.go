@@ -146,6 +146,8 @@ func (w *walkthrough) advance() {
 		return
 	}
 	w.handle.Close()
+	b := w.d.Buffer()
+	b.MoveTo(b.Cursor(), false)
 	done := "Spelling check complete"
 	if w.changes > 0 {
 		done += fmt.Sprintf(" · %d changed", w.changes)

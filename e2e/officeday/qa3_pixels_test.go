@@ -88,9 +88,9 @@ func TestQA3IconDrawnWithTheMouseExportedAndEmbeddedInANoteAndASlide(t *testing.
 			t.Fatalf("Icon.md lacks %q:\n%s", want, note)
 		}
 	}
-	palette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 2 slides to exports/Icon.html")
-	tm.WaitFor("Open or Copy Path")
+	palette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported Icon.html")
+	tm.WaitFor("Open · Copy Path")
 	embedded := `<img src="data:image/png;base64,` + base64.StdEncoding.EncodeToString([]byte(harness.ReadFile(t, filepath.Join(tm.Dir(), "Icon.png")))) + `" alt="Icon">`
 	if html := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "Icon.html")); !strings.Contains(html, embedded) {
 		t.Fatalf("the slide does not carry the exported icon inside the HTML")

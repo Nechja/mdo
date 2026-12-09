@@ -135,8 +135,8 @@ func TestQA6ATallSlideFitsItsOwnPDFPage(t *testing.T) {
 	src.WriteString("\n---\n\n## Closing words\n\nThanks.\n")
 	tm := start(t, launch{files: map[string]string{"year.md": src.String()}})
 	tm.WaitFor("# Opening")
-	runPalette(tm, "slides to pdf", "Deck: Export Slides to PDF")
-	tm.WaitFor("Exported 3 slides to exports/year.pdf", 90*time.Second)
+	runPalette(tm, "slides as pdf", "Deck: Export Slides as PDF")
+	tm.WaitFor("Exported year.pdf", 90*time.Second)
 	out, err := exec.Command(pdftotext, "-f", "2", "-l", "3", "-bbox", filepath.Join(tm.Dir(), "exports", "year.pdf"), "-").Output()
 	if err != nil {
 		t.Fatal(err)

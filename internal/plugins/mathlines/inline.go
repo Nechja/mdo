@@ -116,6 +116,7 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 		delete(p.states, e.Doc.ID())
 		delete(p.dirty, e.Doc.ID())
 		delete(p.grids, e.Doc.ID())
+		delete(p.shortSeen, e.Doc.ID())
 	}
 }
 
@@ -128,6 +129,7 @@ func (p *Plugin) documentChanged(d plugin.Document, change buffer.Change) {
 		delete(p.dirty, d.ID())
 		p.states[d.ID()] = newDocState(p.tables(d), d.Buffer().Version())
 		p.hintSheet(d)
+		p.noticeShortTotals(d, p.states[d.ID()].set)
 		return
 	}
 	if st != nil {
@@ -161,6 +163,7 @@ func (p *Plugin) recompute(d plugin.Document) {
 		if d.Buffer().Version() == version {
 			p.states[id] = st
 			p.hintSheet(d)
+			p.noticeShortTotals(d, st.set)
 		}
 	})
 }

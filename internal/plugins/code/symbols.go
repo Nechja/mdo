@@ -108,7 +108,7 @@ func (p *Plugin) goToSymbolIn(scope *cc.Symbol) {
 			accepted = true
 			if s, ok := item.Data.(cc.Symbol); ok {
 				d.Buffer().SetSelection(origin)
-				p.jump(d.Path(), s.Select, true)
+				p.jump(d.Path(), s.Select, landOnName)
 			}
 		},
 		OnCancel: func() {
@@ -171,7 +171,7 @@ func (p *Plugin) goToProjectSymbol() {
 		},
 		OnAccept: func(item plugin.PickItem) {
 			s := item.Data.(cc.Symbol)
-			p.jump(s.Path, s.Select, true)
+			p.jump(s.Path, s.Select, landOnName)
 		},
 	})
 	p.buildProjectSymbols(render)

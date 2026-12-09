@@ -19,6 +19,28 @@ const (
 	mergePanelRow = 2
 )
 
+func (p *Plugin) registerMerge() {
+	merging := func() bool { r := p.current(); return r != nil && r.merging }
+	keywords := []string{"merge", "conflict"}
+	p.h.AddCommand(plugin.Command{ID: "git.commit-merge", Title: "Commit Merge", Category: category, Keywords: keywords, Enabled: merging, Run: p.finishMerge})
+	p.h.AddCommand(plugin.Command{ID: "git.abort-merge", Title: "Abort Merge", Category: category, Keywords: keywords, Enabled: merging, Run: p.abortMerge})
+}
+
+func (p *Plugin) conflictLineFrom(d plugin.Document) int {
+	line := d.Buffer().Cursor().Line
+	ds, ok := p.docState(d)
+	if !ok {
+		return line
+	}
+	p.scanConflicts(ds)
+	for _, c := range ds.conflicts {
+		if c.End >= line {
+			return max(c.Start, line)
+		}
+	}
+	return line
+}
+
 func (p *Plugin) mergeState(r *repoState, merging bool) {
 	started := merging && !r.merging
 	r.merging = merging
@@ -50,6 +72,7 @@ func mergeMessage(r *repoState) string {
 func (p *Plugin) prefillMergeMessage(r *repoState) {
 	if strings.TrimSpace(p.panel.message.Value()) == "" {
 		p.panel.message.SetValue(mergeMessage(r))
+		p.panel.message.SetCursor(0)
 	}
 }
 

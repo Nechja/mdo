@@ -1,6 +1,7 @@
 package sheet
 
 import (
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/layout"
@@ -310,6 +311,75 @@ func (s *Sheet) patchedLines() ([]string, bool) {
 		lines[line] = text
 	}
 	return lines, true
+}
+
+func (s *Sheet) sourceRowsAre(rows int) bool {
+	src := s.source
+	return src != nil && !src.reshaped && len(src.lines) == rows+1 && len(src.cells) == rows
+}
+
+func (s *Sheet) rowTemplate(at int) int {
+	for _, row := range []int{at - 1, at, 1} {
+		if row >= 1 && row < len(s.cells) && !s.AggregatesRowsAbove(row) {
+			return row
+		}
+	}
+	if at-1 >= 1 {
+		return at - 1
+	}
+	return -1
+}
+
+func (s *Sheet) insertSourceRow(at, template int) {
+	if !s.sourceRowsAre(len(s.cells)-1) || template < 1 {
+		s.reshape()
+		return
+	}
+	src := s.source
+	line, ok := blankedLine(src.lines[template+1], src.prefixes[template+1])
+	if !ok {
+		s.reshape()
+		return
+	}
+	src.lines = slices.Insert(src.lines, at+1, line)
+	src.prefixes = slices.Insert(src.prefixes, at+1, src.prefixes[template+1])
+	src.cells = slices.Insert(src.cells, at, make([]string, s.columns))
+}
+
+func blankedLine(line string, prefix int) (string, bool) {
+	if strings.Contains(line, "\t") {
+		return "", false
+	}
+	slots := lineSlots(line, prefix)
+	for i := len(slots) - 1; i >= 0; i-- {
+		at := slots[i]
+		line = line[:at.start] + strings.Repeat(" ", layout.TextWidth(line[at.start:at.end])) + line[at.end:]
+	}
+	return line, true
+}
+
+func (s *Sheet) deleteSourceRow(at int) {
+	if !s.sourceRowsAre(len(s.cells) + 1) {
+		s.reshape()
+		return
+	}
+	src := s.source
+	src.lines = slices.Delete(src.lines, at+1, at+2)
+	src.prefixes = slices.Delete(src.prefixes, at+1, at+2)
+	src.cells = slices.Delete(src.cells, at, at+1)
+}
+
+func (s *Sheet) reorderSourceRows(first int, order []int) {
+	if !s.sourceRowsAre(len(s.cells)) {
+		s.reshape()
+		return
+	}
+	src := s.source
+	lines, prefixes, cells := slices.Clone(src.lines), slices.Clone(src.prefixes), slices.Clone(src.cells)
+	for i, from := range order {
+		to := first + i
+		src.lines[to+1], src.prefixes[to+1], src.cells[to] = lines[from+1], prefixes[from+1], cells[from]
+	}
 }
 
 func (s *Sheet) reshape() {

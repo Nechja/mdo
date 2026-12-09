@@ -75,8 +75,8 @@ func TestQA9PicturesAndDiagramsShowOnSlides(t *testing.T) {
 	}
 	tm.Press("esc")
 	tm.WaitFor("Slide 3/3")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 3 slides to exports/media.html")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported media.html")
 	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "media.html"))
 	if !strings.Contains(out, `<img src="data:image/png;base64,`) {
 		t.Fatalf("the exported HTML should embed the picture as a data URI")

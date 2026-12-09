@@ -92,6 +92,9 @@ type Documents interface {
 	KeepVersion(path string, data []byte, reason history.Reason)
 	LocalVersions(path string) []history.Version
 	ReadLocalVersion(path string, v history.Version) ([]byte, error)
+	KeepsVersions() bool
+	LocalHistoryDir() string
+	ClearLocalVersions(folder string) int
 	SessionStarted() time.Time
 }
 

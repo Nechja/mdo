@@ -197,9 +197,9 @@ func TestQA5AwkwardDecksPresentAndExport(t *testing.T) {
 		}
 		tm.Press("esc")
 		tm.WaitGone(" / " + strconv.Itoa(c.slides))
-		runPalette(tm, "export to html", "Deck: Export to HTML")
+		runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
 		html := strings.TrimSuffix(c.name, ".md") + ".html"
-		tm.WaitFor("Exported " + strconv.Itoa(c.slides) + " slide")
+		tm.WaitFor("Exported " + html)
 		if data := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", html)); strings.Count(data, "<section") < c.slides {
 			t.Fatalf("%s holds fewer than %d slides", html, c.slides)
 		}

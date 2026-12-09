@@ -324,7 +324,7 @@ func TestPrefsPathFieldCompletesInsideTheVault(t *testing.T) {
 	tm.Press("tab", "enter")
 	prefsWaitConfig(tm, `template = "Roadmap.md"`)
 
-	prefsSearch(tm, "vault.ignore", "Ignored paths")
+	prefsSearch(tm, "vault.ignore", "Folders and files to skip")
 	tm.Press("enter")
 	tm.WaitFor("Enter save")
 	tm.Type("drafts/**, , *.tmp")

@@ -18,7 +18,7 @@ func TestInsertMenuListsEveryInsertCommandOnce(t *testing.T) {
 	scr := e.WaitFor("Insert Drawing…")
 	for _, item := range []string{
 		"Insert Date", "Insert Horizontal Rule", "Insert Code Block…", "Insert Link…", "Insert Image…", "Insert Table…",
-		"Insert Callout…", "Insert Footnote", "Insert Table of Contents", "Update Table of Contents", "Insert Front Matter",
+		"Insert Callout…", "Insert Footnote", "Insert Table of Contents", "Update Table of Contents", "Insert Note Details (Title, Date, Tags)",
 		"Insert Sheet…", "New Slide", "Insert Drawing…",
 	} {
 		if n := len(scr.FindAll(item)); n != 1 {
@@ -54,18 +54,20 @@ func TestInsertTableAsksForASizeAndSelectsTheFirstHeader(t *testing.T) {
 	e.Press("ctrl+a")
 	e.Type("2x1")
 	e.Press("enter")
-	e.expectRows("# Doc", "", "some text here", "", "| Column 1 | Column 2 |", "| -------- | -------- |", "|          |          |", "", "## Part one")
-	e.selected("8")
+	e.WaitFor("Cell A1")
+	e.WaitFor("2 rows × 2 columns")
 	e.Type("Name")
 	e.Press("tab")
 	e.Type("Qty")
-	e.Press("tab")
+	e.Press("enter")
+	e.WaitFor("Cell A2")
 	e.Type("pear")
 	e.Press("tab")
 	e.Type("3")
 	e.Press("down")
-	e.expectRows("# Doc", "", "some text here", "", "| Name | Qty |", "| ---- | --- |", "| pear | 3   |", "", "## Part one")
-	e.expectSaved("# Doc\n\nsome text here\n\n| Name | Qty |\n| ---- | --- |\n| pear | 3   |\n\n## Part one\n\n### Deep\n\n## Part two\n")
+	e.Press("esc")
+	e.expectRows("# Doc", "", "some text here", "", "| Name     | Qty      |", "| -------- | -------- |", "| pear     | 3        |", "", "## Part one")
+	e.expectSaved("# Doc\n\nsome text here\n\n| Name     | Qty      |\n| -------- | -------- |\n| pear     | 3        |\n\n## Part one\n\n### Deep\n\n## Part two\n")
 	e.quit()
 }
 
@@ -75,6 +77,8 @@ func TestInsertTableIntoAnEmptyDocumentIsOneUndoStep(t *testing.T) {
 	e.palette("Insert Table…")
 	e.WaitFor("Columns × rows")
 	e.Press("enter")
+	e.WaitFor("Cell A1")
+	e.Press("esc")
 	e.expectRows("| Column 1 | Column 2 | Column 3 |", "| -------- | -------- | -------- |", "|          |          |          |", "|          |          |          |")
 	e.Press("ctrl+z")
 	e.expectRows("", "", "")
@@ -284,7 +288,7 @@ func TestInsertTableOfContentsNeedsHeadings(t *testing.T) {
 func TestInsertFrontMatterOnceWithTheTitleSelected(t *testing.T) {
 	t.Parallel()
 	e := open(t, "# Doc\n", harness.Launch{})
-	e.menu("Insert", "Insert Front Matter")
+	e.menu("Insert", "Insert Note Details (Title, Date, Tags)")
 	scr := e.expectRows("---", "title: doc")
 	e.selected("3")
 	if date := e.textOf(scr, 2); !regexp.MustCompile(`^date: \d{4}-\d{2}-\d{2}$`).MatchString(date) {
@@ -296,8 +300,8 @@ func TestInsertFrontMatterOnceWithTheTitleSelected(t *testing.T) {
 	e.expectRow(4, "---")
 	e.expectRow(5, "")
 	e.expectRow(6, "# Doc")
-	e.palette("Insert Front Matter")
-	e.WaitFor("This document already has front matter")
+	e.palette("Insert Note Details")
+	e.WaitFor("This note already has its details at the top")
 	e.expectRow(6, "# Doc")
 	e.Press("ctrl+z", "ctrl+z")
 	e.expectRows("# Doc", "")

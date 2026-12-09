@@ -14,6 +14,7 @@ type Plugin struct {
 	tree      *fileTree
 	recent    []string
 	templates *templateMemory
+	session   sessionTheme
 }
 
 func New() *Plugin { return &Plugin{} }

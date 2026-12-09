@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/settings"
@@ -203,7 +204,7 @@ func (d *dialog) commandExists(id string) bool {
 func (d *dialog) sortedCommands() []plugin.Command {
 	var out []plugin.Command
 	for _, c := range d.h.Commands() {
-		if strings.TrimSpace(c.Title) != "" {
+		if strings.TrimSpace(c.Title) != "" && !(c.Hidden && len(c.Keys) == 0) && !strings.HasPrefix(c.ID, settingCommandPrefix) {
 			out = append(out, c)
 		}
 	}
@@ -353,18 +354,28 @@ func (d *dialog) refreshRows() {
 	if len(words) == 0 {
 		d.rows = append(d.rows, d.pages[d.page].rows...)
 	} else {
+		query := strings.Join(words, " ")
+		type group struct {
+			page int
+			rows []*row
+		}
+		var groups []group
 		for i := range d.pages {
-			header := false
+			g := group{page: i}
 			for _, r := range d.pages[i].rows {
-				if !d.matches(r, words) {
-					continue
+				if d.matches(r, words) {
+					g.rows = append(g.rows, r)
 				}
-				if !header {
-					d.rows = append(d.rows, &row{kind: rowHeader, page: i, label: d.pages[i].title})
-					header = true
-				}
-				d.rows = append(d.rows, r)
 			}
+			if len(g.rows) > 0 {
+				slices.SortStableFunc(g.rows, func(a, b *row) int { return labelRank(a, query) - labelRank(b, query) })
+				groups = append(groups, g)
+			}
+		}
+		slices.SortStableFunc(groups, func(a, b group) int { return labelRank(a.rows[0], query) - labelRank(b.rows[0], query) })
+		for _, g := range groups {
+			d.rows = append(d.rows, &row{kind: rowHeader, page: g.page, label: d.pages[g.page].title})
+			d.rows = append(d.rows, g.rows...)
 		}
 	}
 	d.selected = -1
@@ -385,6 +396,17 @@ func (d *dialog) refreshRows() {
 	d.reveal = true
 }
 
+func labelRank(r *row, query string) int {
+	label := strings.ToLower(r.label)
+	switch {
+	case strings.HasPrefix(strings.TrimLeftFunc(label, func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) }), query):
+		return 0
+	case strings.Contains(label, query):
+		return 1
+	}
+	return 2
+}
+
 func (d *dialog) searching() bool { return strings.TrimSpace(d.search.Value()) != "" }
 
 func (d *dialog) selectedRow() *row {
@@ -401,6 +423,19 @@ func (d *dialog) nextSelectable(from, step int) int {
 		}
 	}
 	return -1
+}
+
+func (d *dialog) revealSetting(key string) {
+	for i, pg := range d.pages {
+		for _, r := range pg.rows {
+			if r.kind == rowField && r.field.key == key {
+				d.setPage(i)
+				d.selectRow(slices.Index(d.rows, r))
+				d.zone = zoneList
+				return
+			}
+		}
+	}
 }
 
 func (d *dialog) moveSelection(delta int) {

@@ -117,6 +117,14 @@ func (m *Model) registerEditorCommands() {
 		},
 	})
 	h.AddCommand(plugin.Command{
+		ID: "view.widen-sidebar", Title: "Widen Side Bar", Category: "View", Keywords: []string{"sidebar", "wider", "width", "resize"},
+		Enabled: m.sideBarShown, Run: func() { m.resizeSideBar(sideBarStep) },
+	})
+	h.AddCommand(plugin.Command{
+		ID: "view.narrow-sidebar", Title: "Narrow Side Bar", Category: "View", Keywords: []string{"sidebar", "narrower", "width", "resize"},
+		Enabled: m.sideBarShown, Run: func() { m.resizeSideBar(-sideBarStep) },
+	})
+	h.AddCommand(plugin.Command{
 		ID: "view.zen-wider", Title: "Widen Zen Mode", Category: "View", Keys: []string{"ctrl+alt+right"},
 		Enabled: func() bool { return m.zen }, Run: func() { m.resizeZen(zenStep) },
 	})

@@ -25,10 +25,34 @@ func DisplayPath(target string) string {
 	return shown
 }
 
-const sharedLastExport = "last-export"
+const (
+	sharedLastExport   = "last-export"
+	ExportFolderOption = "folder"
+	exportPluginID     = "export"
+)
 
 func ExportsDir(h Environment) string {
 	return path.Join(filepath.ToSlash(h.VaultRoot()), h.Settings().Notes.ExportsDir())
+}
+
+func ChosenExportFolder(h Host) string {
+	value, _ := h.OptionsOf(exportPluginID).Value(ExportFolderOption)
+	folder, _ := value.(string)
+	folder = strings.TrimSpace(folder)
+	if folder == "" {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil && (folder == "~" || strings.HasPrefix(folder, "~/")) {
+		folder = filepath.Join(home, strings.TrimPrefix(folder[1:], "/"))
+	}
+	if !filepath.IsAbs(folder) {
+		folder = filepath.Join(h.VaultRoot(), folder)
+	}
+	folder = filepath.ToSlash(filepath.Clean(folder))
+	if info, err := h.FS().Stat(folder); err != nil || !info.IsDir() {
+		return ""
+	}
+	return folder
 }
 
 func lastExportSlot(h Host) *string {
@@ -37,9 +61,17 @@ func lastExportSlot(h Host) *string {
 
 func LastExport(h Host) string { return *lastExportSlot(h) }
 
+func ExportedMessage(target string, warnings []string) (string, ToastLevel) {
+	message := "Exported " + path.Base(filepath.ToSlash(target))
+	if len(warnings) == 0 {
+		return message, ToastSuccess
+	}
+	return message + " · " + strings.Join(warnings, "; "), ToastWarn
+}
+
 func ToastExported(h Host, level ToastLevel, message, target string) {
 	*lastExportSlot(h) = target
-	h.ToastWithAction(level, message, ToastAction{Label: "Open or Copy Path", Run: func() { pickExported(h, target) }})
+	h.ToastWithAction(level, message, ToastAction{Label: "Open · Copy Path", Run: func() { pickExported(h, target) }})
 }
 
 func pickExported(h Host, target string) {
@@ -72,7 +104,8 @@ func openExported(h Host, target string) {
 	open := h.Opener().Open
 	Async(h, func() (struct{}, error) { return struct{}{}, open(target) }, func(_ struct{}, err error) {
 		if err != nil {
-			h.Toast(ToastError, "Could not open "+DisplayPath(target)+": "+ErrorReason(err))
+			h.Logf("opening %s: %v", target, err)
+			h.ToastWithAction(ToastWarn, "Couldn't open "+filepath.Base(target)+" here", ToastAction{Label: "Copy Path", Run: func() { CopyExportedPath(h, target) }})
 			return
 		}
 		h.SetStatusMessage("Opened " + filepath.Base(target))

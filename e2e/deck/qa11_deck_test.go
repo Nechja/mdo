@@ -30,9 +30,7 @@ func TestQA11DocstringDocExportAgrees(t *testing.T) {
 	tm := start(t, launch{files: map[string]string{"py.md": docstringDeck}})
 	tm.WaitFor("# One")
 	runPalette(tm, "export as html", "Export as HTML")
-	tm.WaitFor("Save to")
-	tm.Press("enter")
-	tm.WaitFor("Exported to")
+	tm.WaitFor("Exported ")
 	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "py.html"))
 	if !strings.Contains(out, `<h2 id="two">Two</h2>`) {
 		t.Fatalf("doc export lost the heading:\n%s", out)
@@ -55,8 +53,8 @@ func TestQA11AngleBracketPictureDeckExport(t *testing.T) {
 	files := map[string]string{"deck.md": "# Pics\n\n![c](<my pic.png>)\n", "my pic.png": solidPNG(color.NRGBA{200, 10, 10, 255})}
 	tm := start(t, launch{files: files, open: "deck.md"})
 	tm.WaitFor("# Pics")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 1 slide")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported ")
 	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "deck.html"))
 	if !strings.Contains(out, `<img src="data:image/png;base64,`) {
 		i := strings.Index(out, "<img")
@@ -145,7 +143,7 @@ func TestQA11ReplaceFileDefaultIsSafe(t *testing.T) {
 	files := map[string]string{"talk.md": "# T\n", "exports/talk.html": "<p>mine</p>\n"}
 	tm := start(t, launch{files: files, open: "talk.md"})
 	tm.WaitFor("# T")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
 	tm.WaitFor("Replace File?")
 	tm.Press("enter")
 	tm.WaitGone("Replace File?")
@@ -166,7 +164,7 @@ func TestQA11DeckExportCountsAPictureLeftOutOnce(t *testing.T) {
 	src := "# Twice\n\n![a](" + away + ")\n\n---\n\n## Again\n\n![b](" + away + ")\n"
 	tm := start(t, launch{files: map[string]string{"deck.md": src}, open: "deck.md"})
 	tm.WaitFor("# Twice")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
 	s := tm.WaitFor("left")
 	if !s.Contains("1 picture left") {
 		t.Fatalf("one picture used twice should count once:\n%s", s.Dump())
@@ -179,8 +177,6 @@ func TestQA11DocExportCountsAPictureLeftOutOnce(t *testing.T) {
 	tm := start(t, launch{files: map[string]string{"note.md": src}, open: "note.md"})
 	tm.WaitFor("# Twice")
 	runPalette(tm, "export as html", "Export as HTML")
-	tm.WaitFor("Save to")
-	tm.Press("enter")
 	s := tm.WaitFor("left")
 	if !s.Contains("1 picture left") {
 		t.Fatalf("one picture used twice should count once:\n%s", s.Dump())
@@ -194,8 +190,8 @@ func TestQA11OfflinePDFSaysWebPicturesWereNotLoaded(t *testing.T) {
 	src := "# Web\n\n![w](http://127.0.0.1:9/w.png)\n"
 	tm := start(t, launch{files: map[string]string{"web.md": src}, open: "web.md"})
 	tm.WaitFor("# Web")
-	runPalette(tm, "slides to pdf", "Deck: Export Slides to PDF")
-	tm.WaitFor("eb pictures not loaded", 90*time.Second)
+	runPalette(tm, "slides as pdf", "Deck: Export Slides as PDF")
+	tm.WaitFor("pictures not loaded", 90*time.Second)
 }
 
 func solidPNG(c color.NRGBA) string {
@@ -219,8 +215,8 @@ func TestQA11OfflineDocPDFSaysWebPicturesWereNotLoaded(t *testing.T) {
 	src := "# Web\n\n![w](http://127.0.0.1:9/w.png)\n"
 	tm := start(t, launch{files: map[string]string{"web.md": src}, open: "web.md"})
 	tm.WaitFor("# Web")
-	runPalette(tm, "export as pdf", "Export as PDF (via Browser)")
-	tm.WaitFor("Save to")
+	runPalette(tm, "export as pdf", "Export as PDF…")
+	tm.WaitFor("Enter export")
 	tm.Press("enter")
-	tm.WaitFor("web pictures not", 90*time.Second)
+	tm.WaitFor("pictures not loaded", 90*time.Second)
 }

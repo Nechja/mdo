@@ -25,7 +25,7 @@ func TestF12JumpsAcrossPackagesAndAltArrowsWalkTheHistory(t *testing.T) {
 	tm.Press("f12")
 	tm.WaitFor("func Open(path string) (*Store, error)")
 	expectStatus(t, tm, "4 selected")
-	expectStatus(t, tm, "Ln 13, Col 10")
+	expectStatus(t, tm, "Ln 13, Col 6")
 	if strings.Contains(tm.Screen().Text(), `func Open() string`) {
 		t.Fatal("jumped to web.Open although the call is store.Open")
 	}
@@ -33,7 +33,7 @@ func TestF12JumpsAcrossPackagesAndAltArrowsWalkTheHistory(t *testing.T) {
 	expectStatus(t, tm, "Ln 10, Col 17")
 	tm.WaitFor(`s, _ := store.Open("db")`)
 	tm.Press("alt+right")
-	expectStatus(t, tm, "Ln 13, Col 10")
+	expectStatus(t, tm, "Ln 13, Col 6")
 	tm.WaitFor("func Open(path string)")
 	tm.Press("alt+left")
 	expectStatus(t, tm, "Ln 10, Col 17")
@@ -48,7 +48,7 @@ func TestCtrlClickGoesToTheDefinitionInTheSameFile(t *testing.T) {
 	x, y, _ := s.Find("total(s))")
 	tm.Click(x+2, y, rig.Ctrl)
 	expectStatus(t, tm, "5 selected")
-	expectStatus(t, tm, "Ln 15, Col 11")
+	expectStatus(t, tm, "Ln 15, Col 6")
 	tm.Press("alt+left")
 	expectStatus(t, tm, "Ln 1, Col 1")
 }
@@ -73,7 +73,7 @@ func TestFindAllReferencesOpensAtTheChosenUse(t *testing.T) {
 	}
 	tm.Press("down", "down", "enter")
 	tm.WaitFor("s.items[name] += n")
-	expectStatus(t, tm, "Ln 9, Col 20")
+	expectStatus(t, tm, "Ln 9, Col 17")
 	if !strings.Contains(activeTab(tm.Screen()), "store.go") {
 		t.Fatalf("store.go should be open:\n%s", tm.Screen().Text())
 	}
@@ -92,7 +92,7 @@ func TestPythonDefinitionCrossesModulesAndSkipsTheVirtualenv(t *testing.T) {
 	goTo(tm, 6, 16)
 	tm.Press("f12")
 	tm.WaitFor("def speak(self):")
-	expectStatus(t, tm, "Ln 5, Col 14")
+	expectStatus(t, tm, "Ln 5, Col 9")
 }
 
 func TestAmbiguousDefinitionOffersAPickerWithPreview(t *testing.T) {
@@ -120,7 +120,7 @@ func TestArrowFunctionConstIsFoundInTheSameFile(t *testing.T) {
 	goTo(tm, 7, 14)
 	tm.Press("f12")
 	expectStatus(t, tm, "3 selected")
-	expectStatus(t, tm, "Ln 6, Col 17")
+	expectStatus(t, tm, "Ln 6, Col 14")
 }
 
 func TestPeekShowsTheDefinitionWithoutLeavingTheFile(t *testing.T) {
@@ -216,7 +216,7 @@ func TestGoToDefinitionCanBeRebound(t *testing.T) {
 	goTo(tm, 10, 17)
 	tm.Press("alt+d")
 	tm.WaitFor("func Open(path string) (*Store, error)")
-	expectStatus(t, tm, "Ln 13, Col 10")
+	expectStatus(t, tm, "Ln 13, Col 6")
 	if row := paletteRow(t, tm, "go to definition", "Go to Definition"); !strings.Contains(row, "Alt+D") || strings.Contains(row, "F12") {
 		t.Fatalf("the palette must show the user's key only: %q", row)
 	}

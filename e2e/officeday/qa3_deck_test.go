@@ -96,8 +96,8 @@ func TestQA3MeetingDeckWrittenRehearsedPresentedAndExportedAsSlides(t *testing.T
 		harness.Quit(t, tm)
 		t.Skip("no Chrome or Chromium on PATH")
 	}
-	palette(tm, "slides to pdf", "Deck: Export Slides to PDF")
-	tm.WaitFor("Exported 8 slides to exports/Meeting.pdf", 90*time.Second)
+	palette(tm, "slides as pdf", "Deck: Export Slides as PDF")
+	tm.WaitFor("Exported Meeting.pdf", 90*time.Second)
 	pdf := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "Meeting.pdf"))
 	if !strings.Contains(pdf, "/Count 8") {
 		t.Fatalf("the PDF does not have one page per slide: %v", regexp.MustCompile(`/Count \d+`).FindAllString(pdf, -1))

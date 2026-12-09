@@ -123,5 +123,5 @@ func (v *peekView) open() {
 	if line := lineAt(v.lines, v.c.Pos.Line); v.c.Pos.Col <= len(line) && strings.HasPrefix(line[v.c.Pos.Col:], v.q.name) {
 		end.Col += len(v.q.name)
 	}
-	v.p.jump(v.c.Path, buffer.Range{Start: v.c.Pos, End: end}, true)
+	v.p.jump(v.c.Path, buffer.Range{Start: v.c.Pos, End: end}, landOnName)
 }

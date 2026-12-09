@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"mdoffice/internal/app"
+	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/history"
+	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
 )
 
@@ -19,12 +21,21 @@ func (h *host) ReadLocalVersion(path string, v history.Version) ([]byte, error) 
 	return h.m.workspace.ReadVersion(path, v)
 }
 
+func (h *host) KeepsVersions() bool { return h.m.workspace.KeepsVersions() }
+
+func (h *host) LocalHistoryDir() string { return h.m.workspace.HistoryDir() }
+
+func (h *host) ClearLocalVersions(folder string) int { return h.m.workspace.ClearVersions(folder) }
+
 func (h *host) SessionStarted() time.Time { return h.m.workspace.SessionStarted() }
 
 func (m *Model) noteReloaded(d *app.Document) {
 	text := "Reloaded " + d.Name() + " — changed outside MDO"
 	if keys := m.shownKeys("editor.undo"); keys != "" {
-		text += " · " + keys + " undoes it"
+		text += " · " + keys + " brings your text back"
+		if m.autosavePolicy().Enabled() {
+			text += " into the file"
+		}
 	}
 	before, ok := d.TakeReloadedFrom()
 	if !ok {
@@ -33,7 +44,7 @@ func (m *Model) noteReloaded(d *app.Document) {
 	}
 	m.toastWithAction(plugin.ToastInfo, text, viewChangesLabel, func() {
 		m.hostFor(shellOwner).OpenCompare(plugin.CompareRequest{
-			Title: d.Name(), BeforeLabel: "Before reload", AfterLabel: "Now", Before: before, Doc: d, Restore: true, UseLabel: "use this",
+			Title: d.Name(), BeforeLabel: yoursLabel + " before reload", AfterLabel: theirsLabel, Before: before, Doc: d, Restore: true,
 		})
 	})
 }
@@ -49,13 +60,105 @@ func (m *Model) mergeBoth(d *app.Document) {
 		m.setStatus("Merged your changes with the ones on disk" + m.undoHint())
 		return
 	}
-	conflicts := "1 place"
-	if r.Conflicts > 1 {
-		conflicts = strconv.Itoa(r.Conflicts) + " places"
+	m.toast(plugin.ToastWarn, "You and someone else changed the same text in "+places(r.Conflicts)+": pick which to keep.")
+	m.openConflict(d, r.Theirs)
+}
+
+type openConflict struct {
+	theirs  string
+	count   int
+	version uint64
+}
+
+func places(n int) string {
+	if n == 1 {
+		return "1 place"
 	}
-	m.toast(plugin.ToastWarn, "You and someone else changed the same text in "+conflicts+": pick which to keep.")
-	m.hostFor(shellOwner).OpenCompare(plugin.CompareRequest{
-		Title: d.Name(), BeforeLabel: "Theirs (on disk)", AfterLabel: "Yours",
-		Before: r.Theirs, Doc: d, UseLabel: "use theirs", KeepLabel: "keep mine",
+	return strconv.Itoa(n) + " places"
+}
+
+func (m *Model) openConflict(d *app.Document, theirs string) {
+	m.hostFor(shellOwner).openCompare(plugin.CompareRequest{
+		Title: d.Name(), BeforeLabel: theirsLabel, AfterLabel: yoursLabel,
+		Before: theirs, Doc: d, UseLabel: "use theirs", KeepLabel: "keep yours",
+	}, compareExtra{settle: func(theirs string, open int) { m.noteConflicts(d, theirs, open) }})
+}
+
+func (m *Model) noteConflicts(d *app.Document, theirs string, open int) {
+	if open == 0 {
+		delete(m.conflicts, d)
+		return
+	}
+	if m.conflicts == nil {
+		m.conflicts = map[*app.Document]*openConflict{}
+	}
+	m.conflicts[d] = &openConflict{theirs: theirs, count: open, version: d.Buffer().Version()}
+}
+
+func (m *Model) unresolved(d *app.Document) int {
+	c := m.conflicts[d]
+	if c == nil {
+		return 0
+	}
+	if v := d.Buffer().Version(); v != c.version {
+		now := gitstate.SplitText(d.Buffer().Bytes()).Lines
+		c.count = min(c.count, len(gitstate.DiffLines(gitstate.SplitText([]byte(c.theirs)).Lines, now)))
+		c.version = v
+	}
+	if c.count == 0 {
+		delete(m.conflicts, d)
+	}
+	return c.count
+}
+
+func conflictCount(n int) string {
+	if n == 1 {
+		return "1 conflict"
+	}
+	return strconv.Itoa(n) + " conflicts"
+}
+
+func (m *Model) conflictStatus() []plugin.OwnedSegment {
+	t := m.currentTab()
+	if t == nil || t.welcome || m.unresolved(t.doc) == 0 {
+		return nil
+	}
+	d := t.doc
+	return []plugin.OwnedSegment{{Owner: shellOwner, Segment: plugin.StatusSegment{
+		ID: "shell.conflicts", Side: plugin.SideLeft, Priority: 95, Role: theme.GutterWarning, HasRole: true,
+		Text:    func() string { return conflictCount(m.unresolved(d)) + " · Resolve" },
+		OnClick: func() { m.resolveConflicts(d) },
+	}}}
+}
+
+func (m *Model) resolveConflicts(d *app.Document) {
+	if c := m.conflicts[d]; c != nil {
+		m.openConflict(d, c.theirs)
+	}
+}
+
+func (m *Model) conflictWarning(d *app.Document) string {
+	n := m.unresolved(d)
+	if n == 0 {
+		return ""
+	}
+	return d.Name() + " still has " + conflictCount(n) + " with the version on disk. Saving keeps your text there; theirs stays in Compare with Previous Version."
+}
+
+func (m *Model) confirmConflictSave(t *tab, then func()) {
+	d := t.doc
+	m.confirm(shellOwner, plugin.ConfirmOptions{
+		Title:   "Unresolved conflict",
+		Message: m.conflictWarning(d),
+		Buttons: []plugin.Button{{Label: "Resolve", Default: true}, {Label: "Save Anyway", Danger: true}, {Label: "Cancel"}},
+		OnChoice: func(index int) {
+			switch index {
+			case 0:
+				m.resolveConflicts(d)
+			case 1:
+				delete(m.conflicts, d)
+				_ = m.saveTab(t, then)
+			}
+		},
 	})
 }

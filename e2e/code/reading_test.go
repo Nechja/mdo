@@ -32,7 +32,7 @@ func TestGoToSymbolInFilePreviewsAndRestoresOnEscape(t *testing.T) {
 	tm.Type("Add")
 	tm.Press("enter")
 	tm.WaitGone("Go to Symbol in store.go")
-	expectStatus(t, tm, "Ln 9, Col 20")
+	expectStatus(t, tm, "Ln 9, Col 17")
 	tm.Press("alt+left")
 	expectStatus(t, tm, "Ln 2, Col 1")
 }
@@ -46,7 +46,7 @@ func TestGoToSymbolInProjectFindsDefinitionsInOtherFiles(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitGone("Go to Symbol in Project")
 	tm.WaitForFunc("animals.py active", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "animals.py") })
-	expectStatus(t, tm, "Ln 5, Col 14")
+	expectStatus(t, tm, "Ln 5, Col 9")
 	tm.WaitForFunc("crumbs show Animal › speak", func(s *rig.Screen) bool {
 		return strings.Contains(crumbRowOf(s, "zoo/animals.py ›"), "Animal › speak")
 	})
@@ -93,7 +93,7 @@ func TestBreadcrumbsFollowTheCursorAndScopeGoToSymbol(t *testing.T) {
 	tm.Type("Add")
 	tm.WaitFor("method in Store")
 	tm.Press("enter")
-	expectStatus(t, tm, "Ln 9, Col 20")
+	expectStatus(t, tm, "Ln 9, Col 17")
 }
 
 func longGo() string {

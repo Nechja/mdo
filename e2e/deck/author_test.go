@@ -472,8 +472,8 @@ func TestNewPresentationFromPaletteMenuAndWelcome(t *testing.T) {
 func TestExportToHTML(t *testing.T) {
 	t.Parallel()
 	tm := startTalk(t, launch{theme: "rainbow-light"})
-	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 7 slides to exports/talk.html")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported talk.html")
 	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "talk.html"))
 	th := themeNamed("rainbow-light")
 	for _, want := range []string{
@@ -497,12 +497,14 @@ func TestExportToHTML(t *testing.T) {
 		t.Fatalf("export changed the document")
 	}
 
-	deckMenu(t, tm, "Export to HTML")
-	tm.WaitFor("Exported 7 slides to exports/talk.html")
+	deckMenu(t, tm, "Export…")
+	tm.WaitFor("Slides (HTML)")
+	tm.Press("2")
+	tm.WaitFor("Exported talk.html")
 
 	runPalette(tm, "new presentation", "Deck: New Presentation")
 	tm.WaitFor("# Presentation title")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
 	tm.WaitFor("Save the presentation first")
 	tm.WaitFor("Save As")
 	tm.Press("esc")

@@ -462,16 +462,14 @@ func conflictAt(ds *docState, line int) (gitstate.Conflict, bool) {
 }
 
 func (p *Plugin) resolveAtCursor() {
-	d := p.h.ActiveDocument()
-	if d == nil {
-		return
+	if d := p.h.ActiveDocument(); d != nil {
+		p.resolvePicker(d, p.conflictLineFrom(d))
 	}
-	p.resolvePicker(d, d.Buffer().Cursor().Line)
 }
 
 func (p *Plugin) acceptAtCursor(choice int) {
 	if d := p.h.ActiveDocument(); d != nil {
-		p.accept(d, d.Buffer().Cursor().Line, choice)
+		p.accept(d, p.conflictLineFrom(d), choice)
 	}
 }
 

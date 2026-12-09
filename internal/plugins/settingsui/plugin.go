@@ -38,9 +38,31 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddCommand(plugin.Command{
 		ID: folderCommand, Title: "Set Up This Folder…", Category: "File",
 		Keywords: []string{"vault", "daily notes", "templates", "folder settings", ".mdo"},
+		Enabled:  func() bool { return canSetUp(h) },
 		Run:      p.openFolder,
 	})
+	h.AddCommand(plugin.Command{
+		ID: folderSettingsCommand, Title: "Folder Settings…", Category: "File",
+		Keywords: []string{"vault", "daily notes", "templates", "set up", ".mdo"},
+		Enabled:  func() bool { return !canSetUp(h) },
+		Run:      p.openFolder,
+	})
+	h.AddCommand(plugin.Command{ID: folderQuickCommand, Title: "Set Up This Folder", Category: "File", Hidden: true, Run: p.setUpFromWelcome})
+	for _, f := range discoverFields() {
+		key := f.key
+		h.AddCommand(plugin.Command{ID: settingCommandPrefix + key, Title: f.label + "…", Category: "Preferences", Keywords: []string{"setting", key},
+			Run: func() { p.openSetting(key) }})
+	}
 	h.AddMenuItems(plugin.MenuFile, 80, plugin.CommandItem(openCommand))
+}
+
+const settingCommandPrefix = "settingsui.setting."
+
+func (p *Plugin) openSetting(key string) {
+	p.open()
+	if p.dialog != nil {
+		p.dialog.revealSetting(key)
+	}
 }
 
 func (p *Plugin) open() {

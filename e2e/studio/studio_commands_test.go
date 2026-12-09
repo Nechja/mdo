@@ -62,8 +62,12 @@ func TestStudioToggleDarkLightByKeyMenuAndPalette(t *testing.T) {
 	tm.WaitFor(headingText)
 
 	tm.Press("f9")
-	tm.WaitFor("Theme: Rainbow Light")
+	tm.WaitFor("Rainbow Light for this session only")
 	expectDocumentThemed(tm, builtinTheme("rainbow-light"))
+	if cfg := configFile(t, tm); strings.Contains(cfg, "rainbow-light") {
+		t.Fatalf("F9 alone must not rewrite the config:\n%s", cfg)
+	}
+	tm.Press("alt+shift+a")
 	waitConfig(tm, `theme = "rainbow-light"`)
 
 	clickMenu(t, tm, "View")
@@ -74,7 +78,10 @@ func TestStudioToggleDarkLightByKeyMenuAndPalette(t *testing.T) {
 	}
 	tm.Click(x+2, y)
 	expectDocumentThemed(tm, builtinTheme("rainbow-dark"))
-	waitConfig(tm, `theme = "rainbow-dark"`)
+	tm.Press("esc")
+	expectDocumentThemed(tm, builtinTheme("rainbow-light"))
+	tm.Press("f9")
+	expectDocumentThemed(tm, builtinTheme("rainbow-dark"))
 
 	runFromPalette(tm, "Theme: Toggle Dark/Light")
 	expectDocumentThemed(tm, builtinTheme("rainbow-light"))

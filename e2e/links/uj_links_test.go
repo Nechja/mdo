@@ -59,6 +59,8 @@ func TestReplaceAcrossTheVaultPreviewsWholeWordsAndUndoesInOpenNotes(t *testing.
 	tm.WaitFor("Whole words: 2 matches in 2 notes")
 	tm.WaitFor("3 matches in 2 notes")
 	tm.Press("enter")
+	tm.WaitFor("Replace in 2 notes")
+	tm.Press("enter")
 	tm.WaitFor("Replaced 2 occurrences in 2 notes")
 	tm.WaitFor("John again.")
 	tm.WaitForFunc("A.md rewritten on disk", func(*rig.Screen) bool {

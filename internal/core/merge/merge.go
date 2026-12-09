@@ -27,6 +27,10 @@ func changes(base, side []string, mine bool) []change {
 }
 
 func Three(base, mine, theirs []string) Result {
+	return three(base, mine, theirs, true)
+}
+
+func three(base, mine, theirs []string, sentences bool) Result {
 	all := append(changes(base, mine, true), changes(base, theirs, false)...)
 	slices.SortStableFunc(all, func(a, b change) int {
 		if a.start != b.start {
@@ -53,6 +57,7 @@ func Three(base, mine, theirs []string) Result {
 			r.Mine, r.Theirs = append(r.Mine, ours...), append(r.Theirs, ours...)
 		case !ourOK:
 			r.Mine, r.Theirs = append(r.Mine, their...), append(r.Theirs, their...)
+		case sentences && refined(base[start:end], ours, their, &r):
 		default:
 			r.Mine, r.Theirs = append(r.Mine, ours...), append(r.Theirs, their...)
 			r.Conflicts++
@@ -77,4 +82,12 @@ func apply(base []string, start, end int, group []change, mine bool) ([]string, 
 		pos = c.end
 	}
 	return append(out, base[pos:end]...), touched
+}
+
+func refined(base, ours, theirs []string, r *Result) bool {
+	lines, ok := refine(base, ours, theirs)
+	if ok {
+		r.Mine, r.Theirs = append(r.Mine, lines...), append(r.Theirs, lines...)
+	}
+	return ok
 }

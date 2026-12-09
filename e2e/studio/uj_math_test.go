@@ -27,7 +27,7 @@ func TestUJMathExportsAsMathMLAndKeepsTeXInText(t *testing.T) {
 	dir := vaultWith(t, map[string]string{"Thesis.md": ujMathNote})
 	tm := exportStart(t, harness.Launch{Dir: dir}, "Thesis.md")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "exports/Thesis.html")
+	exportDone(tm, "exports/Thesis.html")
 	page := exportRead(t, tm, "exports/Thesis.html")
 	exportExpect(t, page,
 		"The energy is <math><semantics><mrow><mi>E</mi><mo>=</mo>",
@@ -41,7 +41,7 @@ func TestUJMathExportsAsMathMLAndKeepsTeXInText(t *testing.T) {
 	}
 
 	runFromPalette(tm, "Export as Plain Text")
-	exportAccept(tm, "Save to", "exports/Thesis.txt")
+	exportDone(tm, "exports/Thesis.txt")
 	text := exportRead(t, tm, "exports/Thesis.txt")
 	exportExpect(t, text, "The energy is $E = mc^2$", "$$\n\\sum_{i=1}^{n} \\frac{1}{i^2} \\le \\frac{\\pi^2}{6}\n$$")
 }
@@ -53,10 +53,10 @@ func TestUJMathExportsToPDFThroughTheBrowser(t *testing.T) {
 	t.Parallel()
 	dir := vaultWith(t, map[string]string{"Thesis.md": ujMathNote})
 	tm := exportStart(t, harness.Launch{Dir: dir}, "Thesis.md")
-	runFromPalette(tm, "Export as PDF (via Browser)")
-	tm.WaitFor("exports/Thesis.pdf")
+	runFromPalette(tm, "Export as PDF…")
+	tm.WaitFor("← → paper")
 	tm.Press("enter")
-	tm.WaitFor("Exported to", 90*time.Second)
+	tm.WaitFor("Exported ", 90*time.Second)
 	data, err := os.ReadFile(filepath.Join(dir, "exports", "Thesis.pdf"))
 	if err != nil {
 		t.Fatal(err)

@@ -305,11 +305,11 @@ func TestBranchNameValidation(t *testing.T) {
 
 func TestAutoCommitMessage(t *testing.T) {
 	now := time.Date(2026, 12, 8, 14, 3, 0, 0, time.UTC)
-	if got := AutoCommitMessage(now, []Entry{{Path: "b.md"}}); got != "vault backup: 2026-12-08 14:03 (b.md)" {
+	if got := AutoCommitMessage(now, []Entry{{Path: "b.md"}}); got != "backup: 2026-12-08 14:03 (b.md)" {
 		t.Fatal(got)
 	}
 	got := AutoCommitMessage(now, []Entry{{Path: "b.md"}, {Path: "a.md"}})
-	if got != "vault backup: 2026-12-08 14:03 (2 files)\n\na.md\nb.md" {
+	if got != "backup: 2026-12-08 14:03 (2 files)\n\na.md\nb.md" {
 		t.Fatalf("%q", got)
 	}
 }

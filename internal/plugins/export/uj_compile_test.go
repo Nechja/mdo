@@ -60,11 +60,11 @@ func TestUJCompiledLinksBecomeAnchors(t *testing.T) {
 	)
 	resolve := func(target, heading string) (string, bool) { return "../" + target + ".html", true }
 	file := func(f string) (string, bool) { return "/v/" + f, f == "a.md" }
-	page := RenderFragment(Parse(lines, Options{Within: inSet, WithinFile: file, Resolve: resolve, PlainLinks: true}))
+	page := RenderFragment(Parse(lines, Options{Within: inSet, WithinFile: file, Resolve: resolve, PlainLinks: true, NoteTitles: map[string]string{"/v/b.md": "Methods"}}))
 	for _, want := range []string{
 		`<div class="note-start" id="note-a"></div>`, `<div class="note-start" id="note-b"></div>`,
-		`<h2 id="protocol-1">Protocol</h2>`, `href="#protocol-1">b › Protocol</a>`, `href="#note-b">b</a>`,
-		`href="#protocol">Protocol</a>`, `href="#intro">a › Intro</a>`, `<a href="#intro">the start</a>`, "and Elsewhere.",
+		`<h2 id="protocol-1">Protocol</h2>`, `href="#protocol-1">Protocol</a>`, `href="#note-b">Methods</a>`,
+		`href="#protocol">Protocol</a>`, `href="#intro">Intro</a>`, `<a href="#intro">the start</a>`, "and Elsewhere.",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %q in\n%s", want, page)
@@ -142,5 +142,15 @@ func TestUJPDFDefaultsToTheNeutralLookWithoutStripes(t *testing.T) {
 	}
 	if look := pdfLook(light, pdfLight); look.Neutral || len(look.stripes()) == 0 {
 		t.Errorf("the light PDF style lost the theme stripes")
+	}
+}
+
+func TestUJChapterLinksDropOrderingNumbers(t *testing.T) {
+	within := func(from, target string) (string, bool) { return "/v/" + target + ".md", true }
+	page := RenderFragment(Parse([]string{"See [[02 Methods]] and [[03_Results|the results]]."}, Options{Within: within}))
+	for _, want := range []string{">Methods</a>", ">the results</a>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("missing %q in\n%s", want, page)
+		}
 	}
 }

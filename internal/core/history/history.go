@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"mdoffice/internal/core/gitstate"
 )
@@ -37,7 +38,44 @@ func (r Reason) Note() string {
 	if note, ok := reasonNotes[r]; ok {
 		return note
 	}
+	if find, with, ok := replacing(r); ok {
+		return "before replacing “" + find + "” with “" + with + "”"
+	}
 	return "saved"
+}
+
+const (
+	replacingPrefix = "before-replacing."
+	replacingClip   = 24
+)
+
+func BeforeReplacing(find, with string) Reason {
+	return Reason(replacingPrefix + hex.EncodeToString([]byte(clip(find))) + "." + hex.EncodeToString([]byte(clip(with))))
+}
+
+func replacing(r Reason) (find, with string, ok bool) {
+	rest, found := strings.CutPrefix(string(r), replacingPrefix)
+	if !found {
+		return "", "", false
+	}
+	a, b, found := strings.Cut(rest, ".")
+	f, errF := hex.DecodeString(a)
+	w, errW := hex.DecodeString(b)
+	if !found || errF != nil || errW != nil {
+		return "", "", false
+	}
+	return string(f), string(w), true
+}
+
+func clip(s string) string {
+	if len(s) <= replacingClip {
+		return s
+	}
+	cut := replacingClip
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 type Version struct {
@@ -175,4 +213,14 @@ func Day(now, then time.Time) string {
 		return then.Format("2 Jan")
 	}
 	return then.Format("2 Jan 2006")
+}
+
+func days(d time.Duration) int { return int(d / (24 * time.Hour)) }
+
+func Summary() string {
+	return "kept " + strconv.Itoa(days(KeepDaily)) + " days"
+}
+
+func Retention() string {
+	return "Every save is kept for a day, then one an hour for " + strconv.Itoa(days(KeepHourly)) + " days and one a day for " + strconv.Itoa(days(KeepDaily)) + " days."
 }

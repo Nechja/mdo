@@ -84,7 +84,19 @@ func (p *Plugin) toggleDarkLight() {
 		p.offerCounterpart(current, func(created *theme.Theme) { p.activate(created) })
 		return
 	}
-	p.activate(other)
+	p.tryForSession(other)
+}
+
+func (p *Plugin) tryForSession(t *theme.Theme) {
+	if p.fail("Theme", p.h.SetTheme(t.ID, false)) {
+		return
+	}
+	p.h.SetStatusMessage("Theme: " + t.Name)
+	p.h.ToastWithAction(plugin.ToastInfo, t.Name+" for this session only · Esc goes back", plugin.ToastAction{Label: "Keep", Run: func() {
+		if !p.fail("Theme", p.h.SetTheme(t.ID, true)) {
+			p.h.SetStatusMessage("Kept theme " + t.Name)
+		}
+	}})
 }
 
 func (p *Plugin) offerCounterpart(t *theme.Theme, then func(created *theme.Theme)) {

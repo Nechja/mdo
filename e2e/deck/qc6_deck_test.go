@@ -36,8 +36,8 @@ func TestQC6VaultRootPicturesShowWhilePresentingAsTheyDoInWrite(t *testing.T) {
 func TestQC6VaultRootPicturesAreEmbeddedInTheDeckExport(t *testing.T) {
 	tm := start(t, launch{files: qc6VaultPictureDeck(), open: "talks/deck.md"})
 	tm.WaitFor("# Pics")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 2 slides")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported ")
 	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "talks", "deck.html"))
 	if n := strings.Count(out, `<img src="data:image/png;base64,`); n != 2 {
 		t.Fatalf("embedded %d of the 2 vault pictures", n)

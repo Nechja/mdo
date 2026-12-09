@@ -31,8 +31,8 @@ func TestUJDeckFileExportOffersSlideExportsFirst(t *testing.T) {
 	if pdf > html || html > document {
 		t.Fatalf("the slide formats are not first:\n%s", s.Text())
 	}
-	tm.Press("9")
-	tm.WaitFor("Exported 3 slides to")
+	tm.Press("2")
+	tm.WaitFor("Exported ")
 	quit(t, tm)
 }
 
@@ -54,7 +54,7 @@ func TestUJDeckFileExportHidesSlideExportsOutsideDecks(t *testing.T) {
 func TestUJDeckPaletteRanksSlideExportsFirst(t *testing.T) {
 	t.Parallel()
 	tm := startOps(t, launch{cols: 120, rows: 40})
-	for _, query := range []string{"pdf", "export"} {
+	for _, query := range []string{"export"} {
 		tm.Press("f1")
 		tm.WaitFor("Type a command")
 		tm.Type(query)
@@ -68,6 +68,12 @@ func TestUJDeckPaletteRanksSlideExportsFirst(t *testing.T) {
 		tm.Press("esc")
 		tm.WaitGone("Type a command")
 	}
+	runPalette(tm, "pdf", "File: Export as PDF…")
+	s := tm.WaitFor("Enter export · Space style")
+	if !s.Contains("One landscape page per slide.") {
+		t.Fatalf("the PDF chooser did not open on the slides:\n%s", s.Text())
+	}
+	tm.Press("esc")
 	quit(t, tm)
 }
 
@@ -221,9 +227,9 @@ func TestUJNewPresentationFromThisDocument(t *testing.T) {
 func TestUJSlideExportGoesToTheExportsFolderLikeDocuments(t *testing.T) {
 	t.Parallel()
 	tm := startOps(t, launch{cols: 120, rows: 36})
-	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 3 slides to exports/ops.html")
-	tm.WaitFor("Open or Copy Path")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported ops.html")
+	tm.WaitFor("Open · Copy Path")
 	runPalette(tm, "Run Last Notification Action", "Run Last Notification Action")
 	tm.WaitFor("Exported ops.html")
 	tm.WaitFor("Show in Folder")

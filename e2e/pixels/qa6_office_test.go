@@ -130,6 +130,8 @@ func TestQA6ANewPictureNamesTheThemeColoursAndOutlinesWhite(t *testing.T) {
 	tm := start(t, harness.Launch{Cols: 120, Rows: 36, Config: "theme = \"trans-light\"\n[ui]\n[autosave]\nmode = \"off\"\n", Empty: true})
 	tm.WaitFor("New Picture")
 	runFromPalette(tm, "New Picture")
+	tm.WaitFor("Picture name")
+	tm.Press("enter")
 	tm.WaitFor("Canvas size")
 	tm.Press("enter")
 	tm.WaitFor("Trans Light stripes")

@@ -284,12 +284,11 @@ func TestCLIVaultArgumentThatIsNotAFolderFails(t *testing.T) {
 	expectNoFile(t, filepath.Join(tm.Dir(), "no"))
 }
 
-func TestCLIFileInSubfolderMakesThatFolderTheVault(t *testing.T) {
+func TestCLIFileInSubfolderKeepsTheStartingFolder(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{args: []string{"projects/Budget.md"}})
 	tm.WaitFor("# Budget")
-	expectTree(tm, " ▪ Budget.md", " ▪ Slides.md")
-	rowContains(tm, statusRow(tm), " Budget.md ")
-	rowLacks(tm, statusRow(tm), "projects/")
+	tm.WaitFor("▸ journal")
+	rowContains(tm, statusRow(tm), "projects/Budget.md")
 	quit(t, tm)
 }

@@ -45,8 +45,8 @@ type intent struct {
 
 var everydayIntents = []intent{
 	{"template", "File: New from Template…"},
-	{"memo", "File: New from Template…"},
-	{"letter", "File: New from Template…"},
+	{"memo", "File: New File"},
+	{"letter", "File: New File"},
 	{"invoice", "File: New from Template…"},
 	{"spell", "Tools: Check Spelling…"},
 	{"spelling", "Tools: Check Spelling…"},
@@ -58,13 +58,28 @@ var everydayIntents = []intent{
 	{"change", "Edit: Change Indentation…"},
 	{"version", "Edit: Compare with Previous Version…"},
 	{"history", "Edit: Compare with Previous Version…"},
-	{"backup", "Git: Set Up Vault Backup…"},
+	{"backup", "Backup: Set Up Backup…"},
 	{"export", "File: Export…"},
 	{"today", "File: Open Today's Note"},
 	{"journal", "File: Open Today's Note"},
 	{"rename", "Files: Rename…"},
 	{"search", "Links: Search Notes…"},
 	{"carry", "File: Carry Over Open Tasks"},
+}
+
+func developerIntents() []intent {
+	developer := map[string]string{
+		"changes": "Git: Open Changes", "history": "Git: File History…", "search": "Search: Project Files…",
+		"backup": "Edit: Compare with Previous Version…",
+	}
+	var out []intent
+	for _, in := range everydayIntents {
+		if top, ok := developer[in.word]; ok {
+			in.top = top
+		}
+		out = append(out, in)
+	}
+	return append(out, intent{"log", "Git: Repository History…"})
 }
 
 func checkIntents(t *testing.T, tm *rig.Term, intents []intent) map[string][]string {
@@ -122,7 +137,7 @@ func TestUJPaletteIntentsInAPlainNotesFolder(t *testing.T) {
 	expectAbsent(t, "export", seen["export"], "Deck:")
 	for _, word := range []string{"git", "commit", "branch", "push"} {
 		for _, row := range paletteRows(t, tm, word) {
-			if strings.HasPrefix(row, "Git: ") && row != "Git: Set Up Vault Backup…" {
+			if strings.HasPrefix(row, "Git: ") && row != "Backup: Set Up Backup…" {
 				t.Errorf("%q lists a Git tool outside a repository: %q", word, row)
 			}
 		}
@@ -165,15 +180,19 @@ func TestUJPaletteIntentsInACodeRepository(t *testing.T) {
 	})
 	tm := s.open("README.md", harness.Launch{})
 	tm.WaitFor("How to use it.")
-	checkIntents(t, tm, everydayIntents)
+	checkIntents(t, tm, developerIntents())
 	goMenuHasCodeNavigation(t, tm, true)
-	editAndCompare(t, tm, "Edit: Compare with Saved Version", "Edit: Compare with Previous Version…", "Edit: Compare with Another Note…", "Git: Compare with Branch…")
+	tm.Press("ctrl+end")
+	tm.Type(" More.")
+	tm.WaitFor("More.")
+	expectOrder(t, "compare", paletteRows(t, tm, "compare"), "Edit: Compare with Saved Version", "Edit: Compare with Previous Version…", "Edit: Compare with Another Note…", "Git: Compare with Branch…")
+	expectOrder(t, "changes", paletteRows(t, tm, "changes"), "Git: Open Changes", "Edit: Compare with Saved Version")
 	if rows := paletteRows(t, tm, "commit"); !slices.Contains(rows, "Git: Commit…") {
 		t.Errorf("a code repository keeps the Git commands: %q", rows)
 	}
 }
 
-var backupCommands = []string{"Git: Back Up Now", "Git: Copy Backup to Another Place…", "Git: Turn Off Vault Backup"}
+var backupCommands = []string{"Backup: Back Up Now", "Backup: Copy Backup to Another Place…", "Backup: Turn Off Backup"}
 
 func TestUJBackedUpFolderShowsOnlyBackup(t *testing.T) {
 	t.Parallel()
@@ -181,7 +200,7 @@ func TestUJBackedUpFolderShowsOnlyBackup(t *testing.T) {
 	s.git("init", "-q")
 	s.write("memo.md", "# Memo\n\nHello there.\n")
 	s.git("add", "-A")
-	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start vault backup")
+	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start backup")
 	s.write("memo.md", "# Memo\n\nHello there, changed.\n")
 	config := gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n" + backedUp(s.dir)
 	tm := s.open("memo.md", harness.Launch{Config: config})
@@ -197,7 +216,7 @@ func TestUJBackedUpFolderShowsOnlyBackup(t *testing.T) {
 	if strings.Contains(sc.Line(2), "⎇") {
 		t.Errorf("a backed-up notes folder has a Source Control panel: %q", sc.Line(2))
 	}
-	expectOrder(t, "backup", paletteRows(t, tm, "backup"), "Git: Back Up Now")
+	expectOrder(t, "backup", paletteRows(t, tm, "backup"), "Backup: Back Up Now")
 	for _, word := range []string{"commit", "branch", "push", "stage"} {
 		for _, row := range paletteRows(t, tm, word) {
 			if strings.HasPrefix(row, "Git: ") && !slices.Contains(backupCommands, row) {
@@ -205,16 +224,16 @@ func TestUJBackedUpFolderShowsOnlyBackup(t *testing.T) {
 			}
 		}
 	}
-	harness.ClickMenu(t, tm, "Git")
+	harness.ClickMenu(t, tm, "Backup")
 	menu := tm.WaitFor("Back Up Now")
-	for _, want := range []string{"Compare with Previous Version…", "Turn Off Vault Backup", "Copy Backup to Another Place…"} {
+	for _, want := range []string{"Compare with Previous Version…", "Turn Off Backup", "Copy Backup to Another Place…"} {
 		if !menu.Contains(want) {
-			t.Errorf("the Git menu lacks %q:\n%s", want, menu.Text())
+			t.Errorf("the Backup menu lacks %q:\n%s", want, menu.Text())
 		}
 	}
 	for _, gone := range []string{"Switch Branch…", "Stage All Changes", "Commit…"} {
 		if menu.Contains(gone) {
-			t.Errorf("the Git menu still has %q in a backed-up notes folder:\n%s", gone, menu.Text())
+			t.Errorf("the Backup menu has %q in a backed-up notes folder:\n%s", gone, menu.Text())
 		}
 	}
 }
@@ -225,7 +244,7 @@ func TestUJShowGitToolsBringsBackTheGitClient(t *testing.T) {
 	s.git("init", "-q")
 	s.write("memo.md", "# Memo\n")
 	s.git("add", "-A")
-	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start vault backup")
+	s.git("-c", "user.name=MDO backup", "-c", "user.email=mdo@localhost", "commit", "-qm", "Start backup")
 	config := gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\nshow_git_tools = true\n" + backedUp(s.dir)
 	tm := s.open("memo.md", harness.Launch{Config: config})
 	waitStatus(tm, "main")

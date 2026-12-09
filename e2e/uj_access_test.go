@@ -27,7 +27,7 @@ func TestUJPaletteFindsShortcutsAndBackupByOtherNames(t *testing.T) {
 		"keyboard shortcuts settings": "Help: Keyboard Shortcuts",
 		"keybindings":                 "Help: Keyboard Shortcuts",
 		"shortcuts":                   "Help: Keyboard Shortcuts",
-		"backup":                      "Git: Set Up Vault Backup…",
+		"backup":                      "Backup: Set Up Backup…",
 	} {
 		ujPaletteShows(t, tm, query, label)
 	}

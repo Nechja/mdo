@@ -117,7 +117,6 @@ func TestQATablesInQuotesAndListItemsAreSheets(t *testing.T) {
 	tm.Press("alt+r")
 	tm.WaitFor("3 rows × 2 columns")
 	want = strings.Replace(want, "  | 7 | =A2+1 |\n", "  | 7 | =A2+1 |\n  |   | =A3+1 |\n", 1)
-	want = strings.Replace(want, "- | C | D |\n  |---|---|", "- | C | D     |\n  |---|-------|", 1)
 	expectSaved(t, tm, "Nested.md", want, "a row inserted in a list table must keep the item's indentation")
 	tm.Press("up", "right")
 	tm.WaitFor("Cell B2")

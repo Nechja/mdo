@@ -117,8 +117,12 @@ func TestQAStudioF9OffersToCreateTheMissingCounterpart(t *testing.T) {
 	tm.ExpectCellBg(cols-1, 0, rigColor(light.Style(theme.StatusBar).BG))
 
 	tm.Press("f9")
+	tm.WaitFor("for this session only")
+	tm.Press("alt+shift+a")
 	waitConfig(tm, `theme = "solo"`)
 	tm.Press("f9")
+	tm.WaitFor("for this session only")
+	tm.Press("alt+shift+a")
 	waitConfig(tm, `theme = "solo-light"`)
 	tm.ExpectNoText("has no dark counterpart")
 	harness.Quit(t, tm)
@@ -149,6 +153,8 @@ func TestQAStudioTwinButtonCreatesACounterpartInTheLibrary(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Preview: ")
 	tm.Press("f9")
+	tm.WaitFor("for this session only")
+	tm.Press("alt+shift+a")
 	waitConfig(tm, `theme = "midnight"`)
 	harness.Quit(t, tm)
 }

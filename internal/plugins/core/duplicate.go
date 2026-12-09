@@ -69,7 +69,7 @@ func (p *Plugin) writeCopy(file, target, content string) {
 	if err := p.h.SaveDocumentAs(d, target); err != nil {
 		return
 	}
-	p.h.SetStatusMessage("Duplicated " + path.Base(file) + " as " + p.h.RelPath(target))
+	p.offerHeadingRename(d, file, target, "Duplicated "+path.Base(file)+" as "+p.h.RelPath(target))
 }
 
 func (p *Plugin) currentText(file string) (string, error) {

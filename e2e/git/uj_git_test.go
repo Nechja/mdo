@@ -73,7 +73,7 @@ func TestUJRepositoryHistoryOpensTheCommitAndCopiesTheHash(t *testing.T) {
 	tm.WaitFor("Copied " + hash[:7])
 }
 
-func TestUJSetUpVaultBackupInitsCommitsPushesAndTurnsOnAutoCommit(t *testing.T) {
+func TestUJSetUpBackupInitsCommitsCopiesAndTurnsOnAutoCommit(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t)
 	s.write("a.md", "# A\n")
@@ -81,17 +81,19 @@ func TestUJSetUpVaultBackupInitsCommitsPushesAndTurnsOnAutoCommit(t *testing.T) 
 	s.gitIn(s.root, "init", "-q", "--bare", remote)
 	tm := s.open("a.md", harness.Launch{})
 	tm.WaitFor("# A")
-	runPalette(tm, "Git: Set Up Vault Backup")
+	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Also copy your notes to another place")
-	tm.Type(remote)
-	tm.Press("enter")
 	tm.WaitFor("Backup is set up", 20*time.Second)
-	if log := s.git("log", "--format=%s"); !strings.Contains(log, "Start vault backup") {
+	if log := s.git("log", "--format=%s"); !strings.Contains(log, "Start backup") {
 		t.Fatalf("no first commit: %q", log)
 	}
-	if got := s.gitIn(s.root, "--git-dir", remote, "log", "--format=%s", "main"); !strings.Contains(got, "Start vault backup") {
+	runPalette(tm, "Backup: Copy Backup to Another Place")
+	tm.WaitFor("e.g. https://github.com/you/notes.git")
+	tm.Type(remote)
+	tm.Press("enter")
+	tm.WaitFor("Your notes are copied there", 20*time.Second)
+	if got := s.gitIn(s.root, "--git-dir", remote, "log", "--format=%s", "main"); !strings.Contains(got, "Start backup") {
 		t.Fatalf("remote not pushed: %q", got)
 	}
 	waitStatus(tm, "Backed up")

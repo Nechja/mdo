@@ -1,9 +1,11 @@
 package core
 
 import (
+	"path"
 	"slices"
 	"strings"
 
+	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/keys"
 )
@@ -45,6 +47,10 @@ type paletteEntry struct {
 	section string
 }
 
+const settingCommandPrefix = "settingsui.setting."
+
+func searchedOnly(c plugin.Command) bool { return strings.HasPrefix(c.ID, settingCommandPrefix) }
+
 func (p *Plugin) paletteEntries() []paletteEntry {
 	byID := map[string]plugin.Command{}
 	var ordered []plugin.Command
@@ -58,7 +64,7 @@ func (p *Plugin) paletteEntries() []paletteEntry {
 	var entries []paletteEntry
 	used := map[string]bool{}
 	for _, id := range p.recent {
-		if c, ok := byID[id]; ok {
+		if c, ok := byID[id]; ok && !searchedOnly(c) {
 			used[id] = true
 			entries = append(entries, paletteEntry{c, p.h.CommandKeys(id), "Recently used"})
 		}
@@ -72,16 +78,35 @@ func (p *Plugin) paletteEntries() []paletteEntry {
 	return entries
 }
 
-func paletteItems(entries []paletteEntry, query string) []plugin.PickItem {
+var developerMarkers = []string{"go.mod", "package.json", "Cargo.toml", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "CMakeLists.txt", "Makefile"}
+
+func (p *Plugin) paletteContext() paletteContext {
+	c := paletteContext{merging: p.h.CommandEnabled("git.abort-merge"), developer: p.h.CommandEnabled("git.log"), noTemplates: len(p.templateFiles()) == 0}
+	for _, name := range developerMarkers {
+		if _, err := p.h.FS().Stat(path.Join(p.h.VaultRoot(), name)); err == nil {
+			c.developer = true
+		}
+	}
+	return c
+}
+
+func paletteItems(entries []paletteEntry, query string, context paletteContext) []plugin.PickItem {
 	terms := strings.Fields(strings.ToLower(query))
 	titles := make([]string, len(entries))
 	for i, e := range entries {
 		titles[i] = e.command.Title
 	}
-	intents := intendedCommands(query, titles)
+	intents := context.intendedCommands(query, titles)
 	items := make([]plugin.PickItem, 0, len(entries))
 	for _, e := range entries {
-		if intents != nil && unsuited(e.command) {
+		intended := slices.Contains(intents, e.command.ID)
+		named := wordStarts(e.command.Title+" "+strings.Join(e.command.Keywords, " "), terms)
+		switch {
+		case intents != nil && unsuited(e.command):
+			continue
+		case intents != nil && !intended && !named:
+			continue
+		case searchedOnly(e.command) && !intended && (len(query) < intentMinPrefix || !named):
 			continue
 		}
 		items = append(items, paletteItem(e.command, e.hint, e.section, terms, intents))
@@ -91,7 +116,11 @@ func paletteItems(entries []paletteEntry, query string) []plugin.PickItem {
 
 func unsuited(c plugin.Command) bool { return c.Preferred != nil && !c.Preferred() }
 
-const viewCommandBoost = 16
+const (
+	viewCommandBoost = 16
+	noteBonus        = intentBonus + 64
+	noteLimit        = 3
+)
 
 func paletteItem(c plugin.Command, hint, section string, terms []string, intents []string) plugin.PickItem {
 	item := plugin.PickItem{Label: commandLabel(c), Hint: hint, Section: section, Data: c.ID}
@@ -125,18 +154,54 @@ func startsAWord(phrase string, terms []string) bool {
 	return false
 }
 
+type paletteNote string
+
+func (p *Plugin) noteItems(query string) []plugin.PickItem {
+	query = strings.Join(strings.Fields(strings.ToLower(query)), " ")
+	wanted, opening := strings.CutPrefix(query, "open ")
+	if len(wanted) < intentMinPrefix {
+		return nil
+	}
+	open := map[string]bool{}
+	for _, d := range p.h.Documents() {
+		open[d.Path()] = true
+	}
+	var items []plugin.PickItem
+	for _, file := range p.h.Files() {
+		if !vault.IsNote(file) || open[file] || len(items) == noteLimit {
+			continue
+		}
+		name := strings.ToLower(templateTitle(file))
+		if name == wanted || strings.HasPrefix(name, wanted+" ") || opening && strings.Contains(name, wanted) {
+			items = append(items, plugin.PickItem{
+				Label: "Open " + templateTitle(file), Hint: p.h.RelPath(file), Section: "Notes",
+				FilterText: query + " " + name, Boost: noteBonus, Data: paletteNote(file),
+			})
+		}
+	}
+	return items
+}
+
 func (p *Plugin) commandPalette() {
 	entries := p.paletteEntries()
+	context := p.paletteContext()
 	p.h.Pick(plugin.PickOptions{
 		Title:       "Command Palette",
 		Placeholder: "Type a command",
-		Items:       paletteItems(entries, ""),
-		OnQuery:     func(query string, picker plugin.Picker) { picker.SetItems(paletteItems(entries, query)) },
-		EmptyText:   "No matching commands",
+		Items:       paletteItems(entries, "", context),
+		OnQuery: func(query string, picker plugin.Picker) {
+			picker.SetItems(append(p.noteItems(query), paletteItems(entries, query, context)...))
+		},
+		EmptyText: "No matching commands",
 		OnAccept: func(item plugin.PickItem) {
-			id := item.Data.(string)
-			p.rememberCommand(id)
-			p.h.RunChosenCommand(id)
+			switch data := item.Data.(type) {
+			case paletteNote:
+				_, err := p.h.OpenDocument(string(data))
+				p.fail("Open", err)
+			case string:
+				p.rememberCommand(data)
+				p.h.RunChosenCommand(data)
+			}
 		},
 	})
 }

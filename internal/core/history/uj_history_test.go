@@ -59,3 +59,12 @@ func TestUJHistoryLabelsReadPlainly(t *testing.T) {
 		t.Fatalf("day %q", got)
 	}
 }
+
+func TestUJHistoryRetentionReadsFromTheRules(t *testing.T) {
+	if Summary() != "kept 30 days" {
+		t.Fatalf("summary %q", Summary())
+	}
+	if got := Retention(); got != "Every save is kept for a day, then one an hour for 7 days and one a day for 30 days." {
+		t.Fatalf("retention %q", got)
+	}
+}

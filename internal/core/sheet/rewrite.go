@@ -266,11 +266,12 @@ func (s *Sheet) insertRow(at int, edit axisEdit) error {
 	if at < 1 || at > len(s.cells) || len(s.cells) > maxRowIndex {
 		return ErrOutOfRange
 	}
+	template := s.rowTemplate(at)
 	s.rewriteAll(structuralTransform(nil, edit))
 	s.cells = append(s.cells, nil)
 	copy(s.cells[at+1:], s.cells[at:])
 	s.cells[at] = make([]string, s.columns)
-	s.reshape()
+	s.insertSourceRow(at, template)
 	s.Recalculate()
 	return nil
 }
@@ -281,7 +282,7 @@ func (s *Sheet) DeleteRow(at int) error {
 	}
 	s.rewriteAll(structuralTransform(nil, deletion{at}))
 	s.cells = append(s.cells[:at], s.cells[at+1:]...)
-	s.reshape()
+	s.deleteSourceRow(at)
 	s.Recalculate()
 	return nil
 }
@@ -295,9 +296,17 @@ func (s *Sheet) MoveRow(from, to int) error {
 	}
 	s.rewriteAll(structuralTransform(nil, relocation{from, to}))
 	s.cells = relocate(s.cells, from, to)
-	s.reshape()
+	s.reorderSourceRows(1, relocate(rowIndexes(len(s.cells))[1:], from-1, to-1))
 	s.Recalculate()
 	return nil
+}
+
+func rowIndexes(count int) []int {
+	out := make([]int, count)
+	for i := range out {
+		out[i] = i
+	}
+	return out
 }
 
 func relocate[T any](items []T, from, to int) []T {
@@ -490,7 +499,7 @@ func (s *Sheet) SortRowRange(column int, descending bool, first, last int) error
 		sorted[i] = row
 	}
 	copy(s.cells[first:last+1], sorted)
-	s.reshape()
+	s.reorderSourceRows(first, order)
 	s.Recalculate()
 	return nil
 }

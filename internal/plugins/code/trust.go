@@ -11,48 +11,61 @@ import (
 
 const (
 	optionTrustAll = "trust_all"
+	askedFile      = "code-trust-asked"
 )
 
 type trust struct {
-	list   trustlist.List
-	loaded bool
-	asked  bool
+	list        trustlist.List
+	loaded      bool
+	asked       bool
+	askedList   trustlist.List
+	askedLoaded bool
 }
 
-func (l *clients) trustPath() string {
+func (l *clients) statePath(name string) string {
 	dir := l.p.h.StateDir()
 	if dir == "" {
 		return ""
 	}
-	return path.Join(dir, trustlist.File)
+	return path.Join(dir, name)
 }
 
-func (l *clients) trustList() *trustlist.List {
-	t := &l.trust
-	if !t.loaded {
-		t.loaded = true
-		if file := l.trustPath(); file != "" {
+func (l *clients) loadList(name string, list *trustlist.List, loaded *bool) *trustlist.List {
+	if !*loaded {
+		*loaded = true
+		if file := l.statePath(name); file != "" {
 			if data, err := l.p.h.FS().ReadFile(file); err == nil {
-				t.list = trustlist.Parse(string(data))
+				*list = trustlist.Parse(string(data))
 			}
 		}
 	}
-	return &t.list
+	return list
+}
+
+func (l *clients) trustList() *trustlist.List {
+	return l.loadList(trustlist.File, &l.trust.list, &l.trust.loaded)
+}
+
+func (l *clients) askedList() *trustlist.List {
+	return l.loadList(askedFile, &l.trust.askedList, &l.trust.askedLoaded)
+}
+
+func (l *clients) writeList(name string, list *trustlist.List) bool {
+	file := l.statePath(name)
+	if file == "" {
+		return true
+	}
+	fsys := l.p.h.FS()
+	if err := fsys.MkdirAll(path.Dir(file)); err != nil {
+		return false
+	}
+	return fsys.WriteFile(file, []byte(list.String())) == nil
 }
 
 func (l *clients) saveTrust() {
-	file := l.trustPath()
-	if file == "" {
-		return
+	if !l.writeList(trustlist.File, l.trustList()) {
+		l.p.h.Toast(plugin.ToastWarn, "Could not save the trusted projects list; trust lasts until mdo quits")
 	}
-	fsys := l.p.h.FS()
-	if err := fsys.MkdirAll(path.Dir(file)); err == nil {
-		err = fsys.WriteFile(file, []byte(l.trustList().String()))
-		if err == nil {
-			return
-		}
-	}
-	l.p.h.Toast(plugin.ToastWarn, "Could not save the trusted projects list; trust lasts until mdo quits")
 }
 
 func (l *clients) trustAll() bool { return l.p.boolOption(optionTrustAll, false) }
@@ -75,6 +88,13 @@ func (l *clients) askTrust(root string, again bool) {
 		return
 	}
 	l.trust.asked = true
+	if !again {
+		if l.askedList().Trusted(folder) {
+			return
+		}
+		l.askedList().Add(folder)
+		l.writeList(askedFile, l.askedList())
+	}
 	l.p.h.ToastWithAction(plugin.ToastWarn,
 		"Language servers can run code from this project. Trust "+l.display(folder)+"?",
 		plugin.ToastAction{Label: "Trust", Run: func() { l.grant(folder) }})
@@ -114,6 +134,9 @@ func (l *clients) revoke(dir string) {
 		return
 	}
 	l.saveTrust()
+	if l.askedList().Revoke(folder) || l.askedList().Revoke(dir) {
+		l.writeList(askedFile, l.askedList())
+	}
 	for _, c := range l.byKey {
 		if !l.trusted(c.root) {
 			l.stop(c)

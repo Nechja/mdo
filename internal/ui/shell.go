@@ -37,6 +37,7 @@ type Options struct {
 	Services      ports.Services
 	Version       string
 	VaultReason   string
+	FolderNotice  string
 	StateDir      string
 	SettingsPath  string
 	Logf          func(format string, args ...any)
@@ -126,6 +127,8 @@ type Model struct {
 	recoveryPath    []string
 	shellFailure    *plugin.Failure
 	externalPrompts map[int]bool
+	heldPrompts     map[int]bool
+	conflicts       map[*app.Document]*openConflict
 	closeAsking     bool
 	closeQueue      []*tab
 	layout          frameLayout
@@ -221,6 +224,7 @@ func New(o Options) *Model {
 	for _, w := range o.Warnings {
 		m.toast(plugin.ToastWarn, w)
 	}
+	m.showFolderNotice()
 	return m
 }
 

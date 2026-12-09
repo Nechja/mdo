@@ -93,6 +93,7 @@ func (p *Plugin) openGrid(d plugin.Document, line int) plugin.DocumentView {
 	g.anchor = g.cur
 	g.reveal, g.revealTab = true, true
 	p.grids[d.ID()] = g
+	p.rememberGrid(d, g.anchorLine)
 	if !p.introduced {
 		p.introduced = true
 		g.intro = true
@@ -202,6 +203,7 @@ func (g *gridView) DocumentChanged(change buffer.Change) {
 	if g.reload(line) {
 		if !ours {
 			g.dropOverwrittenEdit()
+			g.p.noticeShortTotals(g.doc, g.set)
 		}
 		return
 	}
@@ -228,6 +230,7 @@ func (g *gridView) Close() {
 	if g.p.grids[g.doc.ID()] == g {
 		delete(g.p.grids, g.doc.ID())
 	}
+	g.p.leftGrid(g.doc)
 	span := g.span()
 	line := lineOfSheetRow(span, g.cur.Row)
 	b := g.doc.Buffer()

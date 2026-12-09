@@ -68,8 +68,8 @@ func TestQA7ExportedPicturesShareARowAndSmallOnesAreNotTiny(t *testing.T) {
 	src := "# Gallery\n\n![One](a.png) ![Two](b.png)\n\n---\n\n![Icon](i.png)\n"
 	tm := start(t, launch{files: map[string]string{"g.md": src}})
 	tm.WaitFor("# Gallery")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 2 slides to exports/g.html")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported g.html")
 	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "g.html"))
 	row := strings.Index(out, `<div class="pictures`)
 	end := strings.Index(out[max(row, 0):], "</div>")

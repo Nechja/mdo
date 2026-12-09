@@ -142,7 +142,7 @@ func TestOpenSheetCreatesOneWhenTheDocumentHasNone(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("Cell A1")
 	tm.WaitFor("3 rows × 3 columns")
-	want := noTables + "\n| A   | B   | C   |\n| --- | --- | --- |\n|     |     |     |\n|     |     |     |\n"
+	want := noTables + "\n|     |     |     |\n| --- | --- | --- |\n|     |     |     |\n|     |     |     |\n"
 	if got := save(t, tm, "Notes.md"); got != want {
 		t.Fatalf("file after creating a sheet:\n%q\nwant\n%q", got, want)
 	}

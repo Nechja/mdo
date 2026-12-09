@@ -41,7 +41,7 @@ func (p *Plugin) backlinkReserve() string {
 func (p *Plugin) backlinkStatus(shown func(count int) bool) func() string {
 	return func() string {
 		d, ok := p.activeNote()
-		if !ok {
+		if !ok || p.h.ActiveViewID(d) != "" {
 			return ""
 		}
 		count := p.backlinkCount(d.Path())

@@ -61,6 +61,8 @@ func TestUJCompareWithBranchListsTheBranchChangesAndSteps(t *testing.T) {
 	tm.Press("[")
 	tm.WaitFor("new.md · main → feature")
 	tm.Press("]")
+	tm.WaitFor("End of review · ] starts over")
+	tm.Press("]")
 	tm.WaitFor("a.go · main → feature")
 	tm.Press("g")
 	tm.WaitGone("a.go · main → feature")

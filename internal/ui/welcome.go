@@ -22,6 +22,7 @@ type welcomeAction struct {
 
 type welcomeState struct {
 	selected int
+	facts    folderFacts
 }
 
 const welcomeRecentLimit = 6
@@ -88,7 +89,7 @@ func (m *Model) welcomeApps() []welcomeAction {
 		a.run = func() { m.runCommand(create) }
 		return a
 	}
-	apps := []welcomeAction{app(icons.Write, "Write", "Markdown documents", "file.new", 0)}
+	apps := []welcomeAction{app(icons.Write, "Write", "Notes, letters and reports", "file.new", 0)}
 	for _, v := range m.registry.Views() {
 		if !v.Hidden {
 			apps = append(apps, app(v.Icon, v.Name, v.Description, v.NewCommand, len(apps)))

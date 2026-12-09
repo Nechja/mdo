@@ -46,8 +46,8 @@ func TestQA8ExportCarriesSlideStylesLayoutsAndSteps(t *testing.T) {
 	th := themeNamed(id)
 	tm := start(t, launch{theme: id, files: map[string]string{"styled.md": qa8StyledDeck}})
 	tm.WaitFor("# Opening")
-	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 5 slides to exports/styled.html")
+	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
+	tm.WaitFor("Exported styled.html")
 	path := filepath.Join(tm.Dir(), "exports", "styled.html")
 	out := harness.ReadFile(t, path)
 
@@ -166,10 +166,10 @@ func TestQA8ExportedPDFPagesPrintTheirOwnBackgroundAndBands(t *testing.T) {
 	const id = "rainbow-dark"
 	th := themeNamed(id)
 	src := "<!-- _bg: #c02040 -->\n\n# Red page\n\n---\n\n<!-- _band: left -->\n\n## Plain page\n"
-	tm := start(t, launch{theme: id, files: map[string]string{"pages.md": src}})
+	tm := start(t, launch{theme: id, config: "[plugins.export]\nslides_pdf_style = \"theme\"\n", files: map[string]string{"pages.md": src}})
 	tm.WaitFor("# Red page")
-	runPalette(tm, "slides to pdf", "Deck: Export Slides to PDF")
-	tm.WaitFor("Exported 2 slides to exports/pages.pdf", 90*time.Second)
+	runPalette(tm, "slides as pdf", "Deck: Export Slides as PDF")
+	tm.WaitFor("Exported pages.pdf", 90*time.Second)
 	prefix := filepath.Join(t.TempDir(), "page")
 	if out, err := exec.Command(pdftoppm, "-r", "72", filepath.Join(tm.Dir(), "exports", "pages.pdf"), prefix).CombinedOutput(); err != nil {
 		t.Fatalf("pdftoppm: %v %s", err, out)

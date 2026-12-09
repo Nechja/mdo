@@ -3,6 +3,7 @@ package export
 import (
 	"strings"
 
+	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
@@ -12,10 +13,11 @@ import (
 const ID = "export"
 
 type Plugin struct {
-	h plugin.Host
+	h        plugin.Host
+	exported map[string]bool
 }
 
-func New() *Plugin { return &Plugin{} }
+func New() *Plugin { return &Plugin{exported: map[string]bool{}} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{ID: ID, Name: "Export", Description: "Export documents to HTML, plain text and PDF"}
@@ -42,10 +44,8 @@ type format struct {
 	icon    icons.Name
 }
 
-func (f format) asksForPath() bool { return f.kind != formatCopyHTML && f.kind != formatCopyText }
-
 func (f format) commandTitle() string {
-	if f.asksForPath() {
+	if f.kind == formatPDF {
 		return f.title + "…"
 	}
 	return f.title
@@ -56,7 +56,7 @@ var formats = []format{
 	{formatThemeHTML, "export.html-theme", "Export as HTML in App Theme", "HTML in app theme", ".html", icons.Code},
 	{formatNeutralHTML, "export.html-neutral", "Export as Neutral HTML", "HTML, neutral black on white", ".html", icons.Text},
 	{formatText, "export.text", "Export as Plain Text", "Plain text", ".txt", icons.Text},
-	{formatPDF, "export.pdf", "Export as PDF (via Browser)", "PDF (via browser)", ".pdf", icons.File},
+	{formatPDF, "export.pdf", "Export as PDF", "PDF", ".pdf", icons.File},
 	{formatCopyHTML, "export.copy-html", "Copy as HTML", "Copy as HTML", "", icons.Code},
 	{formatCopyText, "export.copy-text", "Copy as Plain Text", "Copy as plain text", "", icons.Text},
 }
@@ -67,15 +67,19 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.declareOptions()
 	h.AddCommand(plugin.Command{
-		ID: "export.open", Title: "Export…", Category: "File",
-		Enabled: p.hasDocument, Run: p.openChooser,
+		ID: "export.open", Title: "Export…", Category: "File", Keywords: []string{"slides", "save as", "print"},
+		Enabled: p.hasDocument, Run: func() { p.openChooser(-1) },
 	})
 	direct := make([]plugin.MenuItem, 0, len(formats))
 	for _, f := range formats {
+		run := func() { p.start(f) }
+		if f.kind == formatPDF {
+			run = func() { p.openChooser(formatPDF) }
+		}
 		h.AddCommand(plugin.Command{
 			ID: f.command, Title: f.commandTitle(), Category: "File",
 			Enabled: func() bool { return p.available(f) },
-			Run:     func() { p.start(f) },
+			Run:     run,
 		})
 		if f.kind == formatCopyHTML {
 			direct = append(direct, plugin.Separator())
@@ -84,7 +88,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	}
 	direct = append(direct, plugin.Separator(), plugin.CommandItem(compileCommand))
 	h.AddCommand(plugin.Command{
-		ID: compileCommand, Title: compileTitle + "…", Category: "File",
+		ID: compileCommand, Title: compileTitle + "…", Category: "File", Keywords: []string{"title page", "book", "chapters", "combine"},
 		Run: p.compileFolder,
 	})
 	h.AddMenuItems(plugin.MenuFile, 30, plugin.CommandItem("export.open"), plugin.Submenu("Export As", direct...))
@@ -97,6 +101,10 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddCommand(plugin.Command{
 		ID: "export.open-last", Title: "Open Last Export", Category: "File",
 		Enabled: exported, Run: func() { plugin.OpenExported(h, plugin.LastExport(h)) },
+	})
+	h.AddCommand(plugin.Command{
+		ID: "export.open-folder", Title: "Open Exports Folder", Category: "File", Keywords: []string{"exports folder", "handouts"},
+		Run: p.openExportsFolder,
 	})
 	h.AddCommand(plugin.Command{
 		ID: "export.copy-last-path", Title: "Copy Path of Last Export", Category: "File",
@@ -121,6 +129,14 @@ func (p *Plugin) insertPageBreak() {
 	at := b.Cursor()
 	line := b.Line(at.Line)
 	switch {
+	case strings.TrimSpace(line) == "" && at.Line > 0 && isHeading(b.Line(at.Line-1)) && contentAbove(b, at.Line-1):
+		b.MoveTo(buffer.Pos{Line: at.Line - 1}, false)
+		text := pageBreakMarker + "\n\n"
+		if at.Line > 1 && strings.TrimSpace(b.Line(at.Line-2)) != "" {
+			text = "\n" + text
+		}
+		b.InsertText(text)
+		b.MoveTo(buffer.Pos{Line: at.Line + strings.Count(text, "\n")}, false)
 	case strings.TrimSpace(line) == "":
 		b.MoveLineEnd(false)
 		b.InsertText(pageBreakMarker + "\n\n")
@@ -196,4 +212,40 @@ func (p *Plugin) linkExtension() string {
 		return "md"
 	}
 	return "html"
+}
+
+func (p *Plugin) openExportsFolder() {
+	folder := plugin.ChosenExportFolder(p.h)
+	if folder == "" {
+		folder = p.exportsDir()
+		if err := p.h.FS().MkdirAll(folder); err != nil {
+			p.h.Toast(plugin.ToastError, p.failure(err, folder))
+			return
+		}
+	}
+	plugin.OpenExported(p.h, folder)
+}
+
+func isHeading(line string) bool {
+	trimmed := strings.TrimLeft(line, "#")
+	level := len(line) - len(trimmed)
+	return level >= 1 && level <= 6 && (trimmed == "" || trimmed[0] == ' ' || trimmed[0] == '\t')
+}
+
+func contentAbove(b *buffer.Buffer, heading int) bool {
+	start := 0
+	if heading > 0 && strings.TrimSpace(b.Line(0)) == "---" {
+		for i := 1; i < heading; i++ {
+			if strings.TrimSpace(b.Line(i)) == "---" {
+				start = i + 1
+				break
+			}
+		}
+	}
+	for i := start; i < heading; i++ {
+		if strings.TrimSpace(b.Line(i)) != "" {
+			return true
+		}
+	}
+	return false
 }

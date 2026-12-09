@@ -40,9 +40,28 @@ func (c carry) carriedLines() []string {
 	return out
 }
 
+const carryWindow = 7 * 24 * time.Hour
+
+type carried []carry
+
+func (cs carried) count() int {
+	n := 0
+	for _, c := range cs {
+		n += len(c.tasks)
+	}
+	return n
+}
+
+func (cs carried) lines() []string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, c.carriedLines()...)
+	}
+	return out
+}
+
 func (p *Plugin) carryOver() {
-	source, ok := p.noteBefore(p.today())
-	if !ok {
+	if _, ok := p.noteBefore(p.today()); !ok {
 		p.h.SetStatusMessage("No earlier daily note")
 		return
 	}
@@ -51,41 +70,66 @@ func (p *Plugin) carryOver() {
 	if today == nil {
 		return
 	}
-	c, err := p.read(source)
+	cs, looked := p.recentTasks(p.today())
+	if len(cs) == 0 {
+		where := "the daily notes of the last week"
+		if len(looked) == 1 {
+			where = p.h.RelPath(looked[0])
+		}
+		p.h.SetStatusMessage("No open tasks in " + where)
+		return
+	}
+	end, err := p.appendTasks(today, cs)
 	if err != nil {
-		p.fail("Could not read "+p.h.RelPath(source), err)
-		return
-	}
-	if len(c.tasks) == 0 {
-		p.h.SetStatusMessage("No open tasks in " + p.h.RelPath(source))
-		return
-	}
-	if err := p.appendTasks(today, c); err != nil {
 		p.fail("Could not add the tasks to "+p.h.RelPath(today.Path()), err)
 		return
 	}
-	if err := p.markMoved(c); err != nil {
-		p.fail("Could not mark the carried tasks in "+p.h.RelPath(source), err)
-		return
+	p.h.RevealPosition(today, end)
+	for _, c := range cs {
+		if err := p.markMoved(c); err != nil {
+			p.fail("Could not mark the carried tasks in "+p.h.RelPath(c.file), err)
+			return
+		}
 	}
 	noun, them := "tasks", "them"
-	if len(c.tasks) == 1 {
+	if cs.count() == 1 {
 		noun, them = "task", "it"
 	}
-	p.h.SetStatusMessage(fmt.Sprintf("Carried over %d open %s from %s and marked %s [>] there", len(c.tasks), noun, p.h.RelPath(source), them))
+	from := p.h.RelPath(cs[0].file)
+	if len(cs) > 1 {
+		from = fmt.Sprintf("%d daily notes", len(cs))
+	}
+	p.h.SetStatusMessage(fmt.Sprintf("Carried over %d open %s from %s and marked %s [>] there", cs.count(), noun, from, them))
 }
 
-func (p *Plugin) openTasksBefore(day time.Time) (carry, bool) {
-	file, ok := p.noteBefore(day)
-	if !ok {
-		return carry{}, false
+func (p *Plugin) openTasksBefore(day time.Time) carried {
+	cs, _ := p.recentTasks(day)
+	return cs
+}
+
+func (p *Plugin) recentTasks(day time.Time) (carried, []string) {
+	days, files := p.notes()
+	var cs carried
+	var looked []string
+	for i := len(days) - 1; i >= 0; i-- {
+		if !days[i].Before(day) {
+			continue
+		}
+		if len(looked) > 0 && day.Sub(days[i]) > carryWindow {
+			break
+		}
+		file := files[days[i]]
+		looked = append(looked, file)
+		c, err := p.read(file)
+		if err != nil {
+			p.fail("Could not read "+p.h.RelPath(file), err)
+			continue
+		}
+		if len(c.tasks) > 0 {
+			cs = append(carried{c}, cs...)
+		}
 	}
-	c, err := p.read(file)
-	if err != nil {
-		p.fail("Could not read "+p.h.RelPath(file), err)
-		return carry{}, false
-	}
-	return c, true
+	return cs, looked
 }
 
 func (p *Plugin) documentFor(file string) plugin.Document {
@@ -129,27 +173,49 @@ func (p *Plugin) read(file string) (carry, error) {
 	return c, nil
 }
 
-func (p *Plugin) appendTasks(d plugin.Document, c carry) error {
+func (p *Plugin) appendTasks(d plugin.Document, cs carried) (buffer.Pos, error) {
 	b := d.Buffer()
 	old := make([]string, b.LineCount())
 	for i := range old {
 		old[i] = b.Line(i)
 	}
 	lines := old
-	carried := c.carriedLines()
-	for start := 0; start < len(carried); {
-		end := start + 1
-		for end < len(carried) && c.tasks[end].heading == c.tasks[start].heading {
-			end++
+	type group struct {
+		heading string
+		tasks   []string
+	}
+	var groups []group
+	for _, c := range cs {
+		for i, line := range c.carriedLines() {
+			heading := c.tasks[i].heading
+			at := slices.IndexFunc(groups, func(g group) bool { return g.heading == heading })
+			if at < 0 {
+				groups = append(groups, group{heading: heading})
+				at = len(groups) - 1
+			}
+			groups[at].tasks = append(groups[at].tasks, line)
 		}
-		lines = placeTasks(lines, c.tasks[start].heading, carried[start:end])
-		start = end
+	}
+	for _, g := range groups {
+		lines = placeTasks(lines, g.heading, g.tasks)
 	}
 	first := 0
 	for first < len(old)-1 && first < len(lines)-1 && old[first] == lines[first] {
 		first++
 	}
-	return p.changeAndSave(d, func() error { return d.ReplaceLines(first, len(old)-1, lines[first:]) })
+	if err := p.changeAndSave(d, func() error { return d.ReplaceLines(first, len(old)-1, lines[first:]) }); err != nil {
+		return buffer.Pos{}, err
+	}
+	return lastCarried(lines, cs.lines()), nil
+}
+
+func lastCarried(lines, tasks []string) buffer.Pos {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if slices.Contains(tasks, lines[i]) {
+			return buffer.Pos{Line: i, Col: len(lines[i])}
+		}
+	}
+	return buffer.Pos{}
 }
 
 func placeTasks(lines []string, heading string, tasks []string) []string {

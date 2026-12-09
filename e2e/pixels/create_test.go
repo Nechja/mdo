@@ -123,6 +123,10 @@ func TestWelcomeOffersANewDrawingInAnUntitledDocument(t *testing.T) {
 	}
 	tm.SnapshotPNG("welcome")
 	tm.Click(x, y)
+	tm.WaitFor("Picture name")
+	tm.Press("ctrl+a")
+	tm.Type("Logo")
+	tm.Press("enter")
 	tm.WaitFor("Canvas size in pixels")
 	tm.Press("ctrl+a")
 	tm.Type("12")
@@ -134,7 +138,7 @@ func TestWelcomeOffersANewDrawingInAnUntitledDocument(t *testing.T) {
 	tm.WaitFor("Untitled")
 	tm.Press("space", "esc")
 	s = tm.WaitFor("12×12 · 15 colours · Alt+U to paint")
-	if !s.Contains("k: #000000 black") || !s.Contains("k...........") {
+	if !s.Contains("# Logo") || !s.Contains("k: #000000 black") || !s.Contains("k...........") {
 		t.Fatalf("the untitled document does not hold the painted drawing:\n%s", s.Text())
 	}
 }

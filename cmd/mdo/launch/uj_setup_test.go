@@ -48,12 +48,12 @@ func TestUJSetupOpeningAFileExplainsWhichFolderOpened(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(base, tc.file), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		root, _, why, err := resolveTargets([]target{{path: base + "/" + tc.file}}, settings.Default())
+		root, _, why, err := resolveTargets([]target{{path: base + "/" + tc.file}}, settings.Default(), "/")
 		if err != nil || root != base+"/"+tc.want || !strings.Contains(why, tc.why) {
 			t.Errorf("open %s: vault %s (%s, %v), want %s (%s)", tc.file, root, why, err, tc.want, tc.why)
 		}
 	}
-	root, _, why, err := resolveTargets([]target{{path: base + "/home/loose"}}, settings.Default())
+	root, _, why, err := resolveTargets([]target{{path: base + "/home/loose"}}, settings.Default(), "/")
 	if err != nil || root != base+"/home/loose" || !strings.Contains(why, "the folder you named") {
 		t.Errorf("open a folder: %s (%s, %v)", root, why, err)
 	}

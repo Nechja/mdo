@@ -92,7 +92,7 @@ func TestAutomaticVaultBackupsInAPlantedRepoRunNoConfiguredCommands(t *testing.T
 		t.Fatalf("exit %d", code)
 	}
 	committed := func() bool {
-		return strings.HasPrefix(s.git("log", "-1", "--format=%s"), "vault backup: ") && strings.Contains(s.git("cat-file", "-p", "HEAD:b.txt"), "changed for the quit commit")
+		return strings.HasPrefix(s.git("log", "-1", "--format=%s"), "backup: ") && strings.Contains(s.git("cat-file", "-p", "HEAD:b.txt"), "changed for the quit commit")
 	}
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()

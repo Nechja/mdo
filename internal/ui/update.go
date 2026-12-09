@@ -181,6 +181,7 @@ func (m *Model) afterUpdate() {
 	m.dropStaleHover()
 	m.notifyCursorMoved()
 	m.noteRefusedEdits()
+	m.promptHeldExternalChanges()
 	if !m.toasts.Empty() || m.overlaysAnimating() || len(m.busy) > 0 || m.autoScrolling() {
 		m.ensureTicking()
 	}

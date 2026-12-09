@@ -11,11 +11,21 @@ import (
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/merge"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/diffview"
 )
 
+type compareExtra struct {
+	base   []string
+	settle func(before string, open int)
+}
+
 func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
+	return h.openCompare(r, compareExtra{})
+}
+
+func (h *host) openCompare(r plugin.CompareRequest, extra compareExtra) plugin.OverlayHandle {
 	before := gitstate.SplitText([]byte(r.Before))
 	afterText := r.After
 	if r.Doc != nil {
@@ -31,12 +41,22 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 		Old: orEmpty(before.Lines), New: orEmpty(after.Lines), Binary: before.Binary || after.Binary,
 		Language: lang, Line: -1, Start: r.StartChange, Prose: prose,
 		SideBySide: diffview.LayoutFrom(h).Side(prose), OnLayout: diffview.LayoutFrom(h).Set,
+		Base: extra.base,
+	}
+	if lang == markdown.LanguageMarkdown && !o.Binary {
+		o.Detail = plugin.CompareNotesOf(h).For(r.Before, afterText)
 	}
 	var view *diffview.View
 	reopen := func() {
 		next := r
 		next.StartChange = max(view.Current().Index, 0)
-		h.OpenCompare(next)
+		h.openCompare(next, extra)
+	}
+	again := func(next plugin.CompareRequest, c diffview.Change) {
+		reopening = true
+		handle.Close()
+		next.StartChange = c.Index
+		h.openCompare(next, extra)
 	}
 	switch {
 	case r.OnOpenLine != nil:
@@ -72,36 +92,45 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 		o.Actions = append(o.Actions, diffview.Action{Key: a.Key, Label: a.Label, Run: func(c diffview.Change) { run(compareChange(c)) }})
 	}
 	if r.Doc != nil && !o.Binary {
-		if r.Restore {
-			o.Actions = append(o.Actions, diffview.Action{Key: "r", Label: "restore", Run: func(diffview.Change) {
-				h.confirmRestore(r, before, func() { handle.Close() })
-			}})
-		}
 		key, label, done := "b", "take back", "Took the change back"
 		if r.UseLabel != "" {
 			key, label, done = "u", r.UseLabel, "Used the text from "+r.BeforeLabel
 		}
 		o.Actions = append(o.Actions, diffview.Action{Key: key, Label: label, Run: func(c diffview.Change) {
-			if !h.onAChange(c) || !h.takeBack(r.Doc, before.Lines[c.OldStart:c.OldEnd], c, done) {
-				return
+			if h.onAChange(c) && h.takeBack(r.Doc, before.Lines[c.OldStart:c.OldEnd], c, done) {
+				again(r, c)
 			}
-			reopening = true
-			handle.Close()
-			next := r
-			next.StartChange = c.Index
-			h.OpenCompare(next)
 		}})
 		if r.KeepLabel != "" {
 			o.Actions = append(o.Actions, diffview.Action{Key: "k", Label: r.KeepLabel, Run: func(c diffview.Change) {
-				if !h.onAChange(c) {
-					return
+				if h.onAChange(c) {
+					next := r
+					next.Before = keepAfter(before, after.Lines[c.NewStart:c.NewEnd], c)
+					again(next, c)
 				}
-				reopening = true
-				handle.Close()
-				next := r
-				next.Before = keepAfter(before, after.Lines[c.NewStart:c.NewEnd], c)
-				next.StartChange = c.Index
-				h.OpenCompare(next)
+			}})
+		}
+		o.Actions = append(o.Actions, diffview.Action{Key: "a", Label: "keep both", Run: func(c diffview.Change) {
+			if !h.onAChange(c) {
+				return
+			}
+			if c.OldStart == c.OldEnd {
+				h.Toast(plugin.ToastInfo, "Nothing to keep from "+r.BeforeLabel+" here: this change only adds text.")
+				return
+			}
+			both := merge.Both(before.Lines[c.OldStart:c.OldEnd], after.Lines[c.NewStart:c.NewEnd])
+			if !h.takeBack(r.Doc, both, c, "Kept both versions") {
+				return
+			}
+			next := r
+			if r.KeepLabel != "" {
+				next.Before = keepAfter(before, both, c)
+			}
+			again(next, c)
+		}})
+		if r.Restore {
+			o.Actions = append(o.Actions, diffview.Action{Key: "r", Label: "restore all", Minor: true, Run: func(diffview.Change) {
+				h.confirmRestore(r, before, func() { handle.Close() })
 			}})
 		}
 	}
@@ -110,7 +139,14 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 		Component: view, Modal: true,
 		Measure: func(maxW, maxH int) (int, int) { return maxW, maxH },
 		OnClose: func() {
-			if !reopening && r.OnClose != nil {
+			if reopening {
+				return
+			}
+			if extra.settle != nil && r.Doc != nil {
+				now := gitstate.SplitText(r.Doc.Buffer().Bytes()).Lines
+				extra.settle(r.Before, len(gitstate.DiffLines(before.Lines, now)))
+			}
+			if r.OnClose != nil {
 				r.OnClose()
 			}
 		},
@@ -127,7 +163,7 @@ func (h *host) onAChange(c diffview.Change) bool {
 }
 
 func keepAfter(before gitstate.Text, kept []string, c diffview.Change) string {
-	lines := append(append(slices.Clone(before.Lines[:c.OldStart]), kept...), before.Lines[c.OldEnd:]...)
+	lines := slices.Concat(before.Lines[:c.OldStart], kept, before.Lines[c.OldEnd:])
 	text := strings.Join(lines, "\n")
 	if before.FinalNewline {
 		text += "\n"
@@ -243,3 +279,20 @@ func (m *Model) compareWithDisk(d *app.Document, before, after string, onClose f
 	}
 	m.hostFor(shellOwner).OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: before, AfterLabel: after, Before: string(data), Doc: d, OnClose: onClose})
 }
+
+func (m *Model) compareTheirs(d *app.Document, onClose func()) {
+	data, err := m.opts.FS.ReadFile(d.Path())
+	if err != nil {
+		m.toast(plugin.ToastError, "Could not read "+d.Name()+": "+m.pathProblem(err, d.Name()))
+		onClose()
+		return
+	}
+	m.hostFor(shellOwner).openCompare(plugin.CompareRequest{
+		Title: d.Name(), BeforeLabel: theirsLabel, AfterLabel: yoursLabel, Before: string(data), Doc: d, UseLabel: "use theirs", OnClose: onClose,
+	}, compareExtra{base: orEmpty(gitstate.SplitText([]byte(d.Base())).Lines)})
+}
+
+const (
+	theirsLabel = "Theirs"
+	yoursLabel  = "Yours"
+)

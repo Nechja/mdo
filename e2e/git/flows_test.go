@@ -156,7 +156,7 @@ func TestConflictBlocksResolveByClickAndMarkResolvedStages(t *testing.T) {
 	t.Parallel()
 	s := conflicted(t)
 	tm := s.open("a.md", harness.Launch{})
-	waitStatus(tm, "▲1")
+	waitStatus(tm, "1 conflict")
 	sc := tm.WaitFor("Accept Current · Accept Incoming · Accept Both")
 	x, y, _ := sc.Find("<<<<<<< HEAD")
 	tm.Click(x+2, y)
@@ -349,14 +349,17 @@ func TestVaultCommitNowUsesAGeneratedMessage(t *testing.T) {
 	t.Parallel()
 	s := newRepo(t, map[string]string{"daily.md": "a\n"})
 	s.write("daily.md", "b\n")
-	tm := s.open("daily.md", harness.Launch{})
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main ●1")
 	tm.Press("end")
 	tm.Type(" unsaved")
-	runPalette(tm, "Git: Commit Vault Now")
-	waitGit(t, "a vault backup commit", func() bool {
-		return strings.Contains(s.git("log", "-1", "--format=%s"), "vault backup: ") && s.git("status", "--porcelain") == ""
+	runPalette(tm, "Backup: Back Up Now")
+	waitGit(t, "a backup commit", func() bool {
+		return strings.HasPrefix(s.git("log", "-1", "--format=%s"), "backup: ") && s.git("status", "--porcelain") == ""
 	}, tm)
+	if who := s.git("log", "-1", "--format=%an"); strings.TrimSpace(who) != "MDO backup" {
+		t.Fatalf("backup committed as %q", who)
+	}
 	if !strings.Contains(s.read("daily.md"), "unsaved") {
 		t.Fatal("unsaved edits were not saved before the commit")
 	}

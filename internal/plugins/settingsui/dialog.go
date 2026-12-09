@@ -207,6 +207,9 @@ func (d *dialog) searchChanged(value string) {
 	if !was && now {
 		d.beforeSearch = searchOrigin{row: d.selectedRow(), offset: d.offset, saved: true}
 	}
+	if now {
+		d.selected = -1
+	}
 	d.refreshRows()
 	if was && !now && d.beforeSearch.saved {
 		origin := d.beforeSearch
@@ -339,8 +342,13 @@ func (d *dialog) typeIntoSearch(e plugin.KeyEvent) bool {
 func (d *dialog) searchKey(e plugin.KeyEvent) bool {
 	switch e.Key {
 	case "down", "enter":
-		if d.selectedRow() != nil {
-			d.zone = zoneList
+		r := d.selectedRow()
+		if r == nil {
+			return true
+		}
+		d.zone = zoneList
+		if e.Key == "enter" && r.kind == rowButton {
+			d.activate(r)
 		}
 	default:
 		d.search.HandleKey(e)

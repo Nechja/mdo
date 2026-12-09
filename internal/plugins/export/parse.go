@@ -79,6 +79,9 @@ func Parse(lines []string, opts Options) *document {
 		}
 		lines = lines[min(len(lines), fm.EndLine+1):]
 	}
+	if doc.author == "" {
+		doc.author = opts.Author
+	}
 	lines = p.extractFootnotes(markPageBreaks(lines))
 	p.source = ""
 	doc.blocks = p.blocks(lines)

@@ -62,7 +62,7 @@ func (p *Plugin) startFrom(src source, f format) {
 		p.h.Toast(plugin.ToastWarn, "PDF export needs Chrome or Chromium on your PATH")
 		return
 	}
-	p.askPath(j, p.defaultTarget(src, f))
+	p.save(j, p.destination(src, f))
 }
 
 func (p *Plugin) snapshot(src source, f format) job {
@@ -95,6 +95,7 @@ func (p *Plugin) snapshot(src source, f format) job {
 		j.opts.WithinFile = withinFolder(src.dir, src.members)
 		j.opts.PlainLinks = p.stringOption(optionOutsideLinks, outsideText) == outsideText
 		j.opts.TOC, j.opts.TitlePage = src.toc, src.titlePage
+		j.opts.Author, j.opts.NoteTitles = src.author, src.titles
 	}
 	return j
 }
@@ -290,11 +291,35 @@ func (p *Plugin) defaultTarget(src source, f format) string {
 	case src.path != "":
 		rel, ok := p.vaultRelative(src.path)
 		if !ok {
-			return p.h.RelPath(strings.TrimSuffix(src.path, filepath.Ext(src.path)) + f.ext)
+			return filepath.ToSlash(strings.TrimSuffix(src.path, filepath.Ext(src.path)) + f.ext)
 		}
 		stem = strings.TrimSuffix(rel, path.Ext(rel))
 	}
-	return p.h.RelPath(path.Join(p.exportsDir(), stem+f.ext))
+	return path.Join(p.exportsDir(), stem+f.ext)
+}
+
+func (p *Plugin) destination(src source, f format) string {
+	folder := plugin.ChosenExportFolder(p.h)
+	if folder == "" {
+		return p.defaultTarget(src, f)
+	}
+	stem := "Untitled"
+	switch {
+	case src.folder != "":
+		stem = src.name
+	case src.path != "":
+		base := path.Base(filepath.ToSlash(src.path))
+		stem = strings.TrimSuffix(base, path.Ext(base))
+	}
+	return path.Join(folder, stem+f.ext)
+}
+
+func (p *Plugin) folderShown() string {
+	folder := plugin.ChosenExportFolder(p.h)
+	if folder == "" {
+		folder = p.exportsDir()
+	}
+	return strings.TrimSuffix(p.display(folder), "/") + "/"
 }
 
 func (p *Plugin) notesBeside(j job, target string) bool {
@@ -319,52 +344,58 @@ func (p *Plugin) absolute(value string) string {
 	return filepath.ToSlash(filepath.Clean(value))
 }
 
-func (p *Plugin) target(value string, f format) string {
+func (p *Plugin) exportFolderProblem(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return ""
 	}
-	target := p.absolute(value)
-	if base := filepath.Base(target); filepath.Ext(strings.TrimLeft(base, ".")) == "" {
-		target += f.ext
+	folder := p.absolute(value)
+	if folder == p.exportsDir() {
+		return ""
 	}
-	return target
-}
-
-func (p *Plugin) problem(value string, j job) string {
-	if strings.TrimSpace(value) == "" {
-		return "Enter a file name"
+	if info, err := p.h.FS().Stat(folder); err != nil || !info.IsDir() {
+		return "No such folder"
 	}
-	if strings.HasSuffix(strings.TrimSpace(value), "/") {
-		return "That is a folder; add a file name"
-	}
-	if info, err := p.h.FS().Stat(p.absolute(value)); err == nil && info.IsDir() {
-		return "That is a folder; add a file name"
-	}
-	target := p.target(value, j.format)
-	if j.docPath != "" && target == filepath.ToSlash(filepath.Clean(j.docPath)) {
-		return "That would overwrite the document itself"
-	}
-	if info, err := p.h.FS().Stat(target); err == nil && info.IsDir() {
-		return "That is a folder; add a file name"
-	}
-	if p.h.VaultFiles().IsLink(target) || p.h.VaultFiles().Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
-		return "That file is a link to somewhere else; pick another name"
-	}
-	if info, err := p.h.FS().Stat(filepath.Dir(target)); (err != nil || !info.IsDir()) && !(err != nil && p.inExports(target)) {
-		return "The folder " + p.h.RelPath(filepath.ToSlash(filepath.Dir(target))) + " does not exist"
+	if p.h.VaultFiles().IsLink(folder) {
+		return "That folder is a link to somewhere else; pick another"
 	}
 	return ""
 }
 
-func (p *Plugin) askPath(j job, initial string) {
+func (p *Plugin) changeFolder(then func()) {
+	initial := p.folderShown()
 	p.h.Prompt(plugin.PromptOptions{
-		Title:    j.format.title,
-		Label:    "Save to (a path inside the notes folder, or a full path)",
-		Initial:  initial,
-		Validate: func(value string) string { return p.problem(value, j) },
-		OnAccept: func(value string) { p.confirmTarget(j, p.target(value, j.format)) },
+		Title:    "Change Folder",
+		Label:    "Save exports in (a folder inside the notes folder, or a full path)",
+		Initial:  strings.TrimSuffix(initial, "/"),
+		Validate: p.exportFolderProblem,
+		OnAccept: func(value string) {
+			chosen := ""
+			if folder := p.absolute(value); strings.TrimSpace(value) != "" && folder != p.exportsDir() {
+				chosen = folder
+				if rel, ok := p.vaultRelative(folder); ok {
+					chosen = rel
+				}
+			}
+			if err := p.h.SetOption(plugin.ExportFolderOption, chosen); err != nil {
+				p.h.Toast(plugin.ToastError, "Could not save the folder choice: "+err.Error())
+				return
+			}
+			then()
+		},
 		OnCancel: func() { p.h.SetStatusMessage("Export cancelled") },
 	})
+}
+
+func (p *Plugin) save(j job, target string) {
+	if j.docPath != "" && target == filepath.ToSlash(filepath.Clean(j.docPath)) {
+		p.h.Toast(plugin.ToastWarn, "Not exporting: that would overwrite the document itself; change the folder")
+		return
+	}
+	if _, err := p.h.FS().Stat(target); err == nil && !p.inExports(target) && !p.exported[target] {
+		p.confirmTarget(j, target)
+		return
+	}
+	p.write(j, target)
 }
 
 const replaceConfirm = 0
@@ -374,7 +405,7 @@ func (p *Plugin) confirmTarget(j job, target string) {
 		p.write(j, target)
 		return
 	}
-	ours := p.inExports(target)
+	ours := p.inExports(target) || p.exported[target]
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title:   "Replace File?",
 		Message: p.display(target) + " already exists. Replace it with the new export?",
@@ -476,21 +507,15 @@ func (p *Plugin) write(j job, target string) {
 			p.h.Toast(plugin.ToastError, p.failure(err, target))
 			return
 		}
+		p.exported[target] = true
 		var warnings []string
 		if n := len(j.notes.refused); n > 0 {
 			warnings = append(warnings, fmt.Sprintf("%d %s left out: outside the notes folder or not a picture", n, plural(n, "picture")))
 		}
 		if j.format.kind == formatPDF && !j.remote && j.notes.web {
-			offline := "printed offline, web pictures not loaded"
-			if len(warnings) == 0 {
-				offline = "Printed offline, web pictures not loaded"
-			}
-			warnings = append(warnings, offline)
+			warnings = append(warnings, "printed offline, web pictures not loaded")
 		}
-		message, level := "Exported to "+plugin.DisplayPath(target), plugin.ToastSuccess
-		if len(warnings) > 0 {
-			message, level = strings.Join(warnings, "; ")+". "+message, plugin.ToastWarn
-		}
+		message, level := plugin.ExportedMessage(target, warnings)
 		plugin.ToastExported(p.h, level, message, target)
 	})
 }

@@ -14,21 +14,34 @@ import (
 )
 
 type versionLog struct {
-	mu     sync.Mutex
-	store  ports.History
-	latest map[string]*history.Version
+	mu       sync.Mutex
+	store    ports.History
+	latest   map[string]*history.Version
+	labelled map[string]bool
 }
 
 func (w *Workspace) SessionStarted() time.Time { return w.started }
 
 func (w *Workspace) HasHistory() bool { return w.history.store != nil }
 
+func (w *Workspace) KeepsVersions() bool {
+	return w.history.store != nil && w.settings().History.Enabled
+}
+
+func (w *Workspace) HistoryDir() string {
+	if w.history.store == nil {
+		return ""
+	}
+	return w.history.store.Dir()
+}
+
 func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
-	if w.history.store == nil || p == "" {
+	if !w.KeepsVersions() || p == "" {
 		return
 	}
 	defer func() { recover() }()
-	key := history.Key(w.absolute(p))
+	abs := w.absolute(p)
+	key := history.Key(abs)
 	l := &w.history
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -49,6 +62,7 @@ func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
 	if l.store.Write(key, v.ID, data) != nil {
 		return
 	}
+	l.label(key, abs)
 	if decision == history.Replace {
 		l.store.Remove(key, latest.ID)
 	}
@@ -59,6 +73,52 @@ func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
 	for _, old := range history.Prune(l.list(key), v.At) {
 		l.store.Remove(key, old.ID)
 	}
+}
+
+func (l *versionLog) label(key, origin string) {
+	if l.labelled[key] {
+		return
+	}
+	if l.labelled == nil {
+		l.labelled = map[string]bool{}
+	}
+	if l.store.Label(key, origin) == nil {
+		l.labelled[key] = true
+	}
+}
+
+func (l *versionLog) forget(key string) {
+	delete(l.latest, key)
+	delete(l.labelled, key)
+}
+
+func (w *Workspace) ClearVersions(folder string) int {
+	if w.history.store == nil || folder == "" {
+		return 0
+	}
+	folder = w.absolute(folder)
+	l := &w.history
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	keys := map[string]bool{}
+	for key, origin := range l.store.Origins() {
+		if origin != "" && isBelow(origin, folder) {
+			keys[key] = true
+		}
+	}
+	for _, note := range notesBelow(w.vault, folder) {
+		if key := history.Key(note); len(l.list(key)) > 0 {
+			keys[key] = true
+		}
+	}
+	cleared := 0
+	for key := range keys {
+		if l.store.Drop(key) == nil {
+			cleared++
+		}
+		l.forget(key)
+	}
+	return cleared
 }
 
 func (l *versionLog) list(key string) []history.Version {
@@ -95,8 +155,11 @@ func (w *Workspace) moveHistory(from, to string) {
 	defer l.mu.Unlock()
 	oldKey, newKey := history.Key(from), history.Key(to)
 	l.store.Move(oldKey, newKey)
-	delete(l.latest, oldKey)
-	delete(l.latest, newKey)
+	l.forget(oldKey)
+	l.forget(newKey)
+	if len(l.list(newKey)) > 0 {
+		l.label(newKey, to)
+	}
 }
 
 func (w *Workspace) keepSaved(d *Document, data []byte) {

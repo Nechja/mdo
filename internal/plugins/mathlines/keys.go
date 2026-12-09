@@ -124,7 +124,7 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 		}
 		start := g.tabStart
 		g.tabStart = -1
-		g.addRowBelow(g.cur.Row)
+		g.addRowBelow(g.cur.Row, false)
 		g.moveTo(g.clampRef(sheet.Ref{Col: start, Row: g.cur.Row + 1}), false)
 	case "backspace":
 		g.clearSelection()

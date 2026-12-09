@@ -308,7 +308,7 @@ func TestLifecycleWelcomeTabKeyboardAndLogo(t *testing.T) {
 	tm := start(t, launch{})
 	tm.WaitFor("Start")
 	expectTabs(tm, "Welcome")
-	tm.ExpectText("Markdown documents")
+	tm.ExpectText("Notes, letters and reports")
 	s := tm.WaitFor("Color Theme…")
 	x, y, _ := s.Find("New File")
 	_, selected := themeColor("rainbow-dark", theme.PickerItemSelected)

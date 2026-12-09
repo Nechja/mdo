@@ -40,7 +40,7 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	if p.isPatch(d) {
 		p.decoratePatch(d, line, &out)
 	}
-	if line < len(ds.marks) {
+	if line < len(ds.marks) && !p.notesOnly() {
 		switch ds.marks[line] {
 		case gitstate.MarkAdded:
 			out.Gutter = append(out.Gutter, plugin.GutterMark{Glyph: p.h.Icons().Glyph(icons.Stripe), Role: roleAdded})
@@ -87,6 +87,7 @@ func (p *Plugin) keyHint(command string) string {
 func (p *Plugin) click(e plugin.ClickEvent) bool {
 	for _, tag := range e.Tags {
 		if t, ok := tag.(conflictTag); ok && e.Clicks == 1 && !e.Shift && !e.Ctrl && !e.Alt {
+			p.h.RevealPosition(e.Doc, e.Pos)
 			p.later(func() { p.resolvePicker(e.Doc, t.line) })
 			return true
 		}
@@ -213,6 +214,7 @@ func (p *Plugin) gutterClick(c plugin.GutterClick) bool {
 		return false
 	}
 	if _, inConflict := conflictAt(ds, c.Line); inConflict {
+		p.h.RevealPosition(c.Doc, buffer.Pos{Line: c.Line})
 		p.later(func() { p.resolvePicker(c.Doc, c.Line) })
 		return true
 	}

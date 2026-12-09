@@ -47,9 +47,9 @@ func (p *Plugin) compareWithEarlier() {
 		p.h.Toast(plugin.ToastInfo, "Open a saved note to see what changed in it.")
 		return
 	}
-	v, ok := p.earlierVersion(d)
+	v, ok := firstToday(p.h.LocalVersions(d.Path()), time.Now())
 	if !ok {
-		p.h.Toast(plugin.ToastInfo, "MDO has no earlier copy of "+d.Name()+" yet: it keeps one each time the note is saved.")
+		p.h.Toast(plugin.ToastInfo, "MDO has no copy of "+d.Name()+" from earlier today: it keeps one each time the note is saved. Compare with Previous Version… lists older days.")
 		return
 	}
 	data, err := p.h.ReadLocalVersion(d.Path(), v)
@@ -57,21 +57,19 @@ func (p *Plugin) compareWithEarlier() {
 		p.fail("Compare", err)
 		return
 	}
-	p.h.OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: gitstate.VersionTime(time.Now(), v.At), AfterLabel: "Now", Before: string(data), Doc: d, Restore: true, UseLabel: "use this"})
+	p.h.OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: gitstate.VersionTime(time.Now(), v.At), AfterLabel: "Now", Before: string(data), Doc: d, Restore: true})
 }
 
-func (p *Plugin) earlierVersion(d plugin.Document) (history.Version, bool) {
-	versions := p.h.LocalVersions(d.Path())
-	started := p.h.SessionStarted()
+func firstToday(versions []history.Version, now time.Time) (history.Version, bool) {
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var first history.Version
+	found := false
 	for _, v := range versions {
-		if v.At.Before(started) {
-			return v, true
+		if !v.At.Before(today) && (!found || v.At.Before(first.At)) {
+			first, found = v, true
 		}
 	}
-	if len(versions) == 0 {
-		return history.Version{}, false
-	}
-	return versions[len(versions)-1], true
+	return first, found
 }
 
 func (p *Plugin) compareWithSaved() {

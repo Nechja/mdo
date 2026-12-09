@@ -414,10 +414,25 @@ func (p *Picker) drawPreview(c draw.Canvas, surface draw.Style) {
 		if index != noHighlight {
 			p.previewLines = p.opts.Preview(p.items[index])
 		}
+		if p.opts.WrapPreview {
+			p.previewLines = wrapEach(p.previewLines, c.Width()-2)
+		}
 	}
 	for y := 0; y < c.Height() && y < len(p.previewLines); y++ {
 		c.TextTruncated(1, y, c.Width()-2, p.previewLines[y], surface)
 	}
+}
+
+func wrapEach(lines []string, width int) []string {
+	var out []string
+	for _, line := range lines {
+		if line == "" {
+			out = append(out, line)
+			continue
+		}
+		out = append(out, WrapText(line, max(1, width))...)
+	}
+	return out
 }
 
 func exactLabel(query, label string) bool {

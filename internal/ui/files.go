@@ -86,6 +86,10 @@ func (m *Model) saveTab(t *tab, then func()) error {
 		m.promptSaveAs(t, then)
 		return app.ErrUntitled
 	}
+	if m.unresolved(t.doc) > 0 {
+		m.confirmConflictSave(t, then)
+		return errUnresolvedConflict
+	}
 	if err := m.workspace.Save(t.doc); err != nil {
 		if errors.Is(err, app.ErrChangedOnDisk) {
 			m.promptExternalChange(t.doc)
@@ -101,6 +105,8 @@ func (m *Model) saveTab(t *tab, then func()) error {
 	}
 	return nil
 }
+
+var errUnresolvedConflict = errors.New("the note has an unresolved conflict")
 
 func (m *Model) saveTabAs(t *tab, path string) error {
 	if t.doc.Virtual() != "" {
@@ -172,11 +178,15 @@ func (m *Model) saveElsewhereHint() string {
 }
 
 func (m *Model) promptSaveAs(t *tab, then func()) {
-	initial := suggestedFileName(t.doc.Buffer(), t.doc.Name()) + ".md"
+	title := suggestedFileName(t.doc.Buffer(), t.doc.Name())
 	if t.doc.Virtual() != "" {
-		initial = suggestedFileName(t.doc.Buffer(), "copy") + ".md"
-	} else if !t.doc.Untitled() {
+		title = suggestedFileName(t.doc.Buffer(), "copy")
+	}
+	initial := title + ".md"
+	if t.doc.Virtual() == "" && !t.doc.Untitled() {
 		initial = m.workspace.Rel(t.doc.Path())
+	} else if docs, ok := m.docsSaveName(t, title); ok {
+		initial = docs + ".md"
 	}
 	m.prompt(shellOwner, plugin.PromptOptions{
 		Title:    "Save As",
@@ -412,9 +422,13 @@ func (m *Model) confirmUnsaved(t *tab, proceed, cancelled, answered func()) {
 	if !t.doc.Untitled() {
 		buttons = append(buttons, plugin.Button{Label: viewChangesLabel})
 	}
+	message := "Save changes to " + t.doc.Name() + "?"
+	if warning := m.conflictWarning(t.doc); warning != "" {
+		message += " " + warning
+	}
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "Unsaved changes",
-		Message: "Save changes to " + t.doc.Name() + "?",
+		Message: message,
 		Buttons: buttons,
 		OnChoice: func(index int) {
 			if index == 3 {
@@ -426,6 +440,7 @@ func (m *Model) confirmUnsaved(t *tab, proceed, cancelled, answered func()) {
 			}
 			switch index {
 			case 0:
+				delete(m.conflicts, t.doc)
 				_ = m.saveTab(t, proceed)
 			case 1:
 				proceed()
@@ -702,7 +717,30 @@ func (m *Model) checkExternalChanges() {
 		}
 	}
 	for _, d := range flagged {
+		if m.viewHoldsAnEdit(d) {
+			m.holdExternalPrompt(d)
+			continue
+		}
 		m.promptExternalChange(d)
+	}
+}
+
+func (m *Model) holdExternalPrompt(d *app.Document) {
+	if m.heldPrompts == nil {
+		m.heldPrompts = map[int]bool{}
+	}
+	m.heldPrompts[d.ID()] = true
+}
+
+func (m *Model) promptHeldExternalChanges() {
+	if len(m.heldPrompts) == 0 {
+		return
+	}
+	for _, d := range m.workspace.Documents() {
+		if m.heldPrompts[d.ID()] && !m.viewHoldsAnEdit(d) {
+			delete(m.heldPrompts, d.ID())
+			m.promptExternalChange(d)
+		}
 	}
 }
 
@@ -738,11 +776,13 @@ func (m *Model) promptExternalChange(d *app.Document) {
 				index++
 			}
 			switch index {
+			case plugin.ConfirmCancelled:
+				m.setStatus(d.Name() + " still differs from the file on disk: saving asks again")
 			case 0:
 				m.mergeBoth(d)
 			case 4:
 				m.externalPrompts[d.ID()] = true
-				m.compareWithDisk(d, "On disk", "Yours", func() {
+				m.compareTheirs(d, func() {
 					delete(m.externalPrompts, d.ID())
 					m.promptExternalChange(d)
 				})
@@ -754,7 +794,7 @@ func (m *Model) promptExternalChange(d *app.Document) {
 				m.setStatus("Reloaded " + d.Name() + " from disk" + m.undoHint())
 			case 2:
 				m.promptSaveMineAs(d)
-			default:
+			case 3:
 				m.workspace.KeepLocal(d)
 				m.setStatus("Kept your version of " + d.Name())
 			}
@@ -763,7 +803,7 @@ func (m *Model) promptExternalChange(d *app.Document) {
 }
 
 func externalChangeButtons(merge bool) []plugin.Button {
-	buttons := []plugin.Button{{Label: "Merge Both"}, {Label: "Reload from disk", Danger: true}, {Label: "Save As…"}, {Label: "Keep This Version", Default: true}, {Label: viewChangesLabel}}
+	buttons := []plugin.Button{{Label: "Merge Both", Default: merge}, {Label: "Reload from disk", Danger: true}, {Label: "Save As…"}, {Label: "Keep This Version"}, {Label: viewChangesLabel, Default: !merge}}
 	if !merge {
 		return buttons[1:]
 	}

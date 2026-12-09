@@ -134,7 +134,7 @@ func AutoCommitMessage(now time.Time, changed []Entry) string {
 		paths = append(paths, e.Path)
 	}
 	sort.Strings(paths)
-	head := "vault backup: " + now.Format("2006-01-02 15:04")
+	head := backupHead + now.Format("2006-01-02 15:04")
 	switch len(paths) {
 	case 0:
 		return head

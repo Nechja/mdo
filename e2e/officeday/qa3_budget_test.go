@@ -64,14 +64,17 @@ func TestQA3BudgetTypedRowByRowGrowsTheSheetInsteadOfOverwritingTheLastRow(t *te
 	}
 	typeRow(tm, "Total", "=SUM(B2:B7)")
 	tm.WaitFor("$1,275.49")
-	s := rowsTall(tm, 8, 3)
+	tm.WaitFor("Cell A9")
+	s := rowsTall(tm, 9, 3)
 	for _, row := range expenses {
 		if !s.Contains(row[0]) {
 			t.Fatalf("the expense of %s was overwritten:\n%s", row[0], s.Text())
 		}
 	}
 
+	tm.Press("up")
 	tm.WaitFor("Cell A8")
+	rowsTall(tm, 8, 3)
 	tm.Press("insert")
 	rowsTall(tm, 9, 3)
 	typeRow(tm, "2026-11-07", "$9.51", "Fun")

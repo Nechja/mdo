@@ -55,8 +55,8 @@ func TestDeckHTMLUsesTheThemesCodeColours(t *testing.T) {
 			t.Parallel()
 			th := themeOf(t, id)
 			s := openFile(t, "talk.md", htmlNote, id)
-			s.palette("export to html", "Deck: Export to HTML")
-			s.WaitFor("Exported 1 slide")
+			s.palette("slides as html", "Deck: Export Slides as HTML")
+			s.WaitFor("Exported ")
 			page := s.exported("exports/talk.html")
 			expectSpans(t, page)
 			for _, c := range []struct {
@@ -79,9 +79,7 @@ func TestDocumentHTMLExportUsesTheThemesCodeColours(t *testing.T) {
 			th := themeOf(t, id)
 			s := openFile(t, "talk.md", htmlNote, id)
 			s.palette("export as html in app theme", "Export as HTML in App Theme")
-			s.WaitFor("Save to")
-			s.Press("enter")
-			s.WaitFor("Exported to")
+			s.WaitFor("Exported ")
 			page := s.exported("exports/talk.html")
 			expectSpans(t, page)
 			if !strings.Contains(page, ".k{color:var(--code-k)}") {

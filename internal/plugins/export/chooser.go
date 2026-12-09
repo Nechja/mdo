@@ -14,7 +14,10 @@ import (
 
 const (
 	chooserWidth       = 54
-	chooserFooterLines = 4
+	chooserFooterLines = 5
+	optionSlidesStyle  = "slides_pdf_style"
+	slidesLight        = "light"
+	slidesTheme        = "theme"
 )
 
 type chooser struct {
@@ -41,8 +44,8 @@ type choice struct {
 const optionLastFormat = "last_format"
 
 var slideExports = []choice{
-	{command: "deck.export-pdf", label: "Slides (PDF)", hint: ".pdf", about: "One landscape page per slide.", pdf: true, key: 8},
-	{command: "deck.export-html", label: "Slides (HTML)", hint: ".html", about: "The presentation in a browser, F for full screen.", key: 9},
+	{command: "deck.export-pdf", label: "Slides (PDF)", hint: ".pdf", about: "One landscape page per slide.", pdf: true},
+	{command: "deck.export-html", label: "Slides (HTML)", hint: ".html", about: "The presentation in a browser, F for full screen."},
 }
 
 func (ch choice) id() string {
@@ -55,6 +58,9 @@ func (ch choice) id() string {
 func (c *chooser) keyHints() string {
 	if c.query != "" {
 		return "Find: " + c.query + " · Enter export · Esc clear"
+	}
+	if c.onSlidesPDF() {
+		return "Enter export · Space style · Esc cancel"
 	}
 	if c.onPDF() {
 		return "Enter export · ← → paper · Space style · Esc cancel"
@@ -70,12 +76,14 @@ func (c *chooser) lastKey() int {
 	return last
 }
 
-func (p *Plugin) openChooser() {
+const noFormat formatKind = -1
+
+func (p *Plugin) openChooser(at formatKind) {
 	doc := p.h.ActiveDocument()
 	if doc == nil {
 		return
 	}
-	p.choose("Export "+doc.Name(), p.start, p.preferredExports()...)
+	p.choose("Export "+doc.Name(), p.start, at, p.preferredExports()...)
 }
 
 func (p *Plugin) preferredExports() []choice {
@@ -94,16 +102,22 @@ func (p *Plugin) preferredExports() []choice {
 	return out
 }
 
-func (p *Plugin) choose(title string, start func(format), first ...choice) {
+func (p *Plugin) choose(title string, start func(format), at formatKind, first ...choice) {
 	c := &chooser{p: p, list: widget.NewList(), themed: p.h.Theme().Name, chrome: p.browser(), start: start}
 	c.choices = append(c.choices, first...)
-	for i, f := range formats {
-		c.choices = append(c.choices, choice{format: f, label: f.label, hint: f.ext, key: i + 1})
+	for _, f := range formats {
+		c.choices = append(c.choices, choice{format: f, label: f.label, hint: f.ext})
+	}
+	for i := range c.choices {
+		c.choices[i].key = i + 1
 	}
 	c.list.AcceptOnClick = true
 	c.list.OnAccept = c.accept
 	c.list.SetRows(c.rows())
 	c.list.SetSelected(c.remembered())
+	if at == formatPDF {
+		c.list.SetSelected(c.firstPDF())
+	}
 	c.handle = p.h.OpenOverlay(plugin.Overlay{
 		Component: c, Title: title, Modal: true, Anchor: plugin.AnchorCenter,
 		Measure: c.measure,
@@ -128,6 +142,9 @@ func (c *chooser) rows() []widget.Row {
 		} else if f.kind == formatPDF {
 			rows[i].Hint = c.p.pdfSettings()
 		}
+		if ch.pdf {
+			rows[i].Hint = c.p.slidesPDFSettings()
+		}
 		if c.needsChrome(ch) {
 			rows[i].Disabled = true
 			rows[i].Hint = "needs Chrome"
@@ -150,9 +167,31 @@ func (c *chooser) remembered() int {
 	return 0
 }
 
+func (c *chooser) firstPDF() int {
+	for i, ch := range c.choices {
+		if (ch.pdf || ch.command == "" && ch.format.kind == formatPDF) && !c.needsChrome(ch) {
+			return i
+		}
+	}
+	return c.list.Selected()
+}
+
 func (c *chooser) accept(index int) {
-	ch := c.choices[index]
 	c.handle.Close()
+	c.run(c.choices[index])
+}
+
+func (c *chooser) changeFolder() {
+	row, ok := c.list.SelectedRow()
+	if !ok || row.Disabled {
+		return
+	}
+	c.handle.Close()
+	ch := row.Data.(choice)
+	c.p.changeFolder(func() { c.run(ch) })
+}
+
+func (c *chooser) run(ch choice) {
 	if ch.id() != c.p.stringOption(optionLastFormat, "") {
 		if err := c.p.h.SetOption(optionLastFormat, ch.id()); err != nil {
 			c.p.h.Logf("export: saving %s: %v", optionLastFormat, err)
@@ -187,7 +226,7 @@ func (c *chooser) describe(ch choice) (text string, warning bool) {
 	case formatText:
 		return fmt.Sprintf("Markup stripped, wrapped at %d columns.", c.p.wrapWidth()), false
 	case formatPDF:
-		return "PDF made with your browser (Chrome).", false
+		return "Printed to PDF by Chrome, ready to share.", false
 	case formatCopyHTML:
 		return "Puts the HTML markup on the clipboard.", false
 	}
@@ -212,9 +251,12 @@ func (c *chooser) Draw(cv draw.Canvas, focused bool) {
 	cv.TextTruncated(1, listH+1, w-2, text, st)
 	muted := cv.StyleOn(theme.TextMuted, theme.Dialog)
 	if h >= listH+chooserFooterLines {
-		cv.TextTruncated(1, h-2, w-2, "b  Keep line breaks: "+onOff(c.p.keepBreaks()), muted)
+		cv.TextTruncated(1, h-3, w-2, cv.Icons().Label("f  Change folder · saving to "+c.p.folderShown()), muted)
 	}
 	if h >= listH+chooserFooterLines-1 {
+		cv.TextTruncated(1, h-2, w-2, "b  Keep line breaks: "+onOff(c.p.keepBreaks()), muted)
+	}
+	if h >= listH+chooserFooterLines-2 {
 		cv.TextTruncated(1, h-1, w-2, cv.Icons().Label(c.keyHints()), muted)
 	}
 }
@@ -224,6 +266,11 @@ func onOff(on bool) string {
 		return "on"
 	}
 	return "off"
+}
+
+func (c *chooser) onSlidesPDF() bool {
+	row, ok := c.list.SelectedRow()
+	return ok && row.Data.(choice).pdf
 }
 
 func (c *chooser) onPDF() bool {
@@ -244,6 +291,12 @@ func (c *chooser) changePDF(key, value string) {
 
 func (c *chooser) HandleKey(e plugin.KeyEvent) bool {
 	switch {
+	case (e.Key == "space" || e.Text == " ") && c.query == "" && c.onSlidesPDF():
+		c.changePDF(optionSlidesStyle, c.p.otherSlidesStyle())
+		return true
+	case e.Text == "f" && c.query == "":
+		c.changeFolder()
+		return true
 	case (e.Key == "left" || e.Key == "right") && c.query == "" && c.onPDF():
 		c.changePDF(optionPaper, c.p.otherPaper())
 		return true

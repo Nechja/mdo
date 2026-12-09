@@ -94,6 +94,8 @@ func TestQA5FileNewPictureStartsADocumentWithACanvas(t *testing.T) {
 	clickMenu(t, tm, "File")
 	tm.WaitFor("New Picture…")
 	tm.ClickText("New Picture…")
+	tm.WaitFor("Picture name")
+	tm.Press("enter")
 	tm.WaitFor("Canvas size in pixels")
 	tm.Press("enter")
 	tm.WaitFor("Palette for the")

@@ -134,4 +134,6 @@ type Options struct {
 	WithinFile  func(file string) (note string, ok bool)
 	PlainLinks  bool
 	TitlePage   bool
+	Author      string
+	NoteTitles  map[string]string
 }

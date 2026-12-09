@@ -15,6 +15,8 @@ func TestUJInsertTableSaysTheHeaderRowIsExtra(t *testing.T) {
 	e.Press("ctrl+a")
 	e.Type("2x1")
 	e.Press("enter")
+	e.WaitFor("2 rows × 2 columns")
+	e.Press("esc")
 	e.expectRows("| Column 1 | Column 2 |", "| -------- | -------- |", "|          |          |")
 	e.discard()
 }

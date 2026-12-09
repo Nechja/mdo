@@ -25,12 +25,15 @@ func RenderText(doc *document, width int) string {
 	w := &textWriter{width: max(minWrapWidth, width)}
 	if doc.titlePage {
 		w.emit("", "", doc.title)
+		if byline := doc.byline(); byline != "" {
+			w.emit("", "", byline)
+		}
 		w.gap()
 		w.lines = append(w.lines, pageBreak)
 		w.gap()
 	}
 	for _, line := range []string{doc.subtitle, doc.byline()} {
-		if line != "" {
+		if line != "" && !doc.titlePage {
 			w.emit("", "", line)
 		}
 	}
