@@ -41,17 +41,6 @@ func (c *decorCache) find(line int) *decoratedBlock {
 	return nil
 }
 
-func isPixelsFence(s markdown.State) bool {
-	return s.Mode() == markdown.ModeFence && strings.EqualFold(s.Lang(), px.BlockLanguage)
-}
-
-func insidePixelsFence(md *markdown.Cache, line int) bool {
-	if start := md.StartState(line); start.Mode() == markdown.ModeFence {
-		return isPixelsFence(start)
-	}
-	return isPixelsFence(md.EndState(line))
-}
-
 func (p *Plugin) decorCacheFor(d plugin.Document) *decorCache {
 	version, iconKind, themeID := d.Buffer().Version(), p.h.Icons().Kind(), p.h.Theme().ID
 	cache := p.decor[d.ID()]
@@ -64,7 +53,7 @@ func (p *Plugin) decorCacheFor(d plugin.Document) *decorCache {
 
 func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	md := d.Markdown()
-	if !p.decorations || md == nil || line < 0 || line >= d.Buffer().LineCount() || !insidePixelsFence(md, line) {
+	if !p.decorations || md == nil || line < 0 || line >= d.Buffer().LineCount() || !md.InsideFence(line, px.BlockLanguage) {
 		return plugin.LineDecorations{}
 	}
 	cache := p.decorCacheFor(d)
@@ -79,20 +68,8 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	return block.lines[line-block.start]
 }
 
-func fenceExtent(d plugin.Document, md *markdown.Cache, line int) (start, end int) {
-	start, end = line, line
-	for start > 0 && md.StartState(start).Mode() == markdown.ModeFence && line-start < maxDecoratedLines {
-		start--
-	}
-	last := d.Buffer().LineCount() - 1
-	for end < last && md.StartState(end+1).Mode() == markdown.ModeFence && end-line < maxDecoratedLines {
-		end++
-	}
-	return start, end
-}
-
 func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line int) *decoratedBlock {
-	start, end := fenceExtent(d, md, line)
+	start, end := md.FenceExtent(line, d.Buffer().LineCount(), maxDecoratedLines)
 	block := &decoratedBlock{start: start, end: end}
 	if end-start >= maxDecoratedLines {
 		return block

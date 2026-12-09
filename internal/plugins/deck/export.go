@@ -9,8 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"mdoffice/internal/adapters/printer"
-	"mdoffice/internal/adapters/vaultfile"
+	"mdoffice/internal/core/printpage"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
@@ -26,7 +25,7 @@ func (p *Plugin) exportHTML(d plugin.Document) {
 }
 
 func (p *Plugin) exportPDF(d plugin.Document) {
-	browser := printer.Find(p.exportBrowser())
+	browser := p.h.Printer().Browser(p.exportBrowser())
 	if browser == "" {
 		p.h.Toast(plugin.ToastWarn, "PDF export needs Chrome or Chromium on your PATH")
 		return
@@ -34,7 +33,7 @@ func (p *Plugin) exportPDF(d plugin.Document) {
 	dir := filepath.Dir(d.Path())
 	remote, _ := p.exportOption("remote_images").(bool)
 	p.exportSlides(d, ".pdf", "PDF", func(page string) ([]byte, error) {
-		return printer.Print(browser, printer.WithBase(slide.Printing(page), dir), remote)
+		return p.h.Printer().PDF(browser, printpage.WithBase(slide.Printing(page), dir), remote)
 	})
 }
 
@@ -65,13 +64,13 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 	}
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
 	target := exportPath(d.Path(), ext)
-	root := vaultfile.Root(p.h.VaultRoot(), d.Path())
+	root := p.h.VaultFiles().Root(p.h.VaultRoot(), d.Path())
 	if err := p.checkWrite(target); err != nil {
 		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": "+reason(err))
 		return
 	}
 	write := func() { p.writeSlides(lines, th, name, target, root, st.dir, format, encode) }
-	if vaultfile.Exists(target) && !p.ownExport(target) {
+	if p.h.VaultFiles().Exists(target) && !p.ownExport(target) {
 		p.h.Confirm(plugin.ConfirmOptions{
 			Title: "Replace File?", Message: p.h.RelPath(target) + " already exists and was not exported from this presentation.",
 			Buttons: []plugin.Button{{Label: "Replace", Default: true}, {Label: "Cancel"}},
@@ -87,7 +86,7 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 }
 
 func (p *Plugin) checkWrite(target string) error {
-	return vaultfile.Check(p.h.CheckDerivedWrite, p.h.VaultRoot(), target)
+	return p.h.VaultFiles().CheckTarget(p.h.CheckDerivedWrite, p.h.VaultRoot(), target)
 }
 
 func reason(err error) string {
@@ -156,7 +155,7 @@ func (p *Plugin) embedder(root, dir string, refused *int) func(string) (string, 
 		if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
 			return "", false
 		}
-		data, mime, err := vaultfile.Picture(root, target, maxPictureBytes)
+		data, mime, err := p.h.VaultFiles().Picture(root, target, maxPictureBytes)
 		if err != nil {
 			*refused++
 			return missingPictureURI, true

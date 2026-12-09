@@ -39,3 +39,29 @@ type GrammarChecker interface {
 type Clock interface {
 	Now() time.Time
 }
+
+type Opener interface {
+	Open(target string) error
+}
+
+type Printer interface {
+	Browser(configured string) string
+	PDF(browser, page string, remote bool) ([]byte, error)
+}
+
+type VaultFiles interface {
+	Root(vault, document string) string
+	Picture(root, path string, limit int64) (data []byte, mime string, err error)
+	CheckTarget(check func(string) error, vault, path string) error
+	Lexical(root, path string) bool
+	IsLink(path string) bool
+	Exists(path string) bool
+}
+
+type Env func(key string) string
+
+type Services struct {
+	Opener     Opener
+	Printer    Printer
+	VaultFiles VaultFiles
+}

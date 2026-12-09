@@ -4,17 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"mdoffice/internal/adapters/vaultfile"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
-	"mdoffice/internal/adapters/printer"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 )
 
 type job struct {
@@ -27,6 +26,7 @@ type job struct {
 	opts    Options
 	wrap    int
 	browser string
+	printer ports.Printer
 	remote  bool
 	refused *int
 }
@@ -63,7 +63,7 @@ func (p *Plugin) snapshot(doc plugin.Document, f format) job {
 	}
 	j := job{
 		format: f, lines: lines, name: strings.TrimSuffix(doc.Name(), filepath.Ext(doc.Name())),
-		docPath: doc.Path(), baseDir: p.documentDir(doc), wrap: p.wrapWidth(), browser: p.browser(),
+		docPath: doc.Path(), baseDir: p.documentDir(doc), wrap: p.wrapWidth(), browser: p.browser(), printer: p.h.Printer(),
 		remote: p.boolOption("remote_images", false), refused: new(int),
 		look: Look{Theme: p.h.Theme()},
 	}
@@ -142,7 +142,7 @@ func (p *Plugin) pictureCheck(doc plugin.Document, refused *int) func(href strin
 	dir, fsys := p.documentDir(doc), p.h.FS()
 	root := p.h.VaultRoot()
 	if doc.Path() != "" {
-		root = vaultfile.Root(root, doc.Path())
+		root = p.h.VaultFiles().Root(root, doc.Path())
 	}
 	return func(href string) bool {
 		file := href
@@ -162,7 +162,7 @@ func (p *Plugin) pictureCheck(doc plugin.Document, refused *int) func(href strin
 		if _, err := fsys.Stat(target); errors.Is(err, fs.ErrNotExist) {
 			return true
 		}
-		if _, _, err := vaultfile.Picture(root, target, maxPictureBytes); err != nil {
+		if _, _, err := p.h.VaultFiles().Picture(root, target, maxPictureBytes); err != nil {
 			*refused++
 			return false
 		}
@@ -268,7 +268,7 @@ func (p *Plugin) problem(value string, j job) string {
 	if info, err := p.h.FS().Stat(target); err == nil && info.IsDir() {
 		return "That is a folder; add a file name"
 	}
-	if vaultfile.IsLink(target) || vaultfile.Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
+	if p.h.VaultFiles().IsLink(target) || p.h.VaultFiles().Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
 		return "That file is a link to somewhere else; pick another name"
 	}
 	if info, err := p.h.FS().Stat(filepath.Dir(target)); err != nil || !info.IsDir() {
@@ -317,7 +317,7 @@ func (j job) render() ([]byte, error) {
 	case formatCopyHTML:
 		return []byte(RenderFragment(doc)), nil
 	case formatPDF:
-		return printer.Print(j.browser, RenderHTML(doc, j.look), j.remote)
+		return j.printer.PDF(j.browser, RenderHTML(doc, j.look), j.remote)
 	}
 	return []byte(RenderHTML(doc, j.look)), nil
 }
@@ -373,7 +373,7 @@ func rebaser(fromDir, toDir string, absoluteImages bool) func(string, bool) stri
 }
 
 func (p *Plugin) write(j job, target string) {
-	if vaultfile.IsLink(target) || vaultfile.Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
+	if p.h.VaultFiles().IsLink(target) || p.h.VaultFiles().Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
 		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.display(target)+": that path leads outside the vault")
 		return
 	}

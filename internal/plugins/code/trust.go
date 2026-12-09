@@ -4,16 +4,16 @@ import (
 	"path"
 
 	cc "mdoffice/internal/core/code"
+	trustlist "mdoffice/internal/core/trust"
 	"mdoffice/internal/plugin"
 )
 
 const (
 	optionTrustAll = "trust_all"
-	trustFile      = "code-trusted-projects"
 )
 
 type trust struct {
-	list     cc.TrustList
+	list     trustlist.List
 	loaded   bool
 	prompted map[string]bool
 }
@@ -23,16 +23,16 @@ func (l *clients) trustPath() string {
 	if dir == "" {
 		return ""
 	}
-	return path.Join(dir, trustFile)
+	return path.Join(dir, trustlist.File)
 }
 
-func (l *clients) trustList() *cc.TrustList {
+func (l *clients) trustList() *trustlist.List {
 	t := &l.trust
 	if !t.loaded {
 		t.loaded = true
 		if file := l.trustPath(); file != "" {
 			if data, err := l.p.h.FS().ReadFile(file); err == nil {
-				t.list = cc.ParseTrust(string(data))
+				t.list = trustlist.Parse(string(data))
 			}
 		}
 	}

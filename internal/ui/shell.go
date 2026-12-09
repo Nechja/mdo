@@ -33,7 +33,8 @@ type Options struct {
 	FS            ports.FS
 	Plugins       []plugin.Plugin
 	Open          []OpenTarget
-	Getenv        func(string) string
+	Getenv        ports.Env
+	Services      ports.Services
 	Version       string
 	StateDir      string
 	SettingsPath  string
@@ -111,6 +112,7 @@ type Model struct {
 	hotExitArmed    bool
 	recoveryWarned  bool
 	outsideHinted   bool
+	shared          map[string]any
 	dirty           bool
 	viewed          bool
 	rearmed         bool
@@ -168,6 +170,7 @@ type busyTask struct {
 const shellOwner = "shell"
 
 func New(o Options) *Model {
+	o.Services = withDefaults(o.Services)
 	if o.Getenv == nil {
 		o.Getenv = func(string) string { return "" }
 	}

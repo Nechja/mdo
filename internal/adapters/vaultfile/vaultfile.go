@@ -134,3 +134,23 @@ func Exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
 }
+
+type Port struct{}
+
+func NewPort() Port { return Port{} }
+
+func (Port) Root(vault, document string) string { return Root(vault, document) }
+
+func (Port) Picture(root, path string, limit int64) ([]byte, string, error) {
+	return Picture(root, path, limit)
+}
+
+func (Port) CheckTarget(check func(string) error, vault, path string) error {
+	return Check(check, vault, path)
+}
+
+func (Port) Lexical(root, path string) bool { return Lexical(root, path) }
+
+func (Port) IsLink(path string) bool { return IsLink(path) }
+
+func (Port) Exists(path string) bool { return Exists(path) }

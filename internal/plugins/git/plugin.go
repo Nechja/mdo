@@ -69,6 +69,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddGutterClickHandler(p.gutterClick)
 	h.AddTreeDecorator(p.treeBadges)
 	h.AddQuitHook(p.quitting)
+	h.AddDeactivateHook(p.deactivate)
 	p.registerMenu()
 	h.ShowMenuWhen(menuGit, func() bool { r := p.current(); return r != nil && r.repo != nil })
 	if root := h.VaultRoot(); root != "" {
@@ -204,6 +205,22 @@ func (p *Plugin) prune() {
 			delete(p.dirs, dir)
 		}
 	}
+}
+
+func (p *Plugin) deactivate() {
+	for _, r := range p.repos {
+		r.close()
+	}
+	for _, r := range p.dirs {
+		if r != nil {
+			r.close()
+		}
+	}
+	if p.auto.timer != nil {
+		p.auto.timer()
+	}
+	p.repos, p.dirs, p.vault = map[string]*repoState{}, map[string]*repoState{}, nil
+	p.docs, p.diffTabs, p.revTabs = map[int]*docState{}, map[int]*diffTab{}, map[int]*revTab{}
 }
 
 func (p *Plugin) forgetDocsOf(r *repoState) {

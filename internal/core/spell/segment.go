@@ -17,6 +17,31 @@ type Misspelling struct {
 }
 
 func (c *Checker) CheckLine(text string, skip []Range) []Misspelling {
+	return c.CheckWindow(text, skip, 0, len(text))
+}
+
+const windowSlack = 1 << 10
+
+func Window(text string, lo, hi int) (int, int) {
+	lo, hi = min(max(lo, 0), len(text)), min(max(hi, 0), len(text))
+	for stop := max(lo-windowSlack, 0); lo > stop; {
+		r, size := utf8.DecodeLastRuneInString(text[:lo])
+		if unicode.IsSpace(r) {
+			break
+		}
+		lo -= size
+	}
+	for stop := min(hi+windowSlack, len(text)); hi < stop; {
+		r, size := utf8.DecodeRuneInString(text[hi:])
+		if unicode.IsSpace(r) {
+			break
+		}
+		hi += size
+	}
+	return lo, hi
+}
+
+func (c *Checker) CheckWindow(text string, skip []Range, lo, hi int) []Misspelling {
 	d := c.handle.Load().get()
 	if d.err != nil {
 		return nil
@@ -28,7 +53,7 @@ func (c *Checker) CheckLine(text string, skip []Range) []Misspelling {
 	}
 	var out []Misspelling
 	si := 0
-	eachWord(text, func(start, end int) {
+	eachWordIn(text, lo, hi, func(start, end int) {
 		for si < len(skip) && skip[si].End <= start {
 			si++
 		}
@@ -78,15 +103,17 @@ func isConnector(r rune) bool {
 	return isApostrophe(r)
 }
 
-func eachWord(text string, emit func(start, end int)) {
-	for i := 0; i < len(text); {
+func eachWord(text string, emit func(start, end int)) { eachWordIn(text, 0, len(text), emit) }
+
+func eachWordIn(text string, lo, hi int, emit func(start, end int)) {
+	for i := lo; i < hi; {
 		r, size := utf8.DecodeRuneInString(text[i:])
 		if unicode.IsSpace(r) {
 			i += size
 			continue
 		}
 		j := i
-		for j < len(text) {
+		for j < hi {
 			r, size := utf8.DecodeRuneInString(text[j:])
 			if unicode.IsSpace(r) {
 				break

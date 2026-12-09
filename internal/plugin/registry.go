@@ -48,34 +48,35 @@ type Registry struct {
 	sequence int
 	onFail   func(Failure)
 
-	commands     []owned[Command]
-	commandIndex map[string]int
-	menus        []owned[MenuGroup]
-	contextMenus []owned[contextMenu]
-	decorators   []owned[Decorator]
-	interceptors []owned[KeyInterceptor]
-	pastes       []owned[PasteInterceptor]
-	textInputs   []owned[TextInputObserver]
-	hovers       []owned[HoverProvider]
-	clicks       []owned[ClickHandler]
-	documents    []owned[DocumentListener]
-	cursors      []owned[CursorListener]
-	themes       []owned[func(*theme.Theme)]
-	settings     []owned[func(settings.Settings)]
-	panels       []owned[Panel]
-	views        []owned[ViewSpec]
-	segments     []owned[StatusSegment]
-	idles        []owned[IdleListener]
-	vaults       []owned[func()]
-	focuses      []owned[func(bool)]
-	quitHooks    []owned[QuitHook]
-	gutterClicks []owned[GutterClickHandler]
-	treeBadges   []owned[TreeDecorator]
-	menuShown    []owned[menuCondition]
-	folds        []owned[FoldProvider]
-	docOptions   []owned[DocumentOptionsProvider]
-	crumbs       []owned[BreadcrumbProvider]
-	options      []PluginOptions
+	commands        []owned[Command]
+	commandIndex    map[string]int
+	menus           []owned[MenuGroup]
+	contextMenus    []owned[contextMenu]
+	decorators      []owned[Decorator]
+	interceptors    []owned[KeyInterceptor]
+	pastes          []owned[PasteInterceptor]
+	textInputs      []owned[TextInputObserver]
+	hovers          []owned[HoverProvider]
+	clicks          []owned[ClickHandler]
+	documents       []owned[DocumentListener]
+	cursors         []owned[CursorListener]
+	themes          []owned[func(*theme.Theme)]
+	settings        []owned[func(settings.Settings)]
+	panels          []owned[Panel]
+	views           []owned[ViewSpec]
+	segments        []owned[StatusSegment]
+	idles           []owned[IdleListener]
+	vaults          []owned[func()]
+	focuses         []owned[func(bool)]
+	quitHooks       []owned[QuitHook]
+	deactivateHooks map[string][]func()
+	gutterClicks    []owned[GutterClickHandler]
+	treeBadges      []owned[TreeDecorator]
+	menuShown       []owned[menuCondition]
+	folds           []owned[FoldProvider]
+	docOptions      []owned[DocumentOptionsProvider]
+	crumbs          []owned[BreadcrumbProvider]
+	options         []PluginOptions
 
 	decorationEpoch uint64
 	drawing         int
@@ -175,6 +176,7 @@ func (r *Registry) fail(f Failure) {
 
 func (r *Registry) Disable(owner string) {
 	r.disabled[owner] = true
+	r.runDeactivateHooks(owner)
 	r.commands = slices.DeleteFunc(r.commands, func(c owned[Command]) bool { return c.owner == owner })
 	r.reindexCommands()
 	r.menus = withoutOwner(r.menus, owner)
@@ -778,6 +780,24 @@ func (r *Registry) NotifyFocus(focused bool) {
 }
 
 func (r *Registry) AddQuitHook(owner string, h QuitHook) { add(r, &r.quitHooks, owner, 0, h) }
+
+func (r *Registry) AddDeactivateHook(owner string, h func()) {
+	if r.deactivateHooks == nil {
+		r.deactivateHooks = map[string][]func(){}
+	}
+	r.deactivateHooks[owner] = append(r.deactivateHooks[owner], h)
+}
+
+func (r *Registry) runDeactivateHooks(owner string) {
+	hooks := r.deactivateHooks[owner]
+	delete(r.deactivateHooks, owner)
+	for _, h := range hooks {
+		func() {
+			defer func() { recover() }()
+			h()
+		}()
+	}
+}
 
 type OwnedQuitHook struct {
 	Owner string

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"image/color"
 	"io/fs"
-	"mdoffice/internal/adapters/vaultfile"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -344,7 +343,7 @@ func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, 
 	}
 	vault := p.h.VaultRoot()
 	dir := filepath.Join(p.noteDir(d), assetsFolder)
-	if err := vaultfile.Check(p.h.CheckDerivedWrite, vault, filepath.Join(dir, filepath.Base(from))); err != nil {
+	if err := p.h.VaultFiles().CheckTarget(p.h.CheckDerivedWrite, vault, filepath.Join(dir, filepath.Base(from))); err != nil {
 		return "", false, errAssetsOutside
 	}
 	if err := src.MkdirAll(dir); err != nil {
@@ -359,7 +358,7 @@ func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, 
 			candidate = stem + "-" + strconv.Itoa(i) + ext
 		}
 		target = filepath.Join(dir, candidate)
-		if err := vaultfile.Check(p.h.CheckDerivedWrite, vault, target); err != nil {
+		if err := p.h.VaultFiles().CheckTarget(p.h.CheckDerivedWrite, vault, target); err != nil {
 			return "", false, errAssetsOutside
 		}
 		existing, err := src.ReadFile(target)

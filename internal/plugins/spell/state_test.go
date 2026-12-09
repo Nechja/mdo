@@ -3,6 +3,7 @@ package spell
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"mdoffice/internal/core/buffer"
@@ -133,5 +134,23 @@ func TestSweepReusesItsHighlightingAndMatchesAFreshSweep(t *testing.T) {
 				t.Fatalf("%s edit %d: incremental sweep %+v\nfresh sweep %+v", lang, k, got, want)
 			}
 		}
+	}
+}
+
+func TestSweepLeavesLinesOverTheLimitToTheDecorator(t *testing.T) {
+	checker, err := corespell.New(corespell.EnUS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	atLimit := strings.Repeat("word ", longLine/5) + "wrod"
+	atLimit = atLimit[len(atLimit)-longLine:]
+	over := atLimit + " wrod"
+	lines := []string{atLimit, over}
+	got := (&docState{}).sweepLines(lines, markdown.LanguageText, nil, checker.Revision(), checker)
+	if got.kept[0] || len(got.issues[0]) != 1 || got.issues[0][0].Word != "wrod" {
+		t.Fatalf("a line of exactly %d bytes was not checked whole: kept %v issues %+v", longLine, got.kept[0], got.issues[0])
+	}
+	if !got.kept[1] || got.issues[1] != nil {
+		t.Fatalf("a line over the limit was swept: kept %v issues %d", got.kept[1], len(got.issues[1]))
 	}
 }

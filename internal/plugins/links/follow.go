@@ -3,10 +3,7 @@ package links
 import (
 	"errors"
 	"net/url"
-	"os"
-	"os/exec"
 	"path"
-	"runtime"
 	"strings"
 	"time"
 
@@ -16,33 +13,6 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-const openerEnv = "MDO_OPENER"
-
-const openerPatience = 3 * time.Second
-
-func systemOpener() func(target string) error {
-	program := os.Getenv(openerEnv)
-	if program == "" {
-		program = "xdg-open"
-		if runtime.GOOS == "darwin" {
-			program = "open"
-		}
-	}
-	return func(target string) error {
-		cmd := exec.Command(program, target)
-		if err := cmd.Start(); err != nil {
-			return err
-		}
-		finished := make(chan error, 1)
-		go func() { finished <- cmd.Wait() }()
-		select {
-		case err := <-finished:
-			return err
-		case <-time.After(openerPatience):
-			return nil
-		}
-	}
-}
 
 func (p *Plugin) registerFollow() {
 	p.h.AddCommand(plugin.Command{

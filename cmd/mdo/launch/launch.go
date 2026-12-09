@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 
+	"mdoffice/cmd/mdo/builtin"
 	"mdoffice/internal/adapters/clipboard"
 	"mdoffice/internal/adapters/config"
 	"mdoffice/internal/adapters/osfs"
@@ -117,7 +118,7 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	workspace.RecoveryInBackground()
 	model = ui.New(ui.Options{
 		Workspace: workspace, Store: store, Settings: cfg, Themes: themes, ThemeOverride: parsed.theme,
-		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv,
+		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv, Services: builtin.Services(os.Getenv),
 		Version: Version, StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
 		Logf: logger.Printf, Warnings: warnings, SessionKey: sessionKeyFor(workspace.Root(), len(sharing)),
 		DebugCommands: os.Getenv("MDO_DEBUG_COMMANDS") != "",

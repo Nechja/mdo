@@ -87,3 +87,30 @@ func TestClosingTheLastFileOfARepoReleasesItsWatcher(t *testing.T) {
 	waitStatus(tm, "main")
 	tm.WaitForFunc("a fresh watcher", func(*rig.Screen) bool { return inotifyWatches(pid, ino) })
 }
+
+func TestDisablingThePluginReleasesEveryRepoWatcher(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("inspects /proc")
+	}
+	s := newRepo(t, map[string]string{"a.md": "a\n"})
+	info, err := os.Stat(filepath.Join(s.dir, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ino := info.Sys().(*syscall.Stat_t).Ino
+	marker := "MDO_GIT_LEAK_PROBE=" + strconv.FormatInt(int64(os.Getpid()), 10) + t.Name()
+	tm := s.open("a.md", harness.Launch{Env: []string{marker, "MDO_DEBUG_PANIC_PLUGIN=git"}})
+	waitStatus(tm, "main")
+	pid := ""
+	tm.WaitForFunc("the repo watcher", func(*rig.Screen) bool {
+		if pid == "" {
+			pid = probePid(t, marker)
+		}
+		return pid != "" && inotifyWatches(pid, ino)
+	})
+	tm.Press("ctrl+f12")
+	tm.Type("x")
+	tm.WaitFor("Plugin Git crashed")
+	tm.WaitForFunc("the watcher to be released on disable", func(*rig.Screen) bool { return !inotifyWatches(pid, ino) })
+}

@@ -3,7 +3,6 @@ package export
 import (
 	"strings"
 
-	"mdoffice/internal/adapters/printer"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 )
@@ -91,7 +90,7 @@ func (p *Plugin) available(f format) bool {
 	return f.kind != formatPDF || p.browser() != ""
 }
 
-func (p *Plugin) browser() string { return printer.Find(p.stringOption("browser", "")) }
+func (p *Plugin) browser() string { return p.h.Printer().Browser(p.stringOption("browser", "")) }
 
 func (p *Plugin) stringOption(key, fallback string) string {
 	return p.h.Options().String(key, fallback)

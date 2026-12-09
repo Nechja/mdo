@@ -8,9 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
+
+	"mdoffice/internal/core/printpage"
 )
 
 const Timeout = 90 * time.Second
@@ -32,31 +33,9 @@ func Find(configured string) string {
 	return ""
 }
 
-func WithBase(page, dir string) string {
-	if dir == "" {
-		return page
-	}
-	base := (&url.URL{Scheme: "file", Path: filepath.ToSlash(dir) + "/"}).String()
-	tag := `<base href="` + strings.ReplaceAll(base, `"`, "%22") + `">`
-	if at := strings.Index(page, "<head>"); at >= 0 {
-		return page[:at+len("<head>")] + "\n" + tag + page[at+len("<head>"):]
-	}
-	return tag + page
-}
-
-var remoteSource = regexp.MustCompile(`(?i)(<img\b[^>]*?\bsrc\s*=\s*)("(?:https?:)?//[^"]*"|'(?:https?:)?//[^']*')`)
-
-const blockedPicture = `"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMjAiIGhlaWdodD0iNDgiPjxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSIzMTYiIGhlaWdodD0iNDQiIHJ4PSI2IiBmaWxsPSJub25lIiBzdHJva2U9IiM4ODgiIHN0cm9rZS1kYXNoYXJyYXk9IjYgNSIvPjx0ZXh0IHg9IjE2MCIgeT0iMzAiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjE0IiBmaWxsPSIjODg4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj53ZWIgcGljdHVyZSBub3QgbG9hZGVkPC90ZXh0Pjwvc3ZnPg==" data-remote="blocked"`
-
-func Offline(page string) string {
-	return remoteSource.ReplaceAllString(page, "${1}"+blockedPicture)
-}
-
-func PDF(browser, page string) ([]byte, error) { return Print(browser, page, false) }
-
 func Print(browser, page string, remote bool) ([]byte, error) {
 	if !remote {
-		page = Offline(page)
+		page = printpage.Offline(page)
 	}
 	if browser == "" {
 		return nil, errors.New("no Chrome or Chromium on PATH")
@@ -100,4 +79,14 @@ func Print(browser, page string, remote bool) ([]byte, error) {
 func lastLine(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+type Port struct{}
+
+func NewPort() Port { return Port{} }
+
+func (Port) Browser(configured string) string { return Find(configured) }
+
+func (Port) PDF(browser, page string, remote bool) ([]byte, error) {
+	return Print(browser, page, remote)
 }

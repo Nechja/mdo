@@ -18,6 +18,18 @@ type lineEntry struct {
 	rev     uint64
 	checked bool
 	issues  []corespell.Misspelling
+	lo, hi  int
+}
+
+const longLine = 64 << 10
+
+func longLineSpan(d plugin.Document, line int, text string, reach int) (lo, hi int) {
+	center := 0
+	if c := d.Buffer().Cursor(); c.Line == line {
+		center = c.Col
+	}
+	lo = max(min(center-reach, len(text)-2*reach), 0)
+	return lo, min(lo+2*reach, len(text))
 }
 
 type ignoredOnce struct {
@@ -229,16 +241,29 @@ func (p *Plugin) checkLine(d plugin.Document, st *docState, line int) {
 	md := d.Markdown()
 	md.Prepare(line)
 	text := d.Buffer().Line(line)
+	lo, hi := 0, len(text)
+	if len(text) > longLine {
+		lo, hi = longLineSpan(d, line, text, longLine/2)
+		lo, hi = corespell.Window(text, lo, hi)
+	}
 	st.set(line, lineEntry{
-		text: text, state: md.StartState(line), rev: p.checker.Revision(), checked: true,
-		issues: st.visible(line, p.checker.CheckLine(text, documentSkipRanges(md.Language(), text, md.Line(line)))),
+		text: text, state: md.StartState(line), rev: p.checker.Revision(), checked: true, lo: lo, hi: hi,
+		issues: st.visible(line, p.checker.CheckWindow(text, documentSkipRanges(md.Language(), text, md.Line(line)), lo, hi)),
 	})
 	delete(st.pending, line)
 }
 
 func (p *Plugin) current(d plugin.Document, st *docState, line int) bool {
 	e := &st.entries[line]
-	return e.checked && e.rev == p.checker.Revision() && e.text == d.Buffer().Line(line) && e.state == d.Markdown().StartState(line)
+	text := d.Buffer().Line(line)
+	if !e.checked || e.rev != p.checker.Revision() || e.text != text || e.state != d.Markdown().StartState(line) {
+		return false
+	}
+	if len(text) <= longLine {
+		return true
+	}
+	lo, hi := longLineSpan(d, line, text, longLine/4)
+	return e.lo <= lo && hi <= e.hi
 }
 
 func surviving(e *lineEntry, text string) []corespell.Misspelling {
@@ -400,7 +425,7 @@ func (st *docState) sweepLines(lines []string, lang string, known []lineEntry, r
 	}
 	for i, text := range lines {
 		out.states[i] = cache.StartState(i)
-		if i < len(known) && known[i].checked && known[i].rev == rev && known[i].text == text && known[i].state == out.states[i] {
+		if len(text) > longLine || i < len(known) && known[i].checked && known[i].rev == rev && known[i].text == text && known[i].state == out.states[i] {
 			out.kept[i] = true
 			continue
 		}

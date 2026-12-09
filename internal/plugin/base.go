@@ -66,6 +66,8 @@ func (b Registration) AddFocusListener(l func(focused bool)) { b.Registry.AddFoc
 
 func (b Registration) AddQuitHook(h QuitHook) { b.Registry.AddQuitHook(b.Owner, h) }
 
+func (b Registration) AddDeactivateHook(h func()) { b.Registry.AddDeactivateHook(b.Owner, h) }
+
 func (b Registration) AddGutterClickHandler(h GutterClickHandler) {
 	b.Registry.AddGutterClickHandler(b.Owner, h)
 }

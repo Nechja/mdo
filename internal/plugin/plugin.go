@@ -58,6 +58,7 @@ type Registrar interface {
 	AddVaultListener(l func())
 	AddFocusListener(l func(focused bool))
 	AddQuitHook(h QuitHook)
+	AddDeactivateHook(h func())
 	AddGutterClickHandler(h GutterClickHandler)
 	AddTreeDecorator(d TreeDecorator)
 	ShowMenuWhen(menu string, visible func() bool)
@@ -156,6 +157,11 @@ type Environment interface {
 	Graphics() GraphicsCaps
 	Icons() icons.Set
 	FS() ports.FS
+	Opener() ports.Opener
+	Printer() ports.Printer
+	VaultFiles() ports.VaultFiles
+	Getenv(key string) string
+	Shared(key string, create func() any) any
 	Files() []string
 	FilesAsync(done func(files []string))
 	ListDir(dir string) ([]FileEntry, error)

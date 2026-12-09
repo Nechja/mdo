@@ -33,7 +33,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
-	p.open = systemOpener()
+	p.open = h.Opener().Open
 	p.registerSync()
 	p.registerTrail()
 	p.registerDecorations()
