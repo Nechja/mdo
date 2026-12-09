@@ -88,6 +88,7 @@ func (p *Plugin) switchTo(r *repoState, ref gitstate.Ref) {
 			p.fail(r, "switch", err)
 			return
 		}
+		r.compare = nil
 		p.reloadAll(r)
 		p.h.Toast(plugin.ToastSuccess, "Switched to "+ref.Name+".")
 	})
@@ -253,7 +254,9 @@ func (p *Plugin) copyHash(c gitstate.Commit) {
 	p.h.Toast(plugin.ToastInfo, "Copied "+c.Short+" to the clipboard.")
 }
 
-func (p *Plugin) openCommit(r *repoState, c gitstate.Commit) {
+func (p *Plugin) openCommit(r *repoState, c gitstate.Commit) { p.openCommitAt(r, c, "") }
+
+func (p *Plugin) openCommitAt(r *repoState, c gitstate.Commit, rel string) {
 	repo := r.repo
 	done := p.h.Busy("Loading commit…")
 	plugin.Async(p.h, func() ([]byte, error) {
@@ -266,10 +269,13 @@ func (p *Plugin) openCommit(r *repoState, c gitstate.Commit) {
 			p.fail(r, "show", err)
 			return
 		}
-		p.h.OpenVirtualDocument(plugin.VirtualDocument{
-			Key: "git-commit\x00" + repo.Root() + "\x00" + c.Hash, Name: c.Short + " " + c.Subject,
+		d := p.h.OpenVirtualDocument(plugin.VirtualDocument{
+			Key: commitKind + repo.Root() + "\x00" + c.Hash, Name: c.Short + " " + c.Subject,
 			Content: string(data), LanguageHint: c.Short + ".diff",
 		})
+		if d != nil && rel != "" {
+			p.revealPatchFile(d, rel)
+		}
 	})
 }
 

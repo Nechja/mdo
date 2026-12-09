@@ -288,6 +288,26 @@ func (r *Repo) ShowCommit(ctx context.Context, rev string) ([]byte, error) {
 	return r.read(ctx, "show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "-M", "--format=fuller", rev, "--")
 }
 
+func (r *Repo) MergeBase(ctx context.Context, a, b string) (string, error) {
+	out, err := r.read(ctx, "merge-base", a, b)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func (r *Repo) DiffNames(ctx context.Context, base, head string) ([]gitstate.ChangedFile, error) {
+	args := []string{"diff", "--name-status", "-z", "-M", "--no-ext-diff", "--no-textconv", base}
+	if head != "" {
+		args = append(args, head)
+	}
+	out, err := r.read(ctx, append(args, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	return gitstate.ParseNameStatus(out), nil
+}
+
 func (r *Repo) Blame(ctx context.Context, path string, contents []byte) ([]gitstate.BlameLine, error) {
 	args := []string{"blame", "--porcelain", "--no-textconv"}
 	if contents != nil {

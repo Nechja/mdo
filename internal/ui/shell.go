@@ -138,6 +138,9 @@ type Model struct {
 	primary         primarySelection
 	recentTabs      []*tab
 	closedTabs      []closedTab
+	viewRect        draw.Rect
+	panelRects      [3]draw.Rect
+	sidebarMadeRoom bool
 }
 
 type cursorSnapshot struct {
@@ -159,8 +162,11 @@ type focusTarget struct {
 
 type statusMessage struct {
 	text    string
+	set     time.Time
 	expires time.Time
 }
+
+const statusGrace = time.Second
 
 type busyTask struct {
 	id    int
@@ -357,8 +363,24 @@ func (m *Model) runToastAction() bool { return m.toasts.RunLatestAction(m.now())
 
 func (m *Model) setStatus(text string) {
 	m.dirty = true
-	m.status = statusMessage{text: text, expires: m.now().Add(4 * time.Second)}
+	m.status = statusMessage{text: text, set: m.now(), expires: m.now().Add(4 * time.Second)}
 	m.scheduler.after(m, shellOwner, 4100*time.Millisecond, func() {})
+}
+
+func (m *Model) clearStatus() {
+	if m.status.text == "" {
+		return
+	}
+	soon := m.status.set.Add(statusGrace)
+	if !m.now().Before(soon) {
+		m.status = statusMessage{}
+		m.dirty = true
+		return
+	}
+	if soon.Before(m.status.expires) {
+		m.status.expires = soon
+		m.scheduler.after(m, shellOwner, soon.Sub(m.now())+10*time.Millisecond, func() {})
+	}
 }
 
 func (m *Model) Settings() settings.Settings { return m.settings }

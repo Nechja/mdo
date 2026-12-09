@@ -304,6 +304,8 @@ func (h *host) Views() []plugin.ViewSpec { return h.Registry.Views() }
 
 func (h *host) RunCommand(id string) bool { return h.m.runCommand(id) }
 
+func (h *host) RunChosenCommand(id string) bool { return h.m.runFocusingShownPanel(id) }
+
 func (h *host) TreeBadges() map[string]plugin.TreeBadge { return h.Registry.TreeBadges() }
 
 func (h *host) Commands() []plugin.Command { return h.Registry.Commands() }

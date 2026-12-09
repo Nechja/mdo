@@ -1,0 +1,290 @@
+package export
+
+import (
+	"fmt"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"mdoffice/internal/core/theme"
+	"mdoffice/internal/core/vault"
+	"mdoffice/internal/icons"
+	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
+	"mdoffice/internal/ui/widget"
+)
+
+const (
+	compileWidth       = 58
+	compileFooterLines = 4
+	optionCompileTOC   = "compile_toc"
+	optionCompileCover = "compile_title_page"
+	optionOutsideLinks = "outside_links"
+)
+
+type compileEntry struct {
+	file   string
+	folder bool
+	depth  int
+}
+
+type compilation struct {
+	p       *Plugin
+	folder  string
+	entries []compileEntry
+	skip    map[string]bool
+	list    *widget.List
+	handle  plugin.OverlayHandle
+	warning string
+}
+
+func (p *Plugin) compileFolder() {
+	initial := "."
+	if doc := p.h.ActiveDocument(); doc != nil && doc.Path() != "" {
+		if rel, ok := p.vaultRelative(path.Dir(filepath.ToSlash(doc.Path()))); ok {
+			initial = rel
+		}
+	}
+	p.h.Prompt(plugin.PromptOptions{
+		Title:    compileTitle,
+		Label:    "Folder to compile (vault-relative)",
+		Initial:  initial,
+		Validate: p.folderProblem,
+		OnAccept: func(value string) { p.pickChapters(p.absolute(value)) },
+		OnCancel: func() { p.h.SetStatusMessage("Compile cancelled") },
+	})
+}
+
+func (p *Plugin) folderProblem(value string) string {
+	folder := p.absolute(value)
+	if info, err := p.h.FS().Stat(folder); err != nil || !info.IsDir() {
+		return "No such folder"
+	}
+	if len(p.folderNotes(folder)) == 0 {
+		return "That folder has no notes"
+	}
+	return ""
+}
+
+func (p *Plugin) folderName(folder string) string {
+	return path.Base(filepath.ToSlash(folder))
+}
+
+func (p *Plugin) folderNotes(folder string) []string {
+	var notes []string
+	for _, e := range p.folderEntries(folder, 0) {
+		if !e.folder {
+			notes = append(notes, e.file)
+		}
+	}
+	return notes
+}
+
+func (p *Plugin) folderEntries(folder string, depth int) []compileEntry {
+	entries, err := p.h.ListDir(folder)
+	if err != nil {
+		return nil
+	}
+	var files, folders []compileEntry
+	for _, e := range entries {
+		file := filepath.ToSlash(filepath.Clean(e.Path))
+		switch {
+		case e.IsDir && file != p.exportsDir():
+			inside := p.folderEntries(file, depth+1)
+			if len(inside) > 0 {
+				folders = append(folders, compileEntry{file: file, folder: true, depth: depth})
+				folders = append(folders, inside...)
+			}
+		case !e.IsDir && vault.IsNote(file):
+			files = append(files, compileEntry{file: file, depth: depth})
+		}
+	}
+	return append(files, folders...)
+}
+
+func (p *Plugin) pickChapters(folder string) {
+	c := &compilation{p: p, folder: filepath.ToSlash(folder), entries: p.folderEntries(folder, 0), skip: map[string]bool{}, list: widget.NewList()}
+	c.list.OnAccept = func(int) { c.proceed() }
+	c.list.SetRows(c.rows())
+	c.list.SetSelected(0)
+	c.handle = p.h.OpenOverlay(plugin.Overlay{
+		Component: c, Title: "Compile " + p.folderName(folder), Modal: true, Anchor: plugin.AnchorCenter,
+		Measure: func(maxW, maxH int) (int, int) {
+			return min(maxW, compileWidth), min(maxH, len(c.entries)+compileFooterLines)
+		},
+	})
+}
+
+func (c *compilation) included(e compileEntry) bool {
+	if c.skip[e.file] {
+		return false
+	}
+	for dir := path.Dir(e.file); len(dir) > len(c.folder); dir = path.Dir(dir) {
+		if c.skip[dir] {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *compilation) chosen() []string {
+	var out []string
+	for _, e := range c.entries {
+		if !e.folder && c.included(e) {
+			out = append(out, e.file)
+		}
+	}
+	return out
+}
+
+func (c *compilation) rows() []widget.Row {
+	check := c.p.h.Icons().Glyph(icons.Check)
+	rows := make([]widget.Row, len(c.entries))
+	for i, e := range c.entries {
+		box := "[ ] "
+		if c.included(e) {
+			box = "[" + check + "] "
+		}
+		name := path.Base(e.file)
+		if e.folder {
+			name += "/"
+		} else {
+			name = strings.TrimSuffix(name, path.Ext(name))
+		}
+		rows[i] = widget.Row{Label: strings.Repeat("  ", e.depth) + box + name, Data: e}
+		if e.folder {
+			rows[i].Hint = "folder"
+		}
+	}
+	return rows
+}
+
+func (c *compilation) toggle() {
+	row, ok := c.list.SelectedRow()
+	if !ok {
+		return
+	}
+	e := row.Data.(compileEntry)
+	c.skip[e.file] = !c.skip[e.file]
+	if !c.skip[e.file] {
+		for dir := path.Dir(e.file); len(dir) > len(c.folder); dir = path.Dir(dir) {
+			delete(c.skip, dir)
+		}
+	}
+	c.warning = ""
+	selected := c.list.Selected()
+	c.list.SetRows(c.rows())
+	c.list.SetSelected(selected)
+}
+
+func (c *compilation) proceed() {
+	notes := c.chosen()
+	if len(notes) == 0 {
+		c.warning = "Tick at least one note to compile."
+		return
+	}
+	c.handle.Close()
+	p := c.p
+	p.choose("Compile "+p.folderName(c.folder), func(f format) { p.startFrom(p.folderSource(c.folder, notes), f) })
+}
+
+func (c *compilation) setting(key string) bool { return c.p.boolOption(key, false) }
+
+func (c *compilation) flip(key string) {
+	if err := c.p.h.SetOption(key, !c.setting(key)); err != nil {
+		c.p.h.Toast(plugin.ToastError, "Could not save the compile choice: "+err.Error())
+	}
+}
+
+func (c *compilation) Draw(cv draw.Canvas, focused bool) {
+	w, h := cv.Size()
+	surface := cv.Style(theme.Dialog)
+	cv.Fill(cv.Bounds(), surface)
+	listH := max(1, min(len(c.entries), h-compileFooterLines))
+	c.list.Draw(cv.Sub(draw.Rect{W: w, H: listH}), focused)
+	muted := cv.StyleOn(theme.TextMuted, theme.Dialog)
+	lines := []string{
+		"t  Title page: " + onOff(c.setting(optionCompileCover)) + "   c  Contents: " + onOff(c.setting(optionCompileTOC)),
+		"Space include/leave out · Enter choose format · Esc cancel",
+	}
+	if c.warning != "" {
+		cv.TextTruncated(1, h-3, w-2, c.warning, surface.WithFG(cv.Style(theme.GutterWarning).FG))
+	} else if h >= listH+compileFooterLines {
+		n := len(c.chosen())
+		cv.TextTruncated(1, h-3, w-2, fmt.Sprintf("%d %s in this order", n, plural(n, "note")), muted)
+	}
+	for i, line := range lines {
+		if y := h - 2 + i; y >= listH {
+			cv.TextTruncated(1, y, w-2, cv.Icons().Label(line), muted)
+		}
+	}
+}
+
+func (c *compilation) HandleKey(e plugin.KeyEvent) bool {
+	switch {
+	case e.Key == "space" || e.Text == " ":
+		c.toggle()
+	case e.Text == "t":
+		c.flip(optionCompileCover)
+	case e.Text == "c":
+		c.flip(optionCompileTOC)
+	default:
+		return c.list.HandleKey(e)
+	}
+	return true
+}
+
+func (c *compilation) HandleMouse(plugin.MouseEvent) bool { return false }
+
+func (p *Plugin) folderSource(folder string, notes []string) source {
+	name := p.folderName(folder)
+	src := source{
+		name: name, title: name, dir: filepath.ToSlash(folder), folder: folder, expanded: true, members: map[string]bool{},
+		toc: p.boolOption(optionCompileTOC, false), titlePage: p.boolOption(optionCompileCover, false),
+	}
+	e := p.expansion("", src.dir)
+	for _, note := range notes {
+		body, err := p.noteBody(note)
+		if err != nil {
+			continue
+		}
+		if src.path == "" {
+			src.path = note
+		} else {
+			src.lines = append(src.lines, "", pageBreak)
+		}
+		e.chain = map[string]bool{note: true}
+		e.notes = append(e.notes, note)
+		src.lines = append(src.lines, "", sourceLine(note), "")
+		src.lines = append(src.lines, e.expand(note, note, body, 0)...)
+	}
+	for _, note := range e.notes {
+		src.members[note] = true
+	}
+	return src
+}
+
+func withinFolder(dir string, members map[string]bool) func(file string) (string, bool) {
+	return func(file string) (string, bool) {
+		note := path.Clean(path.Join(dir, filepath.ToSlash(file)))
+		return note, members[note]
+	}
+}
+
+func (p *Plugin) within(members map[string]bool) func(from, target string) (string, bool) {
+	v, root := p.h.Vault(), p.h.VaultRoot()
+	return func(from, target string) (string, bool) {
+		if v == nil {
+			return "", false
+		}
+		resolved, ok := v.Resolve(from, target)
+		if !ok || resolved == "" {
+			return "", false
+		}
+		if !path.IsAbs(filepath.ToSlash(resolved)) {
+			resolved = filepath.Join(root, resolved)
+		}
+		resolved = filepath.ToSlash(filepath.Clean(resolved))
+		return resolved, members[resolved]
+	}
+}

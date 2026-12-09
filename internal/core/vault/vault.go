@@ -112,6 +112,23 @@ type Vault struct {
 	back map[*note][]*note
 
 	stamps map[string]uint64
+
+	exclude func(p string) bool
+}
+
+func (v *Vault) SetExclude(exclude func(p string) bool) {
+	v.mu.Lock()
+	v.exclude = exclude
+	v.mu.Unlock()
+}
+
+func (v *Vault) excluder() func(p string) bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if v.exclude == nil {
+		return func(string) bool { return false }
+	}
+	return v.exclude
 }
 
 func New(fsys ports.FS, root string) *Vault {
@@ -293,11 +310,12 @@ func (v *Vault) Scan(ctx context.Context) error {
 	if walkRoot == "" {
 		walkRoot = "."
 	}
+	excluded := v.excluder()
 	err := v.fs.Walk(walkRoot, func(p string, info fs.FileInfo) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if IsNote(p) && info.Size() <= noteLimit {
+		if IsNote(p) && info.Size() <= noteLimit && !excluded(cleanPath(p)) {
 			files = append(files, file{cleanPath(p), info.ModTime()})
 		}
 		return nil
@@ -382,6 +400,12 @@ func (v *Vault) update(p, content string, stamp uint64, checked bool) (uint64, b
 		return 0, false
 	}
 	p = cleanPath(p)
+	if v.excluder()(p) {
+		if _, indexed := v.Note(p); indexed {
+			v.Remove(p)
+		}
+		return 0, false
+	}
 	v.mu.RLock()
 	old := v.notes[p]
 	same := old != nil && old.content == content
@@ -549,11 +573,12 @@ func (v *Vault) Refresh(ctx context.Context, skip func(p string) bool) (bool, er
 		walkRoot = "."
 	}
 	onDisk := map[string]time.Time{}
+	excluded := v.excluder()
 	err := v.fs.Walk(walkRoot, func(p string, info fs.FileInfo) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if IsNote(p) && info.Size() <= noteLimit {
+		if IsNote(p) && info.Size() <= noteLimit && !excluded(cleanPath(p)) {
 			onDisk[cleanPath(p)] = info.ModTime()
 		}
 		return nil

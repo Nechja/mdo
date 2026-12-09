@@ -56,7 +56,7 @@ func (p *Plugin) gridCommands() []gridCommand {
 			g.selectColumns(g.anchor.Col, g.cur.Col)
 			g.p.h.SetStatusMessage("Column selected. Alt+Space selects a row")
 		}},
-		{id: gridID("insert-date"), title: "Insert Today's Date", keys: []string{"ctrl+;"}, run: (*gridView).insertToday, whileEditing: true},
+		{id: gridID("insert-date"), title: "Insert Today's Date", keys: []string{"ctrl+;", "alt+;"}, run: (*gridView).insertToday, whileEditing: true},
 		{id: gridID("fill-down"), title: "Fill Down", keys: []string{"ctrl+d"}, run: (*gridView).fillDown},
 		{id: gridID("fill-right"), title: "Fill Right", keys: []string{"ctrl+r"}, run: (*gridView).fillRight},
 		{id: gridID("insert-row-above"), title: "Insert Row Above", keys: []string{"insert"}, run: func(g *gridView) { g.insertRow(false) }},
@@ -134,7 +134,7 @@ func (p *Plugin) registerCommands() {
 	withDocument := func() bool { return h.ActiveDocument() != nil }
 	h.AddCommand(plugin.Command{ID: commandOpen, Title: "Open Sheet", Category: category, Keys: []string{"alt+a"}, Run: p.openSheet})
 	h.AddCommand(plugin.Command{ID: commandNewSheet, Title: "Insert Sheet…", Category: category, Run: p.newSheet})
-	h.AddCommand(plugin.Command{ID: commandNewDocument, Title: "New Spreadsheet", Category: category, Run: p.newDocument})
+	h.AddCommand(plugin.Command{ID: commandNewDocument, Title: "New Spreadsheet…", Category: category, Run: p.pickNewDocument})
 	h.AddCommand(plugin.Command{ID: commandImportHere, Title: "Import CSV/TSV as a Table Here…", Category: category, Enabled: withDocument, Run: func() { p.promptImport(false) }})
 	h.AddCommand(plugin.Command{ID: commandImportNew, Title: "Import CSV/TSV as a New Document…", Category: category, Run: func() { p.promptImport(true) }})
 	h.AddCommand(plugin.Command{ID: commandExportValue, Title: "Export Sheet to CSV (Values)…", Category: category, Enabled: p.hasCurrentSheet, Run: func() { p.promptExport(sheet.ExportValues) }})

@@ -20,7 +20,7 @@ func kinds(rows []row) string {
 }
 
 func TestInlineRowsListDeletionsBeforeInsertions(t *testing.T) {
-	m := newModel([]string{"a", "b", "c", "d"}, []string{"a", "B", "B2", "c"}, false)
+	m := newModel([]string{"a", "b", "c", "d"}, []string{"a", "B", "B2", "c"}, false, false)
 	rows := m.rows(false)
 	if got := kinds(rows); got != " -++ -" {
 		t.Fatalf("kinds %q", got)
@@ -31,7 +31,7 @@ func TestInlineRowsListDeletionsBeforeInsertions(t *testing.T) {
 }
 
 func TestSideBySidePadsTheShorterSide(t *testing.T) {
-	m := newModel([]string{"a", "b", "c", "d"}, []string{"a", "B", "B2", "c"}, false)
+	m := newModel([]string{"a", "b", "c", "d"}, []string{"a", "B", "B2", "c"}, false, false)
 	rows := m.rows(true)
 	if len(rows) != 5 {
 		t.Fatalf("rows %d", len(rows))

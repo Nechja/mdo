@@ -112,7 +112,16 @@ func NewWorkspace(o Options) *Workspace {
 	w.started = w.now()
 	w.session = newSessionID()
 	w.vault = vault.New(w.fs, w.root)
+	w.syncVaultExclude()
 	return w
+}
+
+func (w *Workspace) syncVaultExclude() {
+	notes := w.settings().Notes
+	w.vault.SetExclude(func(p string) bool {
+		rel, ok := w.relative(p)
+		return ok && notes.InTemplates(rel)
+	})
 }
 
 func cleanPath(p string) string {
@@ -141,6 +150,7 @@ func (w *Workspace) Vault() *vault.Vault { return w.vault }
 func (w *Workspace) ScanVault(ctx context.Context) error { return w.vault.Scan(ctx) }
 
 func (w *Workspace) VaultRefresher() func(ctx context.Context) (bool, error) {
+	w.syncVaultExclude()
 	held := map[string]bool{}
 	for _, d := range w.docs {
 		if d.Modified() && d.Path() != "" {

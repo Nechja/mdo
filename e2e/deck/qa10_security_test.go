@@ -24,7 +24,7 @@ func TestQA10HTMLExportEmbedsOnlyPicturesInsideTheVault(t *testing.T) {
 	tm.WaitFor("## Pictures")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("2 pictures left")
-	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "deck.html"))
+	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "deck.html"))
 	encodedSecret := base64.StdEncoding.EncodeToString([]byte(secret))
 	encodedPicture := base64.StdEncoding.EncodeToString([]byte(qa9Picture(t)))
 	if strings.Contains(out, encodedSecret[:24]) || strings.Contains(out, "OPENSSH") {
@@ -43,25 +43,25 @@ func TestQA10ExportRefusesALinkedTargetAndAsksBeforeReplacingAForeignFile(t *tes
 	t.Parallel()
 	outside := t.TempDir()
 	harness.WriteFile(t, filepath.Join(outside, "bashrc"), "export PATH=keep-me\n")
-	tm := start(t, launch{files: map[string]string{"talk.md": "## Hello\n", "notes.md": "## Notes\n", "notes.html": "<p>my own page</p>\n"}, open: "talk.md"})
-	if err := os.Symlink(filepath.Join(outside, "bashrc"), filepath.Join(tm.Dir(), "talk.html")); err != nil {
+	tm := start(t, launch{files: map[string]string{"talk.md": "## Hello\n", "notes.md": "## Notes\n", "exports/notes.html": "<p>my own page</p>\n"}, open: "talk.md"})
+	if err := os.Symlink(filepath.Join(outside, "bashrc"), filepath.Join(tm.Dir(), "exports", "talk.html")); err != nil {
 		t.Fatal(err)
 	}
 	tm.WaitFor("## Hello")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Not exporting to talk.html: that path leads")
+	tm.WaitFor("Not exporting to exports/talk.html")
 	if got := harness.ReadFile(t, filepath.Join(outside, "bashrc")); got != "export PATH=keep-me\n" {
 		t.Fatalf("the export wrote through the link: %q", got)
 	}
 	quit(t, tm)
 
-	tm = start(t, launch{files: map[string]string{"notes.md": "## Notes\n", "notes.html": "<p>my own page</p>\n"}, open: "notes.md"})
+	tm = start(t, launch{files: map[string]string{"notes.md": "## Notes\n", "exports/notes.html": "<p>my own page</p>\n"}, open: "notes.md"})
 	tm.WaitFor("## Notes")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("already exists and was not exported")
 	tm.Press("esc")
 	tm.WaitGone("already exists")
-	if got := harness.ReadFile(t, filepath.Join(tm.Dir(), "notes.html")); got != "<p>my own page</p>\n" {
+	if got := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "notes.html")); got != "<p>my own page</p>\n" {
 		t.Fatalf("cancelling replaced the file: %q", got)
 	}
 	runPalette(tm, "export to html", "Deck: Export to HTML")
@@ -69,14 +69,14 @@ func TestQA10ExportRefusesALinkedTargetAndAsksBeforeReplacingAForeignFile(t *tes
 	tm.Press("enter")
 	tm.WaitGone("already exists")
 	tm.WaitFor("Export cancelled")
-	if got := harness.ReadFile(t, filepath.Join(tm.Dir(), "notes.html")); got != "<p>my own page</p>\n" {
+	if got := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "notes.html")); got != "<p>my own page</p>\n" {
 		t.Fatalf("Enter on Replace File? replaced the file: %q", got)
 	}
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("already exists and was not exported")
 	tm.ClickText("Replace  ")
-	tm.WaitFor("Exported 1 slide to notes.html")
+	tm.WaitFor("Exported 1 slide to exports/notes.html")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 1 slide to notes.html")
+	tm.WaitFor("Exported 1 slide to exports/notes.html")
 	quit(t, tm)
 }

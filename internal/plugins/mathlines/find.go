@@ -36,7 +36,7 @@ func (g *gridView) findHits() {
 	for row := 0; row < g.sh.Rows(); row++ {
 		for col := 0; col < g.sh.Columns(); col++ {
 			ref := sheet.Ref{Col: col, Row: row}
-			if strings.Contains(strings.ToLower(shownText(g.sh, ref)), query) {
+			if strings.Contains(strings.ToLower(g.shown(ref)), query) {
 				f.hits = append(f.hits, ref)
 			}
 		}

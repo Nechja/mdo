@@ -39,18 +39,45 @@ func blankSheetLines(columns, rows int) []string {
 	return sheet.FromRows(grid).Lines()
 }
 
-func starterSheetLines() []string {
-	s := sheet.FromRows([][]string{
-		{"Item", "Qty", "Price", "Total"},
+type starter struct {
+	name, detail string
+	rows         [][]string
+	right        []int
+}
+
+var starters = []starter{
+	{name: "Blank", detail: "headers A to D and empty rows"},
+	{name: "Budget", detail: "planned and actual amounts with a total", rows: [][]string{
+		{"Category", "Planned", "Actual", "Difference"},
+		{"Rent", "", "", "=B2-C2"},
+		{"Food", "", "", "=B3-C3"},
+		{"Transport", "", "", "=B4-C4"},
+		{"Fun", "", "", "=B5-C5"},
+		{"Total", "=SUM(B2:B5)", "=SUM(C2:C5)", "=SUM(D2:D5)"},
+	}, right: []int{1, 2, 3}},
+	{name: "Gradebook", detail: "scores with a per-student average", rows: [][]string{
+		{"Name", "Quiz 1", "Quiz 2", "Test", "Average"},
+		{"", "", "", "", "=AVERAGE(B2:D2)"},
+		{"", "", "", "", "=AVERAGE(B3:D3)"},
+		{"", "", "", "", "=AVERAGE(B4:D4)"},
+	}, right: []int{1, 2, 3, 4}},
+	{name: "Inventory", detail: "items, quantities and their value", rows: [][]string{
+		{"Item", "Qty", "Price", "Value"},
 		{"", "", "", "=B2*C2"},
 		{"", "", "", "=B3*C3"},
 		{"", "", "", "=B4*C4"},
-		{"Total", "", "", "=SUM(D2:D4)"},
-	})
-	for column := 1; column < 4; column++ {
-		_ = s.SetAlignment(column, sheet.AlignRight)
+	}, right: []int{1, 2, 3}},
+}
+
+func (s starter) lines() []string {
+	if s.rows == nil {
+		return blankSheetLines(4, 4)
 	}
-	return s.Lines()
+	sh := sheet.FromRows(s.rows)
+	for _, column := range s.right {
+		_ = sh.SetAlignment(column, sheet.AlignRight)
+	}
+	return sh.Lines()
 }
 
 func delimiterOfPath(path string) rune {

@@ -93,6 +93,7 @@ type Documents interface {
 type Workbench interface {
 	TreeBadges() map[string]TreeBadge
 	RunCommand(id string) bool
+	RunChosenCommand(id string) bool
 	Commands() []Command
 	CommandEnabled(id string) bool
 	CommandKeys(id string) string
@@ -239,6 +240,10 @@ type Component interface {
 
 type Paster interface {
 	HandlePaste(text string) bool
+}
+
+type KeyMenu interface {
+	KeyMenu() (x, y int, items []MenuItem)
 }
 
 type Copier interface {

@@ -134,12 +134,25 @@ func (m *Model) showPanel(id string) {
 		return
 	}
 	m.docks[p.Dock].active = id
+	m.makeRoomBeside(p.Dock)
 	if m.dockHasRoom(p.Dock) {
 		m.docks[p.Dock].visible = true
 	} else {
 		m.openDrawer(p.Dock, id)
 	}
 	m.persistDocks()
+}
+
+const roomForBothSideDocks = 100
+
+func (m *Model) makeRoomBeside(dock plugin.Dock) {
+	switch {
+	case dock == plugin.DockLeft:
+		m.sidebarMadeRoom = false
+	case dock == plugin.DockRight && m.width < roomForBothSideDocks && m.docks[plugin.DockLeft].visible && !m.docks[plugin.DockRight].visible && m.dockHasRoom(dock):
+		m.docks[plugin.DockLeft].visible, m.sidebarMadeRoom = false, true
+		m.layout = m.computeLayout()
+	}
 }
 
 func (m *Model) openDrawer(dock plugin.Dock, id string) {
@@ -163,6 +176,9 @@ func (m *Model) hidePanel(id string) {
 	m.docks[p.Dock].visible = false
 	if m.focus.kind == focusPanel && m.focus.panel == id {
 		m.focus = focusTarget{}
+	}
+	if p.Dock == plugin.DockRight && m.sidebarMadeRoom {
+		m.docks[plugin.DockLeft].visible, m.sidebarMadeRoom = true, false
 	}
 	m.persistDocks()
 }
@@ -223,7 +239,7 @@ func (m *Model) registerDockCommands() {
 		Run: func() { m.stepPanel(1) },
 	})
 	h.AddCommand(plugin.Command{
-		ID: "file.reopen-closed-tab", Title: "Reopen Closed Tab", Category: "File", Keys: []string{"ctrl+shift+t"},
+		ID: "file.reopen-closed-tab", Title: "Reopen Closed Tab", Category: "File", Keys: []string{"ctrl+shift+t", "alt+shift+r"},
 		Enabled: func() bool { _, ok := m.reopenable(); return ok },
 		Run:     m.reopenClosedTab,
 	})
@@ -231,6 +247,41 @@ func (m *Model) registerDockCommands() {
 		ID: previousPanelCommand, Title: "Previous Panel in Dock", Category: "View", Keys: []string{"alt+pgup"},
 		Run: func() { m.stepPanel(-1) },
 	})
+}
+
+var dockTabSteps = map[string]int{"tab": 1, "ctrl+pgdown": 1, "shift+tab": -1, "ctrl+pgup": -1}
+
+func (m *Model) stepDockTab(dock plugin.Dock, key string) bool {
+	delta, ok := dockTabSteps[key]
+	if !ok || len(m.registry.Panels(dock)) < 2 {
+		return false
+	}
+	m.stepPanel(delta)
+	return true
+}
+
+func (m *Model) shownPanels() (shown [3]string) {
+	for dock := range m.docks {
+		if p, ok := m.dockPanel(plugin.Dock(dock)); ok && m.dockOnScreen(plugin.Dock(dock)) {
+			shown[dock] = p.ID
+		}
+	}
+	return shown
+}
+
+func (m *Model) runFocusingShownPanel(id string) bool {
+	before, focus := m.shownPanels(), m.focus
+	ran := m.runCommand(id)
+	if !ran || m.focus != focus {
+		return ran
+	}
+	for dock, panel := range m.shownPanels() {
+		if panel != "" && panel != before[dock] {
+			m.focusPanel(panel)
+			break
+		}
+	}
+	return ran
 }
 
 func (m *Model) togglePanel(id string) {
@@ -330,6 +381,7 @@ func (m *Model) dockOptionsStored(options map[string]any) bool {
 
 func (m *Model) persistDocks() {
 	left := m.docks[plugin.DockLeft]
+	left.visible = left.visible || m.sidebarMadeRoom
 	right, bottom := m.docks[plugin.DockRight], m.docks[plugin.DockBottom]
 	s := m.settings
 	options := m.dockOptions()
@@ -395,6 +447,7 @@ func (m *Model) drawDock(c draw.Canvas, dock plugin.Dock, r draw.Rect) {
 	component := panel.Component
 	bodyCanvas.OnMouse(bodyCanvas.Bounds(), func(e draw.MouseEvent) { component.HandleMouse(e) })
 	component.Draw(bodyCanvas, focused)
+	m.panelRects[dock] = bodyCanvas.ScreenRect()
 }
 
 func (m *Model) dockFocused(dock plugin.Dock) bool {

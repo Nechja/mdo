@@ -310,14 +310,28 @@ func (v *Vault) Tags() []TagCount {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 	counts := map[string]*TagCount{}
-	for _, n := range v.sortedNotes() {
+	notes := v.sortedNotes()
+	for _, n := range notes {
 		for i, key := range n.tagsFold {
-			c := counts[key]
-			if c == nil {
-				c = &TagCount{Tag: n.tags[i]}
-				counts[key] = c
+			if counts[key] == nil {
+				counts[key] = &TagCount{Tag: n.tags[i]}
 			}
-			c.Count++
+		}
+	}
+	for _, n := range notes {
+		seen := map[string]bool{}
+		for _, key := range n.tagsFold {
+			for prefix := key; ; {
+				if c := counts[prefix]; c != nil && !seen[prefix] {
+					seen[prefix] = true
+					c.Count++
+				}
+				slash := strings.LastIndexByte(prefix, '/')
+				if slash < 0 {
+					break
+				}
+				prefix = prefix[:slash]
+			}
 		}
 	}
 	out := make([]TagCount, 0, len(counts))

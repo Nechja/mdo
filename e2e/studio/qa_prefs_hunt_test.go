@@ -170,10 +170,14 @@ func TestQAPrefsThemeKeysWorkBehindTheDialogAndShowLive(t *testing.T) {
 	tm.Press("f8")
 	prefsRowHas(tm, "● Colour theme", "Progress Pride Dark")
 	tm.WaitFor("◐ Progress Pride Dark")
-	prefsWaitConfig(tm, `theme = "progress-dark"`)
 	tm.Press("shift+f8")
 	prefsRowHas(tm, "Colour theme", "Rainbow Dark")
 	tm.ExpectText(prefsFooterHint)
+	tm.Press("f8")
+	prefsRowHas(tm, "● Colour theme", "Progress Pride Dark")
+	tm.Press("esc")
+	tm.WaitGone(prefsFooterHint)
+	prefsWaitConfig(tm, `theme = "progress-dark"`)
 }
 
 func TestQAPrefsBrokenConfigIsKeptUntilTheUserReplacesIt(t *testing.T) {

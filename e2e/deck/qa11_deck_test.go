@@ -57,7 +57,7 @@ func TestQA11AngleBracketPictureDeckExport(t *testing.T) {
 	tm.WaitFor("# Pics")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("Exported 1 slide")
-	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "deck.html"))
+	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "deck.html"))
 	if !strings.Contains(out, `<img src="data:image/png;base64,`) {
 		i := strings.Index(out, "<img")
 		t.Fatalf("the in-vault picture was not embedded: %s", out[i:i+60])
@@ -142,7 +142,7 @@ func TestQA11QuotedFenceDropsQuoteMarkers(t *testing.T) {
 }
 
 func TestQA11ReplaceFileDefaultIsSafe(t *testing.T) {
-	files := map[string]string{"talk.md": "# T\n", "talk.html": "<p>mine</p>\n"}
+	files := map[string]string{"talk.md": "# T\n", "exports/talk.html": "<p>mine</p>\n"}
 	tm := start(t, launch{files: files, open: "talk.md"})
 	tm.WaitFor("# T")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
@@ -150,7 +150,7 @@ func TestQA11ReplaceFileDefaultIsSafe(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitGone("Replace File?")
 	tm.WaitStable(500 * time.Millisecond)
-	if got := harness.ReadFile(t, filepath.Join(tm.Dir(), "talk.html")); got != "<p>mine</p>\n" {
+	if got := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "talk.html")); got != "<p>mine</p>\n" {
 		t.Fatalf("Enter on Replace File? overwrote the foreign file")
 	}
 }
@@ -195,7 +195,7 @@ func TestQA11OfflinePDFSaysWebPicturesWereNotLoaded(t *testing.T) {
 	tm := start(t, launch{files: map[string]string{"web.md": src}, open: "web.md"})
 	tm.WaitFor("# Web")
 	runPalette(tm, "slides to pdf", "Deck: Export Slides to PDF")
-	tm.WaitFor("web pictures not", 90*time.Second)
+	tm.WaitFor("eb pictures not loaded", 90*time.Second)
 }
 
 func solidPNG(c color.NRGBA) string {

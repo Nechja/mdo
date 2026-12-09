@@ -125,6 +125,7 @@ var known = []meta{
 	{key: "vault.follow_outside_symlinks", page: pageVault, label: "Index folders linked from outside the vault", help: "Follow symlinked folders that point outside the vault when indexing notes. Files are still only written inside the vault."},
 	{key: "notes.folder", page: pageVault, label: "New notes folder", help: "Folder inside the vault for new notes; empty means the vault root. Tab completes.", path: true},
 	{key: "notes.template", page: pageVault, label: "Note template", help: "Vault file copied into a note created from a link to a missing note, and offered in New from Template. Tab completes.", path: true},
+	{key: "notes.templates_folder", page: pageVault, label: "Templates folder", help: "Folder whose notes New from Template offers; empty means templates/ (any case). Kept out of links, tags and search. Tab completes.", path: true},
 }
 
 var sectionPages = map[string]string{

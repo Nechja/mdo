@@ -82,6 +82,9 @@ func (g *gridView) styles(c draw.Canvas) gridStyles {
 		tabActive:   c.StyleOn(theme.TabActive, theme.TabBar),
 		tabInactive: c.StyleOn(theme.TabInactive, theme.TabBar),
 	}
+	if c.Monochrome() {
+		st.ranged.Underline = draw.UnderlineSingle
+	}
 	for i := 0; i < 6; i++ {
 		st.accents = append(st.accents, draw.FromThemeColor(th.Accent(i)))
 	}
@@ -107,6 +110,34 @@ func (g *gridView) maxAutoWidth() int {
 	return defaultMaxColumn
 }
 
+func (g *gridView) columnPlaces(col int) int {
+	if g.decimals == nil {
+		g.decimals = make([]int, g.sh.Columns())
+		for c := range g.decimals {
+			g.decimals[c] = min(columnDecimals(g.sh, c), g.p.maxDecimals)
+		}
+	}
+	if col < len(g.decimals) {
+		return g.decimals[col]
+	}
+	return 0
+}
+
+func (g *gridView) cellDisplay(ref sheet.Ref) string {
+	text := displayText(g.sh, ref)
+	if places := g.columnPlaces(ref.Col); places > 0 && generalResult(g.sh, ref) {
+		return padDecimals(text, places, g.sh.DecimalComma())
+	}
+	return text
+}
+
+func (g *gridView) shown(ref sheet.Ref) string {
+	if shownText(g.sh, ref) == "" {
+		return ""
+	}
+	return g.cellDisplay(ref)
+}
+
 func (g *gridView) autoWidths() []int {
 	if g.auto != nil {
 		return g.auto
@@ -118,7 +149,7 @@ func (g *gridView) autoWidths() []int {
 	for col := range g.auto {
 		width := minColumnWidth
 		for row := 0; row < rows && width < limit; row += step {
-			width = max(width, draw.TextWidth(displayText(g.sh, sheet.Ref{Col: col, Row: row})))
+			width = max(width, draw.TextWidth(g.cellDisplay(sheet.Ref{Col: col, Row: row})))
 		}
 		g.auto[col] = min(width, limit)
 	}
@@ -157,7 +188,7 @@ func (g *gridView) autoFitColumns() {
 func (g *gridView) autoFit(col int) {
 	width := minColumnWidth
 	for row := 0; row < g.sh.Rows(); row++ {
-		width = max(width, draw.TextWidth(displayText(g.sh, sheet.Ref{Col: col, Row: row})))
+		width = max(width, draw.TextWidth(g.cellDisplay(sheet.Ref{Col: col, Row: row})))
 	}
 	g.setColumnWidth(col, width)
 }
@@ -321,7 +352,11 @@ func (g *gridView) cellStyle(ref sheet.Ref, st gridStyles, marks cellMarks, sel 
 	case g.edit == nil && ref == g.cur:
 		return style.WithBG(st.selected.BG)
 	case g.edit == nil && !sel.single() && sel.contains(ref):
-		return style.WithBG(st.ranged.BG)
+		style = style.WithBG(st.ranged.BG)
+		if st.ranged.Underline != draw.UnderlineNone {
+			style.Underline = st.ranged.Underline
+		}
+		return style
 	case marks.precedents[ref]:
 		return st.traced(style, st.accent(1), draw.UnderlineDotted)
 	case marks.dependents[ref]:
@@ -361,7 +396,7 @@ func drawAligned(c draw.Canvas, x, y, w int, text string, alignment sheet.Alignm
 
 func (g *gridView) drawCell(c draw.Canvas, slot columnSlot, y int, ref sheet.Ref, style draw.Style) {
 	c.Fill(draw.Rect{X: slot.x, Y: y, W: slot.w, H: 1}, style)
-	drawAligned(c, slot.x+cellPadding, y, slot.w-2*cellPadding, shownText(g.sh, ref), g.alignmentOf(ref), style)
+	drawAligned(c, slot.x+cellPadding, y, slot.w-2*cellPadding, g.shown(ref), g.alignmentOf(ref), style)
 }
 
 func (g *gridView) drawRow(c draw.Canvas, lay gridLayout, st gridStyles, marks cellMarks, sel area, row, y int) {

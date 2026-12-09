@@ -68,8 +68,7 @@ func splitLine(line string) lineParts {
 	}
 	j := skipBlanks(line, lp.markEnd)
 	lp.content = j
-	if j > lp.markEnd && j+3 <= n && line[j] == '[' && line[j+2] == ']' &&
-		(line[j+1] == ' ' || line[j+1] == 'x' || line[j+1] == 'X' || line[j+1] == '>') && (j+3 == n || isBlank(line[j+3])) {
+	if j > lp.markEnd && TaskBoxAt(line, j) {
 		lp.taskStart = j
 		lp.content = skipBlanks(line, j+3)
 	}
@@ -207,15 +206,32 @@ func RenumberList(src Source, at int) (Edit, bool) {
 	return Edit{First: first, Last: last, Lines: lines}, changed
 }
 
+func TaskBoxAt(line string, j int) bool {
+	n := len(line)
+	return j+3 <= n && line[j] == '[' && line[j+2] == ']' && TaskMark(line[j+1]) && (j+3 == n || isBlank(line[j+3]))
+}
+
+func TaskMark(c byte) bool { return c == ' ' || c > ' ' && c < 0x7f && c != '[' && c != ']' }
+
+func TaskDone(c byte) bool { return c == 'x' || c == 'X' || c == '>' || c == '-' }
+
+func ToggledTaskMark(c byte) byte {
+	if c == 'x' || c == 'X' {
+		return ' '
+	}
+	return 'x'
+}
+
+func OpenTask(line string) bool {
+	lp := splitLine(line)
+	return lp.taskStart >= 0 && !TaskDone(line[lp.taskStart+1])
+}
+
 func ToggleTask(line string) string {
 	lp := splitLine(line)
 	switch {
 	case lp.taskStart >= 0:
-		box := "[x]"
-		if line[lp.taskStart+1] != ' ' {
-			box = "[ ]"
-		}
-		return line[:lp.taskStart] + box + line[lp.taskStart+3:]
+		return line[:lp.taskStart+1] + string(ToggledTaskMark(line[lp.taskStart+1])) + line[lp.taskStart+2:]
 	case lp.hasMarker():
 		return line[:lp.markEnd] + " [ ] " + line[lp.content:]
 	}

@@ -30,8 +30,8 @@ func TestQAExportedHTMLIsSafeOrderedAndPrintable(t *testing.T) {
 	tm := start(t, launch{theme: "trans-light", files: map[string]string{"export.md": exportSource}})
 	tm.WaitFor("# Export Check")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 3 slides to export.html")
-	path := filepath.Join(tm.Dir(), "export.html")
+	tm.WaitFor("Exported 3 slides to exports/export.html")
+	path := filepath.Join(tm.Dir(), "exports", "export.html")
 	out := harness.ReadFile(t, path)
 	for _, want := range []string{
 		"<title>Export &lt;b&gt;check&lt;/b&gt;</title>",

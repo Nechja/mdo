@@ -86,6 +86,32 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Run: p.compileFolder,
 	})
 	h.AddMenuItems(plugin.MenuFile, 30, plugin.CommandItem("export.open"), plugin.Submenu("Export As", direct...))
+	h.AddCommand(plugin.Command{
+		ID: insertPageBreakCommand, Title: "Insert Page Break", Category: "Insert",
+		Enabled: p.hasDocument, Run: p.insertPageBreak,
+	})
+	h.AddMenuItems(plugin.MenuInsert, 40, plugin.CommandItem(insertPageBreakCommand))
+}
+
+const (
+	insertPageBreakCommand = "export.insert-page-break"
+	pageBreakMarker        = "<!-- pagebreak -->"
+)
+
+func (p *Plugin) insertPageBreak() {
+	doc := p.h.ActiveDocument()
+	if doc == nil {
+		return
+	}
+	b := doc.Buffer()
+	b.BreakUndo()
+	b.MoveLineEnd(false)
+	text := "\n\n" + pageBreakMarker + "\n\n"
+	if strings.TrimSpace(b.Line(b.Cursor().Line)) == "" {
+		text = pageBreakMarker + "\n\n"
+	}
+	b.InsertText(text)
+	b.BreakUndo()
 }
 
 func (p *Plugin) hasDocument() bool { return p.h.ActiveDocument() != nil }

@@ -328,6 +328,6 @@ func TestQA3DeckPDFExportUsesTheExportPluginsBrowser(t *testing.T) {
 	tm.WaitFor("Deck: Export Slides to PDF")
 	tm.Press("enter")
 	tm.WaitFor("Talk.pdf", slowWait)
-	expectFile(t, filepath.Join(dir, "Talk.pdf"), "%PDF-from-my-browser")
+	expectFile(t, filepath.Join(dir, "exports", "Talk.pdf"), "%PDF-from-my-browser")
 	quit(t, tm)
 }

@@ -3,6 +3,7 @@ package export
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
@@ -24,6 +25,7 @@ type chooser struct {
 	chrome  string
 	start   func(format)
 	choices []choice
+	query   string
 }
 
 type choice struct {
@@ -33,15 +35,36 @@ type choice struct {
 	hint    string
 	about   string
 	pdf     bool
+	key     int
 }
 
+const optionLastFormat = "last_format"
+
 var slideExports = []choice{
-	{command: "deck.export-pdf", label: "Slides (PDF)", hint: ".pdf", about: "One landscape page per slide.", pdf: true},
-	{command: "deck.export-html", label: "Slides (HTML)", hint: ".html", about: "The presentation in a browser, F for full screen."},
+	{command: "deck.export-pdf", label: "Slides (PDF)", hint: ".pdf", about: "One landscape page per slide.", pdf: true, key: 8},
+	{command: "deck.export-html", label: "Slides (HTML)", hint: ".html", about: "The presentation in a browser, F for full screen.", key: 9},
+}
+
+func (ch choice) id() string {
+	if ch.command != "" {
+		return ch.command
+	}
+	return ch.format.command
 }
 
 func (c *chooser) keyHints() string {
-	return "Enter export · 1-" + strconv.Itoa(min(len(c.choices), 9)) + " quick pick · Esc cancel"
+	if c.query != "" {
+		return "Find: " + c.query + " · Enter export · Esc clear"
+	}
+	return "Enter export · 1-" + strconv.Itoa(c.lastKey()) + " pick · type to find · Esc cancel"
+}
+
+func (c *chooser) lastKey() int {
+	last := 0
+	for _, ch := range c.choices {
+		last = max(last, ch.key)
+	}
+	return last
 }
 
 func (p *Plugin) openChooser() {
@@ -71,13 +94,13 @@ func (p *Plugin) preferredExports() []choice {
 func (p *Plugin) choose(title string, start func(format), first ...choice) {
 	c := &chooser{p: p, list: widget.NewList(), themed: p.h.Theme().Name, chrome: p.browser(), start: start}
 	c.choices = append(c.choices, first...)
-	for _, f := range formats {
-		c.choices = append(c.choices, choice{format: f, label: f.label, hint: f.ext})
+	for i, f := range formats {
+		c.choices = append(c.choices, choice{format: f, label: f.label, hint: f.ext, key: i + 1})
 	}
 	c.list.AcceptOnClick = true
 	c.list.OnAccept = c.accept
 	c.list.SetRows(c.rows())
-	c.list.SetSelected(0)
+	c.list.SetSelected(c.remembered())
 	c.handle = p.h.OpenOverlay(plugin.Overlay{
 		Component: c, Title: title, Modal: true, Anchor: plugin.AnchorCenter,
 		Measure: c.measure,
@@ -89,8 +112,8 @@ func (c *chooser) rows() []widget.Row {
 	rows := make([]widget.Row, len(c.choices))
 	for i, ch := range c.choices {
 		number := "   "
-		if i < 9 {
-			number = strconv.Itoa(i+1) + "  "
+		if ch.key > 0 && ch.key <= 9 {
+			number = strconv.Itoa(ch.key) + "  "
 		}
 		rows[i] = widget.Row{Label: number + ch.label, Hint: ch.hint, Data: ch}
 		f := ch.format
@@ -112,9 +135,24 @@ func (c *chooser) measure(maxW, maxH int) (w, h int) {
 	return min(maxW, chooserWidth), min(maxH, len(c.choices)+chooserFooterLines)
 }
 
+func (c *chooser) remembered() int {
+	last := c.p.stringOption(optionLastFormat, "")
+	for i, ch := range c.choices {
+		if last != "" && ch.id() == last && !c.needsChrome(ch) {
+			return i
+		}
+	}
+	return 0
+}
+
 func (c *chooser) accept(index int) {
 	ch := c.choices[index]
 	c.handle.Close()
+	if ch.id() != c.p.stringOption(optionLastFormat, "") {
+		if err := c.p.h.SetOption(optionLastFormat, ch.id()); err != nil {
+			c.p.h.Logf("export: saving %s: %v", optionLastFormat, err)
+		}
+	}
 	if ch.command != "" {
 		c.p.h.RunCommand(ch.command)
 		return
@@ -184,21 +222,69 @@ func onOff(on bool) string {
 }
 
 func (c *chooser) HandleKey(e plugin.KeyEvent) bool {
-	if e.Text == "b" {
+	switch {
+	case e.Text == "b" && c.query == "":
 		if err := c.p.h.SetOption("line_breaks", !c.p.keepBreaks()); err != nil {
 			c.p.h.Toast(plugin.ToastError, "Could not save the line break choice: "+err.Error())
 		}
 		return true
-	}
-	if len(e.Text) == 1 && e.Text[0] >= '1' && int(e.Text[0]-'1') < len(c.choices) {
-		index := int(e.Text[0] - '1')
-		c.list.SetSelected(index)
-		if !c.list.Rows()[index].Disabled {
-			c.accept(index)
-		}
+	case len(e.Text) == 1 && e.Text[0] >= '1' && e.Text[0] <= '9':
+		c.quickPick(int(e.Text[0] - '0'))
+		return true
+	case e.Key == "esc" && c.query != "":
+		c.query = ""
+		return true
+	case e.Key == "backspace" && c.query != "":
+		c.find(c.query[:len(c.query)-1])
+		return true
+	case (e.Key == "space" || e.Text == " ") && c.query != "":
+		c.find(c.query + " ")
+		return true
+	case len(e.Text) == 1 && e.Text[0] > ' ' && e.Text[0] < 0x7f:
+		c.find(c.query + strings.ToLower(e.Text))
 		return true
 	}
 	return c.list.HandleKey(e)
+}
+
+func (c *chooser) quickPick(key int) {
+	for i, ch := range c.choices {
+		if ch.key != key {
+			continue
+		}
+		c.list.SetSelected(i)
+		if !c.list.Rows()[i].Disabled {
+			c.accept(i)
+		}
+		return
+	}
+}
+
+func (c *chooser) find(query string) {
+	c.query = query
+	if query == "" {
+		return
+	}
+	for _, wide := range []bool{false, true} {
+		for i, ch := range c.choices {
+			text := ch.label
+			if wide {
+				about, _ := c.describe(ch)
+				text += " " + ch.hint + " " + ch.format.title + " " + about
+			}
+			if c.selectIf(i, text, query) {
+				return
+			}
+		}
+	}
+}
+
+func (c *chooser) selectIf(index int, text, query string) bool {
+	if c.list.Rows()[index].Disabled || !strings.Contains(strings.ToLower(text), query) {
+		return false
+	}
+	c.list.SetSelected(index)
+	return true
 }
 
 func (c *chooser) HandleMouse(plugin.MouseEvent) bool { return false }

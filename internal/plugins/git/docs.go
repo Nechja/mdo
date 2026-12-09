@@ -63,6 +63,7 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 		delete(p.docs, e.Doc.ID())
 		delete(p.diffTabs, e.Doc.ID())
 		delete(p.revTabs, e.Doc.ID())
+		delete(p.patches, e.Doc.ID())
 		p.prune()
 	}
 }

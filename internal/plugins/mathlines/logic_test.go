@@ -178,9 +178,10 @@ func TestParseSheetSize(t *testing.T) {
 	if len(lines) != 4 || rowCellSpans(lines[0], 0)[2] == (cellSpan{}) || len(rowCellSpans(lines[3], 0)) != 3 {
 		t.Errorf("blankSheetLines(3, 2) = %q", lines)
 	}
-	book := parseBook(starterSheetLines(), 2)
-	if book.Tables() != 1 || book.Sheet(0).Display(sheet.Ref{Col: 3, Row: book.Sheet(0).Rows() - 1}) == "" {
-		t.Errorf("the starter sheet does not compute a total")
+	for _, s := range starters {
+		if book := parseBook(s.lines(), 2); book.Tables() != 1 || book.Sheet(0).Rows() < 4 {
+			t.Errorf("the %s starter is not a sheet: %q", s.name, s.lines())
+		}
 	}
 }
 

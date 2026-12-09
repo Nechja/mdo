@@ -426,7 +426,7 @@ func TestLifecycleWelcomeListsTheFourAppsAndCreatesWithKeyboardAndMouse(t *testi
 				x = ax
 			}
 			right := -1
-			for i, hint := range []string{"Ctrl+N", "New Spreadsheet", "New Presentation", "New Picture…"} {
+			for i, hint := range []string{"Ctrl+N", "New Spreadsheet…", "New Presentation", "New Picture…"} {
 				hx := findOnRow(t, s, first+i, hint) + len([]rune(hint))
 				if right >= 0 && hx != right {
 					t.Fatalf("the hint %q ends at column %d, the one above at %d:\n%s", hint, hx, right, s.Text())
@@ -445,6 +445,8 @@ func TestLifecycleWelcomeListsTheFourAppsAndCreatesWithKeyboardAndMouse(t *testi
 			clickTitleMark(tm)
 			tm.WaitFor("Color Theme…")
 			tm.ClickText("Spreadsheets in")
+			tm.WaitFor("What kind of sheet?")
+			tm.Press("enter")
 			tm.WaitFor("Cell A1")
 			clickTitleMark(tm)
 			tm.WaitFor("Color Theme…")

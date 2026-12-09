@@ -18,5 +18,15 @@ func (p *Plugin) declareOptions() {
 			Description: "Chrome or Chromium binary used to print PDFs; empty finds one on PATH."},
 		plugin.OptionSpec{Key: "remote_images", Label: "Load remote images", Kind: plugin.OptionBool, Default: false,
 			Description: "Let PDF printing fetch web pictures; off keeps the browser offline and shows a placeholder."},
+		plugin.OptionSpec{Key: optionPaper, Label: "Paper size", Kind: plugin.OptionChoice, Default: paperAuto, Choices: []string{paperAuto, paperLetter, paperA4},
+			Description: "Page size for PDF and printing; auto follows your locale (LC_PAPER or LANG), Letter when unknown."},
+		plugin.OptionSpec{Key: optionPDFStyle, Label: "PDF style", Kind: plugin.OptionChoice, Default: pdfNeutral, Choices: []string{pdfNeutral, pdfLight},
+			Description: "Neutral prints black on white; light uses the light theme's colours and stripes."},
+		plugin.OptionSpec{Key: optionCompileCover, Label: "Compile: title page", Kind: plugin.OptionBool, Default: false,
+			Description: "Start a compiled folder with a page showing its title."},
+		plugin.OptionSpec{Key: optionCompileTOC, Label: "Compile: table of contents", Kind: plugin.OptionBool, Default: false,
+			Description: "Start a compiled folder with a linked list of its headings."},
+		plugin.OptionSpec{Key: optionOutsideLinks, Label: "Compile: links to other notes", Kind: plugin.OptionChoice, Default: outsideText, Choices: []string{outsideText, outsideLink},
+			Description: "In a compiled folder, links to notes left out become plain text or stay links."},
 	)
 }

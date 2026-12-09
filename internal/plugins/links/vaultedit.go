@@ -175,7 +175,7 @@ var vaultSearchAll = vault.SearchOptions{Limit: 1 << 20, MaxHitsPerNote: 1}
 func replaceTarget(query string) string {
 	var words []string
 	for _, word := range strings.Fields(query) {
-		if !strings.HasPrefix(word, "tag:") && !strings.HasPrefix(word, "path:") {
+		if !strings.HasPrefix(word, "tag:") && !strings.HasPrefix(word, "path:") && !strings.HasPrefix(word, "task:") {
 			words = append(words, word)
 		}
 	}

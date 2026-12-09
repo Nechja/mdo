@@ -130,7 +130,7 @@ func (v *diagramView) showKeys() {
 		items[i].Section = "Moving around"
 	}
 	for _, a := range viewActions {
-		if len(a.keys) == 0 || a.id == "keys" {
+		if len(a.keys) == 0 || a.id == "keys" || a.enabled != nil && !v.editable() {
 			continue
 		}
 		items = append(items, plugin.PickItem{Label: a.title, Hint: a.shortcut(), Section: "Commands", Data: a})

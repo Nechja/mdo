@@ -78,6 +78,7 @@ type Look struct {
 	Theme         *theme.Theme
 	PrintFriendly bool
 	Neutral       bool
+	Paper         string
 }
 
 const neutralID = "neutral"
@@ -269,6 +270,8 @@ a{color:var(--link);text-decoration-thickness:1px;text-underline-offset:2px}
 a.wikilink{color:var(--wikilink);text-decoration-style:dotted}
 .wikilink.broken{color:var(--broken);text-decoration:underline dashed;text-underline-offset:2px}
 .tag{color:var(--tag);font-size:.9em}
+math[display=block]{margin:.8em 0;overflow-x:auto;overflow-y:hidden}
+.tex-unknown{color:#c0392b}
 code,pre{font-family:ui-monospace,"SF Mono","JetBrains Mono","Cascadia Code",Menlo,Consolas,"DejaVu Sans Mono",monospace}
 code{font-size:.9em}
 :not(pre)>code{color:var(--inline-code);background:var(--inline-code-bg);padding:.12em .35em;border-radius:4px}
@@ -304,7 +307,10 @@ sup.fn a{color:var(--footnote);text-decoration:none;padding-left:.1em}
 .footnotes{margin-top:3em;padding-top:1em;border-top:1px solid var(--border);color:var(--muted);font-size:.9rem}
 .footnotes a.back{text-decoration:none;margin-left:.4em;color:var(--footnote)}
 .page-break{height:0;margin:3em 0;border-top:1px dashed var(--border)}
-@media print{.page-break{margin:0;border:0;break-before:page}main{max-width:none;padding:1.5rem 0}pre.code{white-space:pre-wrap;overflow:visible}h1,h2,h3,h4,h5,h6{break-after:avoid}pre:not(.long),table:not(.long),blockquote,.callout,figure,.toc,li,tr{break-inside:avoid}p{orphans:3;widows:3}a{text-decoration-thickness:auto}}
+.title-page{padding:30vh 0 4rem;text-align:center}
+.cover-title{margin:0 0 .6em;color:var(--h1);font-size:2.6rem;font-weight:700;line-height:1.2}
+.cover-meta{color:var(--muted)}
+@media print{li.task>input{appearance:none;-webkit-appearance:none;width:.85em;height:.85em;border:1.5px solid #000;border-radius:2px;background:#fff;opacity:1}li.task>input:checked{background:#000;box-shadow:inset 0 0 0 2px #fff}li.task.done>.task-text{color:var(--text)}.page-break{margin:0;border:0;break-before:page}main{max-width:none;padding:1.5rem 0}pre.code{white-space:pre-wrap;overflow:visible}h1,h2,h3,h4,h5,h6{break-after:avoid}pre:not(.long),table:not(.long),blockquote,.callout,figure,.toc,li,tr{break-inside:avoid}p{orphans:3;widows:3}a{text-decoration-thickness:auto}}
 `
 
 func (l Look) CSS() string {
@@ -312,5 +318,9 @@ func (l Look) CSS() string {
 	if l.Theme.Dark && !l.PrintFriendly && !l.Neutral {
 		scheme = "dark"
 	}
-	return ":root{" + l.variables() + "}\n" + fmt.Sprintf(baseCSS, scheme, l.gradient(), codeRules())
+	css := ":root{" + l.variables() + "}\n" + fmt.Sprintf(baseCSS, scheme, l.gradient(), codeRules())
+	if l.Paper != "" {
+		css += "@page{size:" + l.Paper + "}\n"
+	}
+	return css
 }

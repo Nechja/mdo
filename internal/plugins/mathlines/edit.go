@@ -2,6 +2,7 @@ package mathlines
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -485,6 +486,15 @@ func (g *gridView) editKey(e plugin.KeyEvent) bool {
 		if g.tabStart < 0 {
 			g.tabStart = ed.ref.Col
 		}
+		if ed.ref.Col == g.sh.Columns()-1 && strings.TrimSpace(ed.value()) != "" {
+			start := g.tabStart
+			if g.commitEdit() {
+				g.insertColumn(true)
+				g.tabStart = start
+			}
+			g.reveal = true
+			return true
+		}
 		g.commitAndMove(1, 0)
 		return true
 	case "shift+tab":
@@ -609,13 +619,40 @@ func (g *gridView) jumpTo(address string) bool {
 		return false
 	}
 	target, ok := parseArea(strings.ToUpper(cells))
-	if !ok || !g.set.book.Sheet(table).Contains(target.first()) {
+	sh := g.set.book.Sheet(table)
+	if ok && target.single() && g.justPastTheEdge(sh, target.first()) {
+		g.switchTo(table)
+		g.offerGrowth(target.first())
+		return false
+	}
+	if !ok || !sh.Contains(target.first()) {
 		g.notice = "No such cell: " + strings.TrimSpace(address)
 		return false
 	}
 	g.switchTo(table)
 	g.selectArea(target)
 	return true
+}
+
+func (g *gridView) justPastTheEdge(sh *sheet.Sheet, ref sheet.Ref) bool {
+	return !sh.Contains(ref) && ref.Col >= 0 && ref.Row >= 1 && ref.Col <= sh.Columns() && ref.Row <= sh.Rows()
+}
+
+func (g *gridView) offerGrowth(ref sheet.Ref) {
+	g.moveTo(g.clampRef(ref), false)
+	prefix := ref.String() + " is past the edge"
+	if ref.Col >= g.sh.Columns() {
+		g.hintGrowth(prefix, "insert-column-right", "column "+sheet.ColumnName(ref.Col))
+		return
+	}
+	g.hintGrowth(prefix, "insert-row-below", "row "+strconv.Itoa(ref.Row+1))
+}
+
+func (g *gridView) hintGrowth(prefix, command, what string) {
+	g.notice = prefix
+	if keys := g.p.h.CommandKeys(gridID(command)); keys != "" {
+		g.notice += " · " + keys + " adds " + what
+	}
 }
 
 var tableLabelRef = regexp.MustCompile(`(?i)'?\b(table\s*\d+)'?\s*!`)

@@ -9,6 +9,7 @@ import (
 	"mdoffice/internal/core/markup"
 	"mdoffice/internal/core/safeurl"
 	"mdoffice/internal/core/sheet"
+	"mdoffice/internal/core/texmath"
 )
 
 type htmlWriter struct {
@@ -52,6 +53,13 @@ func RenderFragment(doc *document) string {
 }
 
 func (w *htmlWriter) body(doc *document) {
+	if doc.titlePage {
+		fmt.Fprintf(&w.b, "<section class=\"title-page\">\n<p class=\"cover-title\">%s</p>\n", esc(doc.title))
+		if byline := doc.byline(); byline != "" {
+			fmt.Fprintf(&w.b, "<p class=\"cover-meta\">%s</p>\n", esc(byline))
+		}
+		w.b.WriteString("</section>\n<div class=\"page-break\"></div>\n")
+	}
 	if doc.subtitle != "" {
 		fmt.Fprintf(&w.b, "<p class=\"doc-title\">%s</p>\n", esc(doc.subtitle))
 	}
@@ -121,6 +129,9 @@ func (w *htmlWriter) block(n node) {
 		w.b.WriteString("<hr>\n")
 	case nodePageBreak:
 		w.b.WriteString("<div class=\"page-break\"></div>\n")
+	case nodeAnchor:
+		fmt.Fprintf(&w.b, "<div class=\"note-start\" id=\"%s\"></div>\n", esc(n.id))
+
 	case nodeCode:
 		w.code(n)
 	case nodePixels:
@@ -142,6 +153,8 @@ func (w *htmlWriter) block(n node) {
 		w.list(n)
 	case nodeTable:
 		w.table(n.table)
+	case nodeMath:
+		w.mathBlock(n)
 	}
 }
 
@@ -288,6 +301,8 @@ func (w *htmlWriter) span(s span) {
 		w.b.WriteString(esc(s.text))
 	case spanEntity:
 		w.b.WriteString(s.text)
+	case spanMath:
+		w.b.WriteString(texmath.MathML(s.text, s.display))
 	case spanBold:
 		w.wrap("strong", s.children)
 	case spanItalic:

@@ -255,7 +255,7 @@ func TestTags(t *testing.T) {
 		"b.md": "#project/alpha #TODO\n```\n#fenced\n```",
 		"c.md": "# Heading\n#todo #todo",
 	})
-	if got, want := v.Tags(), []TagCount{{"todo", 3}, {"area/work", 1}, {"Project", 1}, {"project/alpha", 1}}; !reflect.DeepEqual(got, want) {
+	if got, want := v.Tags(), []TagCount{{"todo", 3}, {"Project", 2}, {"area/work", 1}, {"project/alpha", 1}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Tags() = %v, want %v", got, want)
 	}
 	paths := func(ns []NoteInfo) []string {

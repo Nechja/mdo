@@ -305,11 +305,17 @@ func (p *Plugin) leaveTable(d plugin.Document, t *markdown.Table, row int) {
 	dr := newDraft(d.Buffer())
 	dr.replace(t.Edit())
 	after := t.First + len(t.Rows) + 1
-	if after >= dr.Len() || strings.TrimSpace(dr.Line(after)) != "" {
-		dr.insert(after, "")
+	blankAt := func(line int) bool { return line < dr.Len() && strings.TrimSpace(dr.Line(line)) == "" }
+	for _, line := range []int{after, after + 1} {
+		if !blankAt(line) {
+			dr.insert(line, "")
+		}
+	}
+	if after+2 < dr.Len() && !blankAt(after+2) {
+		dr.insert(after+2, "")
 	}
 	p.tables.busy = true
-	p.commit(d, dr, caret(buffer.Pos{Line: after}))
+	p.commit(d, dr, caret(buffer.Pos{Line: after + 1}))
 	p.tables.busy = false
 	p.tables = tableWatch{}
 }

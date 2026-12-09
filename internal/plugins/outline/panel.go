@@ -371,12 +371,23 @@ func (o *panel) mouse(e draw.MouseEvent) {
 			}
 			o.accept(index)
 		case draw.ButtonRight:
-			o.p.h.PopupMenu(e.ScreenX, e.ScreenY, []plugin.MenuItem{
-				plugin.ActionItem("Go to Heading", func() { o.accept(index) }),
-				plugin.Separator(),
-				plugin.CommandItem("outline.collapse-all"),
-				plugin.CommandItem("outline.expand-all"),
-			})
+			o.p.h.PopupMenu(e.ScreenX, e.ScreenY, o.rowMenu(index))
 		}
 	}
+}
+
+func (o *panel) rowMenu(index int) []plugin.MenuItem {
+	return []plugin.MenuItem{
+		plugin.ActionItem("Go to Heading", func() { o.accept(index) }),
+		plugin.Separator(),
+		plugin.CommandItem("outline.collapse-all"),
+		plugin.CommandItem("outline.expand-all"),
+	}
+}
+
+func (o *panel) KeyMenu() (x, y int, items []plugin.MenuItem) {
+	if o.selected < 0 || o.selected >= len(o.rows) {
+		return 0, 0, nil
+	}
+	return o.rowIndent(o.rows[o.selected]), 1 + o.selected - o.top, o.rowMenu(o.selected)
 }

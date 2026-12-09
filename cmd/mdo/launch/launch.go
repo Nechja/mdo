@@ -259,14 +259,31 @@ func vaultOf(file, configured string) string {
 			return root
 		}
 	}
+	home, _ := os.UserHomeDir()
 	for at := dir; ; at = filepath.Dir(at) {
-		if info, err := os.Stat(filepath.Join(at, ".obsidian")); err == nil && info.IsDir() {
+		if isVaultMarked(at) || isRepoTop(at, home) {
 			return filepath.ToSlash(at)
 		}
 		if filepath.Dir(at) == at {
 			return filepath.ToSlash(dir)
 		}
 	}
+}
+
+func isVaultMarked(dir string) bool {
+	if info, err := os.Stat(filepath.Join(dir, ".obsidian")); err == nil && info.IsDir() {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(dir, ".mdo"))
+	return err == nil
+}
+
+func isRepoTop(dir, home string) bool {
+	if home != "" && (dir == home || strings.HasPrefix(home, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, ".git"))
+	return err == nil
 }
 
 func resolveTargets(targets []target, cfg settings.Settings) (root string, open []ui.OpenTarget, err error) {

@@ -1,6 +1,9 @@
 package diffview
 
 import (
+	"strings"
+	"unicode"
+
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
 )
@@ -47,22 +50,52 @@ const (
 )
 
 type model struct {
-	old, cur []string
-	plain    bool
-	hunks    []gitstate.Hunk
-	blocks   []block
-	expanded map[int]bool
-	oldSpans map[int][]gitstate.Span
-	curSpans map[int][]gitstate.Span
+	old, cur  []string
+	plain     bool
+	hunks     []gitstate.Hunk
+	blocks    []block
+	expanded  map[int]bool
+	oldSpans  map[int][]gitstate.Span
+	curSpans  map[int][]gitstate.Span
+	spaceOnly []bool
 }
 
-func newModel(old, cur []string, plain bool) *model {
+func squeeze(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func squeezeAll(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = squeeze(l)
+	}
+	return out
+}
+
+func sameIgnoringSpace(old, cur []string) bool {
+	a, b := strings.Join(squeezeAll(old), ""), strings.Join(squeezeAll(cur), "")
+	return a == b
+}
+
+func newModel(old, cur []string, plain, ignoreSpace bool) *model {
 	m := &model{old: old, cur: cur, plain: plain, expanded: map[int]bool{}, oldSpans: map[int][]gitstate.Span{}, curSpans: map[int][]gitstate.Span{}}
 	if plain {
 		m.blocks = []block{{oldStart: 0, oldEnd: 0, newStart: 0, newEnd: len(cur), hunk: -1}}
 		return m
 	}
-	m.hunks = gitstate.DiffLines(old, cur)
+	if ignoreSpace {
+		m.hunks = gitstate.DiffLines(squeezeAll(old), squeezeAll(cur))
+	} else {
+		m.hunks = gitstate.DiffLines(old, cur)
+	}
+	for _, h := range m.hunks {
+		m.spaceOnly = append(m.spaceOnly, sameIgnoringSpace(old[h.OldStart:h.OldStart+h.OldCount], cur[h.NewStart:h.NewStart+h.NewCount]))
+	}
 	oi, ni := 0, 0
 	for i, h := range m.hunks {
 		if h.OldStart > oi {

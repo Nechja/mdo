@@ -59,8 +59,25 @@ func (p *Plugin) registerNavigation() {
 			plugin.CommandItem("code.peek-definition"),
 			plugin.CommandItem("code.find-references"),
 			plugin.Separator(),
+			plugin.CommandItem("code.copy-path-line"),
+			plugin.CommandItem("git.toggle-blame"),
+			plugin.Separator(),
 		}
 	})
+	p.h.AddCommand(plugin.Command{
+		ID: "code.copy-path-line", Title: "Copy Path:Line", Category: "File", Keywords: []string{"copy relative path", "line number", "reference"},
+		Enabled: func() bool { d := p.h.ActiveDocument(); return d != nil && d.Path() != "" }, Run: p.copyPathLine,
+	})
+}
+
+func (p *Plugin) copyPathLine() {
+	d := p.h.ActiveDocument()
+	if d == nil || d.Path() == "" {
+		return
+	}
+	ref := p.rel(d.Path()) + ":" + itoa(d.Buffer().Cursor().Line+1)
+	p.h.CopyText(ref)
+	p.h.SetStatusMessage("Copied " + ref)
 }
 
 func placeOf(d plugin.Document) cc.Place {

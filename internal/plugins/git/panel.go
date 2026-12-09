@@ -19,6 +19,7 @@ const (
 	groupStaged
 	groupChanges
 	groupUntracked
+	groupCompare
 )
 
 var groupTitles = map[group]string{
@@ -33,6 +34,7 @@ type row struct {
 	group  group
 	count  int
 	entry  gitstate.Entry
+	at     int
 }
 
 type panel struct {
@@ -75,6 +77,7 @@ func (k *panel) refresh() {
 		k.selected = -1
 		return
 	}
+	k.addCompare(r)
 	k.addGroup(groupConflicts, r.status.Conflicts())
 	k.addGroup(groupStaged, r.status.Staged())
 	k.addGroup(groupChanges, r.status.Unstaged())
@@ -198,6 +201,9 @@ func (k *panel) HandleKey(e plugin.KeyEvent) bool {
 		}
 		return true
 	}
+	if k.compareKey(e) {
+		return true
+	}
 	page := max(1, k.height-1)
 	switch e.Key {
 	case "up":
@@ -286,20 +292,30 @@ func (k *panel) activate(i int) {
 		return
 	}
 	r := k.repo()
+	if rw.group == groupCompare {
+		k.p.openFromList(k.p.compareList(r), rw.at)
+		return
+	}
 	if rw.group == groupConflicts {
 		k.openFile(i)
 		return
 	}
-	req := k.p.entryRequest(r, rw.entry, rw.entry.Path, rw.group == groupStaged)
-	if rw.group == groupStaged && rw.entry.X == 'A' {
-		req.hasOld = false
+	entries := k.groupEntries(rw.group)
+	for at, e := range entries {
+		if e.Path == rw.entry.Path {
+			k.p.openFromList(k.p.entryList(r, entries, rw.group == groupStaged), at)
+			return
+		}
 	}
-	k.p.openDiff(r, req)
 }
 
 func (k *panel) openFile(i int) {
 	rw, ok := k.rowAt(i)
 	if !ok || rw.header {
+		return
+	}
+	if rw.group == groupCompare {
+		k.openCompared(rw)
 		return
 	}
 	if rw.entry.WorkState() == gitstate.Deleted {
@@ -350,7 +366,7 @@ func entryPaths(entries []gitstate.Entry, withOrig bool) []string {
 
 func (k *panel) targets(i int) (group, []gitstate.Entry, bool) {
 	rw, ok := k.rowAt(i)
-	if !ok {
+	if !ok || rw.group == groupCompare {
 		return 0, nil, false
 	}
 	if rw.header {
@@ -437,8 +453,26 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 		y++
 	}
 	k.listY = y
-	list := c.Sub(draw.Rect{Y: y, W: w, H: max(0, h-y)})
+	footer := k.drawKeyFooter(c, y, w, h, muted)
+	list := c.Sub(draw.Rect{Y: y, W: w, H: max(0, h-y-footer)})
 	k.drawList(list, focused && !k.onMessage, muted)
+}
+
+var panelKeyHints = []string{"Space stage", "D discard", "O open", "Alt+Enter commit"}
+
+func (k *panel) drawKeyFooter(c draw.Canvas, top, w, h int, muted draw.Style) int {
+	room := 1
+	if h-top >= 10 {
+		room = 2
+	}
+	if h-top < 4 {
+		return 0
+	}
+	lines := widget.HintLines(panelKeyHints, w-2, room)
+	for i, line := range lines {
+		c.TextTruncated(1, h-len(lines)+i, w-2, line, muted)
+	}
+	return len(lines)
 }
 
 func (k *panel) emptyMessage(r *repoState) []string {
@@ -601,6 +635,8 @@ func (k *panel) rowState(rw row) gitstate.FileState {
 		return rw.entry.WorkState()
 	case groupUntracked:
 		return gitstate.Untrack
+	case groupCompare:
+		return compareState(k.compareFile(rw))
 	}
 	return gitstate.Conflicted
 }
@@ -611,6 +647,8 @@ func (k *panel) rowActions(rw row) []string {
 		return []string{"-"}
 	case groupConflicts:
 		return []string{"+"}
+	case groupCompare:
+		return nil
 	}
 	return []string{k.p.h.Icons().Glyph(icons.Close), "+"}
 }
@@ -634,7 +672,7 @@ func (k *panel) drawRow(c draw.Canvas, y, width, index int, focused bool) {
 			glyph = c.Icon(icons.ChevronRight)
 		}
 		x := 1 + c.TextMax(1, y, 2, glyph, muted) + 1
-		x += c.TextMax(x, y, max(0, width-x-6), groupTitles[rw.group], st.With(draw.Bold))
+		x += c.TextMax(x, y, max(0, width-x-6), k.groupTitle(rw.group), st.With(draw.Bold))
 		count := itoa(rw.count)
 		c.Text(width-1-draw.TextWidth(count), y, count, muted)
 		if selected || index == k.hoverRow {
@@ -664,7 +702,7 @@ func (k *panel) drawRow(c draw.Canvas, y, width, index int, focused bool) {
 	}
 	x += c.TextTruncated(x, y, max(0, right-x), name, nameStyle)
 	if dir != "" && x+2 < right {
-		c.TextTruncated(x+1, y, max(0, right-x-1), dir, muted)
+		c.TextTruncated(x+1, y, max(0, right-x-1), truncateLeft(dir, right-x-1), muted)
 	}
 	c.Text(width-2, y, letter, letterStyle)
 	if selected || index == k.hoverRow {
@@ -761,9 +799,18 @@ func (k *panel) mouse(e draw.MouseEvent) {
 }
 
 func (k *panel) contextMenu(index, x, y int) {
+	if items := k.rowMenu(index); len(items) > 0 {
+		k.p.h.PopupMenu(x, y, items)
+	}
+}
+
+func (k *panel) rowMenu(index int) []plugin.MenuItem {
 	rw, ok := k.rowAt(index)
 	if !ok {
-		return
+		return nil
+	}
+	if rw.group == groupCompare {
+		return k.compareMenu(index, rw)
 	}
 	var items []plugin.MenuItem
 	if !rw.header {
@@ -785,7 +832,14 @@ func (k *panel) contextMenu(index, x, y int) {
 		p := rw.entry.Path
 		items = append(items, plugin.Separator(), plugin.ActionItem("Copy Path", func() { k.p.h.CopyText(p) }))
 	}
-	k.p.h.PopupMenu(x, y, items)
+	return items
+}
+
+func (k *panel) KeyMenu() (x, y int, items []plugin.MenuItem) {
+	if k.onMessage {
+		return 0, 0, nil
+	}
+	return 1, k.listY + k.selected - k.top, k.rowMenu(k.selected)
 }
 
 func (k *panel) HandleMouse(plugin.MouseEvent) bool { return false }

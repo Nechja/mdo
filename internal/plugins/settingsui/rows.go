@@ -110,7 +110,7 @@ func (d *dialog) buildPages() {
 	d.addOptionRows(add)
 }
 
-var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor}
+var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageVault}
 
 func (d *dialog) addOptionRows(add func(title string, r *row)) {
 	directory := d.h

@@ -30,10 +30,37 @@ func (p *Plugin) duplicate(file string) {
 		p.fail("Duplicate", err)
 		return
 	}
-	target := copyName(file, func(candidate string) bool {
+	suggested := copyName(file, func(candidate string) bool {
 		_, err := p.h.FS().Stat(candidate)
 		return err == nil
 	})
+	p.h.Prompt(plugin.PromptOptions{
+		Title:   "Duplicate As",
+		Label:   "Name for the copy of " + path.Base(file) + ", relative to the vault.",
+		Initial: p.h.RelPath(suggested),
+		Validate: func(value string) string {
+			if problem := p.requireFile(value); problem != "" {
+				return problem
+			}
+			if _, err := p.h.FS().Stat(p.copyTarget(file, value)); err == nil {
+				return "That file already exists"
+			}
+			return ""
+		},
+		Complete: p.completePath,
+		OnAccept: func(value string) { p.writeCopy(file, p.copyTarget(file, value), content) },
+	})
+}
+
+func (p *Plugin) copyTarget(file, value string) string {
+	target := p.absolute(strings.TrimSpace(value))
+	if path.Ext(target) == "" {
+		target += path.Ext(file)
+	}
+	return target
+}
+
+func (p *Plugin) writeCopy(file, target, content string) {
 	if err := p.h.CheckDerivedWrite(target); err != nil {
 		p.fail("Duplicate", err)
 		return
@@ -76,5 +103,5 @@ func (p *Plugin) duplicateMenuItem(ctx plugin.ContextInfo) []plugin.MenuItem {
 		return nil
 	}
 	target := ctx.Path
-	return []plugin.MenuItem{plugin.ActionItem("Duplicate File", func() { p.duplicate(target) })}
+	return []plugin.MenuItem{plugin.ActionItem("Duplicate File…", func() { p.duplicate(target) })}
 }

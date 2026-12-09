@@ -1,6 +1,9 @@
 package mdlink
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"strings"
+)
 
 var wikiPictureFolders = []string{"assets", "attachments", "images"}
 
@@ -15,4 +18,16 @@ func PictureCandidates(noteDir, vaultRoot, target string, wiki bool) []string {
 		}
 	}
 	return out
+}
+
+var pictureExtensions = []string{".png", ".jpg", ".jpeg", ".gif"}
+
+func IsPicture(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	for _, e := range pictureExtensions {
+		if ext == e {
+			return true
+		}
+	}
+	return false
 }

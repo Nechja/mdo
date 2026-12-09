@@ -107,7 +107,8 @@ figure img{max-width:100%;max-height:60vh;width:auto;height:auto;object-fit:cont
 figure.art img{image-rendering:pixelated;image-rendering:crisp-edges}
 figcaption{color:var(--muted);font-size:.7em;font-style:italic}
 .art figcaption{display:none}
-.math{font-style:italic;color:var(--h3)}
+.math{color:var(--h3)}
+.tex-unknown{color:#c0392b}
 .tag,.wiki{color:var(--link)}
 .footnotes{margin-top:1.5em;padding-top:.5em;border-top:1px solid var(--border);color:var(--muted);font-size:.65em;max-width:30em}
 .layout-title .content,.layout-center .content{text-align:center}

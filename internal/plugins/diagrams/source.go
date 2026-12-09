@@ -129,3 +129,17 @@ func insertBlock(d plugin.Document, block []string, line int) (start int, err er
 	text := "\n\n" + strings.Join(block, "\n")
 	return at + 2, d.Apply([]buffer.Edit{{Range: buffer.Range{Start: end, End: end}, Text: text}})
 }
+
+func lineBelow(d plugin.Document, fence int) (buffer.Pos, error) {
+	b := d.Buffer()
+	below := buffer.Pos{Line: fence + 1}
+	if below.Line < b.LineCount() && blank(b.Line(below.Line)) {
+		return below, nil
+	}
+	end := buffer.Pos{Line: fence, Col: len(b.Line(fence))}
+	text := "\n"
+	if below.Line < b.LineCount() {
+		text = "\n\n"
+	}
+	return below, d.Apply([]buffer.Edit{{Range: buffer.Range{Start: end, End: end}, Text: text}})
+}

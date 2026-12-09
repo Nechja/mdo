@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
@@ -11,14 +12,20 @@ import (
 )
 
 type Options struct {
-	Title      string
-	Old, New   []string
-	Plain      bool
-	Binary     bool
-	Line       int
-	SideBySide bool
-	OnLayout   func(sideBySide bool)
-	OnOpenTab  func()
+	Title       string
+	Old, New    []string
+	Language    string
+	Plain       bool
+	Binary      bool
+	Line        int
+	SideBySide  bool
+	IgnoreSpace bool
+	Position    string
+	OnLayout    func(sideBySide bool)
+	OnSpace     func(ignore bool)
+	OnOpenTab   func()
+	OnStep      func(delta int)
+	OnOpenLine  func(line int)
 }
 
 const (
@@ -42,6 +49,8 @@ type View struct {
 	width    int
 	pending  int
 	reveal   bool
+	oldCode  [][]markdown.Span
+	curCode  [][]markdown.Span
 }
 
 func New(o Options) *View {
@@ -49,7 +58,10 @@ func New(o Options) *View {
 	if o.Binary {
 		return v
 	}
-	v.m = newModel(o.Old, o.New, o.Plain)
+	v.m = newModel(o.Old, o.New, o.Plain, o.IgnoreSpace)
+	if o.Language != "" && sourceLanguage(o.Language) {
+		v.oldCode, v.curCode = highlight(o.Language, o.Old), highlight(o.Language, o.New)
+	}
 	switch {
 	case o.Line < 0 && len(v.m.hunks) > 0:
 		v.change = 0
@@ -58,6 +70,35 @@ func New(o Options) *View {
 		v.pending = o.Line
 	}
 	return v
+}
+
+func sourceLanguage(lang string) bool {
+	switch lang {
+	case markdown.LanguageMarkdown, markdown.LanguageText:
+		return false
+	}
+	return true
+}
+
+func highlight(lang string, lines []string) [][]markdown.Span {
+	if len(lines) == 0 || len(lines) > 5000 {
+		return nil
+	}
+	c := markdown.NewCache(markdown.Lines(lines))
+	c.SetLanguage(lang)
+	c.Prepare(len(lines) - 1)
+	out := make([][]markdown.Span, len(lines))
+	for i := range lines {
+		out[i] = c.Line(i)
+	}
+	return out
+}
+
+func codeAt(code [][]markdown.Span, no int) []markdown.Span {
+	if no <= 0 || no > len(code) {
+		return nil
+	}
+	return code[no-1]
 }
 
 func (v *View) ChangeCount() int {
@@ -78,11 +119,15 @@ func (v *View) rebuild() {
 		return
 	}
 	anchor := v.anchorLine()
+	onFold := v.built && v.top < len(v.rows) && v.rows[v.top].kind == fold
 	v.rows = v.m.rows(side)
 	v.firsts = hunkRows(v.rows, len(v.m.hunks))
 	v.built, v.builtFor, v.side = true, side, side
 	if anchor >= 0 {
 		v.top = v.rowForLine(anchor)
+		if onFold && v.top > 0 && v.rows[v.top-1].kind == fold {
+			v.top--
+		}
 	}
 }
 
@@ -171,6 +216,42 @@ func (v *View) toggleLayout() {
 	}
 }
 
+func (v *View) toggleSpace() {
+	if v.o.Plain || v.m == nil {
+		return
+	}
+	anchor := v.anchorLine()
+	v.o.IgnoreSpace = !v.o.IgnoreSpace
+	v.m = newModel(v.o.Old, v.o.New, false, v.o.IgnoreSpace)
+	v.built, v.change = false, -1
+	v.rebuild()
+	if anchor >= 0 {
+		v.top = v.rowForLine(anchor)
+	}
+	if v.o.OnSpace != nil {
+		v.o.OnSpace(v.o.IgnoreSpace)
+	}
+}
+
+func (v *View) currentLine() int {
+	if v.change >= 0 && v.change < len(v.firsts) && v.firsts[v.change] >= 0 {
+		for i := v.firsts[v.change]; i < len(v.rows); i++ {
+			if r := v.rows[i]; r.newNo > 0 && r.right.kind != filler {
+				return r.newNo - 1
+			}
+			if r := v.rows[i]; r.hunk != v.change {
+				break
+			}
+		}
+		return max(v.m.hunks[v.change].NewStart, 0)
+	}
+	return max(v.anchorLine(), 0)
+}
+
+func (v *View) SpaceOnly(change int) bool {
+	return v.m != nil && change >= 0 && change < len(v.m.spaceOnly) && v.m.spaceOnly[change]
+}
+
 func (v *View) expandFold(index int) bool {
 	if index < 0 || index >= len(v.rows) || v.rows[index].kind != fold {
 		return false
@@ -212,6 +293,23 @@ func (v *View) HandleKey(e plugin.KeyEvent) bool {
 		v.move(false)
 	case "t":
 		v.toggleLayout()
+	case "w":
+		v.toggleSpace()
+	case "]", "[":
+		if v.o.OnStep == nil {
+			return false
+		}
+		delta := 1
+		if e.Key == "[" {
+			delta = -1
+		}
+		v.o.OnStep(delta)
+	case "g":
+		if v.o.OnOpenLine == nil || v.m == nil {
+			return false
+		}
+		v.rebuild()
+		v.o.OnOpenLine(v.currentLine())
 	case "enter":
 		for i := v.top; i < min(len(v.rows), v.top+v.height); i++ {
 			if v.expandFold(i) {
@@ -312,36 +410,92 @@ func (v *View) Draw(c draw.Canvas, focused bool) {
 	body.OnMouse(draw.Rect{W: width, H: v.height}, v.mouse)
 }
 
-func (v *View) drawHeader(c draw.Canvas, pal palette) {
-	w := c.Width()
-	bg := c.Style(theme.Dialog)
-	c.Clear(bg)
-	right := ""
+type hint struct {
+	text string
+	rank int
+}
+
+func (v *View) hints() []hint {
+	var out []hint
 	if n := v.ChangeCount(); n > 0 {
-		right = "change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n)
-		if w >= 70 {
-			right += "  n/p next/prev"
+		status := "change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n)
+		if v.SpaceOnly(max(v.change, 0)) {
+			status += " (whitespace only)"
 		}
+		out = append(out, hint{status, 0}, hint{"n/p next/prev", 2})
 	} else if !v.o.Plain && !v.o.Binary {
-		right = "no changes"
+		out = append(out, hint{"no changes", 0})
 	}
-	if !v.o.Plain && !v.o.Binary && w >= 90 {
+	if v.o.OnStep != nil {
+		text := "]/[ next/prev file"
+		if v.o.Position != "" {
+			text += " (" + v.o.Position + ")"
+		}
+		out = append(out, hint{text, 3})
+	}
+	if !v.o.Plain && !v.o.Binary {
+		space := "w ignore whitespace"
+		if v.o.IgnoreSpace {
+			space = "w show whitespace"
+		}
+		out = append(out, hint{space, 7})
+	}
+	if v.o.OnOpenLine != nil {
+		out = append(out, hint{"g go to line", 6})
+	}
+	if !v.o.Plain && !v.o.Binary {
 		mode := "side-by-side"
 		if v.sideActive() {
 			mode = "inline"
 		}
-		right += "  t " + mode
+		out = append(out, hint{"t " + mode, 5})
 	}
-	if v.o.OnOpenTab != nil && w >= 80 {
-		right += "  o open as tab"
+	if v.o.OnOpenTab != nil {
+		out = append(out, hint{"o open as tab", 4})
 	}
-	if w >= 50 {
-		right += "  Esc close"
+	return append(out, hint{"Esc close", 1})
+}
+
+func fitHints(hints []hint, budget int) string {
+	keep := make([]bool, len(hints))
+	used := 0
+	for rank := 0; rank <= 7; rank++ {
+		for i, h := range hints {
+			if h.rank != rank {
+				continue
+			}
+			need := draw.TextWidth(h.text)
+			if used > 0 {
+				need += 2
+			}
+			if used+need > budget {
+				if rank == 0 {
+					return ""
+				}
+				continue
+			}
+			keep[i], used = true, used+need
+		}
 	}
+	text := ""
+	for i, h := range hints {
+		if keep[i] {
+			if text != "" {
+				text += "  "
+			}
+			text += h.text
+		}
+	}
+	return text
+}
+
+func (v *View) drawHeader(c draw.Canvas, pal palette) {
+	w := c.Width()
+	bg := c.Style(theme.Dialog)
+	c.Clear(bg)
+	title := min(draw.TextWidth(v.o.Title), max(w/3, 20))
+	right := fitHints(v.hints(), w-title-4)
 	rw := draw.TextWidth(right)
-	if rw+12 > w {
-		right, rw = "", 0
-	}
 	c.TextTruncated(1, 0, max(0, w-rw-3), v.o.Title, pal.header)
 	if right != "" {
 		c.TextRight(w-1, 0, right, pal.headerMuted)
@@ -381,7 +535,11 @@ func (v *View) drawInline(c draw.Canvas, y, width, digits int, r row, pal palett
 		c.Text(x, y, sign, pal.sign.WithBG(line.BG))
 		x += 2
 	}
-	v.drawText(c, x, y, width-x, r.text, r.spans, line, word)
+	code := codeAt(v.curCode, r.newNo)
+	if r.kind == deleted {
+		code = codeAt(v.oldCode, r.oldNo)
+	}
+	v.drawText(c, x, y, width-x, r.text, r.spans, code, line, word)
 }
 
 func (v *View) drawSide(c draw.Canvas, y, width, digits int, r row, pal palette) {
@@ -406,7 +564,11 @@ func (v *View) drawCell(c draw.Canvas, x, y, width, digits int, cl cell, pal pal
 		c.TextRight(x+digits, y, strconv.Itoa(cl.no), pal.num.WithBG(line.BG))
 	}
 	off := digits + 1
-	v.drawText(c, x+off, y, width-off, cl.text, cl.spans, line, word)
+	code := codeAt(v.curCode, cl.no)
+	if cl.kind == deleted {
+		code = codeAt(v.oldCode, cl.no)
+	}
+	v.drawText(c, x+off, y, width-off, cl.text, cl.spans, code, line, word)
 }
 
 func (v *View) drawFold(c draw.Canvas, x, y, width int, r row, pal palette) {
@@ -415,7 +577,7 @@ func (v *View) drawFold(c draw.Canvas, x, y, width int, r row, pal palette) {
 	c.TextTruncated(x+2, y, width-3, label, pal.foldSt)
 }
 
-func (v *View) drawText(c draw.Canvas, x, y, width int, text string, spans []gitstate.Span, line, word draw.Style) {
+func (v *View) drawText(c draw.Canvas, x, y, width int, text string, spans []gitstate.Span, code []markdown.Span, line, word draw.Style) {
 	if width <= 0 {
 		return
 	}
@@ -424,8 +586,28 @@ func (v *View) drawText(c draw.Canvas, x, y, width int, text string, spans []git
 		if inSpans(spans, p.start) {
 			st = word
 		}
+		if fg, ok := codeColor(c, code, p.start); ok {
+			st = st.WithFG(fg)
+		}
 		c.Set(x+p.col, y, p.text, p.width, st)
 	}
+}
+
+func codeColor(c draw.Canvas, code []markdown.Span, at int) (draw.Color, bool) {
+	if c.Monochrome() {
+		return draw.Color{}, false
+	}
+	for _, s := range code {
+		if at >= s.Start && at < s.End {
+			role, ok := markdown.CodeRole(s.Kind)
+			if !ok {
+				return draw.Color{}, false
+			}
+			fg := c.Style(role).FG
+			return fg, fg.Set
+		}
+	}
+	return draw.Color{}, false
 }
 
 func (v *View) mouse(e draw.MouseEvent) {

@@ -124,8 +124,8 @@ func (m *Model) registerEditorCommands() {
 		Run: func() { m.showHoverAtCursor() },
 	})
 	h.AddCommand(plugin.Command{
-		ID: "editor.context-menu", Title: "Show Context Menu", Category: "Editor", Keys: []string{"shift+f10"}, Scope: plugin.ScopeEditor,
-		Run: m.openContextMenuAtCursor,
+		ID: "editor.context-menu", Title: "Show Context Menu", Category: "Editor", Keys: []string{"shift+f10", "menu", "f16"},
+		Enabled: m.keyMenuAvailable, Run: m.openKeyMenu,
 	})
 	if m.opts.DebugCommands {
 		h.AddCommand(plugin.Command{ID: "debug.panic", Title: "Crash the Shell", Category: "Debug", Run: func() { panic("debug.panic") }})

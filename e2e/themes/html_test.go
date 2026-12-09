@@ -57,7 +57,7 @@ func TestDeckHTMLUsesTheThemesCodeColours(t *testing.T) {
 			s := openFile(t, "talk.md", htmlNote, id)
 			s.palette("export to html", "Deck: Export to HTML")
 			s.WaitFor("Exported 1 slide")
-			page := s.exported("talk.html")
+			page := s.exported("exports/talk.html")
 			expectSpans(t, page)
 			for _, c := range []struct {
 				class string

@@ -83,11 +83,13 @@ func (p *Plugin) registerCommands() {
 	p.command("git.discard-all", "Discard All Changes…", p.discardAll)
 	p.editorCommand("git.next-change", "Next Change", func() { p.jumpChange(true) }, "alt+f5")
 	p.editorCommand("git.prev-change", "Previous Change", func() { p.jumpChange(false) }, "alt+shift+f5")
-	p.editorCommand("git.peek-change", "Peek Change", p.peekChange, "alt+f3")
+	h.AddCommand(plugin.Command{ID: "git.peek-change", Title: "Peek Change", Category: category, Keys: []string{"alt+f3"}, Keywords: []string{"diff", "changes", "compare"}, Scope: plugin.ScopeEditor, Run: p.peekChange})
 	p.editorCommand("git.revert-change", "Revert Change", p.revertChangeAtCursor)
 	p.editorCommand("git.stage-change", "Stage Change", p.stageChangeAtCursor, "alt+shift+s")
-	p.command("git.open-changes", "Open Changes", func() { p.openActiveDiff(false) })
-	p.command("git.open-changes-tab", "Open Changes in Tab", p.openActiveDiffTab)
+	h.AddCommand(plugin.Command{ID: "git.open-changes", Title: "Open Changes", Category: category, Keywords: []string{"diff", "compare"}, Run: func() { p.openActiveDiff(false) }})
+	h.AddCommand(plugin.Command{ID: "git.compare-branch", Title: "Compare with Branch…", Category: category, Keywords: []string{"review", "compare", "diff", "branch", "pr", "changes"}, Run: p.compareCommand})
+	h.AddCommand(plugin.Command{ID: "git.close-compare", Title: "Close Branch Comparison", Category: category, Keywords: []string{"compare", "review"}, Enabled: p.comparing, Run: p.closeCompare})
+	h.AddCommand(plugin.Command{ID: "git.open-changes-tab", Title: "Open Changes in Tab", Category: category, Keywords: []string{"diff", "compare"}, Run: p.openActiveDiffTab})
 	p.command("git.open-staged", "Open Staged Changes", func() { p.openActiveDiff(true) })
 	p.command("git.open-head", "Open File at HEAD", p.openActiveAtHead)
 	p.command("git.branches", "Switch Branch…", p.branchPicker)
@@ -96,6 +98,7 @@ func (p *Plugin) registerCommands() {
 	p.command("git.file-history", "File History…", p.fileHistory)
 	p.command("git.log", "Repository History…", p.repoHistory)
 	p.h.AddCommand(plugin.Command{ID: "git.toggle-blame", Title: "Toggle Blame", Category: category, Checked: func() bool { return p.blameOn }, Run: p.toggleBlame})
+	h.AddCommand(plugin.Command{ID: "git.blame-show-commit", Title: "Show This Commit", Category: category, Keywords: []string{"blame", "commit", "who changed", "patch"}, Scope: plugin.ScopeEditor, Run: p.showBlameCommit})
 	p.command("git.fetch", "Fetch", p.fetch)
 	p.command("git.pull", "Pull", p.pull)
 	p.command("git.push", "Push", p.push)
@@ -105,8 +108,8 @@ func (p *Plugin) registerCommands() {
 	p.editorCommand("git.conflict-incoming", "Accept Incoming Change", func() { p.acceptAtCursor(1) })
 	p.editorCommand("git.conflict-both", "Accept Both Changes", func() { p.acceptAtCursor(2) })
 	p.command("git.mark-resolved", "Mark Resolved", p.markResolved)
-	p.command("git.auto-commit-now", "Commit Vault Now", p.autoCommitNow)
-	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Vault Backup…", Category: category, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
+	h.AddCommand(plugin.Command{ID: "git.auto-commit-now", Title: "Commit Vault Now", Category: category, Keywords: []string{"backup", "back up now", "snapshot"}, Run: p.autoCommitNow})
+	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Vault Backup…", Category: category, Keywords: []string{"back up"}, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
 }
 
 func (p *Plugin) registerPanel() {
@@ -123,9 +126,10 @@ func (p *Plugin) registerMenu() {
 	}
 	p.h.AddMenuItems(menuGit, 10, items("git.show-scm", "git.refresh")...)
 	p.h.AddMenuItems(menuGit, 20, items("git.commit", "git.commit-amend", "git.stage-all", "git.unstage-all", "git.discard-all")...)
-	p.h.AddMenuItems(menuGit, 30, items("git.open-changes", "git.open-changes-tab", "git.open-staged", "git.next-change", "git.prev-change", "git.peek-change", "git.stage-change", "git.revert-change")...)
+	p.h.AddMenuItems(menuGit, 30, items("git.open-changes", "git.open-changes-tab", "git.open-staged", "git.next-change", "git.prev-change", "git.peek-change", "git.stage-change", "git.revert-change", "git.compare-branch")...)
+	p.h.AddMenuItems(menuGit, 30, plugin.MenuItem{Command: "git.close-compare", Visible: p.comparing})
 	p.h.AddMenuItems(menuGit, 40, items("git.branches", "git.create-branch", "git.delete-branch")...)
-	p.h.AddMenuItems(menuGit, 50, items("git.file-history", "git.log", "git.toggle-blame")...)
+	p.h.AddMenuItems(menuGit, 50, items("git.file-history", "git.log", "git.toggle-blame", "git.blame-show-commit")...)
 	p.h.AddMenuItems(menuGit, 60, items("git.fetch", "git.pull", "git.push", "git.cancel")...)
 	p.h.AddMenuItems(menuGit, 70, plugin.MenuItem{Command: "git.setup-backup", Visible: p.canSetUpBackup})
 }
@@ -232,6 +236,10 @@ func (p *Plugin) editorContextMenu(ctx plugin.ContextInfo) []plugin.MenuItem {
 				plugin.ActionItem("Stage Change", func() { p.stageAt(doc, line) }),
 			)
 		}
+	}
+	if p.blameOn {
+		line, r := ctx.Pos.Line, ds.repo
+		out = append(out, plugin.ActionItem("Show This Commit", func() { p.blameCommitAt(r, ds, line) }))
 	}
 	if len(out) > 0 {
 		out = append([]plugin.MenuItem{plugin.Separator()}, out...)

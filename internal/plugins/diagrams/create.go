@@ -126,7 +126,14 @@ func (p *Plugin) insertTemplate(t template) {
 		return
 	}
 	if t.visual {
-		p.report(AppName, p.h.OpenView(d, viewID, start))
+		below, err := lineBelow(d, start+len(block)-1)
+		if err != nil {
+			p.report("Insert Diagram", err)
+			return
+		}
+		d.Buffer().MoveTo(below, false)
+		p.h.RevealPosition(d, below)
+		p.h.Toast(plugin.ToastInfo, p.h.CommandKeys(editCommand)+" edits the diagram visually")
 		return
 	}
 	last := start + len(t.body)

@@ -315,7 +315,7 @@ func TestOpenChangesInTabFromAStagedTabKeepsItStaged(t *testing.T) {
 	}
 }
 
-func TestDiffOpensAsATabWithFoldableContext(t *testing.T) {
+func TestDiffOpensAsATabWithARealHeaderPerHunk(t *testing.T) {
 	t.Parallel()
 	body := strings.Repeat("same\n", 30)
 	s := newRepo(t, map[string]string{"long.md": "first line\n" + body + "last line\n"})
@@ -326,30 +326,17 @@ func TestDiffOpensAsATabWithFoldableContext(t *testing.T) {
 	tm.WaitFor("o open as tab")
 	tm.Press("o")
 	sc := tm.WaitFor("long.md · Changes")
-	for _, want := range []string{"-first line", "+first LINE", "--- a/long.md"} {
+	for _, want := range []string{"-first line", "+first LINE", "--- a/long.md", "@@ -1,4 +1,4 @@", "@@ -29,4 +29,4 @@", "+last LINE"} {
 		if !sc.Contains(want) {
 			t.Fatalf("%q missing from the diff tab:\n%s", want, sc.Text())
 		}
 	}
+	if n := len(sc.FindAll(" same")); n != 6 {
+		t.Fatalf("each hunk should carry three lines of context, got %d:\n%s", n, sc.Text())
+	}
 	x, y, _ := sc.Find("+first LINE")
 	if c := sc.Cell(x+7, y); !c.Reverse || sc.Cell(x+1, y).Reverse {
 		t.Fatalf("changed word not highlighted: %+v", c)
-	}
-	gotoLine(tm, "7")
-	tm.Press("alt+{")
-	sc = tm.WaitFor("… 26 lines")
-	if _, y, _ := sc.Find("+first LINE"); !strings.Contains(sc.Line(y+1), "same") || !strings.Contains(sc.Line(y+2), "same  … 26 lines") || !strings.Contains(sc.Line(y+3), " 34 ") {
-		t.Fatalf("context lines around the fold should stay visible:\n%s", sc.Text())
-	}
-	runPalette(tm, "Unfold All")
-	tm.WaitGone("… 26 lines")
-	runPalette(tm, "Fold All")
-	sc = tm.WaitFor("… 26 lines")
-	if n := len(sc.FindAll(" lines")); n != 1 {
-		t.Fatalf("Fold All should fold only the unchanged run, got %d folds:\n%s", n, sc.Text())
-	}
-	if _, y, _ := sc.Find("+first LINE"); strings.Contains(sc.Line(y), "…") || !strings.Contains(sc.Line(y+2), "same  … 26 lines") || !strings.Contains(sc.Line(y+3), " 34 ") {
-		t.Fatalf("Fold All folded the wrong ranges:\n%s", sc.Text())
 	}
 	if !strings.Contains(sc.Line(35), "Diff") {
 		t.Fatalf("diff tab language:\n%s", sc.Line(35))

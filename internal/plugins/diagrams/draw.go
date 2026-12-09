@@ -402,28 +402,29 @@ type chip struct {
 }
 
 func (v *diagramView) chips() []chip {
-	ed := v.editable()
 	minus := "−"
 	if v.p.ascii() {
 		minus = "-"
 	}
+	zoom := []chip{
+		{id: "zoom-out", label: minus, icon: minus, plain: "-", tip: "Zoom out (-)", on: v.zoom > 1},
+		{id: "zoom-in", label: "+", icon: "+", plain: "+", tip: "Zoom in (+)", on: v.zoom == 1},
+	}
+	if !v.editable() {
+		return zoom
+	}
+	d := v.diagram().Direction.String()
 	out := []chip{
-		{id: "add-node", label: "+ Node", icon: "+", plain: "+", tip: "Add a node (N), or double-click empty space", off: !ed},
+		{id: "add-node", label: "+ Node", icon: "+", plain: "+", tip: "Add a node (N), or double-click empty space"},
 		{id: "connect", label: "Connect", icon: "→", plain: "->", tip: "Connect the selected node to another (C), or drag from a node's edge", on: v.connect != nil, off: !nodeFocused(v)},
 		{id: "pick-shape", label: "Shape", icon: "◇", plain: "<>", tip: "Change the shape of the selected node (S, Shift+S for a list)", off: !nodeFocused(v)},
 		{id: "rename", label: "Label", icon: "Aa", plain: "Aa", tip: "Edit the label (Enter, F2 or double-click)", off: !hasTargets(v)},
 		{id: "delete", label: "Delete", icon: "×", plain: "x", tip: "Delete the selection (Delete)", off: !hasTargets(v)},
 		{id: "group", label: "Group", icon: "▢", plain: "[]", tip: "Group the selected nodes in a subgraph (G)", off: !hasTargets(v)},
-		{id: "auto-layout", label: "Auto-layout", icon: "↻", plain: "@", tip: "Forget hand-placed positions and lay everything out again (Shift+L)", off: !ed},
+		{id: "auto-layout", label: "Auto-layout", icon: "↻", plain: "@", tip: "Forget hand-placed positions and lay everything out again (Shift+L)"},
+		{id: "flip-direction", label: d, icon: d, plain: d, tip: "Switch between top-down and left-right (D)"},
 	}
-	if ed {
-		d := v.diagram().Direction.String()
-		out = append(out, chip{id: "flip-direction", label: d, icon: d, plain: d, tip: "Switch between top-down and left-right (D)"})
-	}
-	return append(out,
-		chip{id: "zoom-out", label: minus, icon: minus, plain: "-", tip: "Zoom out (-)", on: v.zoom > 1},
-		chip{id: "zoom-in", label: "+", icon: "+", plain: "+", tip: "Zoom in (+)", on: v.zoom == 1},
-	)
+	return append(out, zoom...)
 }
 
 func (v *diagramView) runAction(id string) {
@@ -514,29 +515,50 @@ func (v *diagramView) drawHeader(c draw.Canvas) {
 	}
 }
 
-func (v *diagramView) hint() string {
+type hint struct {
+	parts      []string
+	head, tail int
+}
+
+func (h hint) fit(width int) string {
+	parts := h.parts
+	for len(parts) > h.head+h.tail && draw.TextWidth(strings.Join(parts, " · ")) > width {
+		parts = append(parts[:len(parts)-h.tail-1:len(parts)-h.tail-1], parts[len(parts)-h.tail:]...)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func (v *diagramView) escClears() bool { return v.marking || len(v.selection) > 1 }
+
+func (v *diagramView) hint() hint {
 	switch {
 	case v.editor != nil:
-		return "Type the label · Enter keeps it · Esc cancels"
+		return hint{parts: []string{"Type the label", "Enter keeps it", "Esc cancels"}, head: 3}
 	case v.connect != nil:
-		return "Connect: arrows or Tab pick the target · Enter connects · Esc cancels"
+		return hint{parts: []string{"Connect: arrows or Tab pick the target", "Enter connects", "Esc cancels"}, head: 3}
 	case v.drag.kind == dragConnect:
-		return "Drop on a node to connect, or on empty space for a new node"
+		return hint{parts: []string{"Drop on a node to connect, or on empty space for a new node"}, head: 1}
 	case v.drag.kind == dragMove:
-		return "Drop to place · snaps to the grid · Esc cancels"
+		return hint{parts: []string{"Drop to place", "snaps to the grid", "Esc cancels"}, head: 3}
 	case !v.editable():
-		return "This kind is edited as text · Esc goes back to Write · Alt+Arrows pan · Minus zooms out"
-	case v.focus.kind == itemEdge:
-		return "Enter label · L line style · R reverse · Del delete · Tab next · Esc back"
+		return hint{parts: []string{"This kind is edited as text", "Esc back to Write", "Alt+Arrows pan", "Minus zooms out"}, head: 2}
 	}
-	return "Arrows select · Shift+Arrows move · N add · A add next · C connect · Enter label · S shape · Del delete · Esc back"
+	esc := []string{"? help", "Esc back to Write"}
+	if v.escClears() {
+		esc = []string{"? help", "Esc clears selection", "Esc again back to Write"}
+	}
+	parts := []string{"Arrows select", "Shift+Arrows move", "N add", "A add next", "C connect", "Enter label", "S shape", "Del delete"}
+	if v.focus.kind == itemEdge {
+		parts = []string{"Enter label", "L line style", "R reverse", "Del delete", "Tab next"}
+	}
+	return hint{parts: append(parts, esc...), head: 1, tail: len(esc)}
 }
 
 func (v *diagramView) drawFooter(c draw.Canvas) {
 	w, h := c.Size()
 	st := c.Style(theme.TextMuted)
 	c.Fill(draw.Rect{X: 0, Y: h - 1, W: w, H: 1}, c.Style(theme.EditorBG))
-	text := v.hint()
+	text := v.hint().fit(w - 2)
 	if v.p.ascii() {
 		text = strings.ReplaceAll(text, "·", "-")
 	}

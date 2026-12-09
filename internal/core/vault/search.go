@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"mdoffice/internal/core/markdown"
 )
 
 type Span struct {
@@ -41,9 +43,10 @@ type SearchOptions struct {
 }
 
 type query struct {
-	terms []string
-	tags  []string
-	paths []string
+	terms     []string
+	tags      []string
+	paths     []string
+	openTasks bool
 }
 
 func (q *query) phrase() string {
@@ -53,7 +56,7 @@ func (q *query) phrase() string {
 	return strings.Join(q.terms, " ")
 }
 
-func (q *query) empty() bool { return len(q.terms)+len(q.tags)+len(q.paths) == 0 }
+func (q *query) empty() bool { return len(q.terms)+len(q.tags)+len(q.paths) == 0 && !q.openTasks }
 
 func parseQuery(s string) query {
 	var q query
@@ -65,7 +68,7 @@ func parseQuery(s string) query {
 			continue
 		}
 		field := ""
-		for _, f := range []string{"tag:", "path:"} {
+		for _, f := range []string{"tag:", "path:", "task:"} {
 			if len(s)-i >= len(f) && strings.EqualFold(s[i:i+len(f)], f) {
 				field = f
 				i += len(f)
@@ -97,6 +100,8 @@ func parseQuery(s string) query {
 			if word != "" {
 				q.paths = append(q.paths, word)
 			}
+		case "task:":
+			q.openTasks = q.openTasks || word == "open"
 		default:
 			if strings.TrimSpace(word) != "" && !slices.Contains(q.terms, word) {
 				q.terms = append(q.terms, word)
@@ -166,6 +171,10 @@ func (n *note) score(q *query) (score int, ok bool) {
 			return 0, false
 		}
 	}
+	if q.openTasks {
+		lines := n.openTaskLines(q)
+		return len(lines), len(lines) > 0
+	}
 	for _, t := range q.terms {
 		inBody := foldContains(n.content, t)
 		inTitle := strings.Contains(n.titleFold, t)
@@ -203,7 +212,53 @@ func (n *note) score(q *query) (score int, ok bool) {
 	return score, true
 }
 
+func (n *note) openTaskLines(q *query) []int {
+	var out []int
+	for i := range n.lineCount() {
+		line := n.line(i)
+		if !markdown.OpenTask(line) {
+			continue
+		}
+		all := true
+		for _, t := range q.terms {
+			all = all && foldContains(line, t)
+		}
+		if all {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func (n *note) taskDetail(q *query, score, maxHits int) SearchResult {
+	res := SearchResult{Path: n.path, Title: n.title, Score: score}
+	lines := n.openTaskLines(q)
+	res.TotalHits = len(lines)
+	if maxHits >= 0 && len(lines) > maxHits {
+		lines = lines[:maxHits]
+	}
+	for _, line := range lines {
+		text := n.line(line)
+		var ranges []Span
+		for _, t := range q.terms {
+			for from := 0; ; {
+				i := foldIndex(text[from:], t)
+				if i < 0 {
+					break
+				}
+				ranges = append(ranges, Span{from + i, from + i + len(t)})
+				from += i + len(t)
+			}
+		}
+		res.Hits = append(res.Hits, Hit{Line: line, Text: text, Ranges: mergeSpans(ranges)})
+	}
+	return res
+}
+
 func (n *note) detail(q *query, score, maxHits int) SearchResult {
+	if q.openTasks {
+		return n.taskDetail(q, score, maxHits)
+	}
 	res := SearchResult{Path: n.path, Title: n.title, Score: score}
 	byLine := map[int][]Span{}
 	weight := map[int]int{}

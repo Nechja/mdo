@@ -489,9 +489,10 @@ func (v *diagramView) escape() {
 		v.focus = *v.connect
 		v.connect = nil
 		v.say("Cancelled connecting")
-	case len(v.selection) > 0:
+	case v.escClears():
 		v.selection = nil
 		v.marking = false
+		v.say("Cleared the selection")
 	default:
 		v.backToWrite()
 	}

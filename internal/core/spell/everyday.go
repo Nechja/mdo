@@ -19,4 +19,5 @@ attendee attendees invitee invitees stakeholder stakeholders deliverable deliver
 offsite offsites onsite breakout breakouts timesheet timesheets payslip payslips
 workstream workstreams headcount learnings onboard offboard bcc whiteboard whiteboards
 subteam subteams
+qty qtys amt amts avg misc approx dept depts est
 `), "\n")

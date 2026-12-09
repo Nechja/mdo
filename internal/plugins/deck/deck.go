@@ -54,6 +54,7 @@ type Plugin struct {
 	picturesChecked time.Time
 	pinnedBytes     int
 	exported        map[string]bool
+	decks           map[int]bool
 	diagrams        map[string]*drawnDiagram
 	drawing         int
 }
@@ -103,7 +104,7 @@ type pageKey struct {
 }
 
 func New() *Plugin {
-	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}, pictureStates: map[string]*pictureState{}, exported: map[string]bool{}, diagrams: map[string]*drawnDiagram{}}
+	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}, pictureStates: map[string]*pictureState{}, exported: map[string]bool{}, decks: map[int]bool{}, diagrams: map[string]*drawnDiagram{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -122,6 +123,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		switch e.Kind {
 		case plugin.DocumentClosed:
 			delete(p.docs, e.Doc.ID())
+			delete(p.decks, e.Doc.ID())
 		case plugin.DocumentChanged:
 			p.unsayAfterChange(e.Doc)
 			p.documentChanged(e.Doc, e.Change)
@@ -382,7 +384,7 @@ func (p *Plugin) deckTheme(meta slide.Meta) (*theme.Theme, bool) {
 
 func (p *Plugin) statusText() string {
 	d := p.h.ActiveDocument()
-	if d == nil {
+	if d == nil || !d.Markdown().IsMarkdown() {
 		return ""
 	}
 	st := p.state(d)

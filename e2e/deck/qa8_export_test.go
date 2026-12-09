@@ -47,8 +47,8 @@ func TestQA8ExportCarriesSlideStylesLayoutsAndSteps(t *testing.T) {
 	tm := start(t, launch{theme: id, files: map[string]string{"styled.md": qa8StyledDeck}})
 	tm.WaitFor("# Opening")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 5 slides to styled.html")
-	path := filepath.Join(tm.Dir(), "styled.html")
+	tm.WaitFor("Exported 5 slides to exports/styled.html")
+	path := filepath.Join(tm.Dir(), "exports", "styled.html")
 	out := harness.ReadFile(t, path)
 
 	ink := th.On(theme.Text, theme.EditorBG).FG.Hex()
@@ -169,9 +169,9 @@ func TestQA8ExportedPDFPagesPrintTheirOwnBackgroundAndBands(t *testing.T) {
 	tm := start(t, launch{theme: id, files: map[string]string{"pages.md": src}})
 	tm.WaitFor("# Red page")
 	runPalette(tm, "slides to pdf", "Deck: Export Slides to PDF")
-	tm.WaitFor("Exported 2 slides to pages.pdf", 90*time.Second)
+	tm.WaitFor("Exported 2 slides to exports/pages.pdf", 90*time.Second)
 	prefix := filepath.Join(t.TempDir(), "page")
-	if out, err := exec.Command(pdftoppm, "-r", "72", filepath.Join(tm.Dir(), "pages.pdf"), prefix).CombinedOutput(); err != nil {
+	if out, err := exec.Command(pdftoppm, "-r", "72", filepath.Join(tm.Dir(), "exports", "pages.pdf"), prefix).CombinedOutput(); err != nil {
 		t.Fatalf("pdftoppm: %v %s", err, out)
 	}
 	read := func(n int) []byte {

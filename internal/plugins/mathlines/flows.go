@@ -7,6 +7,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/sheet"
+	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 )
 
@@ -25,7 +26,7 @@ func (p *Plugin) openFresh(d plugin.Document, line int) {
 func (p *Plugin) openSheet() {
 	d := p.h.ActiveDocument()
 	if d == nil {
-		p.newDocument()
+		p.newDocument(starters[0])
 		return
 	}
 	if g := p.activeGrid(); g != nil {
@@ -73,7 +74,7 @@ func (p *Plugin) pickSheet(d plugin.Document, set *tableSet, current int) {
 func (p *Plugin) newSheet() {
 	d := p.h.ActiveDocument()
 	if d == nil {
-		p.newDocument()
+		p.newDocument(starters[0])
 		return
 	}
 	if g := p.activeGrid(); g != nil {
@@ -101,8 +102,19 @@ func (p *Plugin) promptNewSheet(d plugin.Document) {
 	})
 }
 
-func (p *Plugin) newDocument() {
-	content := strings.Join(starterSheetLines(), "\n") + "\n"
+func (p *Plugin) pickNewDocument() {
+	items := make([]plugin.PickItem, len(starters))
+	for i, s := range starters {
+		items[i] = plugin.PickItem{Label: s.name, Detail: s.detail, Icon: icons.Sheet, HasIcon: true, Data: s}
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: "New Spreadsheet", Placeholder: "What kind of sheet?", Items: items,
+		OnAccept: func(item plugin.PickItem) { p.newDocument(item.Data.(starter)) },
+	})
+}
+
+func (p *Plugin) newDocument(s starter) {
+	content := strings.Join(s.lines(), "\n") + "\n"
 	p.startAtHeader = true
 	p.openFresh(p.h.NewDocument(content), 0)
 	p.startAtHeader = false

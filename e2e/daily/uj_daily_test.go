@@ -29,7 +29,7 @@ func TestUJDailyCarryOverMovesOpenTasksIntoToday(t *testing.T) {
 	tm.WaitFor("# Home")
 	palette(tm, "Carry Over Open Tasks")
 	tm.WaitFor("- [ ] outline")
-	waitStatus(tm, "Carried over 3 open tasks from journal/"+daysAgo(3)+".md")
+	waitStatus(tm, "Carried over 3 open tasks from journal/"+daysAgo(3)+".md and marked them [>] there")
 	today := filepath.Join(dir, "journal", todayName()+".md")
 	waitFile(t, tm, today, func(s string) bool {
 		return s == "# "+todayName()+"\n\n- [ ] email Bob\n- [ ] write report\n  - [ ] outline\n"
@@ -58,7 +58,7 @@ func TestUJDailyCarryOverMarksAnOpenEarlierNoteInItsTab(t *testing.T) {
 	quickOpen(tm, daysAgo(1), "journal/"+daysAgo(1)+".md")
 	tm.WaitFor("- [ ] call the bank")
 	palette(tm, "Carry Over Open Tasks")
-	waitStatus(tm, "Carried over 1 open task from journal/"+daysAgo(1)+".md")
+	waitStatus(tm, "Carried over 1 open task from journal/"+daysAgo(1)+".md and marked it [>] there")
 	waitFile(t, tm, earlier, func(s string) bool { return s == "# Yesterday\n\n- [>] call the bank\n" })
 	palette(tm, "Previous Daily Note")
 	tm.WaitFor("- [>] call the bank")

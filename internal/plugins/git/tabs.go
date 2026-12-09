@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	foldMinRun   = 8
-	foldKeep     = 2
+	hunkContext  = 3
 	diffTabKey   = "git-diff\x00"
 	revisionKind = "git-rev\x00"
 )
@@ -22,48 +21,72 @@ const (
 type unified struct {
 	lines []string
 	words map[int][]gitstate.Span
-	folds []plugin.FoldRange
+}
+
+func hunkRange(start, count int) string {
+	switch count {
+	case 0:
+		return strconv.Itoa(start) + ",0"
+	case 1:
+		return strconv.Itoa(start + 1)
+	}
+	return strconv.Itoa(start+1) + "," + strconv.Itoa(count)
+}
+
+func groupHunks(hunks []gitstate.Hunk) [][]gitstate.Hunk {
+	var out [][]gitstate.Hunk
+	for i, h := range hunks {
+		if i > 0 {
+			last := out[len(out)-1]
+			prev := last[len(last)-1]
+			if h.OldStart-(prev.OldStart+prev.OldCount) <= 2*hunkContext {
+				out[len(out)-1] = append(last, h)
+				continue
+			}
+		}
+		out = append(out, []gitstate.Hunk{h})
+	}
+	return out
 }
 
 func unifiedDiff(oldName, newName string, old, cur []string) unified {
 	u := unified{words: map[int][]gitstate.Span{}}
 	u.lines = append(u.lines, "--- a/"+oldName, "+++ b/"+newName)
-	hunks := gitstate.DiffLines(old, cur)
-	if len(hunks) == 0 {
-		return u
-	}
-	u.lines = append(u.lines, "@@ -1,"+strconv.Itoa(len(old))+" +1,"+strconv.Itoa(len(cur))+" @@")
-	ai, bi := 0, 0
-	same := func(until int) {
-		start := len(u.lines)
-		for ; bi < until; ai, bi = ai+1, bi+1 {
+	for _, g := range groupHunks(gitstate.DiffLines(old, cur)) {
+		first, last := g[0], g[len(g)-1]
+		lead := min(first.OldStart, hunkContext)
+		oldEnd := min(last.OldStart+last.OldCount+hunkContext, len(old))
+		trail := oldEnd - (last.OldStart + last.OldCount)
+		os, ns := first.OldStart-lead, first.NewStart-lead
+		ne := last.NewStart + last.NewCount + trail
+		u.lines = append(u.lines, "@@ -"+hunkRange(os, oldEnd-os)+" +"+hunkRange(ns, ne-ns)+" @@")
+		bi := ns
+		for _, h := range g {
+			for ; bi < h.NewStart; bi++ {
+				u.lines = append(u.lines, " "+cur[bi])
+			}
+			removed := len(u.lines)
+			for i := range h.OldCount {
+				u.lines = append(u.lines, "-"+old[h.OldStart+i])
+			}
+			added := len(u.lines)
+			for i := range h.NewCount {
+				u.lines = append(u.lines, "+"+cur[h.NewStart+i])
+			}
+			for i := 0; i < min(h.OldCount, h.NewCount); i++ {
+				o, c := old[h.OldStart+i], cur[h.NewStart+i]
+				if len(o)+len(c) > 4000 {
+					continue
+				}
+				ow, cw := gitstate.WordDiff(o, c)
+				u.words[removed+i], u.words[added+i] = shift(ow), shift(cw)
+			}
+			bi = h.NewStart + h.NewCount
+		}
+		for ; bi < ne; bi++ {
 			u.lines = append(u.lines, " "+cur[bi])
 		}
-		if run := len(u.lines) - start; run >= foldMinRun {
-			u.folds = append(u.folds, plugin.FoldRange{Start: start + foldKeep - 1, End: len(u.lines) - 1 - foldKeep})
-		}
 	}
-	for _, h := range hunks {
-		same(h.NewStart)
-		first := len(u.lines)
-		for i := range h.OldCount {
-			u.lines = append(u.lines, "-"+old[h.OldStart+i])
-		}
-		added := len(u.lines)
-		for i := range h.NewCount {
-			u.lines = append(u.lines, "+"+cur[h.NewStart+i])
-		}
-		for i := 0; i < min(h.OldCount, h.NewCount); i++ {
-			o, c := old[h.OldStart+i], cur[h.NewStart+i]
-			if len(o)+len(c) > 4000 {
-				continue
-			}
-			os, cs := gitstate.WordDiff(o, c)
-			u.words[first+i], u.words[added+i] = shift(os), shift(cs)
-		}
-		ai, bi = h.OldStart+h.OldCount, h.NewStart+h.NewCount
-	}
-	same(len(cur))
 	return u
 }
 
@@ -281,11 +304,4 @@ func (p *Plugin) decorateDiffTab(t *diffTab, d plugin.Document, line int) plugin
 		}
 	}
 	return out
-}
-
-func (p *Plugin) foldDiffTab(d plugin.Document) []plugin.FoldRange {
-	if t, ok := p.diffTabs[d.ID()]; ok {
-		return t.u.folds
-	}
-	return nil
 }

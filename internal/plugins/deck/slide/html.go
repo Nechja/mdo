@@ -10,6 +10,7 @@ import (
 	"mdoffice/internal/core/markup"
 	"mdoffice/internal/core/pixels"
 	"mdoffice/internal/core/safeurl"
+	"mdoffice/internal/core/texmath"
 	"mdoffice/internal/core/theme"
 )
 
@@ -50,7 +51,7 @@ func inlineHTML(r Run) string {
 	case markdown.KindCode:
 		return "<code>" + text + "</code>"
 	case markdown.KindMath:
-		return `<span class="math">` + text + "</span>"
+		return texmath.MathML(r.Text, false)
 	case markdown.KindTag:
 		return `<span class="tag">` + text + "</span>"
 	case markdown.KindWikiTarget, markdown.KindWikiAlias, markdown.KindWikiHeading:
@@ -133,14 +134,11 @@ func (w *htmlWriter) block(b Block) {
 	case BlockRule:
 		w.printf("<hr%s>\n", attr)
 	case BlockMath:
-		w.printf("<p class=\"math center\"%s>", attr)
+		source := make([]string, len(b.Code))
 		for i, line := range b.Code {
-			if i > 0 {
-				w.b.WriteString("<br>")
-			}
-			w.b.WriteString(esc(plainRuns(line)))
+			source[i] = plainRuns(line)
 		}
-		w.b.WriteString("</p>\n")
+		w.printf("<div class=\"math center\"%s>%s</div>\n", attr, texmath.MathML(strings.Join(source, "\n"), true))
 	}
 }
 

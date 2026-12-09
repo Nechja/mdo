@@ -23,6 +23,13 @@ type parser struct {
 	slugs     map[string]int
 	headings  []tocEntry
 	comma     bool
+	source    string
+	sources   map[string]*sourceAnchors
+}
+
+type sourceAnchors struct {
+	id       string
+	headings []tocEntry
 }
 
 var (
@@ -38,7 +45,14 @@ var (
 const (
 	commentOpen = "<!--"
 	pageBreak   = "\f"
+	sourceMark  = "\x1e"
 )
+
+var pageBreakPattern = regexp.MustCompile(`(?i)^ {0,3}(?:<!--\s*page\s*break\s*-->|\\pagebreak|\\newpage|<div\s+style\s*=\s*"\s*(?:page-break-(?:after|before)\s*:\s*always|break-(?:after|before)\s*:\s*page)\s*;?\s*"\s*>\s*</div>)\s*$`)
+
+func sourceLine(file string) string { return sourceMark + file }
+
+func isControl(line string) bool { return line == pageBreak || strings.HasPrefix(line, sourceMark) }
 
 func slug(text string) string { return mdlink.Slug(text) }
 
@@ -48,7 +62,7 @@ func Parse(lines []string, opts Options) *document {
 	if opts.PixelScale <= 0 {
 		opts.PixelScale = 8
 	}
-	p := &parser{opts: opts, noteLines: map[string][]string{}, numbers: map[string]int{}, slugs: map[string]int{}}
+	p := &parser{opts: opts, noteLines: map[string][]string{}, numbers: map[string]int{}, slugs: map[string]int{}, sources: map[string]*sourceAnchors{}}
 	doc := &document{}
 	if len(lines) > 0 {
 		lines = append([]string{strings.TrimPrefix(lines[0], "\ufeff")}, lines[1:]...)
@@ -65,16 +79,35 @@ func Parse(lines []string, opts Options) *document {
 		}
 		lines = lines[min(len(lines), fm.EndLine+1):]
 	}
-	lines = p.extractFootnotes(lines)
+	lines = p.extractFootnotes(markPageBreaks(lines))
+	p.source = ""
 	doc.blocks = p.blocks(lines)
-	doc.toc, doc.headings = opts.TOC, p.headings
+	doc.toc, doc.headings, doc.titlePage = opts.TOC, p.headings, opts.TitlePage
 	for i := 0; i < len(p.noteOrder); i++ {
-		id := p.noteOrder[i]
-		doc.footnotes = append(doc.footnotes, footnote{id: id, number: i + 1, blocks: p.blocks(p.noteLines[id])})
+		key := p.noteOrder[i]
+		source, id, _ := strings.Cut(key, "\x00")
+		p.source = source
+		doc.footnotes = append(doc.footnotes, footnote{id: id, source: source, number: i + 1, blocks: p.blocks(p.noteLines[key])})
 	}
+	p.linkSources(doc)
 	doc.title = documentTitle(doc, opts)
 	return doc
 }
+
+func markPageBreaks(lines []string) []string {
+	for i := 0; i < len(lines); i++ {
+		if f, ok := openFence(lines[i]); ok {
+			i, _ = fenceEnd(lines, i, f)
+			continue
+		}
+		if pageBreakPattern.MatchString(lines[i]) {
+			lines[i] = pageBreak
+		}
+	}
+	return lines
+}
+
+func footnoteKey(source, id string) string { return source + "\x00" + id }
 
 func documentTitle(doc *document, opts Options) string {
 	if opts.Title != "" {
@@ -110,12 +143,12 @@ func (d *document) byline() string {
 	return strings.Join(parts, " · ")
 }
 
-func (p *parser) noteNumber(id string) int {
-	if n, ok := p.numbers[id]; ok {
+func (p *parser) noteNumber(key string) int {
+	if n, ok := p.numbers[key]; ok {
 		return n
 	}
-	p.noteOrder = append(p.noteOrder, id)
-	p.numbers[id] = len(p.noteOrder)
+	p.noteOrder = append(p.noteOrder, key)
+	p.numbers[key] = len(p.noteOrder)
 	return len(p.noteOrder)
 }
 
@@ -148,7 +181,7 @@ func isBlank(line string) bool {
 	if line == "" {
 		return true
 	}
-	if line == pageBreak {
+	if isControl(line) {
 		return false
 	}
 	if last := line[len(line)-1]; last < utf8.RuneSelf && !unicode.IsSpace(rune(last)) {
@@ -198,6 +231,11 @@ func mayHoldTable(hints []tableHint) bool {
 func (p *parser) extractFootnotes(lines []string) []string {
 	var kept []string
 	for i := 0; i < len(lines); i++ {
+		if source, ok := strings.CutPrefix(lines[i], sourceMark); ok {
+			p.source = source
+			kept = append(kept, lines[i])
+			continue
+		}
 		if f, ok := openFence(lines[i]); ok {
 			end, _ := fenceEnd(lines, i, f)
 			end = min(end, len(lines)-1)
@@ -223,8 +261,8 @@ func (p *parser) extractFootnotes(lines []string) []string {
 			}
 			body = append(body, stripIndent(lines[j], 4))
 		}
-		if _, dup := p.noteLines[m[1]]; !dup {
-			p.noteLines[m[1]] = body
+		if _, dup := p.noteLines[footnoteKey(p.source, m[1])]; !dup {
+			p.noteLines[footnoteKey(p.source, m[1])] = body
 		}
 		i = j - 1
 	}
@@ -252,6 +290,13 @@ func (p *parser) blocksWith(lines []string, hints []tableHint) []node {
 			i++
 			continue
 		}
+		if source, ok := strings.CutPrefix(line, sourceMark); ok {
+			if anchor, ok := p.enterSource(source); ok {
+				out = append(out, anchor)
+			}
+			i++
+			continue
+		}
 		if isBlank(line) {
 			i++
 			continue
@@ -271,6 +316,11 @@ func (p *parser) blocksWith(lines []string, hints []tableHint) []node {
 			continue
 		}
 		if next, ok := commentEnd(lines, i); ok {
+			i = next
+			continue
+		}
+		if math, next, ok := p.mathBlock(lines, i); ok {
+			out = append(out, math...)
 			i = next
 			continue
 		}
@@ -324,11 +374,12 @@ func (p *parser) heading(level int, text string) node {
 	if id == "" {
 		id = "section"
 	}
-	p.slugs[id]++
-	if n := p.slugs[id]; n > 1 {
-		id += "-" + strconv.Itoa(n-1)
+	id = p.uniqueID(id)
+	entry := tocEntry{level: level, id: id, text: plainText(spans)}
+	p.headings = append(p.headings, entry)
+	if anchors := p.sources[p.source]; anchors != nil {
+		anchors.headings = append(anchors.headings, entry)
 	}
-	p.headings = append(p.headings, tocEntry{level: level, id: id, text: plainText(spans)})
 	return node{kind: nodeHeading, level: level, text: spans, id: id}
 }
 
@@ -419,10 +470,13 @@ func parseMarker(line string) (listMarker, bool) {
 }
 
 func (p *parser) startsBlock(line string) bool {
-	if line == pageBreak {
+	if isControl(line) {
 		return true
 	}
 	if _, ok := openFence(line); ok {
+		return true
+	}
+	if mathOpening(line) {
 		return true
 	}
 	return headingPattern.MatchString(line) || rulePattern.MatchString(line) || isQuoteLine(line)
@@ -532,4 +586,12 @@ func joinParagraph(lines []string) string {
 		trimmed[i] = strings.TrimLeft(line, " \t")
 	}
 	return strings.TrimRight(strings.Join(trimmed, "\n"), " \t")
+}
+
+func (p *parser) uniqueID(id string) string {
+	p.slugs[id]++
+	if n := p.slugs[id]; n > 1 {
+		id += "-" + strconv.Itoa(n-1)
+	}
+	return id
 }

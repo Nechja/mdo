@@ -20,6 +20,7 @@ type OptionSpec struct {
 	Default     any
 	Min, Max    int
 	Choices     []string
+	Preview     func(value string) (text string, valid bool)
 }
 
 type PluginOptions struct {

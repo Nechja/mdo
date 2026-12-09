@@ -10,6 +10,33 @@ import (
 
 func (st *docState) isDeck() bool { return st.count() >= 2 || st.meta.Deck }
 
+func (st *docState) clearlyDeck() bool {
+	if st.meta.Deck || st.marp() {
+		return true
+	}
+	if st.count() < 3 {
+		return false
+	}
+	for _, s := range st.slides {
+		if s.Title == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (st *docState) marp() bool {
+	if len(st.slides) == 0 {
+		return false
+	}
+	for _, line := range st.lines[:min(st.slides[0].First, len(st.lines))] {
+		if key, _, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(key), "marp") {
+			return true
+		}
+	}
+	return false
+}
+
 func inFence(d plugin.Document, line int) bool {
 	switch d.Markdown().Info(line).Block {
 	case markdown.BlockCode, markdown.BlockFence:

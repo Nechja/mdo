@@ -32,7 +32,7 @@ func themeApplied(t testing.TB, tm *rig.Term, id string) *rig.Screen {
 	return tm.ExpectStyleAt("Selection", func(c rig.Cell) bool { return c.Bg == menuBar })
 }
 
-func TestThemeF8CyclesAndPersists(t *testing.T) {
+func TestThemeF8CyclesAndKeepPersists(t *testing.T) {
 	t.Parallel()
 	themes := theme.NewRegistry()
 	next, previous := themes.Next(chromeDark), themes.Prev(chromeDark)
@@ -45,12 +45,13 @@ func TestThemeF8CyclesAndPersists(t *testing.T) {
 	tm.Press("f8")
 	themeApplied(t, tm, next.ID)
 	chromeStatusHas(tm, "Theme: "+next.Name)
+	tm.Press("alt+shift+a")
 	chromeWaitConfig(t, tm, `theme = "`+next.ID+`"`)
 	tm.Press("shift+f8")
 	themeApplied(t, tm, chromeDark)
-	chromeWaitConfig(t, tm, `theme = "`+chromeDark+`"`)
 	tm.Press("shift+f8")
 	themeApplied(t, tm, previous.ID)
+	tm.Press("alt+shift+a")
 	chromeWaitConfig(t, tm, `theme = "`+previous.ID+`"`)
 	quit(t, tm)
 

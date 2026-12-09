@@ -87,9 +87,11 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.KeyPressMsg:
 		m.lastKey = m.now()
 		m.noteInput()
+		m.clearStatus()
 		m.handleKey(msg)
 	case tea.MouseClickMsg:
 		m.noteInput()
+		m.clearStatus()
 		m.handleMouse(msg.Mouse(), draw.MousePress)
 	case tea.MouseReleaseMsg:
 		m.handleMouse(msg.Mouse(), draw.MouseRelease)
@@ -100,6 +102,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.PasteMsg:
 		m.lastKey = m.now()
 		m.noteInput()
+		m.clearStatus()
 		m.handlePaste(msg.Content)
 	case tea.FocusMsg:
 		m.focused = true
@@ -337,7 +340,7 @@ func (m *Model) dismissTransientOnEsc(e plugin.KeyEvent) bool {
 
 func (m *Model) focusedComponentKey(e plugin.KeyEvent) bool {
 	if panel, ok := m.focusedPanel(); ok {
-		if panel.Component.HandleKey(e) || m.clipboardKey(panel.Component, e) {
+		if panel.Component.HandleKey(e) || m.clipboardKey(panel.Component, e) || m.stepDockTab(panel.Dock, e.Key) {
 			return true
 		}
 		if e.Key == "esc" {

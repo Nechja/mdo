@@ -1,0 +1,87 @@
+package notetmpl
+
+import (
+	"strings"
+	"time"
+
+	"mdoffice/internal/core/datefmt"
+)
+
+type Values struct {
+	Title      string
+	Now        time.Time
+	Clock      time.Time
+	DateFormat string
+	Extra      map[string]string
+}
+
+const cursorToken = "cursor"
+
+func Fill(text string, v Values) (string, int) {
+	var b strings.Builder
+	cursor := -1
+	for {
+		open := strings.Index(text, "{{")
+		if open < 0 {
+			break
+		}
+		end := strings.Index(text[open+2:], "}}")
+		if end < 0 {
+			break
+		}
+		b.WriteString(text[:open])
+		key := strings.TrimSpace(text[open+2 : open+2+end])
+		if value, ok := v.value(key); ok {
+			b.WriteString(value)
+		} else if key == cursorToken && cursor < 0 {
+			cursor = b.Len()
+		} else {
+			b.WriteString(text[open : open+4+end])
+		}
+		text = text[open+4+end:]
+	}
+	b.WriteString(text)
+	return b.String(), cursor
+}
+
+func (v Values) value(key string) (string, bool) {
+	name, format, custom := strings.Cut(key, ":")
+	switch {
+	case key == "title":
+		return v.Title, true
+	case key == "date":
+		return datefmt.Format(v.Now, v.DateFormat), true
+	case key == "time":
+		return v.clock().Format("15:04"), true
+	case custom && name == "date" && strings.TrimSpace(format) != "":
+		return datefmt.Format(v.Now, strings.TrimSpace(format)), true
+	case custom && name == "time" && strings.TrimSpace(format) != "":
+		return datefmt.Format(v.clock(), strings.TrimSpace(format)), true
+	}
+	value, ok := v.Extra[key]
+	return value, ok
+}
+
+func Uses(text, key string) bool {
+	for {
+		open := strings.Index(text, "{{")
+		if open < 0 {
+			return false
+		}
+		end := strings.Index(text[open+2:], "}}")
+		if end < 0 {
+			return false
+		}
+		if strings.TrimSpace(text[open+2:open+2+end]) == key {
+			return true
+		}
+		text = text[open+4+end:]
+	}
+}
+
+func (v Values) clock() time.Time {
+	if v.Clock.IsZero() {
+		return v.Now
+	}
+	return v.Clock
+}

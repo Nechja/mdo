@@ -139,8 +139,26 @@ func (p *Plugin) cycleTheme(direction int) {
 	if direction < 0 {
 		next = p.h.Themes().Prev(current)
 	}
-	p.fail("Theme", p.h.SetTheme(next.ID, true))
+	p.fail("Theme", p.h.SetTheme(next.ID, false))
 	p.h.SetStatusMessage("Theme: " + next.Name)
+	undo := "view.previous-theme"
+	if direction < 0 {
+		undo = "view.next-theme"
+	}
+	text := "Session theme"
+	if back := p.h.CommandKeys(undo); back != "" {
+		text += " · " + back + " goes back"
+	}
+	p.h.ToastWithAction(plugin.ToastInfo, text, plugin.ToastAction{Label: "Keep", Run: p.keepTheme})
+}
+
+func (p *Plugin) keepTheme() {
+	current := p.h.Theme()
+	if err := p.h.SetTheme(current.ID, true); err != nil {
+		p.fail("Theme", err)
+		return
+	}
+	p.h.SetStatusMessage("Kept theme " + current.Name)
 }
 
 const themeStudioCommand = "themestudio.open"
@@ -265,7 +283,10 @@ func (p *Plugin) goToLine(d plugin.Document) {
 }
 
 func (p *Plugin) registerHelpCommands() {
-	p.command("help.keyboard-shortcuts", "Keyboard Shortcuts", "Help", p.keyboardShortcuts, "ctrl+f1")
+	p.h.AddCommand(plugin.Command{
+		ID: "help.keyboard-shortcuts", Title: "Keyboard Shortcuts", Category: "Help", Keys: []string{"ctrl+f1"},
+		Keywords: []string{"keybindings", "shortcuts", "hotkeys", "keyboard shortcuts settings"}, Run: p.keyboardShortcuts,
+	})
 	p.command("help.welcome", "Welcome", "Help", p.h.ShowWelcome)
 	p.command("help.about", "About MDO", "Help", func() {
 		p.h.Confirm(plugin.ConfirmOptions{

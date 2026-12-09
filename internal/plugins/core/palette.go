@@ -88,7 +88,7 @@ func (p *Plugin) commandPalette() {
 		OnAccept: func(item plugin.PickItem) {
 			id := item.Data.(string)
 			p.rememberCommand(id)
-			p.h.RunCommand(id)
+			p.h.RunChosenCommand(id)
 		},
 	})
 }
@@ -135,6 +135,6 @@ func (p *Plugin) keyboardShortcuts() {
 		Title:       "Keyboard Shortcuts",
 		Placeholder: "Search commands and keys",
 		Items:       items,
-		OnAccept:    func(item plugin.PickItem) { p.h.RunCommand(item.Data.(string)) },
+		OnAccept:    func(item plugin.PickItem) { p.h.RunChosenCommand(item.Data.(string)) },
 	})
 }

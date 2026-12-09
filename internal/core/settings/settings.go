@@ -137,6 +137,22 @@ type Notes struct {
 	Folder string `toml:"folder"`
 
 	Template string `toml:"template"`
+
+	TemplatesFolder string `toml:"templates_folder"`
+}
+
+const DefaultTemplatesFolder = "templates"
+
+func (n Notes) TemplatesDir() string {
+	if n.TemplatesFolder == "" {
+		return DefaultTemplatesFolder
+	}
+	return n.TemplatesFolder
+}
+
+func (n Notes) InTemplates(rel string) bool {
+	dir := n.TemplatesDir()
+	return len(rel) > len(dir) && rel[len(dir)] == '/' && strings.EqualFold(rel[:len(dir)], dir)
 }
 
 type Plugin struct {
@@ -262,6 +278,15 @@ func (s *Settings) Validate() []string {
 		if part == ".." {
 			note("notes.folder = %q must stay inside the vault; using the vault root", s.Notes.Folder)
 			s.Notes.Folder = ""
+			break
+		}
+	}
+
+	s.Notes.TemplatesFolder = strings.Trim(strings.ReplaceAll(strings.TrimSpace(s.Notes.TemplatesFolder), "\\", "/"), "/")
+	for _, part := range strings.Split(s.Notes.TemplatesFolder, "/") {
+		if part == ".." {
+			note("notes.templates_folder = %q must stay inside the vault; using %q", s.Notes.TemplatesFolder, DefaultTemplatesFolder)
+			s.Notes.TemplatesFolder = ""
 			break
 		}
 	}

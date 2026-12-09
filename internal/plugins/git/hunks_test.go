@@ -76,32 +76,27 @@ func TestStagingKeepsCRLFIndex(t *testing.T) {
 	}
 }
 
-func TestUnifiedDiffRebuildsBothSidesAndFoldsLongRuns(t *testing.T) {
+func TestUnifiedDiffHasARealHeaderPerHunk(t *testing.T) {
 	old := []string{"head", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "tail"}
 	cur := []string{"HEAD", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "tail", "extra"}
 	u := unifiedDiff("x.md", "x.md", old, cur)
-	var gotOld, gotCur []string
-	for _, l := range u.lines[3:] {
-		switch l[0] {
-		case ' ':
-			gotOld, gotCur = append(gotOld, l[1:]), append(gotCur, l[1:])
-		case '-':
-			gotOld = append(gotOld, l[1:])
-		case '+':
-			gotCur = append(gotCur, l[1:])
-		}
+	want := []string{
+		"--- a/x.md", "+++ b/x.md",
+		"@@ -1,4 +1,4 @@", "-head", "+HEAD", " a", " b", " c",
+		"@@ -10,3 +10,4 @@", " i", " j", " tail", "+extra",
 	}
-	if strings.Join(gotOld, "|") != strings.Join(old, "|") || strings.Join(gotCur, "|") != strings.Join(cur, "|") {
+	if strings.Join(u.lines, "|") != strings.Join(want, "|") {
 		t.Fatalf("%q", u.lines)
-	}
-	if len(u.folds) != 1 || u.lines[u.folds[0].Start] != " b" || u.lines[u.folds[0].End+1] != " j" {
-		t.Fatalf("folds %+v over %q", u.folds, u.lines)
 	}
 	if spans := u.words[3]; len(spans) != 1 || u.lines[3][spans[0].Start:spans[0].End] != "head" {
 		t.Fatalf("word spans %+v on %q", spans, u.lines[3])
 	}
 	if len(unifiedDiff("x", "x", old, old).lines) != 2 {
 		t.Fatal("identical files should have only the header")
+	}
+	files := gitstate.ParsePatch(u.lines)
+	if len(files) != 1 || len(files[0].Hunks) != 2 || files[0].Hunks[1].NewStart != 10 {
+		t.Fatalf("not a valid patch: %+v", files)
 	}
 }
 

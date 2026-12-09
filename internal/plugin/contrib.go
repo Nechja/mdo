@@ -410,6 +410,7 @@ type PickOptions struct {
 	Actions     []PickAction
 	Keys        []PickKey
 	OnQuery     func(query string, p Picker)
+	Bonus       func(query string, item PickItem) int
 	Unfiltered  bool
 	Preview     func(item PickItem) []string
 	OnHighlight func(item PickItem)

@@ -257,6 +257,10 @@ func (b *MenuBar) HandleKey(e plugin.KeyEvent) bool {
 		return true
 	}
 	switch {
+	case e.Key == "tab":
+		b.openRelative(1)
+	case e.Key == "shift+tab":
+		b.openRelative(-1)
 	case b.menu.HandleKey(e):
 	case e.Key == "left":
 		b.openRelative(-1)

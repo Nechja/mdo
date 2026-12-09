@@ -218,6 +218,9 @@ func (p *Picker) rankedRows(query string) []Row {
 	terms := strings.Fields(strings.ToLower(query))
 	for i := range results {
 		results[i].Score += p.items[results[i].Index].Boost + wordBonus(terms, results[i].Text)
+		if p.opts.Bonus != nil {
+			results[i].Score += p.opts.Bonus(query, p.items[results[i].Index])
+		}
 	}
 	slices.SortStableFunc(results, func(a, b fuzzy.Result) int { return b.Score - a.Score })
 	rows := make([]Row, 0, len(results))

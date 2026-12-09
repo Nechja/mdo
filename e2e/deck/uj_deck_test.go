@@ -1,9 +1,12 @@
 package deck
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
 )
 
@@ -28,7 +31,7 @@ func TestUJDeckFileExportOffersSlideExportsFirst(t *testing.T) {
 	if pdf > html || html > document {
 		t.Fatalf("the slide formats are not first:\n%s", s.Text())
 	}
-	tm.Press("2")
+	tm.Press("9")
 	tm.WaitFor("Exported 3 slides to")
 	quit(t, tm)
 }
@@ -134,5 +137,98 @@ func TestUJNotesShowTimeLeftAndPaceFromDuration(t *testing.T) {
 	present(tm, 2)
 	tm.Press("n")
 	tm.WaitFor("left · on pace")
+	quit(t, tm)
+}
+
+func exportChooser(t testing.TB, tm *rig.Term) *rig.Screen {
+	t.Helper()
+	clickMenu(t, tm, "File")
+	tm.WaitFor("Export…")
+	tm.ClickText("Export…")
+	return tm.WaitFor("Plain text")
+}
+
+func TestUJNoteWithOneBreakIsNotTreatedAsADeck(t *testing.T) {
+	t.Parallel()
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"note.md": "# Note\n\nfirst part\n\n---\n\nsecond part\n"}})
+	tm.WaitFor("second part")
+	s := exportChooser(t, tm)
+	if s.Contains("Slides (PDF)") {
+		t.Fatalf("a note with one break puts slides first:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	tm.WaitGone("Plain text")
+	clickMenu(t, tm, "Format")
+	s = tm.WaitFor("Bold")
+	if s.Contains("Slides ") {
+		t.Fatalf("a note with one break shows Format ▸ Slides:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	quit(t, tm)
+}
+
+func TestUJMarpFrontMatterMakesADeck(t *testing.T) {
+	t.Parallel()
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"talk.md": "---\nmarp: true\n---\n\n# Talk\n\n---\n\nsecond part\n"}})
+	tm.WaitFor("second part")
+	s := exportChooser(t, tm)
+	if rowOf(t, s, "Slides (PDF)") > rowOf(t, s, "Plain text") {
+		t.Fatalf("a marp deck does not put slides first:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	quit(t, tm)
+}
+
+func TestUJPresentingMakesANoteADeck(t *testing.T) {
+	t.Parallel()
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"note.md": "# Note\n\nfirst part\n\n---\n\nsecond part\n"}})
+	tm.WaitFor("second part")
+	present(tm, 2)
+	tm.Press("esc")
+	tm.WaitFor("second part")
+	s := exportChooser(t, tm)
+	if !s.Contains("Slides (PDF)") {
+		t.Fatalf("a presented note does not offer slides first:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	quit(t, tm)
+}
+
+func TestUJNewPresentationFromThisDocument(t *testing.T) {
+	t.Parallel()
+	note := "# Plan\n\nWhy we meet.\n\n## Goals\n\n- ship\n\n## Risks\n\nTime\n"
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"plan.md": note}})
+	tm.WaitFor("Why we meet.")
+	runPalette(tm, "convert slides", "New Presentation from This Document…")
+	s := tm.WaitFor("New Presentation from plan.md")
+	if !s.Contains("plan slides.md") {
+		t.Fatalf("the name prompt does not suggest a file:\n%s", s.Text())
+	}
+	tm.Press("enter")
+	tm.WaitFor("Made 3 slides from plan.md")
+	tm.WaitFor("plan slides.md")
+	tm.WaitFor("Slide 1/3")
+	got := harness.ReadFile(t, filepath.Join(tm.Dir(), "plan slides.md"))
+	if want := "# Plan\n\nWhy we meet.\n\n---\n\n## Goals\n\n- ship\n\n---\n\n## Risks\n\nTime\n"; got != want {
+		t.Fatalf("the new deck is\n%q", got)
+	}
+	if harness.ReadFile(t, filepath.Join(tm.Dir(), "plan.md")) != note {
+		t.Fatal("the note changed")
+	}
+	quit(t, tm)
+}
+
+func TestUJSlideExportGoesToTheExportsFolderLikeDocuments(t *testing.T) {
+	t.Parallel()
+	tm := startOps(t, launch{cols: 120, rows: 36})
+	runPalette(tm, "export to html", "Deck: Export to HTML")
+	tm.WaitFor("Exported 3 slides to exports/ops.html")
+	tm.WaitFor("Copy Path")
+	if out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "ops.html")); !strings.Contains(out, "<section") {
+		t.Fatal("the slides are not in exports/ops.html")
+	}
+	if _, err := os.Stat(filepath.Join(tm.Dir(), "ops.html")); err == nil {
+		t.Fatal("the export was also written next to the source")
+	}
 	quit(t, tm)
 }

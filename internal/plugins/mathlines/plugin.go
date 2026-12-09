@@ -35,6 +35,12 @@ type Plugin struct {
 	startAtHeader bool
 	introduced    bool
 	lastFind      string
+	hinted        tableHint
+}
+
+type tableHint struct {
+	doc, first int
+	set        bool
 }
 
 func New() *Plugin { return &Plugin{grids: map[int]*gridView{}} }

@@ -50,6 +50,9 @@ func (g *gridView) navigate(key string) bool {
 			g.move(-1, 0, false)
 		} else {
 			g.tabStart = tabStart
+			if g.cur.Col == last.Col {
+				g.hintGrowth("This is the last column", "insert-column-right", "a column")
+			}
 			g.move(1, 0, false)
 		}
 	case "home":

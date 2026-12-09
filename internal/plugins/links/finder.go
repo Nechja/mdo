@@ -31,7 +31,7 @@ type modeSpec struct {
 }
 
 var finderModes = [modeCount]modeSpec{
-	modeText:     {"Text", "", "Search inside every note", "words · \"exact phrase\" · tag:#name · path:folder"},
+	modeText:     {"Text", "", "Search inside every note", "words · \"exact phrase\" · tag:#name · path:folder · task:open"},
 	modeNotes:    {"Notes", "@", "Jump to a note by name or alias", "Type a name. A new name offers to create the note."},
 	modeTags:     {"Tags", "#", "Find a tag", "Pick a tag to list the notes that carry it."},
 	modeHeadings: {"Headings", ">", "Find a heading in any note", "Jump straight to a section of any note."},
@@ -122,9 +122,22 @@ func (p *Plugin) registerFinder() {
 		ID: ID + ".search", Title: "Search Vault…", Category: "Links", Keys: []string{"ctrl+t", "ctrl+shift+f"},
 		Run: func() { p.openFinder(modeText, "") },
 	})
+	p.h.AddCommand(plugin.Command{
+		ID: ID + ".open-tasks", Title: "Open Tasks Mentioning This Note", Category: "Links",
+		Keywords: []string{"todo", "task:open", "assigned", "person", "waiting for"},
+		Enabled:  func() bool { d := p.h.ActiveDocument(); return d != nil && p.inVault(d.Path()) },
+		Run:      p.openTasksMentioningActive,
+	})
 	p.command("notes", "Find Note…", func() { p.openFinder(modeNotes, "") }, "alt+n")
 	p.command("tags", "Search Tags…", func() { p.openFinder(modeTags, "") }, "alt+shift+t")
 	p.command("headings", "Search Headings…", func() { p.openFinder(modeHeadings, "") }, "alt+shift+h")
+}
+
+func (p *Plugin) openTasksMentioningActive() {
+	if d := p.h.ActiveDocument(); d != nil {
+		name := strings.TrimSuffix(path.Base(d.Path()), path.Ext(d.Path()))
+		p.openFinder(modeText, "task:open \""+name+"\" ")
+	}
 }
 
 func (p *Plugin) openFinder(mode finderMode, query string) {

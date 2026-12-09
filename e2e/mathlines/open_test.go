@@ -165,10 +165,13 @@ func TestNewSpreadsheetFromTheWelcomeScreen(t *testing.T) {
 		t.Fatalf("the welcome app row does not offer a new spreadsheet: %q", line)
 	}
 	tm.ClickText("New Spreadsheet")
+	tm.WaitFor("What kind of sheet?")
+	tm.Type("inventory")
+	tm.Press("enter")
 	s = tm.WaitFor("Cell A1")
 	tm.SnapshotPNG("starter")
-	tm.WaitFor("5 rows × 4 columns")
-	if !s.Contains("Item") || !s.Contains("Qty") || !s.Contains("Total") {
+	tm.WaitFor("4 rows × 4 columns")
+	if !s.Contains("Item") || !s.Contains("Qty") || !s.Contains("Value") {
 		t.Fatalf("the starter sheet is missing:\n%s", s.Text())
 	}
 	tm.Press("down")
@@ -180,7 +183,7 @@ func TestNewSpreadsheetFromTheWelcomeScreen(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("7.5")
 	tm.Press("esc")
-	tm.WaitFor("=SUM(D2:D4) → 7.5")
+	tm.WaitFor("=B2*C2 → 7.5")
 	quitDiscarding(t, tm)
 }
 

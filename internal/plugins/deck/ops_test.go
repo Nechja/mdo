@@ -181,9 +181,9 @@ func TestOverviewGridRevealAndHitTesting(t *testing.T) {
 	}
 }
 
-func TestExportPathReplacesTheExtension(t *testing.T) {
-	for in, want := range map[string]string{"/v/talk.md": "/v/talk.html", "/v/a.b/notes": "/v/a.b/notes.html", "/v/x.markdown": "/v/x.html"} {
-		if got := exportPath(in, ".html"); got != want {
+func TestExportPathGoesToTheExportsFolder(t *testing.T) {
+	for in, want := range map[string]string{"/v/talk.md": "/v/exports/talk.html", "/v/a.b/notes": "/v/exports/a.b/notes.html", "/v/x.markdown": "/v/exports/x.html", "/elsewhere/y.md": "/elsewhere/y.html"} {
+		if got := exportPath("/v", in, ".html"); got != want {
 			t.Fatalf("exportPath(%q) = %q, want %q", in, got, want)
 		}
 	}

@@ -27,12 +27,19 @@ var (
 func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	ds, ok := p.docs[d.ID()]
 	if !ok {
+		var out plugin.LineDecorations
 		if t, isDiff := p.diffTabs[d.ID()]; isDiff {
-			return p.decorateDiffTab(t, d, line)
+			out = p.decorateDiffTab(t, d, line)
 		}
-		return plugin.LineDecorations{}
+		if p.isPatch(d) {
+			p.decoratePatch(d, line, &out)
+		}
+		return out
 	}
 	var out plugin.LineDecorations
+	if p.isPatch(d) {
+		p.decoratePatch(d, line, &out)
+	}
 	if line < len(ds.marks) {
 		switch ds.marks[line] {
 		case gitstate.MarkAdded:
@@ -173,6 +180,8 @@ func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
 		c.When.Local().Format("2006-01-02 15:04") + " (" + gitstate.Ago(p.now(), c.When) + ")",
 		"",
 		c.Subject,
+		"",
+		"Right-click › Show This Commit to open its changes",
 	}
 	return plugin.Hover{Range: r, Title: "Blame", Lines: lines}, true
 }

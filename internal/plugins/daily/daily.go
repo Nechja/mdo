@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/filename"
+	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/plugin"
 )
 
@@ -21,7 +23,13 @@ const (
 )
 
 type Plugin struct {
-	h plugin.Host
+	h     plugin.Host
+	fresh map[string]freshNote
+}
+
+type freshNote struct {
+	content string
+	newDir  string
 }
 
 func New() *Plugin { return &Plugin{} }
@@ -32,7 +40,18 @@ func (p *Plugin) Manifest() plugin.Manifest {
 
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
+	p.fresh = map[string]freshNote{}
 	p.declareOptions()
+	h.AddDocumentListener(func(e plugin.DocumentEvent) {
+		if e.Kind == plugin.DocumentClosed {
+			p.dropIfUntouched(e.Doc.Path())
+		}
+	})
+	h.AddQuitHook(func(done func()) {
+		p.dropUntouched()
+		done()
+	})
+	h.Post(p.offerObsidianSettings)
 	h.AddCommand(plugin.Command{ID: "daily.today", Title: "Open Today's Note", Category: "File", Keys: []string{"alt+shift+d"}, Keywords: []string{"daily", "journal", "today"},
 		Run: func() { p.open(p.today()) }})
 	h.AddCommand(plugin.Command{ID: "daily.yesterday", Title: "Open Yesterday's Note", Category: "File",
@@ -49,13 +68,23 @@ func (p *Plugin) Activate(h plugin.Host) {
 
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
-		plugin.OptionSpec{Key: optionFolder, Label: "Folder", Kind: plugin.OptionText, Default: defaultFolder,
+		plugin.OptionSpec{Key: optionFolder, Label: "Daily notes folder", Kind: plugin.OptionText, Default: defaultFolder,
 			Description: "Where daily notes live, relative to the vault. Empty means the vault root."},
-		plugin.OptionSpec{Key: optionFormat, Label: "File name format", Kind: plugin.OptionText, Default: "",
-			Description: "A Go date layout such as 2006-01-02. Empty uses the date format setting."},
-		plugin.OptionSpec{Key: optionTemplate, Label: "Template", Kind: plugin.OptionText, Default: "",
-			Description: "A note in the vault used for new daily notes; {{date}}, {{time}}, {{title}} and {{open_tasks}} are filled in."},
+		plugin.OptionSpec{Key: optionFormat, Label: "Daily note file name", Kind: plugin.OptionText, Default: "",
+			Description: "A date format such as YYYY-MM-DD or DD-MM-YYYY dddd (a Go layout like 2006-01-02 works too). Empty uses the date format setting.",
+			Preview:     p.previewFormat},
+		plugin.OptionSpec{Key: optionTemplate, Label: "Daily note template", Kind: plugin.OptionText, Default: "",
+			Description: "A note in the vault used for new daily notes; {{date}}, {{date:FORMAT}}, {{time}}, {{title}}, {{cursor}} and {{open_tasks}} are filled in."},
 	)
+}
+
+func (p *Plugin) previewFormat(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	if value != "" && !usableLayout(datefmt.Layout(value)) {
+		return "Not a usable date format. Try YYYY-MM-DD, DD-MM-YYYY dddd or 2006-01-02.", false
+	}
+	layout := dailyLayout(value, p.h.Settings().DateFormat)
+	return "Today's note: " + path.Join(p.folder(), p.today().Format(layout)+".md"), true
 }
 
 func (p *Plugin) text(key, fallback string) string {
@@ -82,13 +111,21 @@ const isoLayout = "2006-01-02"
 var sampleDay = time.Date(2001, 2, 3, 4, 5, 6, 0, time.Local)
 
 func (p *Plugin) format() string {
-	if f := p.text(optionFormat, ""); f != "" && sampleDay.Format(f) != f && filename.Unportable(sampleDay.Format(f), "note") == "" {
-		return f
+	return dailyLayout(p.text(optionFormat, ""), p.h.Settings().DateFormat)
+}
+
+func dailyLayout(custom, dateFormat string) string {
+	if layout := datefmt.Layout(custom); custom != "" && usableLayout(layout) {
+		return layout
 	}
-	if f := p.h.Settings().DateFormat; !strings.Contains(sampleDay.Format(f), "/") && filename.Unportable(sampleDay.Format(f), "note") == "" {
-		return f
+	if layout := datefmt.Layout(dateFormat); usableLayout(layout) && !strings.Contains(sampleDay.Format(layout), "/") {
+		return layout
 	}
 	return isoLayout
+}
+
+func usableLayout(layout string) bool {
+	return sampleDay.Format(layout) != layout && filename.Unportable(sampleDay.Format(layout), "note") == ""
 }
 
 func (p *Plugin) today() time.Time {
@@ -111,11 +148,15 @@ func (p *Plugin) open(day time.Time) {
 		p.fail("Could not create "+p.h.RelPath(file), err)
 		return
 	}
+	newDir := ""
+	if _, err := p.h.FS().Stat(path.Dir(file)); err != nil {
+		newDir = path.Dir(file)
+	}
 	if err := p.h.CreateFile(file); err != nil {
 		p.fail("Could not create "+p.h.RelPath(file), err)
 		return
 	}
-	content, carried := p.render(day, file)
+	content, cursor, carried := p.render(day, file)
 	if err := p.h.FS().WriteFile(file, []byte(content)); err != nil {
 		p.fail("Could not create "+p.h.RelPath(file), err)
 		return
@@ -123,22 +164,36 @@ func (p *Plugin) open(day time.Time) {
 	p.h.Vault().Update(file, content)
 	if carried != nil {
 		p.fail("Could not mark the carried tasks in "+p.h.RelPath(carried.file), p.markMoved(*carried))
+	} else {
+		p.fresh[file] = freshNote{content: content, newDir: newDir}
 	}
 	d, err := p.h.OpenDocument(file)
 	if err != nil {
 		p.fail("Could not open "+p.h.RelPath(file), err)
 		return
 	}
-	end := buffer.Pos{Line: d.Buffer().LineCount() - 1}
-	end.Col = len(d.Buffer().Line(end.Line))
-	p.h.RevealPosition(d, end)
+	p.h.RevealPosition(d, caretAt(d.Buffer(), content, cursor))
 	p.h.SetStatusMessage("Created " + p.h.RelPath(file))
 }
 
-func (p *Plugin) render(day time.Time, file string) (string, *carry) {
+func caretAt(b *buffer.Buffer, content string, cursor int) buffer.Pos {
+	if cursor >= 0 && cursor <= len(content) {
+		before := content[:cursor]
+		line := strings.Count(before, "\n")
+		return buffer.Pos{Line: line, Col: len(before) - strings.LastIndexByte(before, '\n') - 1}
+	}
+	end := buffer.Pos{Line: b.LineCount() - 1}
+	end.Col = len(b.Line(end.Line))
+	return end
+}
+
+func (p *Plugin) render(day time.Time, file string) (string, int, *carry) {
 	content := defaultContent
 	if template := p.text(optionTemplate, ""); template != "" {
 		source := path.Join(p.h.VaultRoot(), template)
+		if path.Ext(source) == "" {
+			source += ".md"
+		}
 		data, err := p.h.FS().ReadFile(source)
 		if err == nil {
 			err = p.h.CheckDerivedWrite(source)
@@ -151,18 +206,44 @@ func (p *Plugin) render(day time.Time, file string) (string, *carry) {
 	}
 	var carried *carry
 	tasks := ""
-	if strings.Contains(content, "{{open_tasks}}") {
+	if notetmpl.Uses(content, "open_tasks") {
 		if c, ok := p.openTasksBefore(day); ok && len(c.tasks) > 0 {
 			carried = &c
 			tasks = strings.Join(c.carriedLines(), "\n") + "\n"
 		}
 	}
-	return strings.NewReplacer(
-		"{{date}}", day.Format(p.h.Settings().DateFormat),
-		"{{time}}", time.Now().Format("15:04"),
-		"{{title}}", strings.TrimSuffix(path.Base(file), ".md"),
-		"{{open_tasks}}", tasks,
-	).Replace(content), carried
+	filled, cursor := notetmpl.Fill(content, notetmpl.Values{
+		Title: strings.TrimSuffix(path.Base(file), ".md"), Now: day, Clock: time.Now(),
+		DateFormat: p.h.Settings().DateFormat, Extra: map[string]string{"open_tasks": tasks},
+	})
+	return filled, cursor, carried
+}
+
+func (p *Plugin) dropIfUntouched(file string) {
+	note, ok := p.fresh[file]
+	if !ok {
+		return
+	}
+	delete(p.fresh, file)
+	if data, err := p.h.FS().ReadFile(file); err != nil || string(data) != note.content {
+		return
+	}
+	if p.h.DeletePath(file) != nil || note.newDir == "" {
+		return
+	}
+	if entries, err := p.h.FS().ReadDir(note.newDir); err == nil && len(entries) == 0 {
+		_ = p.h.DeletePath(note.newDir)
+	}
+}
+
+func (p *Plugin) dropUntouched() {
+	for file, note := range p.fresh {
+		if d := p.documentFor(file); d != nil && (d.Modified() || d.Buffer().Text() != note.content) {
+			delete(p.fresh, file)
+			continue
+		}
+		p.dropIfUntouched(file)
+	}
 }
 
 func (p *Plugin) dayOf(file string) (time.Time, bool) {

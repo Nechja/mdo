@@ -148,3 +148,28 @@ func reachability(key string, enhanced bool) string {
 	}
 	return "needs a kitty-protocol terminal, which this one is not"
 }
+
+const unsendableMark = "*"
+
+func (d *dialog) markedKeys(bound []string) string {
+	shown := make([]string, len(bound))
+	for i, k := range bound {
+		shown[i] = keys.Display(k)
+		if !d.enhanced() && keys.RequiresEnhancement(k) {
+			shown[i] += unsendableMark
+		}
+	}
+	return strings.Join(shown, ", ")
+}
+
+func (d *dialog) unsendableNote(command string) string {
+	if d.enhanced() {
+		return ""
+	}
+	for _, k := range d.h.AllCommandKeys(command) {
+		if keys.RequiresEnhancement(k) {
+			return unsendableMark + " this terminal can't send " + keys.Display(k)
+		}
+	}
+	return ""
+}

@@ -348,6 +348,15 @@ func (d *dialog) searchKey(e plugin.KeyEvent) bool {
 	return true
 }
 
+func (d *dialog) showPage(title string) {
+	for i, pg := range d.pages {
+		if pg.title == title {
+			d.setPage(i)
+			return
+		}
+	}
+}
+
 func (d *dialog) setPage(i int) {
 	d.page = (i + len(d.pages)) % len(d.pages)
 	d.beforeSearch, d.lastQuery = searchOrigin{}, ""
@@ -743,6 +752,11 @@ func (d *dialog) commitEdit() bool {
 		return true
 	}
 	value, problem := r.field.parse(d.editor.Value())
+	if preview := r.field.option.Preview; problem == "" && preview != nil {
+		if text, valid := preview(d.editor.Value()); !valid {
+			problem = text
+		}
+	}
 	if problem != "" {
 		d.editProblem = problem
 		return false

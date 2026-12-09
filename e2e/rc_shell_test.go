@@ -134,6 +134,7 @@ func TestRCReadOnlySettingsFolderExplainsInsteadOfAGoError(t *testing.T) {
 	tm := start(t, launch{home: home, args: []string{"README.md"}})
 	chromeStatusSettled(tm, "Rainbow Dark")
 	tm.Press("f8")
+	tm.Press("alt+shift+a")
 	tm.WaitFor("the change lasts until you quit")
 	tm.ExpectText("(permission")
 	tm.ExpectNoText("open /")

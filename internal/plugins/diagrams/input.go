@@ -345,6 +345,10 @@ func (v *diagramView) release(e plugin.MouseEvent, at graph.Point) {
 }
 
 func (v *diagramView) contextMenu(e plugin.MouseEvent, at graph.Point) {
+	v.p.h.PopupMenu(e.ScreenX, e.ScreenY, v.contextItems(at))
+}
+
+func (v *diagramView) contextItems(at graph.Point) []plugin.MenuItem {
 	var items []plugin.MenuItem
 	add := func(id string) {
 		for _, a := range viewActions {
@@ -376,5 +380,5 @@ func (v *diagramView) contextMenu(e plugin.MouseEvent, at graph.Point) {
 		add("flip-direction")
 		add("select-all")
 	}
-	v.p.h.PopupMenu(e.ScreenX, e.ScreenY, items)
+	return items
 }

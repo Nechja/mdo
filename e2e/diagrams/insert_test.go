@@ -7,7 +7,7 @@ import (
 	"mdoffice/e2e/harness"
 )
 
-func TestInsertDiagramOffersEveryKindAndInsertsAFlowchartInTheEditor(t *testing.T) {
+func TestInsertDiagramOffersEveryKindAndInsertsAFlowchartInWrite(t *testing.T) {
 	t.Parallel()
 	tm := open(t, "# Notes\n\nBefore the diagram.\n\nAfter the diagram.\n", harness.Launch{})
 	tm.Press("ctrl+end")
@@ -21,9 +21,8 @@ func TestInsertDiagramOffersEveryKindAndInsertsAFlowchartInTheEditor(t *testing.
 	tm.Type("flowchart example")
 	tm.WaitFor("worked example")
 	tm.Press("enter")
-	tm.WaitFor("Arrows select")
+	tm.WaitFor("edits the diagram visually")
 	tm.WaitFor("Have an idea")
-	tm.Press("esc")
 	tm.WaitFor("```mermaid")
 	saved := save(t, tm)
 	if !strings.Contains(saved, "After the diagram.\n\n```mermaid\nflowchart TD\n") || !strings.Contains(saved, "check -->|Yes| build[Build it]") {

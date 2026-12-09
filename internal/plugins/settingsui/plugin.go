@@ -7,6 +7,7 @@ import (
 const (
 	ID          = "settingsui"
 	openCommand = "settingsui.open"
+	keysCommand = "settingsui.keyboard"
 )
 
 type Plugin struct {
@@ -25,8 +26,14 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	h.AddCommand(plugin.Command{
 		ID: openCommand, Title: "Preferences…", Category: "File",
-		Keys: []string{"ctrl+,", "shift+f9"},
-		Run:  p.open,
+		Keys:     []string{"shift+f9", "ctrl+,"},
+		Keywords: []string{"settings", "options", "configure"},
+		Run:      p.open,
+	})
+	h.AddCommand(plugin.Command{
+		ID: keysCommand, Title: "Customize Keyboard Shortcuts…", Category: "File",
+		Keywords: []string{"keybindings", "rebind", "hotkeys"},
+		Run:      p.openKeyboard,
 	})
 	h.AddMenuItems(plugin.MenuFile, 80, plugin.CommandItem(openCommand))
 }
@@ -37,11 +44,32 @@ func (p *Plugin) open() {
 	}
 	d := newDialog(p.h)
 	p.dialog = d
+	themeAtOpen := p.h.Theme().ID
 	p.handle = p.h.OpenOverlay(plugin.Overlay{
 		Component: d, Title: "Preferences", Modal: true, DismissOutside: true, Measure: measureDialog,
-		OnClose: func() { p.dialog, p.handle = nil, nil },
+		OnClose: func() {
+			p.dialog, p.handle = nil, nil
+			p.keepThemeChosenWhileOpen(themeAtOpen)
+		},
 	})
 	d.close = p.handle.Close
+}
+
+func (p *Plugin) keepThemeChosenWhileOpen(atOpen string) {
+	live := p.h.Theme().ID
+	if live == atOpen || live == p.h.Settings().Theme {
+		return
+	}
+	if err := p.h.SetTheme(live, true); err != nil {
+		p.h.Toast(plugin.ToastError, "Preferences: "+err.Error())
+	}
+}
+
+func (p *Plugin) openKeyboard() {
+	p.open()
+	if p.dialog != nil {
+		p.dialog.showPage(pageKeyboard)
+	}
 }
 
 func measureDialog(maxW, maxH int) (w, h int) {

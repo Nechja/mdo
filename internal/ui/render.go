@@ -479,6 +479,7 @@ func (m *Model) drawDocumentArea(c draw.Canvas) {
 			m.registry.Guard(owner, func() { view.HandleMouse(e) })
 		})
 		m.registry.Guard(owner, func() { view.Draw(c, focused) })
+		m.viewRect = c.ScreenRect()
 	default:
 		if cfg := m.editorConfigFor(t.doc); cfg != t.ed.Config() {
 			t.ed.SetConfig(cfg)

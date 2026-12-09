@@ -1,6 +1,7 @@
 package mathlines
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
 )
 
 const (
@@ -25,6 +27,7 @@ type docState struct {
 	version  uint64
 	cells    int
 	stale    bool
+	widths   map[int][]int
 }
 
 func newDocState(set *tableSet, version uint64) *docState {
@@ -78,6 +81,27 @@ func (p *Plugin) registerInline() {
 	p.h.AddDocumentListener(p.documentEvent)
 	p.h.AddDecorator(p.decorate)
 	p.h.AddHoverProvider(p.hover)
+	p.h.AddCursorListener(p.hintSheet)
+}
+
+func (p *Plugin) hintSheet(d plugin.Document) {
+	st := p.states[d.ID()]
+	if st == nil || st.stale || p.h.ActiveDocument() != d || p.h.ActiveViewID(d) != "" {
+		return
+	}
+	table := st.tableAt(d.Buffer().Cursor().Line)
+	if table < 0 || !st.set.addressable[table] {
+		p.hinted = tableHint{}
+		return
+	}
+	at := tableHint{doc: d.ID(), first: st.spans[table].First, set: true}
+	if p.hinted == at {
+		return
+	}
+	p.hinted = at
+	if keys := p.h.CommandKeys(commandOpen); keys != "" {
+		p.h.SetStatusMessage(keys + " opens the sheet")
+	}
 }
 
 func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
@@ -103,6 +127,7 @@ func (p *Plugin) documentChanged(d plugin.Document, change buffer.Change) {
 	if d.Buffer().LineCount() <= instantDocLines && (st == nil || st.cells <= instantCells) {
 		delete(p.dirty, d.ID())
 		p.states[d.ID()] = newDocState(p.tables(d), d.Buffer().Version())
+		p.hintSheet(d)
 		return
 	}
 	if st != nil {
@@ -135,6 +160,7 @@ func (p *Plugin) recompute(d plugin.Document) {
 	}, func(st *docState, _ error) {
 		if d.Buffer().Version() == version {
 			p.states[id] = st
+			p.hintSheet(d)
 		}
 	})
 }
@@ -159,32 +185,113 @@ type inlineCell struct {
 	sheet *sheet.Sheet
 }
 
-func (p *Plugin) formulaCells(d plugin.Document, line int) []inlineCell {
+type tableLine struct {
+	table     int
+	row       int
+	delimiter bool
+	spans     []cellSpan
+	cells     []inlineCell
+}
+
+func (p *Plugin) formulaTableAt(d plugin.Document, line int) (*docState, int) {
 	st := p.states[d.ID()]
 	if st == nil || !p.inline || st.stale {
-		return nil
+		return nil, -1
 	}
 	table := st.tableAt(line)
 	if table < 0 || !st.formulas[table] {
-		return nil
+		return nil, -1
 	}
-	row, ok := sheetRowOfLine(st.spans[table], line)
-	if !ok {
-		return nil
-	}
+	return st, table
+}
+
+func readTableLine(st *docState, table int, text string, line int) (tableLine, bool) {
+	span := st.spans[table]
 	sh := st.set.book.Sheet(table)
-	text := d.Buffer().Line(line)
-	if !strings.Contains(text, "=") {
-		return nil
+	out := tableLine{table: table, delimiter: line == span.First+1}
+	if out.delimiter {
+		out.spans = rowCellSpans(text, prefixLength(sh, 0, text))
+		return out, true
 	}
-	var cells []inlineCell
-	for col, span := range rowCellSpans(text, prefixLength(sh, row, text)) {
+	row, ok := sheetRowOfLine(span, line)
+	if !ok {
+		return out, false
+	}
+	out.row = row
+	out.spans = rowCellSpans(text, prefixLength(sh, row, text))
+	if !strings.Contains(text, "=") {
+		return out, true
+	}
+	for col, cell := range out.spans {
 		ref := sheet.Ref{Col: col, Row: row}
-		if sh.IsFormula(ref) && text[span.start:span.end] == sh.Text(ref) {
-			cells = append(cells, inlineCell{span: span, ref: ref, sheet: sh})
+		if sh.IsFormula(ref) && text[cell.start:cell.end] == sh.Text(ref) {
+			out.cells = append(out.cells, inlineCell{span: cell, ref: ref, sheet: sh})
 		}
 	}
-	return cells
+	return out, true
+}
+
+func (p *Plugin) formulaCells(d plugin.Document, line int) []inlineCell {
+	st, table := p.formulaTableAt(d, line)
+	if st == nil {
+		return nil
+	}
+	read, _ := readTableLine(st, table, d.Buffer().Line(line), line)
+	return read.cells
+}
+
+func (p *Plugin) inlineResult(cell inlineCell) (plugin.InlineText, bool) {
+	role := theme.TextMuted
+	if cell.sheet.Value(cell.ref).IsError() {
+		if awaitsInput(cell.sheet, cell.ref, map[sheet.Ref]bool{}) {
+			return plugin.InlineText{}, false
+		}
+		role = theme.DiagError
+	}
+	return plugin.InlineText{Col: cell.span.end, Text: " " + p.arrow() + " " + displayText(cell.sheet, cell.ref), Role: role}, true
+}
+
+func (p *Plugin) inlineWidths(d plugin.Document, st *docState, table int) []int {
+	if widths, ok := st.widths[table]; ok {
+		return widths
+	}
+	widths := make([]int, st.set.book.Sheet(table).Columns())
+	span := st.spans[table]
+	b := d.Buffer()
+	if st.widths == nil {
+		st.widths = map[int][]int{}
+	}
+	if !handAligned(b, span) {
+		st.widths[table] = widths
+		return widths
+	}
+	for line := span.First; line < span.End && line < b.LineCount(); line++ {
+		read, _ := readTableLine(st, table, b.Line(line), line)
+		for _, cell := range read.cells {
+			if result, ok := p.inlineResult(cell); ok && cell.ref.Col < len(widths) {
+				widths[cell.ref.Col] = max(widths[cell.ref.Col], draw.TextWidth(result.Text))
+			}
+		}
+	}
+	st.widths[table] = widths
+	return widths
+}
+
+func handAligned(b *buffer.Buffer, span sheet.TableSpan) bool {
+	var first []int
+	for line := span.First; line < span.End && line < b.LineCount(); line++ {
+		text := b.Line(line)
+		var columns []int
+		for _, at := range pipePositions(text) {
+			columns = append(columns, draw.TextWidth(text[:at]))
+		}
+		if line == span.First {
+			first = columns
+		} else if !slices.Equal(first, columns) {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
@@ -192,14 +299,43 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	if !d.Markdown().IsMarkdown() {
 		return out
 	}
-	for _, cell := range p.formulaCells(d, line) {
-		role := theme.TextMuted
-		if cell.sheet.Value(cell.ref).IsError() {
-			role = theme.DiagError
+	st, table := p.formulaTableAt(d, line)
+	if st == nil {
+		return out
+	}
+	read, ok := readTableLine(st, table, d.Buffer().Line(line), line)
+	if !ok {
+		return out
+	}
+	widths := p.inlineWidths(d, st, table)
+	results := map[int]plugin.InlineText{}
+	for _, cell := range read.cells {
+		if result, ok := p.inlineResult(cell); ok {
+			results[cell.ref.Col] = result
 		}
-		out.Inline = append(out.Inline, plugin.InlineText{
-			Col: cell.span.end, Text: " " + p.arrow() + " " + displayText(cell.sheet, cell.ref), Role: role,
-		})
+	}
+	sh := st.set.book.Sheet(table)
+	for col, cell := range read.spans {
+		result, has := results[col]
+		pad := 0
+		if col < len(widths) {
+			pad = max(0, widths[col]-draw.TextWidth(result.Text))
+		}
+		switch {
+		case pad == 0:
+			if has {
+				out.Inline = append(out.Inline, result)
+			}
+		case read.delimiter:
+			out.Inline = append(out.Inline, plugin.InlineText{Col: min(cell.start+1, cell.end), Text: strings.Repeat("-", pad), Role: theme.MDTableDelimiter})
+		case has:
+			result.Text += strings.Repeat(" ", pad)
+			out.Inline = append(out.Inline, result)
+		case sh.Alignment(col) == sheet.AlignRight:
+			out.Inline = append(out.Inline, plugin.InlineText{Col: cell.start, Text: strings.Repeat(" ", pad)})
+		default:
+			out.Inline = append(out.Inline, plugin.InlineText{Col: cell.end, Text: strings.Repeat(" ", pad)})
+		}
 	}
 	return out
 }

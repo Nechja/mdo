@@ -41,7 +41,7 @@ func (m *Model) welcomeActions() []welcomeAction {
 		icon icons.Name
 		id   string
 	}{
-		{icons.FolderOpen, "file.open"}, {icons.Search, "file.quick-open"}, {icons.Clock, "daily.today"},
+		{icons.FolderOpen, "file.open"}, {icons.Search, "file.quick-open"}, {icons.Clock, "daily.today"}, {icons.File, "file.new-from-template"},
 		{icons.Keyboard, "view.command-palette"}, {icons.Palette, "view.theme-picker"},
 	} {
 		if a, ok := command(entry.icon, entry.id); ok {

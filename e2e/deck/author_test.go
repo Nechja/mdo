@@ -473,8 +473,8 @@ func TestExportToHTML(t *testing.T) {
 	t.Parallel()
 	tm := startTalk(t, launch{theme: "rainbow-light"})
 	runPalette(tm, "export to html", "Deck: Export to HTML")
-	tm.WaitFor("Exported 7 slides to talk.html")
-	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "talk.html"))
+	tm.WaitFor("Exported 7 slides to exports/talk.html")
+	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "talk.html"))
 	th := themeNamed("rainbow-light")
 	for _, want := range []string{
 		"<!DOCTYPE html>", "<title>Plain text slides</title>", `id="slide-7"`, "<h1", "Why plain text",
@@ -498,7 +498,7 @@ func TestExportToHTML(t *testing.T) {
 	}
 
 	deckMenu(t, tm, "Export to HTML")
-	tm.WaitFor("Exported 7 slides to talk.html")
+	tm.WaitFor("Exported 7 slides to exports/talk.html")
 
 	runPalette(tm, "new presentation", "Deck: New Presentation")
 	tm.WaitFor("# Presentation title")

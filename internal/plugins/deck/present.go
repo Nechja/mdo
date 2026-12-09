@@ -103,6 +103,7 @@ type presenter struct {
 
 func (p *Plugin) openPresenter(d plugin.Document, line int) plugin.DocumentView {
 	v := &presenter{p: p, doc: d, timerStart: time.Now(), dark: p.h.Theme().Dark}
+	p.decks[d.ID()] = true
 	st := p.fresh(d)
 	switch p.start {
 	case startAtFirst:

@@ -43,10 +43,7 @@ func (p *Plugin) clickCheckbox(e plugin.ClickEvent) bool {
 		if !it.hasTask() {
 			return false
 		}
-		mark := "x"
-		if e.Doc.Buffer().Line(box.line)[it.taskStart+1] != ' ' {
-			mark = " "
-		}
+		mark := string(markdown.ToggledTaskMark(e.Doc.Buffer().Line(box.line)[it.taskStart+1]))
 		at := buffer.Range{Start: buffer.Pos{Line: box.line, Col: it.taskStart + 1}, End: buffer.Pos{Line: box.line, Col: it.taskStart + 2}}
 		p.report("Toggle task", e.Doc.Apply([]buffer.Edit{{Range: at, Text: mark}}))
 		return true

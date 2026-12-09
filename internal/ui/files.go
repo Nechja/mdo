@@ -624,7 +624,7 @@ func (m *Model) applySettings() {
 		opts.TabWidth, opts.IndentWidth, opts.UseTabs = m.settings.Editor.TabWidth, m.settings.Editor.TabWidth, !m.settings.Editor.SoftTabs || markdown.WantsHardTabs(t.doc.Markdown().Language())
 		t.doc.Buffer().SetOptions(opts)
 	}
-	m.docks[plugin.DockLeft].visible = m.settings.Sidebar.Visible
+	m.docks[plugin.DockLeft].visible = m.settings.Sidebar.Visible && !m.sidebarMadeRoom
 	m.docks[plugin.DockLeft].size = m.settings.Sidebar.Width
 	m.applyKeybindings()
 	if f, ok := m.opts.FS.(outsideLinkFollower); ok && f.FollowOutsideLinks(m.settings.Vault.FollowOutsideSymlinks) {

@@ -20,8 +20,14 @@ func (p *Plugin) registerFileCommands() {
 		Keywords: []string{"template", "invoice", "letter", "boilerplate"}, Run: p.newFromTemplate,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "file.duplicate", Title: "Duplicate File", Category: "File",
-		Keywords: []string{"copy file", "clone"}, Enabled: p.canDuplicateActive, Run: p.duplicateActive,
+		ID: "file.save-as-template", Title: "Save as Template…", Category: "File",
+		Keywords: []string{"template", "boilerplate"}, Enabled: p.hasDocument,
+		Run: func() { p.saveAsTemplate(p.h.ActiveDocument()) },
+	})
+	p.h.AddCommand(plugin.Command{
+		ID: "file.duplicate", Title: "Duplicate File…", Category: "File",
+		Keywords: []string{"copy file", "clone", "duplicate as"}, Enabled: p.canDuplicateActive, Run: p.duplicateActive,
+		Preferred: func() bool { return p.h.CommandEnabled(deckDuplicateSlide) },
 	})
 	p.documentCommand("file.save", "Save", "File", func(d plugin.Document) { _ = p.h.SaveDocument(d) }, "ctrl+s")
 	p.documentCommand("file.save-as", "Save As…", "File", p.h.PromptSaveAs, "ctrl+shift+s", "f12")
@@ -51,6 +57,8 @@ func (p *Plugin) registerFileCommands() {
 	})
 	p.command("file.quit", "Quit", "File", p.h.Quit, "ctrl+q")
 }
+
+const deckDuplicateSlide = "deck.duplicate-slide"
 
 func (p *Plugin) saveAll() {
 	for _, d := range p.h.Documents() {
@@ -131,9 +139,12 @@ func (p *Plugin) quickOpen() {
 		}
 		seen[file] = true
 		rel := p.h.RelPath(file)
-		items = append(items, plugin.PickItem{
-			Label: rel, Section: section, Icon: icons.ForFile(file), HasIcon: true, Data: file,
-		})
+		item := plugin.PickItem{Label: rel, Section: section, Icon: icons.ForFile(file), HasIcon: true, Data: file}
+		if aliases := p.aliases(file); len(aliases) > 0 {
+			item.FilterText = rel + " " + strings.Join(aliases, " ")
+			item.Detail = strings.Join(aliases, ", ")
+		}
+		items = append(items, item)
 	}
 	root := p.h.VaultRoot() + "/"
 	for _, file := range p.h.RecentFiles() {
@@ -147,6 +158,7 @@ func (p *Plugin) quickOpen() {
 		Items:       items,
 		EmptyText:   "No matching files",
 		Preview:     p.previewFile,
+		Bonus:       p.quickOpenBonus,
 		OnAccept: func(item plugin.PickItem) {
 			_, err := p.h.OpenDocument(item.Data.(string))
 			p.fail("Open", err)
@@ -165,6 +177,34 @@ func (p *Plugin) quickOpen() {
 		picker.SetItems(items)
 		picker.SetBusy(false)
 	})
+}
+
+func (p *Plugin) aliases(file string) []string {
+	if !vault.IsNote(file) {
+		return nil
+	}
+	info, _ := p.h.Vault().Note(file)
+	return info.Aliases
+}
+
+const (
+	exactNameBonus  = 1000
+	exactAliasBonus = 800
+)
+
+func (p *Plugin) quickOpenBonus(query string, item plugin.PickItem) int {
+	file, _ := item.Data.(string)
+	query = strings.ToLower(strings.TrimSpace(query))
+	base := strings.ToLower(path.Base(file))
+	if query == base || query == strings.TrimSuffix(base, strings.ToLower(path.Ext(base))) {
+		return exactNameBonus
+	}
+	for _, alias := range p.aliases(file) {
+		if strings.ToLower(alias) == query {
+			return exactAliasBonus
+		}
+	}
+	return 0
 }
 
 const previewLines = 40

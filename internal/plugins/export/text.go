@@ -23,6 +23,12 @@ type textWriter struct {
 
 func RenderText(doc *document, width int) string {
 	w := &textWriter{width: max(minWrapWidth, width)}
+	if doc.titlePage {
+		w.emit("", "", doc.title)
+		w.gap()
+		w.lines = append(w.lines, pageBreak)
+		w.gap()
+	}
 	for _, line := range []string{doc.subtitle, doc.byline()} {
 		if line != "" {
 			w.emit("", "", line)
@@ -144,6 +150,8 @@ func (w *textWriter) block(n node, first, rest string) {
 		w.separated(first, rest, func() { w.list(n, first, rest) })
 	case nodeTable:
 		w.separated(first, rest, func() { w.table(n.table, first, rest) })
+	case nodeMath:
+		w.separated(first, rest, func() { w.mathBlock(n, first, rest) })
 	}
 }
 
@@ -286,6 +294,8 @@ func writeText(b *strings.Builder, spans []span) {
 			}
 		case spanEntity:
 			b.WriteString(unescapeEntity(s.text))
+		case spanMath:
+			b.WriteString(mathSource(s))
 		case spanFootnote:
 			b.WriteString("[" + strconv.Itoa(s.number) + "]")
 		case spanImage:

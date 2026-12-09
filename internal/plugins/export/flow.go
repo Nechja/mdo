@@ -13,6 +13,7 @@ import (
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/core/vault"
+	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ports"
 )
@@ -81,11 +82,20 @@ func (p *Plugin) snapshot(src source, f format) job {
 		j.look = Look{Theme: p.h.Theme()}
 	case formatNeutralHTML:
 		j.look = Look{Theme: p.lightTheme(), Neutral: true}
+	case formatPDF:
+		j.look = pdfLook(p.lightTheme(), p.stringOption(optionPDFStyle, pdfNeutral))
 	}
+	j.look.Paper = p.paperSize()
 	linkExt := p.linkExtension()
 	j.opts = Options{
 		Name: j.name, Title: src.title, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64), KeepBreaks: p.keepBreaks(),
 		Resolve: p.resolver(src, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(src), Picture: p.pictureCheck(src, j.notes), Locate: p.locator(src), WebPicture: func() { j.notes.web = true },
+	}
+	if src.members != nil {
+		j.opts.Within = p.within(src.members)
+		j.opts.WithinFile = withinFolder(src.dir, src.members)
+		j.opts.PlainLinks = p.stringOption(optionOutsideLinks, outsideText) == outsideText
+		j.opts.TOC, j.opts.TitlePage = src.toc, src.titlePage
 	}
 	return j
 }
@@ -492,7 +502,38 @@ func (p *Plugin) write(j job, target string) {
 		if len(warnings) > 0 {
 			message, level = strings.Join(warnings, "; ")+". "+message, plugin.ToastWarn
 		}
-		p.h.ToastWithAction(level, message, plugin.ToastAction{Label: "Copy Path", Run: func() { p.h.CopyText(filepath.FromSlash(target)) }})
+		p.h.ToastWithAction(level, message, plugin.ToastAction{Label: "Open or Copy Path", Run: func() { p.afterExport(target) }})
+	})
+}
+
+func (p *Plugin) afterExport(target string) {
+	items := []plugin.PickItem{
+		{Label: "Open", Detail: "in the program your system uses for " + path.Ext(target) + " files", Icon: icons.File, HasIcon: true, Data: target},
+		{Label: "Show in Folder", Detail: fullDisplay(path.Dir(target)), Icon: icons.Folder, HasIcon: true, Data: path.Dir(target)},
+		{Label: "Copy Path", Detail: fullDisplay(target), Icon: icons.Link, HasIcon: true},
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: "Exported " + path.Base(target), Placeholder: "Open or copy the path", Items: items,
+		OnAccept: func(item plugin.PickItem) {
+			opened, ok := item.Data.(string)
+			if !ok {
+				p.h.CopyText(filepath.FromSlash(target))
+				p.h.SetStatusMessage("Copied the path of " + path.Base(target))
+				return
+			}
+			p.openExternal(filepath.FromSlash(opened))
+		},
+	})
+}
+
+func (p *Plugin) openExternal(target string) {
+	open := p.h.Opener().Open
+	plugin.Async(p.h, func() (struct{}, error) { return struct{}{}, open(target) }, func(_ struct{}, err error) {
+		if err != nil {
+			p.h.Toast(plugin.ToastError, "Could not open "+fullDisplay(filepath.ToSlash(target))+": "+plugin.ErrorReason(err))
+			return
+		}
+		p.h.SetStatusMessage("Opened " + filepath.Base(target))
 	})
 }
 

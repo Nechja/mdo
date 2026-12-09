@@ -111,6 +111,12 @@ func (d *dialog) Draw(c draw.Canvas, focused bool) {
 	d.drawModal(c, p, focused)
 }
 
+func focusMark(c draw.Canvas, x int, st draw.Style) {
+	if c.Monochrome() {
+		c.Text(x, 0, c.Icon(icons.Stripe), st)
+	}
+}
+
 func ruleGlyph(c draw.Canvas) string {
 	if c.Icons().Kind() == icons.KindASCII {
 		return "-"
@@ -153,6 +159,9 @@ func (d *dialog) drawCategories(c draw.Canvas, p palette, focused bool) {
 				st = p.selected
 			}
 			c.Fill(draw.Rect{Y: y, W: w, H: 1}, st)
+			if st == p.selected {
+				focusMark(c.Sub(draw.Rect{Y: y, W: w, H: 1}), 0, st)
+			}
 		}
 		x := 1
 		if d.geo.icons {
@@ -306,6 +315,9 @@ func (d *dialog) drawRow(c draw.Canvas, p palette, index int, focused bool) rowH
 		}
 		muted, accent = st, c.Style(theme.PickerMatch).Over(st)
 		c.Fill(c.Bounds(), st)
+		if active {
+			focusMark(c, 1, st)
+		}
 	}
 	right := w - 1
 	var hit rowHit
@@ -398,7 +410,7 @@ func (d *dialog) drawFieldValue(c draw.Canvas, p palette, f *field, right int, s
 }
 
 func (d *dialog) drawKeys(c draw.Canvas, r *row, right int, st, muted, accent draw.Style, selected bool) rowHit {
-	text, style := displayKeys(d.h.AllCommandKeys(r.command.ID)), recolor(c, theme.MenuShortcut, st)
+	text, style := d.markedKeys(d.h.AllCommandKeys(r.command.ID)), recolor(c, theme.MenuShortcut, st)
 	switch {
 	case selected && d.mode == modeCapture && d.captureFirst != "":
 		text, style = keys.Display(d.captureFirst)+" "+c.Icon(icons.Ellipsis), accent
@@ -481,6 +493,9 @@ func (d *dialog) detailText(c draw.Canvas, p palette) (string, draw.Style) {
 			return d.editProblem, bad
 		case len(d.candidates) > 0:
 			return strings.Join(d.candidates, "  "), p.muted
+		case r.field != nil && r.field.option.Preview != nil:
+			text, valid := r.field.option.Preview(d.editor.Value())
+			return text, map[bool]draw.Style{true: good, false: bad}[valid]
 		}
 		return r.help, p.muted
 	}
@@ -598,6 +613,9 @@ func (d *dialog) defaultText() string {
 		}
 		return "Default: not set"
 	case rowKey:
+		if note := d.unsendableNote(r.command.ID); note != "" {
+			return note
+		}
 		if _, overridden := d.h.Settings().Keybindings[r.command.ID]; !overridden {
 			return ""
 		}

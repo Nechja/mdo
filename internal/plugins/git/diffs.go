@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/git/diffview"
 )
@@ -31,6 +32,8 @@ type diffRequest struct {
 	staged    bool
 	refresh   bool
 	stamp     string
+	list      *fileList
+	at        int
 }
 
 const (
@@ -67,7 +70,17 @@ func (p *Plugin) openDiffIn(ds *docState, staged bool, line int, asTab bool) {
 	req.line, req.asTab, req.src, req.staged = line, asTab, ds, staged
 	if !staged {
 		req.current, req.fromDisk = gitstate.TrimCR(snapshot(ds.doc.Buffer())), false
-		req.title = ds.rel + " · Working Tree ↔ HEAD"
+		req.title = entryLabel(entry, ds.rel) + " · Working Tree ↔ HEAD"
+	}
+	entries := ds.repo.status.Unstaged()
+	if staged {
+		entries = ds.repo.status.Staged()
+	}
+	for at, e := range entries {
+		if e.Path == ds.rel {
+			req.list, req.at = p.entryList(ds.repo, entries, staged), at
+			req.list.reqs[at] = req
+		}
 	}
 	p.openDiff(ds.repo, req)
 }
@@ -78,13 +91,14 @@ func (p *Plugin) entryRequest(r *repoState, e gitstate.Entry, rel string, staged
 		oldPath = e.Orig
 	}
 	req := diffRequest{oldRev: headRev, oldPath: oldPath, newPath: rel, line: -1, hasOld: true, hasNew: true}
+	label := entryLabel(e, rel)
 	if staged {
-		req.newRev, req.title = "", rel+" · Index ↔ HEAD"
+		req.newRev, req.title = "", label+" · Index ↔ HEAD"
 		if e.X == 'D' {
 			req.hasNew = false
 		}
 	} else {
-		req.fromDisk, req.title = true, rel+" · Working Tree ↔ HEAD"
+		req.fromDisk, req.title = true, label+" · Working Tree ↔ HEAD"
 		if e.Y == 'D' {
 			req.hasNew = false
 		}
@@ -96,6 +110,13 @@ func (p *Plugin) entryRequest(r *repoState, e gitstate.Entry, rel string, staged
 		req.hasOld = false
 	}
 	return req
+}
+
+func entryLabel(e gitstate.Entry, rel string) string {
+	if e.Orig != "" {
+		return e.Orig + " → " + rel
+	}
+	return rel
 }
 
 func (p *Plugin) openActiveAtHead() {
@@ -174,6 +195,17 @@ func (p *Plugin) openDiff(r *repoState, req diffRequest) {
 	})
 }
 
+func languageOf(name string, lines ...[]string) string {
+	first := ""
+	for _, l := range lines {
+		if len(l) > 0 {
+			first = l[0]
+			break
+		}
+	}
+	return markdown.DetectLanguage(name, first)
+}
+
 func (p *Plugin) showDiff(req diffRequest, res diffResult) {
 	if req.asTab {
 		p.openDiffTab(req, res)
@@ -181,8 +213,11 @@ func (p *Plugin) showDiff(req diffRequest, res diffResult) {
 	}
 	opts := diffview.Options{
 		Title: req.title, Old: res.old.Lines, New: res.cur.Lines, Plain: req.plain, Binary: res.binary, Line: req.line,
-		SideBySide: p.boolOption(optionSideBySide, false),
-		OnLayout:   func(side bool) { _ = p.h.SetOption(optionSideBySide, side) },
+		Language:    languageOf(nonEmpty(req.newPath, req.oldPath), res.cur.Lines, res.old.Lines),
+		SideBySide:  p.boolOption(optionSideBySide, false),
+		IgnoreSpace: p.ignoreSpace,
+		OnLayout:    func(side bool) { _ = p.h.SetOption(optionSideBySide, side) },
+		OnSpace:     func(ignore bool) { p.ignoreSpace = ignore },
 	}
 	if opts.Old == nil && !req.plain {
 		opts.Old = []string{}
@@ -198,6 +233,20 @@ func (p *Plugin) showDiff(req diffRequest, res diffResult) {
 	opts.OnOpenTab = func() {
 		handle.Close()
 		p.openDiffTab(req, res)
+	}
+	if req.repo != nil && req.hasNew && !req.plain {
+		opts.OnOpenLine = func(line int) {
+			handle.Close()
+			p.openLine(req, line)
+		}
+	}
+	if list := req.list; list != nil && len(list.reqs) > 1 {
+		n := len(list.reqs)
+		opts.Position = "file " + itoa(req.at+1) + " of " + itoa(n)
+		opts.OnStep = func(delta int) {
+			handle.Close()
+			p.openFromList(list, (req.at+delta+n)%n)
+		}
 	}
 	v := diffview.New(opts)
 	handle = p.h.OpenOverlay(plugin.Overlay{

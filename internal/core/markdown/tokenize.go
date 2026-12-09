@@ -390,16 +390,14 @@ func (p *parser) normal(next string, st State) (State, Info) {
 	if me := listMarkerEnd(line, i); me > 0 && listItem(line, i) && (indent < 4 || st.list || depth > 0) {
 		p.add(i, me, KindListMarker, flags)
 		j := skipBlanks(line, me)
-		if j > me && j+3 <= n && line[j] == '[' && line[j+2] == ']' && (j+3 == n || isBlank(line[j+3])) {
-			switch line[j+1] {
-			case ' ':
-				p.add(j, j+3, KindTaskUnchecked, flags)
-				j = skipBlanks(line, j+3)
-			case 'x', 'X', '>':
+		if j > me && TaskBoxAt(line, j) {
+			if TaskDone(line[j+1]) {
 				p.add(j, j+3, KindTaskChecked, flags)
 				flags |= FlagDone
-				j = skipBlanks(line, j+3)
+			} else {
+				p.add(j, j+3, KindTaskUnchecked, flags)
 			}
+			j = skipBlanks(line, j+3)
 		}
 		p.text(j, n, flags)
 		out.list = true

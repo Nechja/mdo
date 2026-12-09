@@ -17,6 +17,7 @@ const (
 	completionLimit = 40
 	wikiOpen        = "[["
 	wikiClose       = "]]"
+	formatTable     = "mdedit.table-format"
 )
 
 type completionState struct {
@@ -77,7 +78,7 @@ func (p *Plugin) forgetClosedLink(d plugin.Document) {
 func (p *Plugin) continueClosedLink(d plugin.Document, text string) bool {
 	c := p.complete.closed
 	p.complete.closed = nil
-	if c == nil || c.docID != d.ID() || (text != "#" && text != "|" && text != "^") {
+	if c == nil || c.docID != d.ID() || (text != "#" && text != "|" && text != "^") || text == "|" && p.h.CommandEnabled(formatTable) {
 		return false
 	}
 	b := d.Buffer()
@@ -271,7 +272,7 @@ func (p *Plugin) acceptLink(d plugin.Document, item plugin.CompletionItem) {
 	case noteChoice:
 		insert = p.linkTextFor(choice.path)
 		if choice.alias != "" && !strings.EqualFold(choice.alias, insert) {
-			insert += "|" + choice.alias
+			insert += p.aliasBar() + choice.alias
 		}
 	case headingChoice:
 		insert = choice.text
@@ -287,9 +288,19 @@ func (p *Plugin) acceptLink(d plugin.Document, item plugin.CompletionItem) {
 		return
 	}
 	b.MoveTo(buffer.Pos{Line: cur.Line, Col: cursorCol}, false)
+	if p.h.CommandEnabled(formatTable) {
+		p.h.RunCommand(formatTable)
+	}
 	if _, note := item.Data.(noteChoice); note {
 		p.rememberClosedLink(d)
 	}
+}
+
+func (p *Plugin) aliasBar() string {
+	if p.h.CommandEnabled(formatTable) {
+		return `\|`
+	}
+	return "|"
 }
 
 func closeLink(line string, c mdlink.Completion, insert string) (edit buffer.Edit, cursorCol int) {

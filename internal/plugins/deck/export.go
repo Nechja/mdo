@@ -17,9 +17,17 @@ import (
 	"mdoffice/internal/plugins/deck/slide"
 )
 
-func exportPath(documentPath, ext string) string {
+const exportsFolder = "exports"
+
+func exportPath(vaultRoot, documentPath, ext string) string {
 	slashed := filepath.ToSlash(documentPath)
-	return strings.TrimSuffix(slashed, path.Ext(slashed)) + ext
+	stem := strings.TrimSuffix(slashed, path.Ext(slashed))
+	rel, err := filepath.Rel(vaultRoot, documentPath)
+	if vaultRoot == "" || err != nil || rel == ".." || strings.HasPrefix(filepath.ToSlash(rel), "../") {
+		return stem + ext
+	}
+	rel = filepath.ToSlash(rel)
+	return path.Join(filepath.ToSlash(vaultRoot), exportsFolder, strings.TrimSuffix(rel, path.Ext(rel))+ext)
 }
 
 func (p *Plugin) exportHTML(d plugin.Document) {
@@ -63,7 +71,7 @@ type pictureNotes struct {
 func (p *Plugin) exportSlides(d plugin.Document, e slideExport) {
 	format := e.format
 	if d.Untitled() || d.Path() == "" {
-		p.h.Toast(plugin.ToastWarn, "Save the presentation first, the "+format+" file is written next to it")
+		p.h.Toast(plugin.ToastWarn, "Save the presentation first, then export it to "+format)
 		p.h.PromptSaveAs(d)
 		return
 	}
@@ -77,7 +85,7 @@ func (p *Plugin) exportSlides(d plugin.Document, e slideExport) {
 		th = zerocool()
 	}
 	name := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
-	target := exportPath(d.Path(), e.ext)
+	target := exportPath(p.h.VaultRoot(), d.Path(), e.ext)
 	root := p.h.VaultFiles().Root(p.h.VaultRoot(), d.Path())
 	if err := p.checkWrite(target); err != nil {
 		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": "+reason(err))
@@ -131,6 +139,9 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 	notes := &pictureNotes{refused: map[string]bool{}}
 	embed := p.embedder(root, dir, notes)
 	plugin.Async(p.h, func() (int, error) {
+		if err := fs.MkdirAll(path.Dir(target)); err != nil {
+			return 0, err
+		}
 		if err := p.checkWrite(target); err != nil {
 			return 0, err
 		}
@@ -147,19 +158,19 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 			return
 		}
 		p.exported[target] = true
-		message := "Exported " + plural(count, "slide") + " to " + p.h.RelPath(target)
-		warn := false
+		var warnings []string
 		if n := len(notes.refused); n > 0 {
-			message, warn = message+", "+plural(n, "picture")+" left out: outside the vault or not a picture", true
+			warnings = append(warnings, plural(n, "picture")+" left out: outside the vault or not a picture")
 		}
 		if e.offline && notes.web {
-			message, warn = message+", web pictures not loaded", true
+			warnings = append(warnings, "web pictures not loaded")
 		}
-		if warn {
-			p.h.Toast(plugin.ToastWarn, message)
-			return
+		message, level := "Exported "+plural(count, "slide")+" to "+p.h.RelPath(target), plugin.ToastSuccess
+		if len(warnings) > 0 {
+			joined := strings.Join(warnings, "; ")
+			message, level = strings.ToUpper(joined[:1])+joined[1:]+". "+message, plugin.ToastWarn
 		}
-		p.h.Toast(plugin.ToastSuccess, message)
+		p.h.ToastWithAction(level, message, plugin.ToastAction{Label: "Copy Path", Run: func() { p.h.CopyText(filepath.FromSlash(target)) }})
 	})
 }
 

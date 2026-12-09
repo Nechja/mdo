@@ -144,8 +144,8 @@ func TestPrefsOpensWithCtrlCommaOnKitty(t *testing.T) {
 	clickMenu(t, tm, "File")
 	s := tm.WaitFor("Preferences…")
 	_, y := find(t, s, "Preferences…")
-	if !strings.Contains(s.Line(y), "Ctrl+,") {
-		t.Fatalf("File menu does not show the kitty key: %q", s.Line(y))
+	if !strings.Contains(s.Line(y), "Shift+F9") {
+		t.Fatalf("File menu should lead with the key every terminal sends: %q", s.Line(y))
 	}
 }
 

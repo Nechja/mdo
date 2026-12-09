@@ -2,6 +2,7 @@ package diagrams
 
 import (
 	"fmt"
+	"strings"
 
 	"mdoffice/internal/core/diagram"
 	"mdoffice/internal/core/diagram/mermaid"
@@ -33,10 +34,11 @@ type Plugin struct {
 	stale    map[staleKey]preview
 	previews bool
 	hinting  bool
+	mirrored map[string]bool
 }
 
 func New() *Plugin {
-	return &Plugin{views: map[int]*diagramView{}, decor: map[int]*decorCache{}, pictures: newPictureCache(), jobs: map[staleKey]*jobSlot{}, stale: map[staleKey]preview{}, previews: true}
+	return &Plugin{views: map[int]*diagramView{}, decor: map[int]*decorCache{}, pictures: newPictureCache(), jobs: map[staleKey]*jobSlot{}, stale: map[staleKey]preview{}, mirrored: map[string]bool{}, previews: true}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -108,7 +110,10 @@ func (p *Plugin) openView(d plugin.Document, line int) plugin.DocumentView {
 	}
 	v := newDiagramView(p, d, blocks, index, lines)
 	p.views[d.ID()] = v
-	p.firstTimeHint()
+	p.mirrorInsertCommands()
+	if v.editable() {
+		p.firstTimeHint()
+	}
 	return v
 }
 
@@ -223,3 +228,41 @@ func plural(n int, noun string) string {
 }
 
 func fmtCount(n int) string { return fmt.Sprint(n) }
+
+const mirrorPrefix = ID + ".write."
+
+func (p *Plugin) mirrorInsertCommands() {
+	for _, c := range p.h.Commands() {
+		id := mirrorPrefix + c.ID
+		if c.Hidden || c.Scope != plugin.ScopeEditor || !strings.HasPrefix(c.Title, "Insert ") {
+			continue
+		}
+		if p.mirrored[id] {
+			continue
+		}
+		p.mirrored[id] = true
+		original := c.ID
+		p.h.AddCommand(plugin.Command{
+			ID: id, Title: c.Title, Category: c.Category, Keywords: c.Keywords, Scope: plugin.ScopeView, View: viewID,
+			Run: func() { p.insertFromWrite(original) },
+		})
+	}
+}
+
+func (p *Plugin) insertFromWrite(command string) {
+	v := p.activeView()
+	if v == nil {
+		return
+	}
+	v.commitEditor()
+	d, fence := v.doc, v.block.End
+	p.h.CloseView(d)
+	below, err := lineBelow(d, fence)
+	if err != nil {
+		p.report(AppName, err)
+		return
+	}
+	d.Buffer().MoveTo(below, false)
+	p.h.RevealPosition(d, below)
+	p.h.Post(func() { p.h.RunCommand(command) })
+}

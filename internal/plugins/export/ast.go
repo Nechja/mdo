@@ -18,6 +18,7 @@ const (
 	spanFootnote
 	spanBreak
 	spanEntity
+	spanMath
 )
 
 type span struct {
@@ -28,6 +29,9 @@ type span struct {
 	title    string
 	broken   bool
 	number   int
+	note     string
+	anchor   string
+	display  bool
 }
 
 type nodeKind int
@@ -44,6 +48,8 @@ const (
 	nodePixels
 	nodeDiagram
 	nodePageBreak
+	nodeAnchor
+	nodeMath
 )
 
 type node struct {
@@ -85,6 +91,7 @@ type tableNode struct {
 
 type footnote struct {
 	id     string
+	source string
 	number int
 	blocks []node
 }
@@ -101,6 +108,7 @@ type document struct {
 	author    string
 	date      string
 	toc       bool
+	titlePage bool
 	headings  []tocEntry
 	blocks    []node
 	footnotes []footnote
@@ -122,4 +130,8 @@ type Options struct {
 	KeepBreaks  bool
 	Title       string
 	NotesBeside bool
+	Within      func(from, target string) (note string, ok bool)
+	WithinFile  func(file string) (note string, ok bool)
+	PlainLinks  bool
+	TitlePage   bool
 }

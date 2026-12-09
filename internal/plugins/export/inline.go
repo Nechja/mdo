@@ -1,6 +1,7 @@
 package export
 
 import (
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
@@ -24,8 +25,11 @@ var (
 )
 
 type spanBuilder struct {
-	out  []span
-	text strings.Builder
+	out             []span
+	text            strings.Builder
+	noInlineBefore  int
+	noDisplayBefore int
+	nextLine        int
 }
 
 func (b *spanBuilder) flush() {
@@ -79,6 +83,8 @@ func (p *parser) inlineAt(s string, i int, b *spanBuilder) int {
 		}
 	case '`':
 		return inlineCode(rest, b)
+	case '$':
+		return p.math(s, i, b)
 	case '*', '_':
 		return p.emphasis(s, i, b)
 	case '~':
@@ -315,6 +321,10 @@ func (p *parser) wikilink(rest string, embed bool, b *spanBuilder) int {
 		p.picture(label, escapePath(target), "", true, b)
 		return end + 2
 	}
+	if note, ok := p.withinSet(target, heading); ok {
+		b.add(span{kind: spanWiki, text: label, note: note, anchor: heading})
+		return end + 2
+	}
 	out := span{kind: spanWiki, text: label, broken: true}
 	if target == "" && heading != "" {
 		out.href, out.broken = "#"+slug(heading), false
@@ -323,8 +333,21 @@ func (p *parser) wikilink(rest string, embed bool, b *spanBuilder) int {
 			out.href, out.broken = p.rebasedLink(href, exportedNote(href, target)), false
 		}
 	}
+	if !out.broken && p.opts.PlainLinks && target != "" {
+		out = span{kind: spanText, text: label}
+	}
 	b.add(out)
 	return end + 2
+}
+
+func (p *parser) withinSet(target, heading string) (string, bool) {
+	if p.opts.Within == nil {
+		return "", false
+	}
+	if target == "" {
+		return p.source, heading != "" && p.source != ""
+	}
+	return p.opts.Within(p.source, target)
 }
 
 func (p *parser) footnoteRef(rest string, b *spanBuilder) int {
@@ -333,10 +356,11 @@ func (p *parser) footnoteRef(rest string, b *spanBuilder) int {
 		return 0
 	}
 	id := rest[2:end]
-	if _, defined := p.noteLines[id]; !defined || strings.ContainsAny(id, " \n") {
+	key := footnoteKey(p.source, id)
+	if _, defined := p.noteLines[key]; !defined || strings.ContainsAny(id, " \n") {
 		return 0
 	}
-	b.add(span{kind: spanFootnote, text: id, number: p.noteNumber(id)})
+	b.add(span{kind: spanFootnote, text: id, number: p.noteNumber(key)})
 	return end + 1
 }
 
@@ -397,6 +421,10 @@ func (p *parser) link(rest string, image bool, b *spanBuilder) int {
 		p.picture(plainText(p.inline(label)), href, title, false, b)
 		return consumed + 1
 	}
+	if note, anchor, ok := p.linkedNote(href); ok {
+		b.add(span{kind: spanLink, note: note, anchor: anchor, title: title, children: p.inline(label)})
+		return consumed
+	}
 	local, missing := p.localHref(href)
 	if !missing {
 		local = p.rebasedLink(local, local != href)
@@ -414,6 +442,22 @@ func (p *parser) picture(alt, href, title string, wiki bool, b *spanBuilder) {
 		p.opts.WebPicture()
 	}
 	b.add(span{kind: spanImage, text: alt, href: p.rebased(href, true), title: title, broken: refused})
+}
+
+func (p *parser) linkedNote(href string) (note, anchor string, ok bool) {
+	if p.opts.WithinFile == nil || !isRelativeFile(href) {
+		return "", "", false
+	}
+	file, anchor, _ := strings.Cut(href, "#")
+	lower := strings.ToLower(file)
+	if !strings.HasSuffix(lower, ".md") && !strings.HasSuffix(lower, ".markdown") {
+		return "", "", false
+	}
+	if decoded, err := url.PathUnescape(file); err == nil {
+		file = decoded
+	}
+	note, ok = p.opts.WithinFile(file)
+	return note, anchor, ok
 }
 
 func (p *parser) localHref(href string) (local string, missing bool) {
@@ -481,6 +525,8 @@ func writePlain(b *strings.Builder, spans []span) {
 		case spanFootnote:
 		case spanEntity:
 			b.WriteString(unescapeEntity(s.text))
+		case spanMath:
+			b.WriteString(mathSource(s))
 		default:
 			b.WriteString(s.text)
 			writePlain(b, s.children)

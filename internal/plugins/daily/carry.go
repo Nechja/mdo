@@ -65,11 +65,11 @@ func (p *Plugin) carryOver() {
 		p.fail("Could not mark the carried tasks in "+p.h.RelPath(source), err)
 		return
 	}
-	noun := "tasks"
+	noun, them := "tasks", "them"
 	if len(c.tasks) == 1 {
-		noun = "task"
+		noun, them = "task", "it"
 	}
-	p.h.SetStatusMessage(fmt.Sprintf("Carried over %d open %s from %s", len(c.tasks), noun, p.h.RelPath(source)))
+	p.h.SetStatusMessage(fmt.Sprintf("Carried over %d open %s from %s and marked %s [>] there", len(c.tasks), noun, p.h.RelPath(source), them))
 }
 
 func (p *Plugin) openTasksBefore(day time.Time) (carry, bool) {

@@ -883,6 +883,7 @@ func TestPresentThreeHundredSlides(t *testing.T) {
 	if s.Contains("  1 Topic 001") {
 		t.Fatalf("the panel did not scroll to the current slide:\n%s", s.Text())
 	}
+	tm.Press("esc")
 	tm.Press("ctrl+home")
 	tm.WaitFor("Slide 1/300")
 	tm.WaitForFunc("the panel to follow the cursor", func(s *rig.Screen) bool { return s.Contains(" 1 Topic 001") && !s.Contains("297 Topic 297") })

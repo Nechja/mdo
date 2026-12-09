@@ -38,7 +38,7 @@ func TestQC6VaultRootPicturesAreEmbeddedInTheDeckExport(t *testing.T) {
 	tm.WaitFor("# Pics")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("Exported 2 slides")
-	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "talks", "deck.html"))
+	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "talks", "deck.html"))
 	if n := strings.Count(out, `<img src="data:image/png;base64,`); n != 2 {
 		t.Fatalf("embedded %d of the 2 vault pictures", n)
 	}

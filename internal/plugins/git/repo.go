@@ -32,6 +32,7 @@ type repoState struct {
 	opCancel  context.CancelFunc
 	output    string
 	closed    bool
+	compare   *comparison
 }
 
 const statusTimeout = 2 * time.Minute

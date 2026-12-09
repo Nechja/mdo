@@ -28,7 +28,8 @@ type sheetPlace struct {
 }
 
 type gridView struct {
-	places map[int]sheetPlace
+	places   map[int]sheetPlace
+	decimals []int
 
 	p   *Plugin
 	doc plugin.Document
@@ -131,7 +132,7 @@ func (g *gridView) adopt(set *tableSet, table int) {
 	g.set, g.table = set, table
 	g.sh = set.book.Sheet(table)
 	g.anchorLine = set.book.Span(table).First
-	g.auto = nil
+	g.auto, g.decimals = nil, nil
 	g.statsValid = false
 	g.cur, g.anchor = g.clampRef(g.cur), g.clampRef(g.anchor)
 	g.top = min(max(1, g.top), max(1, g.sh.Rows()-1))

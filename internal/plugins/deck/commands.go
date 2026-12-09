@@ -80,6 +80,14 @@ func (p *Plugin) writingDeck() bool {
 	return st.count() >= 2 || st.meta.Deck
 }
 
+func (p *Plugin) writingClearDeck() bool {
+	if !p.writing() {
+		return false
+	}
+	d := p.h.ActiveDocument()
+	return p.decks[d.ID()] || p.state(d).clearlyDeck()
+}
+
 func (p *Plugin) documentCommand(id, title string, run func(d plugin.Document), keys ...string) {
 	p.slideCommand(id, title, p.hasDocument, run, keys...)
 }
@@ -89,7 +97,8 @@ func (p *Plugin) slideCommand(id, title string, enabled func() bool, run func(d 
 }
 
 var commandKeywords = map[string][]string{
-	cmdDeckStyle: {"theme", "look", "colours", "colors"},
+	cmdDeckStyle:    {"theme", "look", "colours", "colors"},
+	cmdFromDocument: {"convert", "slides", "deck", "presentation"},
 }
 
 var preferredInDecks = map[string]bool{cmdExportSlides: true, cmdExportHTML: true, cmdExportPDF: true}
@@ -97,7 +106,7 @@ var preferredInDecks = map[string]bool{cmdExportSlides: true, cmdExportHTML: tru
 func (p *Plugin) categorized(group, id, title string, enabled func() bool, run func(d plugin.Document), keys ...string) {
 	var preferred func() bool
 	if preferredInDecks[id] {
-		preferred = p.writingDeck
+		preferred = p.writingClearDeck
 	}
 	p.h.AddCommand(plugin.Command{
 		ID: id, Title: title, Category: group, Keys: keys, Keywords: commandKeywords[id], Enabled: enabled, Preferred: preferred,
@@ -121,6 +130,7 @@ func (p *Plugin) registerCommands() {
 	p.documentCommand(cmdExportHTML, "Export to HTML", p.exportHTML)
 	p.documentCommand(cmdExportPDF, "Export Slides to PDF", p.exportPDF)
 	p.documentCommand(cmdExportSlides, "Export Slides…", p.pickExport)
+	p.documentCommand(cmdFromDocument, "New Presentation from This Document…", p.newFromDocument)
 	p.slideCommand(cmdFixSlideBreak, "Turn Heading Underline into Slide Break", p.underlineAtCursor, p.fixSlideBreakAtCursor)
 	p.h.AddContextMenu(plugin.ContextEditor, func(ctx plugin.ContextInfo) []plugin.MenuItem {
 		if ctx.Doc == nil {
@@ -179,12 +189,12 @@ func (p *Plugin) registerMenus() {
 		plugin.CommandItem(cmdSlideElement), plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground),
 		plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdDeckStyle), plugin.CommandItem(cmdFixDirective),
 		plugin.Separator(),
-		plugin.CommandItem(cmdTogglePanel), plugin.CommandItem(cmdExportHTML), plugin.CommandItem(cmdExportPDF), plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdNewExample),
+		plugin.CommandItem(cmdTogglePanel), plugin.CommandItem(cmdExportHTML), plugin.CommandItem(cmdExportPDF), plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdFromDocument), plugin.CommandItem(cmdNewExample),
 	))
 }
 
 func (p *Plugin) inDecks(item plugin.MenuItem) plugin.MenuItem {
-	item.Visible = p.writingDeck
+	item.Visible = p.writingClearDeck
 	return item
 }
 
@@ -225,6 +235,7 @@ func (p *Plugin) present(mode startMode) {
 
 func (p *Plugin) newPresentation() {
 	d := p.h.NewDocument(starterDeck)
+	p.decks[d.ID()] = true
 	title := "Presentation title"
 	p.h.RevealRange(d, buffer.Range{Start: buffer.Pos{Col: 2}, End: buffer.Pos{Col: 2 + len(title)}})
 	p.h.FocusEditor()

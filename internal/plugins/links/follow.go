@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net/url"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/mdlink"
+	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 )
@@ -68,6 +70,9 @@ func (p *Plugin) clickLink(e plugin.ClickEvent) bool {
 		return false
 	}
 	if link, ok := linkTagIn(e.Tags); ok {
+		if link.target.Asset && e.Doc != nil {
+			p.h.RevealPosition(e.Doc, e.Pos)
+		}
 		p.follow(e.Doc, link)
 		return true
 	}
@@ -142,21 +147,43 @@ func (p *Plugin) confirmOpen(title, message, target string) {
 	})
 }
 
+const viewPictureCommand = "images.view"
+
 func (p *Plugin) openAsset(d plugin.Document, link mdlink.Link) {
-	for _, candidate := range []string{
-		path.Join(path.Dir(p.sourcePath(d)), link.Target),
-		path.Join(p.h.VaultRoot(), link.Target),
-	} {
-		if _, err := p.h.FS().Stat(candidate); err == nil {
-			if p.h.CheckDerivedWrite(candidate) != nil {
-				p.confirmOpen("Open file outside the vault?", "“"+link.Target+"” is outside the vault:\n"+candidate, candidate)
-				return
-			}
-			p.openExternal(candidate)
-			return
+	file, ok := p.findAsset(d, link)
+	if !ok {
+		p.h.Toast(plugin.ToastWarn, "File “"+link.Target+"” was not found")
+		return
+	}
+	if p.h.CheckDerivedWrite(file) != nil {
+		p.confirmOpen("Open file outside the vault?", "“"+link.Target+"” is outside the vault:\n"+file, file)
+		return
+	}
+	if mdlink.IsPicture(file) && p.h.CommandEnabled(viewPictureCommand) && p.h.RunCommand(viewPictureCommand) {
+		return
+	}
+	p.openExternal(file)
+}
+
+func (p *Plugin) findAsset(d plugin.Document, link mdlink.Link) (string, bool) {
+	target := link.Target
+	if link.Kind != mdlink.Wiki {
+		target = mdlink.DecodeDest(target)
+	}
+	noteDir := filepath.FromSlash(path.Dir(p.sourcePath(d)))
+	for _, candidate := range mdlink.PictureCandidates(noteDir, filepath.FromSlash(p.h.VaultRoot()), filepath.FromSlash(target), link.Kind == mdlink.Wiki) {
+		candidate = filepath.ToSlash(candidate)
+		if info, err := p.h.FS().Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, true
 		}
 	}
-	p.h.Toast(plugin.ToastWarn, "File “"+link.Target+"” was not found")
+	best := ""
+	for _, file := range p.h.Files() {
+		if strings.EqualFold(path.Base(file), path.Base(target)) && (best == "" || len(file) < len(best)) {
+			best = file
+		}
+	}
+	return best, best != ""
 }
 
 func (p *Plugin) openResolved(tag linkTag) {
@@ -244,11 +271,10 @@ func (p *Plugin) templateFor(file string) string {
 		p.h.Logf("note template %s: %v", s.Notes.Template, err)
 		return ""
 	}
-	title := strings.TrimSuffix(path.Base(file), path.Ext(file))
-	return strings.NewReplacer(
-		"{{title}}", title,
-		"{{date}}", time.Now().Format(s.DateFormat),
-	).Replace(string(data))
+	content, _ := notetmpl.Fill(string(data), notetmpl.Values{
+		Title: strings.TrimSuffix(path.Base(file), path.Ext(file)), Now: time.Now(), DateFormat: s.DateFormat,
+	})
+	return content
 }
 
 func (p *Plugin) createNote(file string) error {

@@ -25,25 +25,27 @@ const (
 )
 
 type Plugin struct {
-	h          plugin.Host
-	client     gitstate.Git
-	repos      map[string]*repoState
-	dirs       map[string]*repoState
-	docs       map[int]*docState
-	diffTabs   map[int]*diffTab
-	revTabs    map[int]*revTab
-	vault      *repoState
-	panel      *panel
-	registered bool
-	noGitNoted bool
-	blameOn    bool
-	sideBySide bool
-	now        func() time.Time
-	auto       autoCommit
+	h           plugin.Host
+	client      gitstate.Git
+	repos       map[string]*repoState
+	dirs        map[string]*repoState
+	docs        map[int]*docState
+	diffTabs    map[int]*diffTab
+	revTabs     map[int]*revTab
+	patches     map[int]*patchDoc
+	vault       *repoState
+	panel       *panel
+	registered  bool
+	noGitNoted  bool
+	blameOn     bool
+	sideBySide  bool
+	ignoreSpace bool
+	now         func() time.Time
+	auto        autoCommit
 }
 
 func New(c gitstate.Git) *Plugin {
-	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, diffTabs: map[int]*diffTab{}, revTabs: map[int]*revTab{}, now: time.Now}
+	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, diffTabs: map[int]*diffTab{}, revTabs: map[int]*revTab{}, patches: map[int]*patchDoc{}, now: time.Now}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -57,6 +59,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerCommands()
 	p.registerStatus()
 	p.registerBackup()
+	p.registerPatchDocs()
 	h.AddDecorator(p.decorate)
 	h.AddDocumentListener(p.documentEvent)
 	h.AddCursorListener(p.cursorMoved)
@@ -66,7 +69,6 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddIdleListener(idleRefresh, p.refreshAll)
 	h.AddVaultListener(p.refreshAll)
 	h.AddFocusListener(p.focusChanged)
-	h.AddFoldProvider(p.foldDiffTab)
 	h.AddGutterClickHandler(p.gutterClick)
 	h.AddTreeDecorator(p.treeBadges)
 	h.AddQuitHook(p.quitting)
@@ -221,7 +223,7 @@ func (p *Plugin) deactivate() {
 		p.auto.timer()
 	}
 	p.repos, p.dirs, p.vault = map[string]*repoState{}, map[string]*repoState{}, nil
-	p.docs, p.diffTabs, p.revTabs = map[int]*docState{}, map[int]*diffTab{}, map[int]*revTab{}
+	p.docs, p.diffTabs, p.revTabs, p.patches = map[int]*docState{}, map[int]*diffTab{}, map[int]*revTab{}, map[int]*patchDoc{}
 }
 
 func (p *Plugin) forgetDocsOf(r *repoState) {

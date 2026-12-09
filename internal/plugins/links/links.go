@@ -59,7 +59,7 @@ func (p *Plugin) registerMenus() {
 		plugin.CommandItem(ID+".rename-target"))
 	h.AddMenuItems(plugin.MenuGo, 40,
 		plugin.CommandItem(ID+".search"), plugin.CommandItem(ID+".notes"), plugin.CommandItem(ID+".tags"),
-		plugin.CommandItem(ID+".headings"), plugin.CommandItem(ID+".graph"))
+		plugin.CommandItem(ID+".headings"), plugin.CommandItem(ID+".open-tasks"), plugin.CommandItem(ID+".graph"))
 	h.AddMenuItems(plugin.MenuGo, 50,
 		plugin.CommandItem(ID+".orphans"), plugin.CommandItem(ID+".unresolved"))
 	h.AddMenuItems(plugin.MenuView, 25, plugin.CommandItem(ID+".backlinks"))
