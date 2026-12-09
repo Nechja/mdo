@@ -86,7 +86,7 @@ func TestThePaletteOffersOnlyTheFourDiagramCommandsEvenInsideTheEditor(t *testin
 		}
 	}
 	tm.Press("esc")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 	tm.Press("-")
 	tm.WaitFor("Zoom 50%")
 	tm.Press("+")

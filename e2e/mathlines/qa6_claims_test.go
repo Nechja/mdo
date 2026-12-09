@@ -13,10 +13,10 @@ func TestQA6ALongFunctionHintStillShowsInANarrowFormulaBar(t *testing.T) {
 	t.Parallel()
 	tm := openGrid(t, setup{config: autosaveOff, cols: 80, rows: 24})
 	tm.Type("=SUMIFS(")
-	s := tm.WaitFor("SUMIFS(sum_range")
-	if _, y := find(t, s, "SUMIFS(sum_range"); y != 2 {
-		t.Fatalf("the hint is not in the formula bar:\n%s", s.Text())
-	}
+	tm.WaitForFunc("the SUMIFS hint in the formula bar", func(s *rig.Screen) bool {
+		_, y, ok := s.Find("SUMIFS(sum_range")
+		return ok && y == 2
+	})
 	tm.Press("escape")
 	tm.WaitGone("SUMIFS(sum_range")
 	tm.WaitFor("fx Jan")

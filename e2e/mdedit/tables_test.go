@@ -1,9 +1,12 @@
 package mdedit_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"mdoffice/e2e/harness"
+	"mdoffice/e2e/rig"
 )
 
 func TestTableTabWalksCellsSelectingContentAndAddsARowAtTheEnd(t *testing.T) {
@@ -242,5 +245,36 @@ func TestTableContextMenuAndFormatCommandOnAMessyTable(t *testing.T) {
 	e.Press("esc")
 	e.WaitGone("Command Palette")
 	e.expectRows("|a|b|c", "|-|-", "|1|2|3|4", "plain")
+	e.discard()
+}
+
+func pipeColumns(row string) []int {
+	var cols []int
+	for i, r := range []rune(row) {
+		if r == '|' {
+			cols = append(cols, i)
+		}
+	}
+	return cols
+}
+
+func TestTableFormatLinesUpCellsWithSoftHyphens(t *testing.T) {
+	t.Parallel()
+	e := open(t, "|a|b|\n|-|-|\n|co­op|x|\n|plain|z|\n", harness.Launch{})
+	e.Click(e.x+1, e.y+2)
+	e.at(3, 2)
+	e.contextMenu(1, 2, "Table", "Format Table")
+	e.WaitForFunc("the formatted table to line up on screen", func(s *rig.Screen) bool {
+		rows := e.rowsOf(s, 4)
+		if !strings.HasPrefix(rows[1], "| -") {
+			return false
+		}
+		for _, row := range rows {
+			if !slices.Equal(pipeColumns(row), []int{0, 8, 14}) {
+				return false
+			}
+		}
+		return true
+	})
 	e.discard()
 }
