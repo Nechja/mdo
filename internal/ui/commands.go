@@ -59,6 +59,10 @@ var editorBindings = []editorBinding{
 	{editor.ScrollLineUp, "Scroll Line Up", []string{"ctrl+up"}},
 	{editor.ScrollLineDown, "Scroll Line Down", []string{"ctrl+down"}},
 	{editor.ToggleComment, "Toggle Comment", []string{"ctrl+/"}},
+	{editor.Fold, "Fold", []string{"ctrl+shift+[", "ctrl+{", "alt+{"}},
+	{editor.Unfold, "Unfold", []string{"ctrl+shift+]", "ctrl+}", "alt+}"}},
+	{editor.FoldAll, "Fold All", nil},
+	{editor.UnfoldAll, "Unfold All", nil},
 }
 
 func editorCommandID(a editor.Action) string { return "editor." + a.String() }
@@ -83,6 +87,8 @@ func (m *Model) registerEditorCommands() {
 			cmd.Enabled = func() bool { return m.activeDoc() != nil && m.activeDoc().Buffer().CanUndo() }
 		case editor.Redo:
 			cmd.Enabled = func() bool { return m.activeDoc() != nil && m.activeDoc().Buffer().CanRedo() }
+		case editor.Fold, editor.Unfold, editor.FoldAll, editor.UnfoldAll:
+			cmd.Enabled = func() bool { return m.activeDoc() != nil && m.registry.HasFoldProviders() }
 		case editor.ClearSelection:
 			cmd.Hidden = true
 			cmd.Enabled = func() bool { return m.activeDoc() != nil && m.activeDoc().Buffer().HasSelection() }

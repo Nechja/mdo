@@ -59,6 +59,9 @@ type Registrar interface {
 	AddGutterClickHandler(h GutterClickHandler)
 	AddTreeDecorator(d TreeDecorator)
 	ShowMenuWhen(menu string, visible func() bool)
+	AddFoldProvider(p FoldProvider)
+	AddDocumentOptions(p DocumentOptionsProvider)
+	AddBreadcrumbProvider(p BreadcrumbProvider)
 }
 
 type Documents interface {
@@ -67,6 +70,8 @@ type Documents interface {
 	OpenDocument(path string) (Document, error)
 	OpenDocumentAt(path string, pos buffer.Pos) (Document, error)
 	NewDocument(content string) Document
+	OpenVirtualDocument(v VirtualDocument) Document
+	VirtualKey(d Document) string
 	ActivateDocument(d Document)
 	SaveDocument(d Document) error
 	SaveDocumentAs(d Document, path string) error
@@ -144,6 +149,7 @@ type Environment interface {
 	Icons() icons.Set
 	FS() ports.FS
 	Files() []string
+	FilesAsync(done func(files []string))
 	ListDir(dir string) ([]FileEntry, error)
 	CreateFile(path string) error
 	CreateFolder(path string) error

@@ -55,6 +55,7 @@ func TestLanguageServerAnswersDefinitionHoverAndDiagnostics(t *testing.T) {
 	tm.WaitFor("▲")
 	tm.Press("alt+p")
 	tm.WaitFor("fake: FIXME found")
+	tm.WaitFor("Code 1")
 	tm.Press("esc", "ctrl+l", "backspace")
 	tm.WaitGone("fake: FIXME found")
 	goTo(tm, 11, 4)
@@ -62,6 +63,8 @@ func TestLanguageServerAnswersDefinitionHoverAndDiagnostics(t *testing.T) {
 	tm.WaitFor("References to Add")
 	tm.WaitFor("(language server)")
 	harness.Quit(t, tm)
+	waitForLog(t, log, "shutdown")
+	waitForLog(t, log, "exit")
 	waitForNoProcess(t, log)
 }
 

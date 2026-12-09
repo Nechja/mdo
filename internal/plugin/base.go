@@ -75,3 +75,13 @@ func (b Registration) AddTreeDecorator(d TreeDecorator) { b.Registry.AddTreeDeco
 func (b Registration) ShowMenuWhen(menu string, visible func() bool) {
 	b.Registry.ShowMenuWhen(b.Owner, menu, visible)
 }
+
+func (b Registration) AddFoldProvider(p FoldProvider) { b.Registry.AddFoldProvider(b.Owner, p) }
+
+func (b Registration) AddDocumentOptions(p DocumentOptionsProvider) {
+	b.Registry.AddDocumentOptions(b.Owner, p)
+}
+
+func (b Registration) AddBreadcrumbProvider(p BreadcrumbProvider) {
+	b.Registry.AddBreadcrumbProvider(b.Owner, p)
+}

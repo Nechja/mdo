@@ -25,7 +25,7 @@ func (p *Plugin) registerDiagnostics() {
 	p.h.AddHoverProvider(p.hover)
 }
 
-func (s diagnosticSource) Kind() proofing.Kind { return proofing.Grammar }
+func (s diagnosticSource) Kind() proofing.Kind { return proofing.Code }
 
 func (s diagnosticSource) Problems(d plugin.Document) []proofing.Problem {
 	diags := s.p.lsp.diags[d.Path()]
@@ -37,7 +37,7 @@ func (s diagnosticSource) Problems(d plugin.Document) []proofing.Problem {
 	for _, g := range diags {
 		r := clampRange(b, g.Range)
 		out = append(out, proofing.Problem{
-			Kind: proofing.Grammar, Range: r, Excerpt: excerptOf(b, r), Message: diagnosticMessage(g),
+			Kind: proofing.Code, Range: r, Excerpt: excerptOf(b, r), Message: diagnosticMessage(g),
 		})
 	}
 	return out

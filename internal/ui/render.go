@@ -152,6 +152,7 @@ func (m *Model) resizeZen(delta int) {
 }
 
 func (m *Model) render() *draw.Frame {
+	m.frameSeq++
 	th := m.activeTheme()
 	frame := draw.NewFrame(m.width, m.height, th, m.icons)
 	frame.SetOutput(m.frameOutput(th))
@@ -430,6 +431,13 @@ func (m *Model) drawDocumentArea(c draw.Canvas) {
 		})
 		m.registry.Guard(owner, func() { view.Draw(c, focused) })
 	default:
+		if cfg := m.editorConfigFor(t.doc); cfg != t.ed.Config() {
+			t.ed.SetConfig(cfg)
+		}
+		if crumbs := m.registry.Breadcrumbs(t.doc, t.doc.Buffer().Cursor()); len(crumbs) > 0 && c.Height() > 3 {
+			m.drawBreadcrumbs(c.Sub(draw.Rect{W: c.Width(), H: 1}), crumbs)
+			c = c.Sub(draw.Rect{Y: 1, W: c.Width(), H: c.Height() - 1})
+		}
 		t.ed.Draw(c, focused)
 	}
 }
@@ -456,4 +464,47 @@ func (m *Model) viewFullScreen() bool {
 	on := false
 	m.registry.Guard(t.viewOwner, func() { on = full.FullScreen() })
 	return on
+}
+
+func (m *Model) drawBreadcrumbs(c draw.Canvas, crumbs []plugin.Crumb) {
+	bar := c.Style(theme.EditorBG)
+	c.Clear(bar)
+	muted := c.StyleOn(theme.TextMuted, theme.EditorBG)
+	separator := " " + c.Icon(icons.ChevronRight) + " "
+	parts := make([]string, len(crumbs))
+	widths, total := make([]int, len(crumbs)), 0
+	for i, crumb := range crumbs {
+		parts[i] = crumb.Text
+		if crumb.HasIcon {
+			parts[i] = c.Icon(crumb.Icon) + " " + crumb.Text
+		}
+		widths[i] = draw.TextWidth(parts[i])
+		total += widths[i]
+	}
+	total += draw.TextWidth(separator) * (len(crumbs) - 1)
+	first, ellipsis := 0, ""
+	for first < len(crumbs)-1 && total+1 > c.Width() {
+		total -= widths[first] + draw.TextWidth(separator)
+		first++
+		ellipsis = c.Icon(icons.Ellipsis) + separator
+	}
+	x := 1 + c.Text(1, 0, ellipsis, muted)
+	for i := first; i < len(crumbs); i++ {
+		if i > first {
+			x += c.Text(x, 0, separator, muted)
+		}
+		st := muted
+		if i == len(crumbs)-1 {
+			st = c.StyleOn(theme.Text, theme.EditorBG)
+		}
+		w := c.TextTruncated(x, 0, max(0, c.Width()-x), parts[i], st)
+		if run := crumbs[i].Run; run != nil {
+			c.OnMouse(draw.Rect{X: x, W: w, H: 1}, func(e draw.MouseEvent) {
+				if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
+					run()
+				}
+			})
+		}
+		x += w
+	}
 }

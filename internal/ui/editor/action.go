@@ -47,6 +47,10 @@ const (
 	ScrollLineUp
 	ScrollLineDown
 	ToggleComment
+	Fold
+	Unfold
+	FoldAll
+	UnfoldAll
 
 	actionCount
 )
@@ -96,6 +100,10 @@ var actionNames = [actionCount]string{
 	ScrollLineUp:    "scroll-line-up",
 	ScrollLineDown:  "scroll-line-down",
 	ToggleComment:   "toggle-comment",
+	Fold:            "fold",
+	Unfold:          "unfold",
+	FoldAll:         "fold-all",
+	UnfoldAll:       "unfold-all",
 }
 
 func (a Action) String() string {

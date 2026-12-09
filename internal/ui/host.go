@@ -218,6 +218,17 @@ func (h *host) OpenDocumentAt(path string, pos buffer.Pos) (plugin.Document, err
 
 func (h *host) NewDocument(content string) plugin.Document { return h.m.newDocument(content) }
 
+func (h *host) OpenVirtualDocument(v plugin.VirtualDocument) plugin.Document {
+	return h.m.openVirtual(v)
+}
+
+func (h *host) VirtualKey(d plugin.Document) string {
+	if doc, ok := d.(interface{ Virtual() string }); ok {
+		return doc.Virtual()
+	}
+	return ""
+}
+
 func (h *host) ActivateDocument(d plugin.Document) {
 	if t := h.m.tabOf(d); t != nil {
 		h.m.activateTab(h.m.tabIndex(t.doc))
@@ -505,6 +516,11 @@ func (h *host) FS() ports.FS { return h.m.opts.FS }
 func (h *host) Config() ports.ConfigStore { return h.m.opts.Store }
 
 func (h *host) Files() []string { return h.m.workspace.Files() }
+
+func (h *host) FilesAsync(done func(files []string)) {
+	list := h.m.workspace.FileLister()
+	h.Go(func() any { return list() }, func(result any) { done(result.([]string)) })
+}
 
 func (h *host) ListDir(dir string) ([]plugin.FileEntry, error) {
 	entries, err := h.m.workspace.List(dir)

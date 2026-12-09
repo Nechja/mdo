@@ -154,3 +154,50 @@ func TestF12StillSavesAsInMarkdown(t *testing.T) {
 	tm.Press("f12")
 	tm.WaitFor("Save As")
 }
+
+func paletteRow(t testing.TB, tm *rig.Term, query, title string) string {
+	t.Helper()
+	tm.Press("f1")
+	tm.WaitFor("Command Palette")
+	tm.Type(query)
+	s := tm.WaitFor(title)
+	_, y, _ := s.Find(title)
+	row := s.Line(y)
+	tm.Press("esc")
+	tm.WaitGone("Command Palette")
+	return row
+}
+
+func TestPaletteShowsF12ForDefinitionInCodeAndForSaveAsInMarkdown(t *testing.T) {
+	dir := project(t, map[string]string{"notes.md": "# Notes\n", "go.mod": "module m\n", "main.go": "package main\n\nfunc main() {}\n"})
+	tm := open(t, dir, "notes.md", harness.Launch{})
+	if row := paletteRow(t, tm, "save as", "Save As"); !strings.Contains(row, "F12") {
+		t.Fatalf("in markdown Save As must show F12: %q", row)
+	}
+	tm.Press("ctrl+p")
+	tm.WaitFor("Quick Open")
+	tm.Type("main.go")
+	tm.WaitFor("main.go")
+	tm.Press("enter")
+	tm.WaitForFunc("main.go is active", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "main.go") })
+	if row := paletteRow(t, tm, "go to definition", "Go to Definition"); !strings.Contains(row, "F12") {
+		t.Fatalf("in a code file Go to Definition must show F12: %q", row)
+	}
+	if row := paletteRow(t, tm, "save as", "Save As"); strings.Contains(row, "F12") {
+		t.Fatalf("in a code file F12 belongs to Go to Definition, not Save As: %q", row)
+	}
+}
+
+func TestGoToDefinitionCanBeRebound(t *testing.T) {
+	config := noServers + "\n[keybindings]\n\"code.go-to-definition\" = [\"alt+d\"]\n"
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{Config: config})
+	goTo(tm, 10, 17)
+	tm.Press("alt+d")
+	tm.WaitFor("func Open(path string) (*Store, error)")
+	expectStatus(t, tm, "Ln 13, Col 10")
+	if row := paletteRow(t, tm, "go to definition", "Go to Definition"); !strings.Contains(row, "Alt+D") || strings.Contains(row, "F12") {
+		t.Fatalf("the palette must show the user's key only: %q", row)
+	}
+	tm.Press("f12")
+	tm.WaitFor("Save As")
+}

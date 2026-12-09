@@ -33,6 +33,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerStatus()
 	p.registerLanguage()
 	p.registerFileTree()
+	p.registerFolds()
 }
 
 func (p *Plugin) command(id, title, category string, run func(), keys ...string) {

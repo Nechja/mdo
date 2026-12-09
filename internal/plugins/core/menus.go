@@ -33,6 +33,7 @@ func (p *Plugin) registerMenus() {
 	h.AddMenuItems(plugin.MenuView, 20, items("view.toggle-sidebar", "view.zen")...)
 	h.AddMenuItems(plugin.MenuView, 30, plugin.DynamicSubmenu("Open As", p.viewsMenu))
 	h.AddMenuItems(plugin.MenuView, 40, items("view.toggle-wrap", "view.toggle-line-numbers", "view.toggle-whitespace", "view.toggle-current-line")...)
+	h.AddMenuItems(plugin.MenuView, 45, plugin.Submenu("Folding", items("editor.fold", "editor.unfold", "editor.fold-all", "editor.unfold-all")...))
 	h.AddMenuItems(plugin.MenuView, 50, plugin.Submenu("Appearance", items("view.theme-picker", "view.next-theme", "view.previous-theme", "view.icons", "view.toggle-reduced-motion")...))
 
 	h.AddMenuItems(plugin.MenuInsert, 10, items("edit.insert-date", "edit.insert-rule", "edit.insert-code-block")...)

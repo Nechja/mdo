@@ -79,6 +79,9 @@ func windowLines(b *buffer.Buffer, around int) window {
 }
 
 func (p *Plugin) decorateBraces(d plugin.Document, line int) plugin.LineDecorations {
+	if d == p.h.ActiveDocument() {
+		p.updateBraces(d)
+	}
 	b := p.brace
 	if !b.ok || b.docID != d.ID() || b.version != d.Buffer().Version() {
 		return plugin.LineDecorations{}

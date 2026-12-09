@@ -11,6 +11,7 @@ import (
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
+	"mdoffice/internal/ui/draw"
 )
 
 type owned[T any] struct {
@@ -70,6 +71,9 @@ type Registry struct {
 	gutterClicks []owned[GutterClickHandler]
 	treeBadges   []owned[TreeDecorator]
 	menuShown    []owned[menuCondition]
+	folds        []owned[FoldProvider]
+	docOptions   []owned[DocumentOptionsProvider]
+	crumbs       []owned[BreadcrumbProvider]
 	options      []PluginOptions
 }
 
@@ -158,6 +162,9 @@ func (r *Registry) Disable(owner string) {
 	r.gutterClicks = withoutOwner(r.gutterClicks, owner)
 	r.treeBadges = withoutOwner(r.treeBadges, owner)
 	r.menuShown = withoutOwner(r.menuShown, owner)
+	r.folds = withoutOwner(r.folds, owner)
+	r.docOptions = withoutOwner(r.docOptions, owner)
+	r.crumbs = withoutOwner(r.crumbs, owner)
 }
 
 func withoutOwner[T any](list []owned[T], owner string) []owned[T] {
@@ -386,9 +393,86 @@ func (r *Registry) AddDecorator(owner string, d Decorator) { add(r, &r.decorator
 func (r *Registry) Decorate(d Document, line int) LineDecorations {
 	var all LineDecorations
 	for _, dec := range slices.Clone(r.decorators) {
-		r.Guard(dec.owner, func() { all.Merge(dec.value(d, line)) })
+		r.Guard(dec.owner, func() {
+			got := dec.value(d, line)
+			for i := range got.Blocks {
+				got.Blocks[i] = r.guardBlock(dec.owner, got.Blocks[i])
+			}
+			all.Merge(got)
+		})
 	}
 	return all
+}
+
+func (r *Registry) guardBlock(owner string, b Block) Block {
+	if paint := b.Draw; paint != nil {
+		b.Draw = func(c draw.Canvas, firstRow int) { r.Guard(owner, func() { paint(c, firstRow) }) }
+	}
+	if mouse := b.Mouse; mouse != nil {
+		b.Mouse = func(e MouseEvent, row int) bool {
+			handled := false
+			r.Guard(owner, func() { handled = mouse(e, row) })
+			return handled
+		}
+	}
+	return b
+}
+
+func (r *Registry) AddFoldProvider(owner string, p FoldProvider) { add(r, &r.folds, owner, 0, p) }
+
+func (r *Registry) AddDocumentOptions(owner string, p DocumentOptionsProvider) {
+	add(r, &r.docOptions, owner, 0, p)
+}
+
+func (r *Registry) DocumentOptions(d Document) DocumentOptions {
+	var all DocumentOptions
+	for _, p := range r.docOptions {
+		r.Guard(p.owner, func() {
+			if o, ok := p.value(d); ok {
+				all.NoWrap = all.NoWrap || o.NoWrap
+				all.IndentGuides = all.IndentGuides || o.IndentGuides
+				all.StickyScroll = all.StickyScroll || o.StickyScroll
+			}
+		})
+	}
+	return all
+}
+
+func (r *Registry) AddBreadcrumbProvider(owner string, p BreadcrumbProvider) {
+	add(r, &r.crumbs, owner, 0, p)
+}
+
+func (r *Registry) Breadcrumbs(d Document, pos buffer.Pos) []Crumb {
+	var all []Crumb
+	for _, p := range r.crumbs {
+		r.Guard(p.owner, func() {
+			for _, c := range p.value(d, pos) {
+				if run := c.Run; run != nil {
+					owner := p.owner
+					c.Run = func() { r.Guard(owner, run) }
+				}
+				all = append(all, c)
+			}
+		})
+	}
+	return all
+}
+
+func (r *Registry) HasFoldProviders() bool { return len(r.folds) > 0 }
+
+func (r *Registry) Folds(d Document) []FoldRange {
+	var all []FoldRange
+	for _, p := range slices.Clone(r.folds) {
+		r.Guard(p.owner, func() {
+			for _, f := range p.value(d) {
+				if f.End > f.Start && f.Start >= 0 {
+					all = append(all, f)
+				}
+			}
+		})
+	}
+	slices.SortStableFunc(all, func(a, b FoldRange) int { return a.Start - b.Start })
+	return slices.CompactFunc(all, func(a, b FoldRange) bool { return a.Start == b.Start })
 }
 
 func (r *Registry) HasDecorators() bool { return len(r.decorators) > 0 }

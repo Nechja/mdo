@@ -12,23 +12,26 @@ import (
 )
 
 type repoState struct {
-	p        *Plugin
-	repo     *gitcli.Repo
-	opening  bool
-	failed   string
-	status   gitstate.Status
-	loaded   bool
-	loading  bool
-	stale    bool
-	gen      int
-	cancel   context.CancelFunc
-	refresh  func()
-	watcher  *gitcli.Watcher
-	stamp    string
-	baseGen  int
-	op       string
-	opCancel context.CancelFunc
-	output   string
+	p         *Plugin
+	repo      *gitcli.Repo
+	opening   bool
+	failed    string
+	status    gitstate.Status
+	loaded    bool
+	loading   bool
+	stale     bool
+	gen       int
+	cancel    context.CancelFunc
+	refresh   func()
+	watcher   *gitcli.Watcher
+	stamp     string
+	baseGen   int
+	badges    map[string]plugin.TreeBadge
+	badgesGen int
+	statusSeq int
+	op        string
+	opCancel  context.CancelFunc
+	output    string
 }
 
 const statusTimeout = 2 * time.Minute
@@ -69,6 +72,7 @@ func (r *repoState) load() {
 		}
 		r.failed = ""
 		r.status, r.loaded = s, true
+		r.statusSeq++
 		stamp := r.indexStamp()
 		if stamp != r.stamp {
 			r.stamp = stamp

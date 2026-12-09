@@ -44,6 +44,8 @@ type Document struct {
 	id             int
 	path           string
 	untitledNumber int
+	virtualKey     string
+	virtualName    string
 
 	buf *buffer.Buffer
 	md  *markdown.Cache
@@ -76,6 +78,9 @@ func (d *Document) ID() int { return d.id }
 func (d *Document) Path() string { return d.path }
 
 func (d *Document) Name() string {
+	if d.virtualKey != "" {
+		return d.virtualName
+	}
 	if d.Untitled() {
 		return "Untitled-" + strconv.Itoa(d.untitledNumber)
 	}
@@ -84,7 +89,12 @@ func (d *Document) Name() string {
 
 func (d *Document) Untitled() bool { return d.path == "" }
 
+func (d *Document) Virtual() string { return d.virtualKey }
+
 func (d *Document) Modified() bool {
+	if d.virtualKey != "" {
+		return false
+	}
 	if d.buf.Modified() || d.divergedFromDisk {
 		return true
 	}

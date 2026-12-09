@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/vault"
+	"mdoffice/internal/ports"
 )
 
 type Entry struct {
@@ -199,46 +200,10 @@ func (w *Workspace) List(dir string) ([]Entry, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("list %s: not a directory", dir)
 	}
-	visible := w.visibility()
-	prefix := childPrefix(dir)
-	if reader, ok := w.fs.(directoryReader); ok {
-		return listDirectory(reader, dir, prefix, visible)
-	}
-	folders := map[string]struct{}{}
-	var files []Entry
-	err = w.fs.Walk(dir, func(p string, _ fs.FileInfo) error {
-		name, _, nested := strings.Cut(strings.TrimPrefix(cleanPath(p), prefix), "/")
-		if nested {
-			folders[prefix+name] = struct{}{}
-			return fs.SkipDir
-		}
-		if visible(prefix + name) {
-			files = append(files, Entry{Name: name, Path: prefix + name})
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, folder := range w.rememberedFoldersIn(dir) {
-		folders[folder] = struct{}{}
-	}
-	var dirs []Entry
-	for folder := range folders {
-		if visible(folder) {
-			dirs = append(dirs, Entry{Name: path.Base(folder), Path: folder, IsDir: true})
-		}
-	}
-	sortEntries(dirs)
-	sortEntries(files)
-	return append(dirs, files...), nil
+	return listDirectory(w.fs, dir, childPrefix(dir), w.visibility())
 }
 
-type directoryReader interface {
-	ReadDir(dir string) ([]fs.FileInfo, error)
-}
-
-func listDirectory(reader directoryReader, dir, prefix string, visible func(p string) bool) ([]Entry, error) {
+func listDirectory(reader ports.FS, dir, prefix string, visible func(p string) bool) ([]Entry, error) {
 	infos, err := reader.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -263,28 +228,33 @@ func sortEntries(entries []Entry) {
 	slices.SortFunc(entries, func(a, b Entry) int { return compareNatural(a.Name, b.Name) })
 }
 
-func (w *Workspace) Files() []string {
-	visible := w.visibility()
-	visibleDirs := map[string]bool{}
-	var out []string
-	w.fs.Walk(w.root, func(p string, _ fs.FileInfo) error {
-		p = cleanPath(p)
-		dir := path.Dir(p)
-		ok, known := visibleDirs[dir]
-		if !known {
-			ok = dir == w.root || visible(dir)
-			visibleDirs[dir] = ok
-		}
-		if !ok {
-			return fs.SkipDir
-		}
-		if visible(p) {
-			out = append(out, p)
-		}
-		return nil
-	})
-	slices.Sort(out)
-	return out
+func (w *Workspace) Files() []string { return w.FileLister()() }
+
+func (w *Workspace) FileLister() func() []string {
+	visible, fsys, root := w.visibility(), w.fs, w.root
+	return func() []string {
+		ignored := newGitignores(fsys, root)
+		visibleDirs := map[string]bool{}
+		var out []string
+		fsys.Walk(root, func(p string, _ fs.FileInfo) error {
+			p = cleanPath(p)
+			dir := path.Dir(p)
+			ok, known := visibleDirs[dir]
+			if !known {
+				ok = dir == root || (visible(dir) && !ignored.match(dir, true))
+				visibleDirs[dir] = ok
+			}
+			if !ok {
+				return fs.SkipDir
+			}
+			if visible(p) && !ignored.match(p, false) {
+				out = append(out, p)
+			}
+			return nil
+		})
+		slices.Sort(out)
+		return out
+	}
 }
 
 func (w *Workspace) visibility() func(p string) bool {

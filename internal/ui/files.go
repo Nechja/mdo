@@ -77,6 +77,10 @@ func (m *Model) saveTab(t *tab, then func()) error {
 	if t.welcome {
 		return nil
 	}
+	if t.doc.Virtual() != "" {
+		m.setStatus(t.doc.Name() + " is a read-only view and has nothing to save")
+		return buffer.ErrReadOnly
+	}
 	if t.doc.Untitled() {
 		m.promptSaveAs(t, then)
 		return app.ErrUntitled
@@ -571,12 +575,11 @@ func (m *Model) useIcons(set icons.Set) {
 
 func (m *Model) applySettings() {
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, m.opts.Getenv))
-	cfg := m.editorConfig()
 	for _, t := range m.tabs {
 		if t.welcome {
 			continue
 		}
-		t.ed.SetConfig(cfg)
+		t.ed.SetConfig(m.editorConfigFor(t.doc))
 		opts := t.doc.Buffer().Options()
 		opts.TabWidth, opts.IndentWidth, opts.UseTabs = m.settings.Editor.TabWidth, m.settings.Editor.TabWidth, !m.settings.Editor.SoftTabs || markdown.WantsHardTabs(t.doc.Markdown().Language())
 		t.doc.Buffer().SetOptions(opts)
@@ -890,6 +893,7 @@ func (m *Model) restoreSession() {
 		t := m.addDocTab(doc)
 		buf := doc.Buffer()
 		buf.MoveTo(buf.Clamp(buffer.Pos{Line: snap.Line, Col: snap.Column}), false)
+		t.ed.SetFolded(snap.Folded)
 		t.ed.SetScrollTop(snap.ScrollTop)
 		m.offerRecovery(doc)
 	}

@@ -128,6 +128,42 @@ func (p *Plugin) cancel() {
 	}
 }
 
+const (
+	saveCommitDelay = 3 * time.Second
+	quitDeadline    = 1800 * time.Millisecond
+)
+
+func (p *Plugin) quitting(done func()) {
+	r := p.vault
+	if !p.boolOption(optionAutoCommit, false) || r == nil || r.repo == nil || r.repo.Bare || r.busy() {
+		done()
+		return
+	}
+	p.saveRepoDocs(r)
+	repo, now := r.repo, p.now()
+	p.h.Go(func() any {
+		ctx, cancel := context.WithTimeout(context.Background(), quitDeadline)
+		defer cancel()
+		_ = commitVault(ctx, repo, now)
+		return nil
+	}, func(any) { done() })
+}
+
+func commitVault(ctx context.Context, repo *gitcli.Repo, now time.Time) error {
+	s, err := repo.Status(ctx)
+	if err != nil {
+		return err
+	}
+	if s.Dirty() == 0 {
+		return errNothing
+	}
+	if err := repo.StageAll(ctx); err != nil {
+		return err
+	}
+	_, err = repo.Commit(ctx, gitcli.CommitOptions{Message: gitstate.AutoCommitMessage(now, s.Entries)})
+	return err
+}
+
 type autoCommit struct {
 	timer  func()
 	armed  bool
@@ -139,8 +175,11 @@ func (a *autoCommit) noteSave(p *Plugin) {
 		return
 	}
 	a.armed = true
-	minutes := max(1, p.intOption(optionAutoMinutes, defaultAutoMinutes))
-	a.timer = p.h.After(time.Duration(minutes)*time.Minute, func() {
+	delay := saveCommitDelay
+	if minutes := p.intOption(optionAutoMinutes, defaultAutoMinutes); minutes > 0 {
+		delay = time.Duration(minutes) * time.Minute
+	}
+	a.timer = p.h.After(delay, func() {
 		a.armed = false
 		p.autoCommitVault(true)
 	})
@@ -180,18 +219,7 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 	p.saveRepoDocs(r)
 	repo, now, push := r.repo, p.now(), p.boolOption(optionPushAfter, false)
 	r.run("Committing vault…", localTimeout, func(ctx context.Context) error {
-		s, err := repo.Status(ctx)
-		if err != nil {
-			return err
-		}
-		if s.Dirty() == 0 {
-			return errNothing
-		}
-		if err := repo.StageAll(ctx); err != nil {
-			return err
-		}
-		_, err = repo.Commit(ctx, gitcli.CommitOptions{Message: gitstate.AutoCommitMessage(now, s.Entries)})
-		return err
+		return commitVault(ctx, repo, now)
 	}, func(err error) {
 		switch {
 		case err == errNothing:

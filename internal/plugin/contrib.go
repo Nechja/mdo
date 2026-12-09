@@ -134,6 +134,13 @@ type LineDecorations struct {
 	Inline    []InlineText
 	EndOfLine []Annotation
 	Gutter    []GutterMark
+	Blocks    []Block
+}
+
+type Block struct {
+	Height int
+	Draw   func(c draw.Canvas, firstRow int)
+	Mouse  func(e MouseEvent, row int) bool
 }
 
 func (d *LineDecorations) Merge(o LineDecorations) {
@@ -141,7 +148,38 @@ func (d *LineDecorations) Merge(o LineDecorations) {
 	d.Inline = append(d.Inline, o.Inline...)
 	d.EndOfLine = append(d.EndOfLine, o.EndOfLine...)
 	d.Gutter = append(d.Gutter, o.Gutter...)
+	d.Blocks = append(d.Blocks, o.Blocks...)
 }
+
+type FoldRange struct {
+	Start, End int
+}
+
+type FoldProvider func(d Document) []FoldRange
+
+type Crumb struct {
+	Text    string
+	Icon    icons.Name
+	HasIcon bool
+	Run     func()
+}
+
+type BreadcrumbProvider func(d Document, pos buffer.Pos) []Crumb
+
+type VirtualDocument struct {
+	Key          string
+	Name         string
+	Content      string
+	LanguageHint string
+}
+
+type DocumentOptions struct {
+	NoWrap       bool
+	IndentGuides bool
+	StickyScroll bool
+}
+
+type DocumentOptionsProvider func(d Document) (DocumentOptions, bool)
 
 type Decorator func(d Document, line int) LineDecorations
 

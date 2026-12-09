@@ -67,6 +67,21 @@ type Buffer struct {
 	listeners []func(Change)
 	join      *joinedText
 	batch     *changeBatch
+	readOnly  bool
+	refused   uint64
+}
+
+func (b *Buffer) SetReadOnly(on bool) { b.readOnly = on }
+
+func (b *Buffer) ReadOnly() bool { return b.readOnly }
+
+func (b *Buffer) Refused() uint64 { return b.refused }
+
+func (b *Buffer) refuse() bool {
+	if b.readOnly {
+		b.refused++
+	}
+	return b.readOnly
 }
 
 func New(opts Options) *Buffer {
@@ -191,6 +206,9 @@ func detectIndent(lines []string) indentStyle {
 func (b *Buffer) LineEnding() LineEnding { return b.eol }
 
 func (b *Buffer) SetLineEnding(e LineEnding) {
+	if b.refuse() {
+		return
+	}
 	if e != b.eol || b.ends != nil {
 		b.eol = e
 		b.ends, b.odd = nil, 0

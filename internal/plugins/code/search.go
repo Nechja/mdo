@@ -35,7 +35,7 @@ func (p *Plugin) registerSearch() {
 	p.nav.searchSoon = p.h.Debounce(searchDebounce, p.searchNow)
 	p.h.AddCommand(plugin.Command{
 		ID: "code.find-in-project", Title: "Find in Project…", Category: "Search",
-		Keys: []string{"alt+shift+f"}, Scope: plugin.ScopeEditor,
+		Keys: []string{"alt+shift+f", "ctrl+shift+f"}, Scope: plugin.ScopeEditor,
 		Enabled: p.projectSearchWanted, Run: p.openSearch,
 	})
 	p.h.AddCommand(plugin.Command{

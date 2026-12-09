@@ -50,6 +50,9 @@ func (b *Buffer) replaceKeepingEnds(start, end Pos, text string, breaks []LineEn
 }
 
 func (b *Buffer) edit(kind opKind, tclass typeClass, fn func()) {
+	if b.refuse() {
+		return
+	}
 	st := &step{kind: kind, before: b.sel}
 	b.tx = st
 	fn()
@@ -116,6 +119,9 @@ func (s *step) merge(recs []rec) {
 }
 
 func (b *Buffer) Undo() bool {
+	if b.refuse() {
+		return false
+	}
 	if len(b.undo) == 0 {
 		return false
 	}
@@ -135,6 +141,9 @@ func (b *Buffer) Undo() bool {
 }
 
 func (b *Buffer) Redo() bool {
+	if b.refuse() {
+		return false
+	}
 	if len(b.redo) == 0 {
 		return false
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"mdoffice/internal/core/buffer"
@@ -17,6 +18,7 @@ const (
 	coldRequestWait = 12 * time.Second
 	changeDebounce  = 300 * time.Millisecond
 	shutdownTimeout = 2 * time.Second
+	quitTimeout     = 1500 * time.Millisecond
 	statusSegmentID = "code.server"
 	maxRootClimb    = 40
 )
@@ -66,6 +68,7 @@ func newClients(p *Plugin) *clients {
 func (p *Plugin) registerLanguageServers() {
 	l := p.lsp
 	p.h.AddDocumentListener(l.documentEvent)
+	p.h.AddQuitHook(l.quit)
 	p.h.AddCommand(plugin.Command{
 		ID: "code.restart-server", Title: "Restart Language Server", Category: "Tools",
 		Enabled: func() bool { return l.clientFor(p.activeCode()) != nil }, Run: l.restartActive,
@@ -469,6 +472,34 @@ func (l *clients) stop(c *client) {
 			s.Shutdown(ctx)
 		}()
 	}
+}
+
+func (l *clients) quit(done func()) {
+	var servers []cc.LanguageServer
+	for k, c := range l.byKey {
+		if c.server != nil {
+			servers = append(servers, c.server)
+		}
+		delete(l.byKey, k)
+	}
+	if len(servers) == 0 {
+		done()
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), quitTimeout)
+		defer cancel()
+		var wg sync.WaitGroup
+		for _, s := range servers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				s.Shutdown(ctx)
+			}()
+		}
+		wg.Wait()
+		l.p.h.Post(done)
+	}()
 }
 
 func (l *clients) stopAll() {

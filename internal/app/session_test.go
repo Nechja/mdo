@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestSessionRoundTripSkipsUntitledAndMissingFiles(t *testing.T) {
 		},
 	}
 	tabs := []TabSnapshot{
-		{Path: "/vault/a.md", Line: 3, Column: 2, ScrollTop: 1},
+		{Path: "/vault/a.md", Line: 3, Column: 2, ScrollTop: 1, Folded: []int{4}},
 		{Path: ""},
 		{Path: "/vault/b.md", Line: 9},
 		{Path: ""},
@@ -37,7 +38,7 @@ func TestSessionRoundTripSkipsUntitledAndMissingFiles(t *testing.T) {
 		t.Fatalf("other vault sessions disturbed: %+v", s.Vaults)
 	}
 	v, _ := s.Vault("/vault")
-	if len(v.Tabs) != 3 || v.ActiveTab != 1 || v.Tabs[0] != (settings.TabState{Path: "/vault/a.md", Line: 3, Column: 2, ScrollTop: 1}) {
+	if len(v.Tabs) != 3 || v.ActiveTab != 1 || !reflect.DeepEqual(v.Tabs[0], settings.TabState{Path: "/vault/a.md", Line: 3, Column: 2, ScrollTop: 1, Folded: []int{4}}) {
 		t.Fatalf("saved tabs %+v active %d", v.Tabs, v.ActiveTab)
 	}
 	if !slices.Equal(s.RecentFiles, []string{"/vault/b.md", "/vault/c.md", "/vault/a.md", "/vault/old.md"}) {
@@ -48,8 +49,8 @@ func TestSessionRoundTripSkipsUntitledAndMissingFiles(t *testing.T) {
 	}
 
 	restored, active := RestoreTabs(s, "/vault", func(p string) bool { return p != "/vault/b.md" })
-	want := []TabSnapshot{{Path: "/vault/a.md", Line: 3, Column: 2, ScrollTop: 1}, {Path: "/vault/c.md"}}
-	if !slices.Equal(restored, want) || active != 0 {
+	want := []TabSnapshot{{Path: "/vault/a.md", Line: 3, Column: 2, ScrollTop: 1, Folded: []int{4}}, {Path: "/vault/c.md"}}
+	if !reflect.DeepEqual(restored, want) || active != 0 {
 		t.Errorf("restored %+v active %d", restored, active)
 	}
 	if tabs, active := RestoreTabs(s, "/unknown", func(string) bool { return true }); tabs != nil || active != 0 {

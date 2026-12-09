@@ -13,6 +13,7 @@ type FS interface {
 	Stat(path string) (fs.FileInfo, error)
 
 	Walk(root string, fn func(path string, info fs.FileInfo) error) error
+	ReadDir(dir string) ([]fs.FileInfo, error)
 	MkdirAll(path string) error
 	Rename(oldPath, newPath string) error
 	Remove(path string) error

@@ -22,6 +22,7 @@ type TabState struct {
 	Line      int    `toml:"line"`
 	Column    int    `toml:"column"`
 	ScrollTop int    `toml:"scroll_top"`
+	Folded    []int  `toml:"folded,omitempty"`
 }
 
 func (s *Session) Vault(root string) (VaultSession, bool) {

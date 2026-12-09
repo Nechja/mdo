@@ -81,3 +81,35 @@ func DrawTooltip(c draw.Canvas, h plugin.Hover) {
 		}
 	}
 }
+
+func TooltipRows(h plugin.Hover, width int) int {
+	lines, _ := tooltipLines(h, max(1, width-2))
+	return len(lines) + len(h.Rich)
+}
+
+func DrawScrollingTooltip(c draw.Canvas, h plugin.Hover, offset int, scrolled func(offset int)) {
+	w, height := c.Size()
+	total := TooltipRows(h, w)
+	if total <= height {
+		DrawTooltip(c, h)
+		return
+	}
+	st := c.Style(theme.Tooltip)
+	c.Fill(c.Bounds(), st)
+	lines, titleLines := tooltipLines(h, max(1, w-2))
+	for y := 0; y < height; y++ {
+		i := offset + y
+		switch {
+		case i < len(lines):
+			lineStyle := st
+			if i < titleLines {
+				lineStyle = st.With(draw.Bold)
+			}
+			c.TextMax(1, y, w-2, lines[i], lineStyle)
+		case i-len(lines) < len(h.Rich):
+			drawRichLine(c, y, w-2, h.Rich[i-len(lines)], st)
+		}
+	}
+	bar := draw.Scrollbar{Total: total, Visible: height, Offset: offset}
+	bar.Draw(c, draw.Rect{X: w - 1, W: 1, H: height}, scrolled)
+}

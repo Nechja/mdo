@@ -119,7 +119,7 @@ func (m *Model) rememberSession(final bool) settings.Session {
 			active = len(tabs)
 		}
 		cur := t.doc.Buffer().Cursor()
-		tabs = append(tabs, app.TabSnapshot{Path: t.doc.Path(), Line: cur.Line, Column: cur.Col, ScrollTop: t.ed.ScrollTop()})
+		tabs = append(tabs, app.TabSnapshot{Path: t.doc.Path(), Line: cur.Line, Column: cur.Col, ScrollTop: t.ed.ScrollTop(), Folded: t.ed.Folded()})
 	}
 	next := app.SessionWithVaultKey(m.session, m.sessionKey(), m.workspace.Root(), tabs, active)
 	if !final {

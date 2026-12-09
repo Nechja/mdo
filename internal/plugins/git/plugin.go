@@ -65,6 +65,12 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddContextMenu(plugin.ContextEditor, p.editorContextMenu)
 	h.AddIdleListener(idleRefresh, p.refreshAll)
 	h.AddVaultListener(p.refreshAll)
+	h.AddFocusListener(p.focusChanged)
+	h.AddGutterClickHandler(p.gutterClick)
+	h.AddTreeDecorator(p.treeBadges)
+	h.AddQuitHook(p.quitting)
+	p.registerMenu()
+	h.ShowMenuWhen(menuGit, func() bool { r := p.current(); return r != nil && r.repo != nil })
 	if root := h.VaultRoot(); root != "" {
 		p.vault = p.discover(root)
 	}
@@ -199,7 +205,15 @@ func (p *Plugin) ensureRegistered() {
 	}
 	p.registered = true
 	p.registerPanel()
-	p.registerMenu()
+}
+
+func (p *Plugin) focusChanged(focused bool) {
+	if !focused {
+		return
+	}
+	for _, r := range p.repos {
+		r.scheduleRefresh()
+	}
 }
 
 func (p *Plugin) current() *repoState {

@@ -6,6 +6,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/plugin"
 )
 
 type Editor struct {
@@ -27,6 +28,12 @@ type Editor struct {
 	markColumn       bool
 	decorating       bool
 	drawnCursor      screenCell
+	decos            map[int]plugin.LineDecorations
+	hasBlocks        bool
+	collapsed        map[int]bool
+	hidden           []lineSpan
+	gutterHover      int
+	sticky           []int
 }
 
 type screenCell struct {
@@ -48,7 +55,7 @@ type pendingReveal struct {
 }
 
 func New(buf *buffer.Buffer, md *markdown.Cache) *Editor {
-	e := &Editor{buf: buf, md: md, cfg: DefaultConfig(), views: map[int]*lineView{}}
+	e := &Editor{buf: buf, md: md, cfg: DefaultConfig(), views: map[int]*lineView{}, decos: map[int]plugin.LineDecorations{}, gutterHover: -1}
 	e.cancel = buf.OnChange(e.dropViews)
 	return e
 }
@@ -78,16 +85,20 @@ func (e *Editor) SetHooks(h Hooks) {
 	e.Invalidate()
 }
 
-func (e *Editor) Invalidate() { clear(e.views) }
+func (e *Editor) Invalidate() {
+	clear(e.views)
+	clear(e.decos)
+}
 
 type snapshot struct {
 	version           uint64
 	sel               buffer.Selection
 	top, topRow, left int
+	folds             int
 }
 
 func (e *Editor) snapshot() snapshot {
-	return snapshot{e.buf.Version(), e.buf.Selection(), e.top, e.topRow, e.left}
+	return snapshot{e.buf.Version(), e.buf.Selection(), e.top, e.topRow, e.left, len(e.collapsed)}
 }
 
 func (e *Editor) Exec(a Action) bool {
@@ -97,11 +108,25 @@ func (e *Editor) Exec(a Action) bool {
 		e.ScrollBy(-1)
 	case ScrollLineDown:
 		e.ScrollBy(1)
+	case Fold:
+		e.Fold(e.buf.Cursor().Line)
+	case Unfold:
+		e.Unfold(e.buf.Cursor().Line)
+	case FoldAll:
+		e.FoldAll()
+	case UnfoldAll:
+		e.UnfoldAll()
 	default:
 		held := e.rowEnd
 		e.perform(a)
 		if e.rowEnd == held {
 			e.releaseRowEnd()
+		}
+		switch a {
+		case CursorLeft, SelectLeft, CursorWordLeft, SelectWordLeft:
+			e.skipHidden(true, a == SelectLeft || a == SelectWordLeft)
+		case CursorRight, SelectRight, CursorWordRight, SelectWordRight:
+			e.skipHidden(false, a == SelectRight || a == SelectWordRight)
 		}
 		e.RevealCursor()
 	}

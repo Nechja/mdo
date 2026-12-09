@@ -21,7 +21,7 @@ type tracker struct {
 
 func (p *Plugin) registerNavigation() {
 	p.h.AddCommand(plugin.Command{
-		ID: "code.go-to-definition", Title: "Go to Definition", Category: "Go",
+		ID: "code.go-to-definition", Title: "Go to Definition", Category: "Go", Keys: []string{"f12"},
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: func() { p.definitionAtCursor(false) },
 	})
 	p.h.AddCommand(plugin.Command{
@@ -34,11 +34,11 @@ func (p *Plugin) registerNavigation() {
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.back", Title: "Back to Previous Location", Category: "Go",
-		Enabled: p.history.CanBack, Run: p.goBack,
+		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goBack,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.forward", Title: "Forward to Next Location", Category: "Go",
-		Enabled: p.history.CanForward, Run: p.goForward,
+		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goForward,
 	})
 	p.h.AddKeyInterceptor(interceptOrder, p.navigationKey)
 	p.h.AddClickHandler(p.ctrlClick)
@@ -108,35 +108,11 @@ func (p *Plugin) navigationKey(d plugin.Document, e plugin.KeyEvent) bool {
 	return false
 }
 
-func (p *Plugin) keyedItem(id, shortcut string) plugin.MenuItem {
-	c, _ := p.commandByID(id)
-	return plugin.MenuItem{
-		Title: c.Title, Shortcut: shortcut,
-		Enabled: func() bool { return p.h.CommandEnabled(id) },
-		Run:     func() { p.h.RunCommand(id) },
-	}
-}
-
-func (p *Plugin) commandByID(id string) (plugin.Command, bool) {
-	for _, c := range p.h.Commands() {
-		if c.ID == id {
-			return c, true
-		}
-	}
-	return plugin.Command{}, false
-}
-
 var codeKeys = map[string]func(p *Plugin){
-	"alt+left":     (*Plugin).goBack,
-	"alt+right":    (*Plugin).goForward,
-	"f12":          func(p *Plugin) { p.definitionAtCursor(false) },
-	"ctrl+shift+o": (*Plugin).goToSymbol,
-	"alt+m":        (*Plugin).goToSymbol,
-	"ctrl+t":       (*Plugin).goToProjectSymbol,
-	"ctrl+shift+f": (*Plugin).openSearch,
-	"ctrl+p":       (*Plugin).quickOpen,
-	"f4":           func(p *Plugin) { p.stepResults(1) },
-	"shift+f4":     func(p *Plugin) { p.stepResults(-1) },
+	"alt+left":  (*Plugin).goBack,
+	"alt+right": (*Plugin).goForward,
+	"f4":        func(p *Plugin) { p.stepResults(1) },
+	"shift+f4":  func(p *Plugin) { p.stepResults(-1) },
 }
 
 func (p *Plugin) stepResults(delta int) {

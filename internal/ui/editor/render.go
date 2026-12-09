@@ -22,6 +22,10 @@ const (
 )
 
 func (e *Editor) Draw(c draw.Canvas, focused bool) {
+	clear(e.decos)
+	e.refreshFolds()
+	e.unfoldAround(e.buf.Cursor().Line)
+	e.discoverBlocks(c.Height())
 	e.attach(c)
 	e.noteMarkColumn()
 	p := e.newPainter(c)
@@ -30,6 +34,7 @@ func (e *Editor) Draw(c draw.Canvas, focused bool) {
 		return
 	}
 	shown := p.drawLines()
+	p.drawSticky()
 	p.drawScrollbar(shown)
 	p.registerZones()
 	x, y, ok := e.cellOf(e.buf.Cursor())
@@ -89,10 +94,19 @@ func (e *Editor) newPainter(c draw.Canvas) *painter {
 	}
 }
 
+func (e *Editor) discoverBlocks(h int) {
+	if e.hasBlocks || e.hooks.Decorate == nil {
+		return
+	}
+	for line, n := max(e.top, 0), 0; line >= 0 && line < e.buf.LineCount() && n < h; line, n = e.nextVisible(line), n+1 {
+		e.decorate(line)
+	}
+}
+
 func (p *painter) drawLines() (shownLines int) {
 	y := 0
 	row := p.e.topRow
-	for line := p.e.top; line < p.e.buf.LineCount() && y < p.m.h; line++ {
+	for line := p.e.top; line >= 0 && line < p.e.buf.LineCount() && y < p.m.h; line = p.e.nextVisible(line) {
 		y += p.drawLine(y, line, row)
 		row = 0
 		shownLines++
@@ -106,15 +120,48 @@ func (p *painter) drawLine(y, line, firstRow int) (rows int) {
 	if firstRow == 0 {
 		p.drawGutter(y, line, dec.Gutter)
 	}
+	notes := dec.EndOfLine
+	if p.e.Collapsed(line) {
+		span, _ := p.e.hiddenSpan(line + 1)
+		notes = append(slices.Clone(notes), plugin.Annotation{Text: p.c.Icon(icons.Ellipsis) + " " + strconv.Itoa(span.to-span.from+1) + " lines", Role: theme.TextMuted})
+	}
 	count := lp.view.layout.RowCount()
 	for row := firstRow; row < count && y+rows < p.m.h; row++ {
 		endX := p.drawRow(y+rows, lp, row)
 		if row == count-1 {
-			p.drawLineEnd(endX-p.e.left, y+rows, lp, dec.EndOfLine)
+			p.drawLineEnd(endX-p.e.left, y+rows, lp, notes)
+		}
+		if row == 0 && p.e.cfg.IndentGuides {
+			p.drawIndentGuides(y+rows, line)
 		}
 		rows++
 	}
+	if p.e.hasBlocks {
+		rows += p.drawBlocks(y+rows, max(firstRow-count, 0), dec.Blocks)
+	}
 	return max(rows, 1)
+}
+
+func (p *painter) drawBlocks(y, skip int, blocks []plugin.Block) (rows int) {
+	for _, b := range blocks {
+		h := max(b.Height, 0)
+		if skip >= h {
+			skip -= h
+			continue
+		}
+		shown := min(h-skip, p.m.h-(y+rows))
+		if shown <= 0 {
+			break
+		}
+		area := draw.Rect{Y: y + rows, W: p.m.textW, H: shown}
+		p.text.Fill(area, p.base)
+		if b.Draw != nil {
+			b.Draw(p.text.Sub(area), skip)
+		}
+		rows += shown
+		skip = 0
+	}
+	return rows
 }
 
 type linePaint struct {
@@ -309,6 +356,16 @@ func (p *painter) drawGutter(y, line int, marks []plugin.GutterMark) {
 	}
 	if p.m.digits > 0 {
 		gutter.TextRight(gutterMarkWidth+p.m.digits, y, strconv.Itoa(line+1), p.pal.over(role, p.base))
+	}
+	if x, ok := p.e.chevronX(); ok && (p.m.digits > 0 || len(marks) == 0) {
+		switch {
+		case p.e.Collapsed(line):
+			gutter.TextMax(x, y, 1, gutter.Icon(icons.ChevronRight), p.pal.over(theme.LineNumberActive, p.base))
+		case line == p.e.gutterHover:
+			if _, ok := p.e.foldStartingAt(line); ok {
+				gutter.TextMax(x, y, 1, gutter.Icon(icons.ChevronDown), p.pal.over(theme.LineNumber, p.base))
+			}
+		}
 	}
 }
 

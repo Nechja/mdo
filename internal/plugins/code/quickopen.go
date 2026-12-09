@@ -9,7 +9,8 @@ const quickOpenPreview = 40
 
 func (p *Plugin) registerQuickOpen() {
 	p.h.AddCommand(plugin.Command{
-		ID: "code.quick-open", Title: "Go to File in Project…", Category: "Go", Run: p.quickOpen,
+		ID: "code.quick-open", Title: "Go to File in Project…", Category: "Go", Keys: []string{"ctrl+p"},
+		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.quickOpen,
 	})
 }
 

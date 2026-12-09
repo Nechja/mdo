@@ -1,7 +1,10 @@
 package git
 
 import (
+	"path/filepath"
+
 	"context"
+	"mdoffice/internal/ui/draw"
 	"strings"
 	"time"
 
@@ -191,3 +194,61 @@ func (p *Plugin) toggleBlame() {
 func trimMessage(s string) string { return strings.TrimSpace(s) }
 
 func (conflictTag) PlainClick() bool { return true }
+
+func (p *Plugin) gutterClick(c plugin.GutterClick) bool {
+	if c.Button != draw.ButtonLeft || c.Clicks != 1 {
+		return false
+	}
+	ds, ok := p.docState(c.Doc)
+	if !ok {
+		return false
+	}
+	if _, inConflict := conflictAt(ds, c.Line); inConflict {
+		p.later(func() { p.resolvePicker(c.Doc, c.Line) })
+		return true
+	}
+	if c.Line >= len(ds.marks) || ds.marks[c.Line] == gitstate.NoMark {
+		return false
+	}
+	p.later(func() { p.peekAt(c.Doc, c.Line) })
+	return true
+}
+
+func treeRole(s gitstate.FileState) theme.Role {
+	switch s {
+	case gitstate.Added:
+		return theme.GitAdded
+	case gitstate.Deleted:
+		return theme.GitDeleted
+	case gitstate.Untrack:
+		return theme.GitUntracked
+	case gitstate.Conflicted:
+		return theme.GitConflict
+	}
+	return theme.GitModified
+}
+
+func (p *Plugin) treeBadges() map[string]plugin.TreeBadge {
+	var out map[string]plugin.TreeBadge
+	for _, r := range p.repos {
+		if r.repo == nil || r.repo.Bare || !r.loaded {
+			continue
+		}
+		if r.badgesGen != r.statusSeq || r.badges == nil {
+			r.badges = make(map[string]plugin.TreeBadge, len(r.status.Entries))
+			for _, e := range r.status.Entries {
+				if s := e.State(); s != gitstate.Clean {
+					r.badges[filepath.ToSlash(r.repo.Abs(e.Path))] = plugin.TreeBadge{Letter: s.Letter(), Role: treeRole(s)}
+				}
+			}
+			r.badgesGen = r.statusSeq
+		}
+		if out == nil {
+			out = make(map[string]plugin.TreeBadge)
+		}
+		for k, v := range r.badges {
+			out[k] = v
+		}
+	}
+	return out
+}

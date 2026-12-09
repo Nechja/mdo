@@ -130,10 +130,7 @@ func (p *Plugin) quickOpen() {
 			add(file, "Recent")
 		}
 	}
-	for _, file := range p.h.Files() {
-		add(file, "Files")
-	}
-	p.h.Pick(plugin.PickOptions{
+	picker := p.h.Pick(plugin.PickOptions{
 		Title:       "Quick Open",
 		Placeholder: "Search files by name",
 		Items:       items,
@@ -143,6 +140,14 @@ func (p *Plugin) quickOpen() {
 			_, err := p.h.OpenDocument(item.Data.(string))
 			p.fail("Open", err)
 		},
+	})
+	picker.SetBusy(true)
+	p.h.FilesAsync(func(files []string) {
+		for _, file := range files {
+			add(file, "Files")
+		}
+		picker.SetItems(items)
+		picker.SetBusy(false)
 	})
 }
 

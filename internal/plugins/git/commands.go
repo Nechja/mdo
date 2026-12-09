@@ -29,8 +29,8 @@ func (p *Plugin) declareOptions() {
 	declarer.DeclareOptions(
 		plugin.OptionSpec{Key: optionAutoCommit, Label: "Auto-commit notes", Kind: plugin.OptionBool, Default: false,
 			Description: "Commit every changed file in the vault repository on a timer, with a generated message."},
-		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Auto-commit every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 1, Max: 1440,
-			Description: "How long after the first unsaved-to-git change the auto-commit runs."},
+		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Auto-commit every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
+			Description: "How long after the first save the auto-commit runs. 0 commits a few seconds after each save. With auto-commit on, changes are also committed when mdo quits."},
 		plugin.OptionSpec{Key: optionPullOnOpen, Label: "Pull when the vault opens", Kind: plugin.OptionBool, Default: false,
 			Description: "Run a fast-forward-only pull when mdo opens a vault that is a git repository."},
 		plugin.OptionSpec{Key: optionPushAfter, Label: "Push after auto-commit", Kind: plugin.OptionBool, Default: false,
@@ -126,7 +126,7 @@ func (p *Plugin) registerCommands() {
 }
 
 func (p *Plugin) registerPanel() {
-	p.h.AddPanel(plugin.Panel{ID: panelID, Title: "Source Control", Icon: icons.Data, Dock: plugin.DockLeft, Order: 15, Component: p.panel})
+	p.h.AddPanel(plugin.Panel{ID: panelID, Title: "Source Control", Icon: icons.GitBranch, Dock: plugin.DockLeft, Order: 15, Component: p.panel})
 }
 
 func (p *Plugin) registerMenu() {
@@ -169,6 +169,7 @@ func (p *Plugin) statusText() string {
 	if b.Detached {
 		text = "(detached " + text + ")"
 	}
+	text = ic.Glyph(icons.GitBranch) + " " + text
 	if r.op != "" {
 		text += " " + ic.Glyph(icons.Clock) + " " + r.op
 	}

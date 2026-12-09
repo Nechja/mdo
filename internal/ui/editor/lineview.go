@@ -172,9 +172,32 @@ func (e *Editor) decorate(line int) plugin.LineDecorations {
 	if e.hooks.Decorate == nil || e.decorating {
 		return plugin.LineDecorations{}
 	}
+	if d, ok := e.decos[line]; ok {
+		return d
+	}
 	e.decorating = true
 	defer func() { e.decorating = false }()
-	return e.hooks.Decorate(line)
+	d := e.hooks.Decorate(line)
+	e.decos[line] = d
+	if len(d.Blocks) > 0 {
+		e.hasBlocks = true
+	}
+	return d
+}
+
+func (e *Editor) blockRows(line int) int {
+	rows := 0
+	for _, b := range e.decorate(line).Blocks {
+		rows += max(b.Height, 0)
+	}
+	return rows
+}
+
+func (e *Editor) textRows(line int) int {
+	if !e.wrapping() {
+		return 1
+	}
+	return e.view(line).layout.RowCount()
 }
 
 func (e *Editor) view(line int) *lineView {
@@ -205,6 +228,8 @@ func (e *Editor) store(line int, v *lineView) *lineView {
 }
 
 func (e *Editor) dropViews(ch buffer.Change) {
+	clear(e.decos)
+	e.shiftFolds(ch)
 	shifted := ch.OldLastLine != ch.NewLastLine
 	for line := range e.views {
 		if line >= ch.FirstLine && (shifted || line <= ch.NewLastLine) {

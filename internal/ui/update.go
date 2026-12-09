@@ -145,8 +145,20 @@ func (m *Model) afterUpdate() {
 	m.refreshCompletion()
 	m.dropStaleHover()
 	m.notifyCursorMoved()
+	m.noteRefusedEdits()
 	if !m.toasts.Empty() || m.overlaysAnimating() || len(m.busy) > 0 || m.autoScrolling() {
 		m.ensureTicking()
+	}
+}
+
+func (m *Model) noteRefusedEdits() {
+	t := m.currentTab()
+	if t == nil || t.welcome {
+		return
+	}
+	if refused := t.doc.Buffer().Refused(); refused != t.refused {
+		t.refused = refused
+		m.setStatus(t.doc.Name() + " is read-only, so it cannot be changed")
 	}
 }
 
@@ -231,6 +243,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) {
 	}
 	if m.dismissTransientOnEsc(e) {
 		return
+	}
+	if h := m.hover; h != nil && h.shown && (e.Key == "pgup" || e.Key == "pgdown") {
+		direction := 1
+		if e.Key == "pgup" {
+			direction = -1
+		}
+		if h.scrollBy(direction * max(1, h.page-1)) {
+			return
+		}
 	}
 	m.hover = nil
 	if len(m.overlays) > 0 && !(m.menusOpen() && m.topOverlay().docked()) {
@@ -470,6 +491,13 @@ func mouseButton(b tea.MouseButton) draw.MouseButton {
 	return draw.ButtonNone
 }
 
+func (m *Model) dropHoverUnlessOver(x, y int) {
+	if h := m.hover; h != nil && h.shown && h.rect.Contains(x, y) {
+		return
+	}
+	m.hover = nil
+}
+
 func (m *Model) handleMouse(mouse tea.Mouse, action draw.MouseAction) {
 	if m.layout.tooSmall {
 		return
@@ -483,7 +511,7 @@ func (m *Model) handleMouse(mouse tea.Mouse, action draw.MouseAction) {
 		e.Clicks = m.clicks.press(e.X, e.Y, e.Button, m.now())
 		m.dismissPopoversOutside(e.X, e.Y)
 		m.focusRegionAt(e.X, e.Y)
-		m.hover = nil
+		m.dropHoverUnlessOver(e.X, e.Y)
 	case draw.MouseRelease:
 		e.Clicks = m.clicks.count
 		if e.Button == draw.ButtonNone {
@@ -499,7 +527,7 @@ func (m *Model) handleMouse(mouse tea.Mouse, action draw.MouseAction) {
 			e.Clicks = m.clicks.count
 		}
 	case draw.MouseWheel:
-		m.hover = nil
+		m.dropHoverUnlessOver(e.X, e.Y)
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			e.WheelY = -1

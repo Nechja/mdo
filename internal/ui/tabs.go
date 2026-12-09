@@ -23,6 +23,7 @@ type tab struct {
 	viewOwner   string
 	welcome     bool
 	restoreView func()
+	refused     uint64
 }
 
 func (t *tab) restoreViewAfterCancel() {
@@ -103,6 +104,14 @@ func (m *Model) editorConfig() editor.Config {
 	return cfg
 }
 
+func (m *Model) editorConfigFor(doc *app.Document) editor.Config {
+	cfg := m.editorConfig()
+	o := m.registry.DocumentOptions(doc)
+	cfg.Wrap = cfg.Wrap && !o.NoWrap
+	cfg.IndentGuides, cfg.StickyScroll = o.IndentGuides, o.StickyScroll
+	return cfg
+}
+
 func cursorShape(name string) draw.CursorShape {
 	switch name {
 	case settings.CursorBlock:
@@ -115,8 +124,8 @@ func cursorShape(name string) draw.CursorShape {
 
 func (m *Model) addDocTab(doc *app.Document) *tab {
 	t := &tab{doc: doc, ed: editor.New(doc.Buffer(), doc.Markdown())}
-	t.ed.SetConfig(m.editorConfig())
 	t.ed.SetHooks(m.editorHooks(doc))
+	t.ed.SetConfig(m.editorConfigFor(doc))
 	m.closeWelcome()
 	m.tabs = append(m.tabs, t)
 	return t
@@ -142,6 +151,7 @@ func (m *Model) editorHooks(doc *app.Document) editor.Hooks {
 			m.editorHovered(doc, pos, onText && e.Action == draw.MouseHover, e.ScreenX, e.ScreenY)
 		},
 		MiddleClick: func(pos buffer.Pos) { m.pastePrimaryAt(doc, pos) },
+		Folds:       m.foldSource(doc),
 		GutterClick: func(line int, marks []plugin.GutterMark, e draw.MouseEvent) bool {
 			return m.registry.HandleGutterClick(plugin.GutterClick{Doc: doc, Line: line, Marks: marks, Button: e.Button, Clicks: e.Clicks})
 		},
@@ -240,6 +250,15 @@ func (m *Model) newDocument(content string) *app.Document {
 	doc := m.workspace.New(content)
 	m.addDocTab(doc)
 	m.activateTab(len(m.tabs) - 1)
+	return doc
+}
+
+func (m *Model) openVirtual(v plugin.VirtualDocument) *app.Document {
+	doc := m.workspace.OpenVirtual(v.Key, v.Name, v.Content, v.LanguageHint)
+	if m.tabOf(doc) == nil {
+		m.addDocTab(doc)
+	}
+	m.activateTab(m.tabIndex(doc))
 	return doc
 }
 
@@ -605,4 +624,19 @@ func (m *Model) activeTabSpan() draw.Rect {
 		x += w + tabGap
 	}
 	return draw.Rect{}
+}
+
+func (m *Model) foldSource(doc *app.Document) func() []plugin.FoldRange {
+	var ranges []plugin.FoldRange
+	var version, frame uint64
+	fresh := false
+	return func() []plugin.FoldRange {
+		if !m.registry.HasFoldProviders() {
+			return nil
+		}
+		if v := doc.Buffer().Version(); !fresh || v != version || frame != m.frameSeq {
+			ranges, version, frame, fresh = m.registry.Folds(doc), v, m.frameSeq, true
+		}
+		return ranges
+	}
 }

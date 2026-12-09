@@ -294,3 +294,28 @@ func (i info) Mode() fs.FileMode  { return i.mode }
 func (i info) ModTime() time.Time { return i.mod }
 func (i info) IsDir() bool        { return i.dir }
 func (i info) Sys() any           { return nil }
+
+func (f *FS) ReadDir(dir string) ([]fs.FileInfo, error) {
+	k := key(dir)
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	n := f.lookup(k)
+	if n == nil {
+		return nil, pathErr("readdir", dir, fs.ErrNotExist)
+	}
+	if !n.dir {
+		return nil, pathErr("readdir", dir, errNotDir)
+	}
+	prefix := k
+	if prefix != "" {
+		prefix += "/"
+	}
+	var out []fs.FileInfo
+	for p, child := range f.nodes {
+		if rest, ok := strings.CutPrefix(p, prefix); ok && rest != "" && !strings.Contains(rest, "/") {
+			out = append(out, newInfo(p, child))
+		}
+	}
+	slices.SortFunc(out, func(a, b fs.FileInfo) int { return strings.Compare(a.Name(), b.Name()) })
+	return out, nil
+}

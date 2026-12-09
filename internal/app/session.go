@@ -9,6 +9,7 @@ import (
 type TabSnapshot struct {
 	Path                    string
 	Line, Column, ScrollTop int
+	Folded                  []int
 }
 
 func keepTabs(tabs []TabSnapshot, active int, keep func(TabSnapshot) bool) ([]TabSnapshot, int) {
@@ -35,7 +36,7 @@ func SessionWithVaultKey(s settings.Session, key, root string, tabs []TabSnapsho
 	kept, keptActive := keepTabs(tabs, active, func(t TabSnapshot) bool { return t.Path != "" })
 	states := make([]settings.TabState, len(kept))
 	for i, t := range kept {
-		states[i] = settings.TabState{Path: t.Path, Line: t.Line, Column: t.Column, ScrollTop: t.ScrollTop}
+		states[i] = settings.TabState{Path: t.Path, Line: t.Line, Column: t.Column, ScrollTop: t.ScrollTop, Folded: slices.Clone(t.Folded)}
 	}
 	s.Vaults = slices.Clone(s.Vaults)
 	s.SetVault(settings.VaultSession{Root: key, ActiveTab: keptActive, Tabs: states})
@@ -58,7 +59,7 @@ func RestoreTabs(s settings.Session, root string, exists func(path string) bool)
 	}
 	saved := make([]TabSnapshot, len(v.Tabs))
 	for i, t := range v.Tabs {
-		saved[i] = TabSnapshot{Path: t.Path, Line: t.Line, Column: t.Column, ScrollTop: t.ScrollTop}
+		saved[i] = TabSnapshot{Path: t.Path, Line: t.Line, Column: t.Column, ScrollTop: t.ScrollTop, Folded: slices.Clone(t.Folded)}
 	}
 	return keepTabs(saved, v.ActiveTab, func(t TabSnapshot) bool { return t.Path != "" && exists(t.Path) })
 }

@@ -16,6 +16,8 @@ type Config struct {
 	ScrollSpeed          int
 	ScrollOff            int
 	CursorShape          draw.CursorShape
+	IndentGuides         bool
+	StickyScroll         bool
 }
 
 func DefaultConfig() Config {
@@ -37,4 +39,5 @@ type Hooks struct {
 	Hover       func(pos buffer.Pos, onText bool, e draw.MouseEvent)
 	MiddleClick func(pos buffer.Pos)
 	GutterClick func(line int, marks []plugin.GutterMark, e draw.MouseEvent) bool
+	Folds       func() []plugin.FoldRange
 }

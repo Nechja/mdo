@@ -30,8 +30,13 @@ func (e *Editor) moveRows(rows int, extend bool) {
 	if e.heldAbove(from) {
 		rows--
 	}
-	start := buffer.Pos{Line: from.Line, Col: e.displayCol(from)}
-	to := e.bufferPos(layout.MoveRows(displaySource{e}, e.layoutOptions(), start, x, rows))
+	var to buffer.Pos
+	if !e.hasBlocks && len(e.hidden) == 0 {
+		start := buffer.Pos{Line: from.Line, Col: e.displayCol(from)}
+		to = e.bufferPos(layout.MoveRows(displaySource{e}, e.layoutOptions(), start, x, rows))
+	} else {
+		to = e.moveTextRows(from, x, rows)
+	}
 	end, past := e.pastSoftEnd(to, x)
 	if past {
 		to = end
@@ -110,4 +115,41 @@ func (e *Editor) moveRowEnd(extend bool) {
 		}
 	}
 	e.buf.MoveLineEnd(extend)
+}
+
+func (e *Editor) moveTextRows(from buffer.Pos, x, n int) buffer.Pos {
+	v := e.view(from.Line)
+	row, _ := v.locate(from.Col)
+	ref := rowRef{e.visibleLine(from.Line), row}
+	if ref.line != from.Line {
+		ref.row = 0
+	}
+	for n != 0 {
+		var next rowRef
+		moved := true
+		if n > 0 {
+			next, moved = e.rowsForward(ref, 1)
+		} else {
+			next = e.rowsBack(ref, 1)
+			moved = next != ref
+		}
+		if !moved || next == ref {
+			if n > 0 {
+				return e.buf.End()
+			}
+			return buffer.Pos{}
+		}
+		ref = next
+		if !e.isTextRow(ref) {
+			continue
+		}
+		if n > 0 {
+			n--
+		} else {
+			n++
+		}
+	}
+	v = e.view(ref.line)
+	col, _ := v.bufferCol(v.layout.Col(ref.row, x))
+	return buffer.Pos{Line: ref.line, Col: col}
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/ports"
@@ -240,6 +241,28 @@ func (w *Workspace) readDocumentFile(p string) ([]byte, fs.FileInfo, error) {
 func (w *Workspace) New(content string) *Document {
 	d := w.addDocument([]byte(content))
 	d.untitledNumber = w.lowestFreeUntitledNumber()
+	w.emitDoc(DocOpened, d)
+	return d
+}
+
+func (w *Workspace) OpenVirtual(key, name, content, languageHint string) *Document {
+	for _, d := range w.docs {
+		if d.virtualKey == key {
+			d.virtualName = name
+			d.buf.SetReadOnly(false)
+			if d.buf.Text() != content {
+				d.buf.Load([]byte(content))
+			}
+			d.buf.MarkSaved()
+			d.buf.SetReadOnly(true)
+			return d
+		}
+	}
+	d := w.addDocument([]byte(content))
+	d.virtualKey, d.virtualName = key, name
+	d.SetLanguage(markdown.DetectLanguage(languageHint, d.buf.Line(0)))
+	d.buf.MarkSaved()
+	d.buf.SetReadOnly(true)
 	w.emitDoc(DocOpened, d)
 	return d
 }

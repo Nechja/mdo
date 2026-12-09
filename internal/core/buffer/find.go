@@ -352,6 +352,9 @@ func (b *Buffer) ReplaceAll(q *Query, replacement string) int {
 }
 
 func (b *Buffer) ReplaceAllIn(q *Query, replacement string, within Range) int {
+	if b.refuse() {
+		return 0
+	}
 	replacement = normalizeNewlines(replacement)
 	var edits []Edit
 	b.eachMatch(q, within, func(r Range, src string, m []int) {
@@ -375,6 +378,9 @@ func (b *Buffer) ExpandMatch(q *Query, at Range, replacement string) (string, bo
 }
 
 func (b *Buffer) ReplaceMatch(q *Query, at Range, replacement string) bool {
+	if b.refuse() {
+		return false
+	}
 	if !b.validPos(at.Start) || !b.validPos(at.End) || at.End.Before(at.Start) {
 		return false
 	}

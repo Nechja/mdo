@@ -576,6 +576,20 @@ type hoverState struct {
 	shown  bool
 	seq    int
 	scroll [3]int
+	offset int
+	rows   int
+	page   int
+	rect   draw.Rect
+}
+
+func (h *hoverState) scrollBy(rows int) bool {
+	limit := max(0, h.rows-h.page)
+	next := min(max(h.offset+rows, 0), limit)
+	if limit == 0 {
+		return false
+	}
+	h.offset = next
+	return true
 }
 
 func (m *Model) editorScroll() [3]int {
@@ -665,7 +679,7 @@ func (m *Model) drawHover(c draw.Canvas) {
 	if area.Empty() {
 		area = m.layout.screen
 	}
-	w, height := widget.MeasureTooltip(h.hover, min(64, area.W-2), max(3, area.H/2))
+	w, height := widget.MeasureTooltip(h.hover, min(64, area.W-2), max(3, area.H*2/3))
 	below, above := area.Bottom()-(h.y+1), h.y-area.Y
 	r := draw.Rect{X: h.x, Y: h.y + 1, W: w, H: min(height, max(below, 1))}
 	if height > below && above > below {
@@ -677,5 +691,12 @@ func (m *Model) drawHover(c draw.Canvas) {
 		return
 	}
 	c.Shadow(r, c.Style(theme.DialogShadow))
-	widget.DrawTooltip(c.Sub(r), h.hover)
+	h.rows, h.page, h.rect = widget.TooltipRows(h.hover, r.W), r.H, r
+	h.offset = min(h.offset, max(0, h.rows-h.page))
+	c.OnMouse(r, func(e draw.MouseEvent) {
+		if e.Action == draw.MouseWheel {
+			h.scrollBy(e.WheelY * 3)
+		}
+	})
+	widget.DrawScrollingTooltip(c.Sub(r), h.hover, h.offset, func(offset int) { h.offset = offset })
 }

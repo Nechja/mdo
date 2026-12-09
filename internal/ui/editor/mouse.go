@@ -23,6 +23,9 @@ type dragState struct {
 }
 
 func (e *Editor) textMouse(ev draw.MouseEvent) {
+	if e.stickyClicked(ev) || e.blockMouse(ev) {
+		return
+	}
 	switch ev.Action {
 	case draw.MouseWheel:
 		e.wheel(ev)
@@ -43,8 +46,15 @@ func (e *Editor) gutterMouse(ev draw.MouseEvent) {
 	switch ev.Action {
 	case draw.MouseWheel:
 		e.wheel(ev)
+	case draw.MouseHover:
+		e.gutterHover = -1
+		if ref, _, ok := e.rowAt(0, ev.Y); ok && ref.row == 0 {
+			e.gutterHover = ref.line
+		}
+	case draw.MouseLeave:
+		e.gutterHover = -1
 	case draw.MousePress:
-		if e.gutterClicked(ev) {
+		if e.chevronClicked(ev) || e.gutterClicked(ev) {
 			return
 		}
 		if ev.Button == draw.ButtonLeft {
@@ -274,4 +284,47 @@ func (e *Editor) gutterClicked(ev draw.MouseEvent) bool {
 	}
 	pos, _ := e.hit(0, ev.Y)
 	return e.hooks.GutterClick(pos.Line, e.decorate(pos.Line).Gutter, ev)
+}
+
+func (e *Editor) chevronClicked(ev draw.MouseEvent) bool {
+	x, ok := e.chevronX()
+	if !ok || ev.X != x || ev.Button != draw.ButtonLeft {
+		return false
+	}
+	ref, _, ok := e.rowAt(0, ev.Y)
+	if !ok || ref.row != 0 {
+		return false
+	}
+	return e.ToggleFold(ref.line)
+}
+
+func (e *Editor) blockMouse(ev draw.MouseEvent) bool {
+	if !e.hasBlocks || !e.sized() || e.drag.mode != dragNone {
+		return false
+	}
+	ref, _, ok := e.rowAt(ev.X, ev.Y)
+	if !ok || ev.Y < 0 || ev.Y >= e.metrics().h {
+		return false
+	}
+	text := e.textRows(ref.line)
+	if ref.row < text {
+		return false
+	}
+	row := ref.row - text
+	for _, b := range e.decorate(ref.line).Blocks {
+		h := max(b.Height, 0)
+		if row >= h {
+			row -= h
+			continue
+		}
+		ev.Y = row
+		if ev.Action == draw.MouseWheel {
+			return b.Mouse != nil && b.Mouse(ev, row)
+		}
+		if b.Mouse != nil {
+			b.Mouse(ev, row)
+		}
+		return true
+	}
+	return false
 }

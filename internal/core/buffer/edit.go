@@ -14,6 +14,8 @@ type Edit struct {
 
 var ErrBadRange = errors.New("buffer: edit range outside the document")
 
+var ErrReadOnly = errors.New("the document is read-only")
+
 var ErrOverlap = errors.New("buffer: overlapping edits")
 
 func (b *Buffer) validPos(p Pos) bool {
@@ -21,6 +23,9 @@ func (b *Buffer) validPos(p Pos) bool {
 }
 
 func (b *Buffer) ApplyEdits(edits []Edit) error {
+	if b.refuse() {
+		return ErrReadOnly
+	}
 	sorted := make([]Edit, len(edits))
 	for i, e := range edits {
 		if !b.validPos(e.Range.Start) || !b.validPos(e.Range.End) || e.Range.End.Before(e.Range.Start) {
@@ -230,6 +235,9 @@ func (b *Buffer) DuplicateSelection() {
 }
 
 func (b *Buffer) MoveLinesUp() bool {
+	if b.refuse() {
+		return false
+	}
 	first, last := b.lineSpan()
 	if first == 0 {
 		return false
@@ -241,6 +249,9 @@ func (b *Buffer) MoveLinesUp() bool {
 }
 
 func (b *Buffer) MoveLinesDown() bool {
+	if b.refuse() {
+		return false
+	}
 	first, last := b.lineSpan()
 	if last == len(b.lines)-1 {
 		return false
@@ -252,6 +263,9 @@ func (b *Buffer) MoveLinesDown() bool {
 }
 
 func (b *Buffer) RearrangeLines(first, last int, lines []string, from []int, sel Selection) error {
+	if b.refuse() {
+		return ErrReadOnly
+	}
 	if first < 0 || last < first || last >= len(b.lines) || len(lines) == 0 || len(lines) != len(from) {
 		return ErrBadRange
 	}

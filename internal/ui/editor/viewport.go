@@ -34,7 +34,7 @@ func (e *Editor) metrics() metrics {
 	if digits := e.lineNumberDigits(); e.cfg.LineNumbers && w > digits+2 {
 		m.digits = digits
 		m.gutterW = digits + 2
-	} else if e.markColumn && w > gutterMarkWidth+minMarkColumnText {
+	} else if (e.markColumn || len(e.hidden) > 0) && w > gutterMarkWidth+minMarkColumnText {
 		m.gutterW = gutterMarkWidth
 	}
 	m.textX = m.gutterW
@@ -61,20 +61,33 @@ func (e *Editor) topRef() rowRef { return rowRef{e.top, e.topRow} }
 
 func (e *Editor) setTop(r rowRef) { e.top, e.topRow = r.line, r.row }
 
-func (e *Editor) rowCount(line int) int {
-	if !e.wrapping() {
-		return 1
-	}
-	return e.view(line).layout.RowCount()
+func (e *Editor) simpleRows() bool {
+	return !e.wrapping() && !e.hasBlocks && len(e.hidden) == 0
 }
 
+func (e *Editor) rowCount(line int) int {
+	if e.simpleRows() {
+		return 1
+	}
+	if e.isHidden(line) {
+		return 0
+	}
+	rows := e.textRows(line)
+	if e.hasBlocks {
+		rows += e.blockRows(line)
+	}
+	return rows
+}
+
+func (e *Editor) isTextRow(r rowRef) bool { return r.row < e.textRows(r.line) }
+
 func (e *Editor) lastRow() rowRef {
-	last := e.buf.LineCount() - 1
+	last := e.visibleLine(e.buf.LineCount() - 1)
 	return rowRef{last, e.rowCount(last) - 1}
 }
 
 func (e *Editor) rowsBack(from rowRef, n int) rowRef {
-	if !e.wrapping() {
+	if e.simpleRows() {
 		return rowRef{line: max(from.line-n, 0)}
 	}
 	for n > 0 {
@@ -82,19 +95,19 @@ func (e *Editor) rowsBack(from rowRef, n int) rowRef {
 			from.row -= n
 			break
 		}
-		if from.line == 0 {
+		prev := e.prevVisible(from.line)
+		if prev < 0 {
 			return rowRef{}
 		}
 		n -= from.row + 1
-		from.line--
-		from.row = e.rowCount(from.line) - 1
+		from = rowRef{prev, e.rowCount(prev) - 1}
 	}
 	return from
 }
 
 func (e *Editor) rowsForward(from rowRef, n int) (to rowRef, reached bool) {
-	last := e.buf.LineCount() - 1
-	if !e.wrapping() {
+	if e.simpleRows() {
+		last := e.buf.LineCount() - 1
 		if from.line+n > last {
 			return rowRef{line: last}, false
 		}
@@ -106,26 +119,32 @@ func (e *Editor) rowsForward(from rowRef, n int) (to rowRef, reached bool) {
 			from.row += n
 			break
 		}
-		if from.line == last {
+		next := e.nextVisible(from.line)
+		if next < 0 {
 			from.row += rest
 			return from, false
 		}
 		n -= rest + 1
-		from.line++
-		from.row = 0
+		from = rowRef{next, 0}
 	}
 	return from, true
 }
 
 func (e *Editor) rowDistance(from, to rowRef, limit int) (rows int, ok bool) {
-	if to.before(from) || to.line-from.line > limit {
+	if to.before(from) {
 		return 0, false
 	}
-	if !e.wrapping() {
+	if e.simpleRows() {
+		if to.line-from.line > limit {
+			return 0, false
+		}
 		return to.line - from.line, true
 	}
+	if e.isHidden(to.line) {
+		return 0, false
+	}
 	rows = to.row - from.row
-	for line := from.line; line < to.line; line++ {
+	for line := from.line; line < to.line && line >= 0; line = e.nextVisible(line) {
 		rows += e.rowCount(line)
 		if rows-to.row > limit {
 			return 0, false
@@ -135,7 +154,7 @@ func (e *Editor) rowDistance(from, to rowRef, limit int) (rows int, ok bool) {
 }
 
 func (e *Editor) clampScroll() {
-	e.top = min(max(e.top, 0), e.buf.LineCount()-1)
+	e.top = e.visibleLine(min(max(e.top, 0), e.buf.LineCount()-1))
 	e.topRow = min(max(e.topRow, 0), e.rowCount(e.top)-1)
 	if h := e.metrics().h; h > 0 {
 		if bottom := e.rowsBack(e.lastRow(), h-1); bottom.before(e.topRef()) {
@@ -209,6 +228,7 @@ func (e *Editor) resolvePendingReveal() {
 
 func (e *Editor) reveal(pos buffer.Pos, center bool) {
 	e.pending = pendingReveal{}
+	e.unfoldAround(pos.Line)
 	e.clampScroll()
 	target, x := e.rowOf(pos)
 	e.revealRow(target, center)
@@ -279,7 +299,7 @@ func (e *Editor) scrollColumns(cols int) {
 func (e *Editor) widestVisibleLine() int {
 	widest := 0
 	last := min(e.top+e.metrics().h, e.buf.LineCount())
-	for line := e.top; line < last; line++ {
+	for line := e.top; line < last && line >= 0; line = e.nextVisible(line) {
 		widest = max(widest, e.view(line).width())
 	}
 	return widest
@@ -292,6 +312,9 @@ func (e *Editor) cellOf(pos buffer.Pos) (x, y int, ok bool) {
 	}
 	e.clampScroll()
 	pos = e.buf.Clamp(pos)
+	if e.isHidden(pos.Line) {
+		return 0, 0, false
+	}
 	target, cx := e.rowOf(pos)
 	y, ok = e.rowDistance(e.topRef(), target, m.h-1)
 	if !ok {
@@ -315,6 +338,9 @@ func (e *Editor) hit(x, y int) (pos buffer.Pos, onText bool) {
 	if !ok {
 		return e.buf.End(), false
 	}
+	if !e.isTextRow(ref) {
+		return buffer.Pos{Line: ref.line, Col: len(e.buf.Line(ref.line))}, false
+	}
 	col, onText := e.view(ref.line).colAt(ref.row, x)
 	return buffer.Pos{Line: ref.line, Col: col}, onText
 }
@@ -326,6 +352,9 @@ func (e *Editor) caretHit(x, y int) (pos buffer.Pos, trailing bool) {
 	ref, x, ok := e.rowAt(x, y)
 	if !ok {
 		return e.buf.End(), false
+	}
+	if !e.isTextRow(ref) {
+		return buffer.Pos{Line: ref.line, Col: len(e.buf.Line(ref.line))}, false
 	}
 	col, trailing := e.view(ref.line).caretAt(ref.row, x)
 	return buffer.Pos{Line: ref.line, Col: col}, trailing
@@ -379,4 +408,12 @@ func (e *Editor) noteMarkColumn() {
 		e.markColumn = show
 		e.views = map[int]*lineView{}
 	}
+}
+
+func (e *Editor) chevronX() (int, bool) {
+	m := e.metrics()
+	if m.gutterW == 0 {
+		return 0, false
+	}
+	return m.gutterW - 1, true
 }

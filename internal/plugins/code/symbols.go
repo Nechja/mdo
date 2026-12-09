@@ -37,11 +37,11 @@ type symbolState struct {
 
 func (p *Plugin) registerSymbols() {
 	p.h.AddCommand(plugin.Command{
-		ID: "code.go-to-symbol", Title: "Go to Symbol in File…", Category: "Go",
+		ID: "code.go-to-symbol", Title: "Go to Symbol in File…", Category: "Go", Keys: []string{"ctrl+shift+o", "alt+m"},
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goToSymbol,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "code.go-to-project-symbol", Title: "Go to Symbol in Project…", Category: "Go",
+		ID: "code.go-to-project-symbol", Title: "Go to Symbol in Project…", Category: "Go", Keys: []string{"ctrl+t"},
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goToProjectSymbol,
 	})
 }

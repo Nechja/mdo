@@ -52,6 +52,7 @@ type Model struct {
 	caretRow     draw.Rect
 	terminated   bool
 	quitWaiting  int
+	frameSeq     uint64
 	colorless    bool
 	opts         Options
 	workspace    *app.Workspace
