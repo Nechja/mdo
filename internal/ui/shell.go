@@ -113,6 +113,7 @@ type Model struct {
 	recoveryWarned  bool
 	outsideHinted   bool
 	shared          map[string]any
+	vaultRefresh    vaultRefresh
 	dirty           bool
 	viewed          bool
 	rearmed         bool

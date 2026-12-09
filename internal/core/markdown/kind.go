@@ -153,6 +153,7 @@ type State struct {
 	fenceChar   byte
 	fenceLen    uint8
 	fenceIndent uint8
+	fenceBase   uint8
 	quote       uint8
 	lang        string
 }

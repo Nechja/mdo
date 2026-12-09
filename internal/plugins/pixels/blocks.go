@@ -1,8 +1,6 @@
 package pixels
 
 import (
-	"strings"
-
 	px "mdoffice/internal/core/pixels"
 	"mdoffice/internal/plugin"
 )
@@ -53,13 +51,10 @@ func rawBody(lines []string, b px.Block) []string {
 	return append([]string(nil), lines[first:last]...)
 }
 
-func indentOf(b px.Block) string { return strings.Repeat(" ", max(0, min(b.Indent, 3))) }
-
 func indented(b px.Block, body []string) []string {
-	indent := indentOf(b)
 	out := make([]string, len(body))
 	for i, line := range body {
-		out[i] = indent + line
+		out[i] = b.Indented(line)
 	}
 	return out
 }
@@ -102,11 +97,7 @@ func diffLines(old, updated []string) (lineChange, bool) {
 func unindented(b px.Block, raw []string) []string {
 	out := make([]string, len(raw))
 	for i, line := range raw {
-		strip := 0
-		for strip < b.Indent && strip < len(line) && line[strip] == ' ' {
-			strip++
-		}
-		out[i] = line[strip:]
+		out[i] = b.Unindent(line)
 	}
 	return out
 }

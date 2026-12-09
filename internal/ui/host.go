@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -535,8 +536,26 @@ func (h *host) Config() ports.ConfigStore { return h.m.opts.Store }
 func (h *host) Files() []string { return h.m.workspace.Files() }
 
 func (h *host) FilesAsync(done func(files []string)) {
-	list := h.m.workspace.CachedFileLister()
-	h.Go(func() any { return list() }, func(result any) { done(result.([]string)) })
+	list := h.m.workspace.FreshFileLister()
+	type listing struct {
+		files []string
+		wait  func() []string
+	}
+	h.Go(func() any {
+		files, wait := list()
+		return listing{files, wait}
+	}, func(result any) {
+		first := result.(listing)
+		done(first.files)
+		if first.wait == nil {
+			return
+		}
+		h.Go(func() any { return first.wait() }, func(result any) {
+			if files := result.([]string); !slices.Equal(files, first.files) {
+				done(slices.Clone(files))
+			}
+		})
+	})
 }
 
 func (h *host) ListDir(dir string) ([]plugin.FileEntry, error) { return h.DirLister()(dir) }

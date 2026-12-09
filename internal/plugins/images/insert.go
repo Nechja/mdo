@@ -177,21 +177,18 @@ func (p *Plugin) completePath(value string) []string {
 		return nil
 	}
 	typed := strings.TrimSpace(value)
-	if typed == "" {
+	if typed == "" || typed == "~" {
 		typed = "~/"
 	}
-	expanded := p.expand(typed)
-	dir, prefix := filepath.Dir(expanded), filepath.Base(expanded)
-	if strings.HasSuffix(expanded, string(filepath.Separator)) {
-		dir, prefix = expanded, ""
+	cut := strings.LastIndex(typed, "/") + 1
+	shown, prefix := typed[:cut], typed[cut:]
+	dir := p.h.VaultRoot()
+	if shown != "" {
+		dir = p.expand(shown)
 	}
 	entries, err := reader.ReadDir(dir)
 	if err != nil {
 		return nil
-	}
-	shown := typed[:len(typed)-len(prefix)]
-	if prefix == "" && !strings.HasSuffix(typed, "/") {
-		shown = typed + "/"
 	}
 	var out []string
 	for _, e := range entries {

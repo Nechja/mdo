@@ -200,7 +200,7 @@ func (v *canvasView) commit() {
 func (v *canvasView) writeBody(body []string) {
 	updated := body
 	if !v.block.Closed {
-		updated = append(updated, indentOf(v.block)+closingFence(v.block))
+		updated = append(updated, v.block.Indented(closingFence(v.block)))
 	}
 	fence := v.doc.Buffer().Line(v.block.Start)
 	change, changed := diffLines(

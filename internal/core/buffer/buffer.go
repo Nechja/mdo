@@ -58,6 +58,7 @@ type Buffer struct {
 	tx         *step
 	nextID     uint64
 	savedID    uint64
+	floorID    uint64
 	eolDirty   bool
 	bom        bool
 	indent     indentStyle
@@ -106,7 +107,7 @@ func (b *Buffer) Load(data []byte) {
 	b.sel = Selection{}
 	b.sticky = -1
 	b.undo, b.redo, b.undoBytes = nil, nil, 0
-	b.savedID = 0
+	b.savedID, b.floorID = 0, 0
 	b.eolDirty = false
 	b.broken = true
 	b.version++

@@ -2,6 +2,8 @@ package pixels
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	px "mdoffice/internal/core/pixels"
 	"mdoffice/internal/icons"
@@ -156,14 +158,30 @@ func (p *Plugin) openBlock(d plugin.Document, lines []string, b px.Block) {
 	})
 }
 
+func strayCloser(b px.Block, raw []string) int {
+	marker := closingFence(b)
+	for i, line := range raw {
+		t := strings.TrimSpace(b.Unindent(line))
+		if len(t) >= len(marker) && strings.Trim(t, marker[:1]) == "" {
+			return i
+		}
+	}
+	return -1
+}
+
 func repairedBody(b px.Block, raw []string) []string {
+	if cut := strayCloser(b, raw); cut >= 0 {
+		closed := b
+		closed.Closed = true
+		return slices.Concat(repairedBody(closed, raw[:cut]), []string{b.Indented(closingFence(b))}, raw[cut+1:])
+	}
 	canvas, _ := px.ParseLines(unindented(b, raw))
 	body := keptBody(b, raw, canvas)
 	if _, err := px.ParseLines(unindented(b, body)); err != nil {
 		body = indented(b, px.FormatLines(canvas))
 	}
 	if !b.Closed {
-		body = append(body, indentOf(b)+closingFence(b))
+		body = append(body, b.Indented(closingFence(b)))
 	}
 	return body
 }

@@ -51,7 +51,7 @@ func TestDiffLinesReplacesTheSmallestRangeAndNeverAnEmptyOne(t *testing.T) {
 }
 
 func TestKeptBodyLeavesEveryUntouchedHeaderLineByteForByte(t *testing.T) {
-	block := px.Block{Indent: 2, Fence: "```", Closed: true}
+	block := px.Block{Indent: 2, Prefix: "  ", Fence: "```", Closed: true}
 	old := []string{"  title: Heart", "  size:  3x1", "  palette: ", "    .: transparent", "    r:  #e40303 red", "  author: nobody", "  ---", "  r.r "}
 	canvas, err := px.ParseLines(unindented(block, old))
 	if err != nil {

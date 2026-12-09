@@ -110,6 +110,7 @@ func (b *Buffer) trimUndo() {
 	drop := 0
 	for b.undoBytes > undoLimit && len(b.undo)-drop > 1 {
 		b.undoBytes -= b.undo[drop].size()
+		b.floorID = b.undo[drop].id
 		b.undo[drop] = nil
 		drop++
 	}
@@ -210,7 +211,7 @@ func (b *Buffer) Modified() bool {
 
 func (b *Buffer) topID() uint64 {
 	if len(b.undo) == 0 {
-		return 0
+		return b.floorID
 	}
 	return b.undo[len(b.undo)-1].id
 }

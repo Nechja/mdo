@@ -10,7 +10,7 @@ func TestAVeryLongLineIsCutIntoRowsWithoutReadingItWhole(t *testing.T) {
 	l := New(text, Options{Width: 80, Wrap: true, TabWidth: 4})
 	at := 0
 	for i, r := range l.Rows() {
-		if r.Start != at || r.End <= r.Start || r.End-r.Start > 80+8 {
+		if r.Start != at || r.End <= r.Start || r.Width > 80 || r.Width < 78 && r.End < len(text) {
 			t.Fatalf("row %d = %+v after %d", i, r, at)
 		}
 		at = r.End
@@ -30,3 +30,34 @@ func TestAVeryLongLineIsCutIntoRowsWithoutReadingItWhole(t *testing.T) {
 }
 
 func (r Row) fits(n int) bool { return r.End-r.Start <= n }
+
+func TestALongLineOfWideTextFillsEachRowAndEndsOnTheText(t *testing.T) {
+	text := strings.Repeat("漢字", 12000)
+	l := New(text, Options{Width: 81, Wrap: true, TabWidth: 4})
+	for i, r := range l.Rows() {
+		if r.Width > 81 || (i < l.RowCount()-1 && r.Width < 80) {
+			t.Fatalf("row %d is %d cells wide", i, r.Width)
+		}
+	}
+	row, x := l.Locate(len(text))
+	last := l.Row(row)
+	cells := l.Cells(row)
+	end := cells[len(cells)-1]
+	if x != end.X+end.Width || x != last.Width {
+		t.Fatalf("the end of the line is at cell %d, the last glyph ends at %d", x, end.X+end.Width)
+	}
+}
+
+func TestTabsInALongLineStopAtColumnsCountedFromTheLineStart(t *testing.T) {
+	text := strings.Repeat("ab\t", LongLine/2)
+	l := New(text, Options{Width: 81, Wrap: true, TabWidth: 4})
+	col := 0
+	for row := range l.RowCount() {
+		for _, c := range l.Cells(row) {
+			if text[c.Col] == '\t' && (col+c.Width)%4 != 0 {
+				t.Fatalf("row %d: a tab at line cell %d ends off a tab stop", row, col)
+			}
+			col += c.Width
+		}
+	}
+}

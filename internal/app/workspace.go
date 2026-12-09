@@ -140,6 +140,18 @@ func (w *Workspace) Vault() *vault.Vault { return w.vault }
 
 func (w *Workspace) ScanVault(ctx context.Context) error { return w.vault.Scan(ctx) }
 
+func (w *Workspace) VaultRefresher() func(ctx context.Context) (bool, error) {
+	held := map[string]bool{}
+	for _, d := range w.docs {
+		if d.Modified() && d.Path() != "" {
+			held[cleanPath(d.Path())] = true
+		}
+	}
+	return func(ctx context.Context) (bool, error) {
+		return w.vault.Refresh(ctx, func(p string) bool { return held[p] })
+	}
+}
+
 func (w *Workspace) OnEvent(fn func(Event)) (cancel func()) {
 	w.listeners = append(w.listeners, fn)
 	i := len(w.listeners) - 1

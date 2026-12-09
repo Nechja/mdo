@@ -1,7 +1,9 @@
 package core
 
 import (
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/buffer"
@@ -141,8 +143,10 @@ func (p *Plugin) quickOpen() {
 			p.fail("Open", err)
 		},
 	})
+	recent, recentSeen := items, seen
 	picker.SetBusy(true)
 	p.h.FilesAsync(func(files []string) {
+		items, seen = slices.Clip(recent), maps.Clone(recentSeen)
 		for _, file := range files {
 			add(file, "Files")
 		}

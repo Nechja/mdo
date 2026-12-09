@@ -81,3 +81,34 @@ func TestFilesWrittenThroughTheTrackedFSAppearInTheFileList(t *testing.T) {
 		t.Fatalf("Files after a plugin write = %v", got)
 	}
 }
+
+func TestAFolderChangeSeenByTheTreeRefreshesTheFileList(t *testing.T) {
+	dir := filepath.ToSlash(t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := NewWorkspace(Options{FS: osfs.New(dir), Root: dir})
+	if got := w.Files(); !slices.Equal(got, []string{dir + "/a.md"}) {
+		t.Fatalf("Files = %v", got)
+	}
+	_, _ = w.List(dir)
+	changes := w.FolderChanges()
+	if err := os.WriteFile(filepath.Join(dir, "z.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Second)
+	if err := os.Chtimes(dir, later, later); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.List(dir)
+	if w.FolderChanges() == changes {
+		t.Fatal("a folder that changed seconds ago went unnoticed")
+	}
+	files, wait := w.FreshFileLister()()
+	if wait != nil {
+		files = wait()
+	}
+	if !slices.Contains(files, dir+"/z.md") {
+		t.Fatalf("the file list missed a file created outside: %v", files)
+	}
+}

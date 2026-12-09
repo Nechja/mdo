@@ -104,6 +104,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.FocusMsg:
 		m.focused = true
 		m.checkExternalChanges()
+		m.refreshVault()
 		m.registry.NotifyFocus(true)
 	case tea.BlurMsg:
 		m.focused = false
@@ -114,11 +115,13 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.advanceAnimations()
 	case pollMsg:
 		m.checkExternalChanges()
+		m.refreshVaultIfFoldersChanged()
 		m.queue(m.pollCmd())
 	case vaultReadyMsg:
 		if msg.err != nil {
 			m.opts.Logf("vault scan: %v", msg.err)
 		}
+		m.vaultRefresh.ready = true
 		m.registry.NotifyVault()
 		m.hintOutsideLinks()
 		m.workspace.WarmFiles()

@@ -151,3 +151,13 @@ func BenchmarkFillRowsCellByCell(b *testing.B) {
 		}
 	}
 }
+
+func TestAResetFrameKeepsNoStyleFromItsLastUse(t *testing.T) {
+	f := testFrame(4, 3)
+	f.Canvas().Set(3, 1, "┃", 1, Style{FG: RGB(200, 0, 0), BG: RGB(1, 1, 1), Attr: Bold})
+	bg := Style{BG: RGB(9, 9, 9)}
+	f.Reset(4, 3, nil, icons.Set{}, bg)
+	if c := f.CellAt(3, 1); c.Text != " " || c.Style != bg {
+		t.Fatalf("a reused frame kept %+v", c)
+	}
+}

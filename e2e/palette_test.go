@@ -102,6 +102,7 @@ func TestPaletteListsCommandsWithCategoryAndKey(t *testing.T) {
 	}
 	tm.Press("ctrl+a")
 	tm.Type("save")
+	tm.WaitFor("⌕ save")
 	scr = tm.WaitFor("File: Save As…")
 	if !strings.Contains(scr.Line(pickerFirstRow(t, scr)), "File: Save") {
 		t.Fatalf("typing save ranks File: Save first: %q", scr.Line(pickerFirstRow(t, scr)))

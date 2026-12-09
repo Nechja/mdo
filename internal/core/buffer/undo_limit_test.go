@@ -43,3 +43,29 @@ func TestASnapshotKeepsItsTextWhileTheBufferChanges(t *testing.T) {
 		t.Fatalf("snapshot = %q, want %q", got, want)
 	}
 }
+
+func TestUndoingPastTheTrimmedHistoryStaysModified(t *testing.T) {
+	saved := undoLimit
+	undoLimit = 10 << 10
+	defer func() { undoLimit = saved }()
+	b := NewFromBytes([]byte("start\n"), Options{})
+	chunk := strings.Repeat("x", 1<<10)
+	for i := 0; i < 40; i++ {
+		b.BreakUndo()
+		b.InsertText(chunk + "\n")
+	}
+	for b.Undo() {
+	}
+	if string(b.Bytes()) == "start\n" {
+		t.Fatal("precondition: the trimmed steps should be out of reach")
+	}
+	if !b.Modified() {
+		t.Fatal("a buffer that differs from the file reads as saved")
+	}
+	b.MarkSaved()
+	b.InsertText("y")
+	b.Undo()
+	if b.Modified() {
+		t.Fatal("undoing back to the saved text after trimming reads as modified")
+	}
+}

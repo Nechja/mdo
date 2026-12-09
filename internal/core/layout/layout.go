@@ -25,6 +25,8 @@ type Row struct {
 	Indent int
 
 	Width int
+
+	TabBase int
 }
 
 type Line struct {
@@ -54,11 +56,11 @@ func New(text string, o Options) Line {
 	}
 	l := Line{text: text, tab: o.TabWidth}
 	if len(text) > LongLine {
-		l.rows = chunkRows(text, o.Width)
+		l.rows = chunkRows(text, o.Width, o.TabWidth)
 		return l
 	}
 	if !o.Wrap {
-		l.rows = []Row{{0, len(text), 0, buffer.LineWidth(text, o.TabWidth)}}
+		l.rows = []Row{{Start: 0, End: len(text), Width: buffer.LineWidth(text, o.TabWidth)}}
 		return l
 	}
 	width := max(o.Width, 1)
@@ -95,7 +97,7 @@ func New(text string, o Options) Line {
 			if brk > rowStart {
 				at, rowW = brk, brkX
 			}
-			l.rows = append(l.rows, Row{gs[rowStart].start, gs[at].start, indent, rowW})
+			l.rows = append(l.rows, Row{Start: gs[rowStart].start, End: gs[at].start, Indent: indent, Width: rowW})
 			rowStart, i, x, indent, brk = at, at, 0, hang, -1
 			continue
 		}
@@ -113,7 +115,7 @@ func New(text string, o Options) Line {
 	if rowStart < len(gs) {
 		start = gs[rowStart].start
 	}
-	l.rows = append(l.rows, Row{start, len(text), indent, x})
+	l.rows = append(l.rows, Row{Start: start, End: len(text), Indent: indent, Width: x})
 	return l
 }
 
@@ -122,23 +124,54 @@ const (
 	longRowBytes = 1024
 )
 
-func chunkRows(text string, width int) []Row {
+func chunkRows(text string, width, tabWidth int) []Row {
 	if width < 1 {
 		width = longRowBytes
 	}
 	rows := make([]Row, 0, len(text)/width+1)
+	lineX := 0
 	for start := 0; start < len(text); {
-		end := len(text)
-		if start+width < len(text) {
-			end = buffer.SnapCol(text, start+width)
-			if end <= start {
-				end = buffer.NextCol(text, start)
+		end, x := start, 0
+		for end < len(text) && x < width {
+			if run := plainRun(text, end, width-x); run > 0 {
+				end, x = end+run, x+run
+				continue
 			}
+			next, w := clusterAt(text, end)
+			if text[end] == '\t' {
+				w = buffer.TabWidthAt(lineX+x, tabWidth)
+			}
+			if x+w > width && end > start {
+				break
+			}
+			end, x = next, x+w
 		}
-		rows = append(rows, Row{Start: start, End: end, Width: end - start})
+		rows = append(rows, Row{Start: start, End: end, Width: x, TabBase: lineX})
+		lineX += x
 		start = end
 	}
 	return rows
+}
+
+func plainRun(text string, at, most int) int {
+	limit := min(len(text), at+most)
+	j := at
+	for j < limit && text[j]-' ' < 0x7f-' ' {
+		j++
+	}
+	if j < len(text) && text[j] >= utf8.RuneSelf && j > at {
+		j--
+	}
+	return j - at
+}
+
+func clusterAt(text string, at int) (end, width int) {
+	end, width = at+1, 1
+	buffer.EachCluster(text[at:], func(_, e, w int) bool {
+		end, width = at+e, w
+		return false
+	})
+	return end, width
 }
 
 func hangingIndent(text string, tabWidth int) int {
@@ -191,7 +224,7 @@ func (l Line) walk(r Row, fn func(start, end, x, w int) bool) {
 	x := r.Indent
 	buffer.EachCluster(l.text[r.Start:r.End], func(start, end, w int) bool {
 		if l.text[r.Start+start] == '\t' {
-			w = buffer.TabWidthAt(x, l.tab)
+			w = buffer.TabWidthAt(x+r.TabBase, l.tab)
 		}
 		ok := fn(r.Start+start, r.Start+end, x, w)
 		x += w

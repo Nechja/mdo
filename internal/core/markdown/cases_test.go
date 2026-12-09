@@ -144,6 +144,8 @@ var blockCases = []struct {
 			""},
 		{"1.no", BlockParagraph, 0, 0,
 			""},
+		{"- parent", BlockList, 0, 0,
+			"ListMarker\"-\""},
 		{"    - nested", BlockList, 0, 0,
 			"ListMarker\"-\""},
 		{"", BlockBlank, 0, 0,

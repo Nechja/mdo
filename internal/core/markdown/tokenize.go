@@ -3,6 +3,8 @@ package markdown
 import (
 	"strings"
 	"sync"
+
+	"mdoffice/internal/core/fence"
 )
 
 type parser struct {
@@ -101,20 +103,7 @@ func isASCIIPunct(c byte) bool {
 	return c >= '!' && c <= '/' || c >= ':' && c <= '@' || c >= '[' && c <= '`' || c >= '{' && c <= '~'
 }
 
-func quoteStep(line string, pos int) (mark, next int, ok bool) {
-	i := pos
-	for i < len(line) && i-pos < 3 && line[i] == ' ' {
-		i++
-	}
-	if i >= len(line) || line[i] != '>' {
-		return 0, pos, false
-	}
-	next = i + 1
-	if next < len(line) && line[next] == ' ' {
-		next++
-	}
-	return i, next, true
-}
+func quoteStep(line string, pos int) (mark, next int, ok bool) { return fence.QuoteStep(line, pos) }
 
 func (p *parser) quoteMarks(depth int) int {
 	pos := 0
@@ -142,39 +131,26 @@ func stripQuote(line string, depth int) string {
 }
 
 const (
-	fenceContent = iota
-	fenceClose
-	fenceBroken
+	fenceContent = fence.Content
+	fenceClose   = fence.Close
+	fenceBroken  = fence.Broken
 )
 
-func fenceSplit(line string, st State) (off int, class int) {
-	pos := 0
-	for d := 0; d < int(st.quote); d++ {
-		_, nx, ok := quoteStep(line, pos)
-		if !ok {
-			return 0, fenceBroken
-		}
-		pos = nx
+func openFence(st State) fence.Fence {
+	return fence.Fence{
+		Quote: int(st.quote), Indent: int(st.fenceIndent), Base: int(st.fenceBase),
+		Marker: st.fenceChar, Length: int(st.fenceLen),
 	}
-	n := len(line)
-	i := skipBlanks(line, pos)
-	j := i
-	for j < n && line[j] == st.fenceChar {
-		j++
-	}
-	if st.fenceLen > 0 && j-i >= int(st.fenceLen) && skipBlanks(line, j) == n {
-		return i, fenceClose
-	}
-	i = pos
-	for i < n && i-pos < int(st.fenceIndent) && line[i] == ' ' {
-		i++
-	}
-	return i, fenceContent
+}
+
+func fenceSplit(line string, st State) (off int, class fence.Line) {
+	class, off = openFence(st).Classify(line)
+	return off, class
 }
 
 func leaveBlock(st State) State {
 	st.mode = ModeNormal
-	st.fenceChar, st.fenceLen, st.fenceIndent, st.quote, st.lang = 0, 0, 0, 0, ""
+	st.fenceChar, st.fenceLen, st.fenceIndent, st.fenceBase, st.quote, st.lang = 0, 0, 0, 0, 0, ""
 	st.para, st.pipe, st.table = false, false, 0
 	return st
 }
@@ -322,15 +298,17 @@ func (p *parser) normal(next string, st State) (State, Info) {
 
 	switch c {
 	case '`', '~':
-		if run, is, ie, ok := fenceOpen(line, i); ok {
-			p.add(i, i+run, KindFence, 0)
+		if f, ok := fence.OpenAt(line, i, indent, depth, st.list); ok {
+			_, is, ie, _ := fence.Run(line, i)
+			p.add(i, i+f.Length, KindFence, 0)
 			p.add(is, ie, KindFenceInfo, 0)
 			out.mode = ModeFence
 			out.fenceChar = c
-			out.fenceLen = uint8(min(run, 255))
+			out.fenceLen = uint8(min(f.Length, 255))
 			out.fenceIndent = uint8(min(indent, 255))
+			out.fenceBase = uint8(min(f.Base, 255))
 			out.quote = uint8(depth)
-			out.lang = fenceLang(line[is:ie])
+			out.lang = f.Language
 			info.Block = BlockFence
 			return out, info
 		}
@@ -382,7 +360,7 @@ func (p *parser) normal(next string, st State) (State, Info) {
 		}
 	}
 
-	if me := listMarkerEnd(line, i); me > 0 {
+	if me := listMarkerEnd(line, i); me > 0 && fence.ListItem(line, i) && (indent < 4 || st.list || depth > 0) {
 		p.add(i, me, KindListMarker, flags)
 		j := skipBlanks(line, me)
 		if j > me && j+3 <= n && line[j] == '[' && line[j+2] == ']' && (j+3 == n || isBlank(line[j+3])) {
@@ -488,9 +466,12 @@ func isRule(s string) bool {
 }
 
 func breaksTable(line string, i int) bool {
+	if fence.ListItem(line, i) {
+		return true
+	}
 	c := line[i]
 	if c == '`' || c == '~' {
-		_, _, _, ok := fenceOpen(line, i)
+		_, _, _, ok := fence.Run(line, i)
 		return ok
 	}
 	if c == '#' {
@@ -501,40 +482,6 @@ func breaksTable(line string, i int) bool {
 		return h <= 6 && (i+h == len(line) || isBlank(line[i+h]))
 	}
 	return false
-}
-
-func fenceOpen(line string, i int) (run, infoStart, infoEnd int, ok bool) {
-	c := line[i]
-	n := len(line)
-	j := i
-	for j < n && line[j] == c {
-		j++
-	}
-	run = j - i
-	if run < 3 {
-		return 0, 0, 0, false
-	}
-	infoStart = skipBlanks(line, j)
-	infoEnd = len(trimBlankRight(line))
-	if infoEnd < infoStart {
-		infoEnd = infoStart
-	}
-
-	if c == '`' && strings.IndexByte(line[infoStart:infoEnd], '`') >= 0 {
-		return 0, 0, 0, false
-	}
-	return run, infoStart, infoEnd, true
-}
-
-func fenceLang(info string) string {
-	s := strings.TrimLeft(info, "{. ")
-	if k := strings.IndexAny(s, " \t,:;{}="); k >= 0 {
-		s = s[:k]
-	}
-	if len(s) > 32 {
-		return ""
-	}
-	return strings.ToLower(s)
 }
 
 func listMarkerEnd(line string, i int) int {
@@ -740,41 +687,7 @@ func (p *parser) delimRow(i int, flags Flags) {
 	}
 }
 
-func isDelimRow(s string) bool {
-	pipes, cells := 0, 0
-	i, n := 0, len(s)
-	for i < n {
-		c := s[i]
-		switch {
-		case c == '|':
-			pipes++
-			i++
-		case isBlank(c):
-			i++
-		case c == ':' || c == '-':
-			if c == ':' {
-				i++
-			}
-			d := i
-			for i < n && s[i] == '-' {
-				i++
-			}
-			if i == d {
-				return false
-			}
-			if i < n && s[i] == ':' {
-				i++
-			}
-			if i < n && s[i] != '|' && !isBlank(s[i]) {
-				return false
-			}
-			cells++
-		default:
-			return false
-		}
-	}
-	return pipes > 0 && cells > 0
-}
+func isDelimRow(s string) bool { return fence.DelimiterRow(s) }
 
 var htmlBlockTags = map[string]bool{
 	"address": true, "article": true, "aside": true, "blockquote": true,

@@ -3,120 +3,336 @@ package fence
 import "strings"
 
 type Fence struct {
+	Quote    int
+	Prefix   string
 	Indent   int
+	Base     int
 	Marker   byte
 	Length   int
 	Language string
 }
 
+type Line int
+
+const (
+	Content Line = iota
+	Close
+	Broken
+)
+
+const maxQuote = 250
+
+func QuoteStep(line string, pos int) (mark, next int, ok bool) {
+	i := pos
+	for i < len(line) && i-pos < 3 && line[i] == ' ' {
+		i++
+	}
+	if i >= len(line) || line[i] != '>' {
+		return 0, pos, false
+	}
+	next = i + 1
+	if next < len(line) && line[next] == ' ' {
+		next++
+	}
+	return i, next, true
+}
+
+func StripQuotes(line string, depth int) (pos int, ok bool) {
+	for range depth {
+		_, next, ok := QuoteStep(line, pos)
+		if !ok {
+			return 0, false
+		}
+		pos = next
+	}
+	return pos, true
+}
+
+func Quotes(line string) (pos, depth int) {
+	for depth < maxQuote {
+		_, next, ok := QuoteStep(line, pos)
+		if !ok {
+			break
+		}
+		pos = next
+		depth++
+	}
+	return pos, depth
+}
+
+func Indentation(line string, pos int) (end, columns int) {
+	end = pos
+	for end < len(line) {
+		switch line[end] {
+		case ' ':
+			columns++
+		case '\t':
+			columns += 4 - columns%4
+		default:
+			return end, columns
+		}
+		end++
+	}
+	return end, columns
+}
+
+func blankFrom(s string, i int) bool {
+	for ; i < len(s); i++ {
+		if s[i] != ' ' && s[i] != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+func Run(line string, i int) (run, infoStart, infoEnd int, ok bool) {
+	if i >= len(line) || (line[i] != '`' && line[i] != '~') {
+		return 0, 0, 0, false
+	}
+	c := line[i]
+	j := i
+	for j < len(line) && line[j] == c {
+		j++
+	}
+	run = j - i
+	if run < 3 {
+		return 0, 0, 0, false
+	}
+	infoStart, _ = Indentation(line, j)
+	infoEnd = len(strings.TrimRight(line, " \t"))
+	infoEnd = max(infoEnd, infoStart)
+	if c == '`' && strings.IndexByte(line[infoStart:infoEnd], '`') >= 0 {
+		return 0, 0, 0, false
+	}
+	return run, infoStart, infoEnd, true
+}
+
+func Language(info string) string {
+	s := strings.TrimLeft(info, "{. ")
+	if k := strings.IndexAny(s, " \t,:;{}="); k >= 0 {
+		s = s[:k]
+	}
+	if len(s) > 32 {
+		return ""
+	}
+	return strings.ToLower(s)
+}
+
+func OpenAt(line string, i, indent, quote int, listed bool) (Fence, bool) {
+	if indent >= 4 && !listed {
+		return Fence{}, false
+	}
+	run, infoStart, infoEnd, ok := Run(line, i)
+	if !ok {
+		return Fence{}, false
+	}
+	f := Fence{
+		Quote: quote, Prefix: line[:i], Indent: indent, Marker: line[i],
+		Length: run, Language: Language(line[infoStart:infoEnd]),
+	}
+	if listed {
+		f.Base = indent
+	}
+	return f, true
+}
+
+func Open(line string, listed bool) (Fence, bool) {
+	pos, depth := Quotes(line)
+	i, indent := Indentation(line, pos)
+	return OpenAt(line, i, indent, depth, listed && indent > 0)
+}
+
 func Parse(line string) (Fence, bool) {
-	indent := 0
-	for indent < len(line) && line[indent] == ' ' {
-		indent++
+	i, indent := Indentation(line, 0)
+	return OpenAt(line, i, indent, 0, false)
+}
+
+func (f Fence) Classify(line string) (Line, int) {
+	pos, ok := StripQuotes(line, f.Quote)
+	if !ok {
+		return Broken, 0
 	}
-	if indent > 3 || indent == len(line) {
-		return Fence{}, false
+	i, indent := Indentation(line, pos)
+	if indent <= f.Base+3 {
+		j := i
+		for j < len(line) && line[j] == f.Marker {
+			j++
+		}
+		if j-i >= f.Length && blankFrom(line, j) {
+			return Close, i
+		}
 	}
-	marker := line[indent]
-	if marker != '`' && marker != '~' {
-		return Fence{}, false
+	return Content, contentStart(line, pos, f.Indent)
+}
+
+func contentStart(line string, pos, indent int) int {
+	columns := 0
+	for pos < len(line) {
+		width := 0
+		switch line[pos] {
+		case ' ':
+			width = 1
+		case '\t':
+			width = 4 - columns%4
+		}
+		if width == 0 || columns+width > indent {
+			break
+		}
+		columns += width
+		pos++
 	}
-	length := 0
-	for indent+length < len(line) && line[indent+length] == marker {
-		length++
-	}
-	if length < 3 {
-		return Fence{}, false
-	}
-	info := strings.TrimSpace(line[indent+length:])
-	if marker == '`' && strings.Contains(info, "`") {
-		return Fence{}, false
-	}
-	language := ""
-	if fields := strings.Fields(info); len(fields) > 0 {
-		language = strings.ToLower(fields[0])
-	}
-	return Fence{indent, marker, length, language}, true
+	return pos
 }
 
 func (f Fence) ClosedBy(line string) bool {
-	closing, ok := Parse(strings.TrimRight(line, " \t\r"))
-	return ok && closing.Marker == f.Marker && closing.Length >= f.Length && closing.Language == ""
-}
-
-func Opens(line, language string) bool {
-	f, ok := Parse(line)
-	return ok && f.Language == language
+	class, _ := f.Classify(line)
+	return class == Close
 }
 
 type Block struct {
 	Start  int
 	End    int
+	Quote  int
 	Indent int
+	Prefix string
 	Fence  string
 	Closed bool
 }
 
-func closing(lines []string, opening Fence, from int) (end int, closed bool) {
-	for j := from + 1; j < len(lines); j++ {
-		if opening.ClosedBy(lines[j]) {
-			return j, true
+func isRule(s string) bool {
+	c := s[0]
+	count := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case c:
+			count++
+		case ' ', '\t':
+		default:
+			return false
 		}
 	}
-	return len(lines) - 1, false
+	return count >= 3
+}
+
+func ListItem(line string, i int) bool {
+	n := len(line)
+	if i >= n {
+		return false
+	}
+	c := line[i]
+	if c == '-' || c == '+' || c == '*' {
+		return (i+1 == n || line[i+1] == ' ' || line[i+1] == '\t') && !isRule(line[i:]) && !DelimiterRow(line[i:])
+	}
+	j := i
+	for j < n && j-i < 9 && line[j] >= '0' && line[j] <= '9' {
+		j++
+	}
+	return j > i && j+1 < n && (line[j] == '.' || line[j] == ')') && (line[j+1] == ' ' || line[j+1] == '\t')
+}
+
+func DelimiterRow(s string) bool {
+	pipes, cells := 0, 0
+	i, n := 0, len(s)
+	for i < n {
+		c := s[i]
+		switch {
+		case c == '|':
+			pipes++
+			i++
+		case c == ' ' || c == '\t':
+			i++
+		case c == ':' || c == '-':
+			if c == ':' {
+				i++
+			}
+			d := i
+			for i < n && s[i] == '-' {
+				i++
+			}
+			if i == d {
+				return false
+			}
+			if i < n && s[i] == ':' {
+				i++
+			}
+			if i < n && s[i] != '|' && s[i] != ' ' && s[i] != '\t' {
+				return false
+			}
+			cells++
+		default:
+			return false
+		}
+	}
+	return pipes > 0 && cells > 0
+}
+
+func scan(lines []string, each func(f Fence, start, end int, closed bool)) {
+	listed := false
+	for i := 0; i < len(lines); {
+		line := lines[i]
+		pos, depth := Quotes(line)
+		at, indent := Indentation(line, pos)
+		if at == len(line) {
+			i++
+			continue
+		}
+		listed = listed && indent > 0
+		f, ok := OpenAt(line, at, indent, depth, listed)
+		if !ok {
+			if ListItem(line, at) && (indent < 4 || listed || depth > 0) {
+				listed = true
+			}
+			i++
+			continue
+		}
+		end, closed, next := len(lines)-1, false, len(lines)
+		for j := i + 1; j < len(lines); j++ {
+			class, _ := f.Classify(lines[j])
+			if class == Close {
+				end, closed, next = j, true, j+1
+				break
+			}
+			if class == Broken {
+				end, next = j-1, j
+				break
+			}
+		}
+		each(f, i, end, closed)
+		i = next
+	}
 }
 
 func FindBlocks(lines []string, language string) []Block {
 	var blocks []Block
-	for i := 0; i < len(lines); i++ {
-		opening, ok := Parse(lines[i])
-		if !ok {
-			continue
-		}
-		end, closed := closing(lines, opening, i)
-		if opening.Language == language {
+	scan(lines, func(f Fence, start, end int, closed bool) {
+		if f.Language == language {
 			blocks = append(blocks, Block{
-				Start:  i,
-				End:    end,
-				Indent: opening.Indent,
-				Fence:  strings.Repeat(string(opening.Marker), opening.Length),
-				Closed: closed,
+				Start: start, End: end, Quote: f.Quote, Indent: f.Indent, Prefix: f.Prefix,
+				Fence: strings.Repeat(string(f.Marker), f.Length), Closed: closed,
 			})
 		}
-		i = end
-	}
+	})
 	return blocks
 }
 
 func Mask(lines []string) []bool {
 	inside := make([]bool, len(lines))
-	for i := 0; i < len(lines); i++ {
-		opening, ok := Parse(lines[i])
-		if !ok {
-			continue
-		}
-		end, _ := closing(lines, opening, i)
-		for j := i; j <= end; j++ {
+	scan(lines, func(_ Fence, start, end int, _ bool) {
+		for j := start; j <= end; j++ {
 			inside[j] = true
 		}
-		i = end
-	}
+	})
 	return inside
 }
 
 func End(lines []string, line int) (int, bool) {
-	for i := 0; i < len(lines) && i <= line; i++ {
-		opening, ok := Parse(lines[i])
-		if !ok {
-			continue
+	found, at := false, 0
+	scan(lines, func(_ Fence, start, end int, _ bool) {
+		if !found && start <= line && line <= end {
+			found, at = true, end
 		}
-		end, _ := closing(lines, opening, i)
-		if line <= end {
-			return end, true
-		}
-		i = end
-	}
-	return 0, false
+	})
+	return at, found
 }
 
 func (b Block) BodyRange(lineCount int) (first, last int) {
@@ -138,14 +354,19 @@ func (b Block) Body(lines []string) []string {
 }
 
 func (b Block) Unindent(line string) string {
-	strip := 0
-	for strip < b.Indent && strip < len(line) && line[strip] == ' ' {
-		strip++
+	pos, ok := StripQuotes(line, b.Quote)
+	if !ok {
+		return line
 	}
-	return line[strip:]
+	return line[contentStart(line, pos, b.Indent):]
 }
 
-func (b Block) IndentText() string { return strings.Repeat(" ", min(max(b.Indent, 0), 3)) }
+func (b Block) Indented(line string) string {
+	if line == "" {
+		return strings.TrimRight(b.Prefix, " \t")
+	}
+	return b.Prefix + line
+}
 
 func (b Block) ClosingFence() string {
 	if len(b.Fence) >= 3 {

@@ -23,12 +23,21 @@ type cachedDir struct {
 type listings struct {
 	mu      sync.Mutex
 	dirs    map[string]cachedDir
+	seen    map[string]time.Time
+	moves   uint64
 	files   []string
+	settled chan struct{}
 	key     string
 	built   time.Time
 	stale   bool
 	walking bool
 	gen     uint64
+}
+
+func (l *listings) changes() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.moves
 }
 
 func ignoreKey(globs []string) string { return strings.Join(globs, "\x00") }
@@ -43,17 +52,26 @@ func (l *listings) dir(dir, key string, mod time.Time) ([]Entry, bool) {
 	return c.entries, true
 }
 
-func (l *listings) keepDir(dir, key string, mod, now time.Time, entries []Entry) {
+func (l *listings) keepDir(dir, key string, mod, now time.Time, entries []Entry, walk func() []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.seen == nil {
+		l.seen = map[string]time.Time{}
+	}
+	if before, ok := l.seen[dir]; ok && !before.Equal(mod) {
+		l.stale = true
+		l.gen++
+		l.moves++
+		if l.files != nil && l.key == key && !l.walking {
+			l.refreshLocked(key, walk)
+		}
+	}
+	l.seen[dir] = mod
 	if mod.IsZero() || now.Sub(mod) < dirSettleTime {
 		return
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	if l.dirs == nil {
 		l.dirs = map[string]cachedDir{}
-	}
-	if old, ok := l.dirs[dir]; ok && !old.mod.Equal(mod) {
-		l.stale = true
 	}
 	l.dirs[dir] = cachedDir{mod: mod, key: key, entries: entries}
 }
@@ -128,6 +146,29 @@ func (l *listings) fileList(key string, now time.Time, walk func() []string) []s
 	return files
 }
 
+func (l *listings) fresher(key string, now time.Time, walk func() []string) ([]string, func() []string) {
+	files := l.fileList(key, now, walk)
+	l.mu.Lock()
+	walking := l.walking
+	l.mu.Unlock()
+	if !walking {
+		return files, nil
+	}
+	return files, func() []string {
+		for {
+			l.mu.Lock()
+			if !l.walking {
+				files := l.files
+				l.mu.Unlock()
+				return files
+			}
+			settled := l.settled
+			l.mu.Unlock()
+			<-settled
+		}
+	}
+}
+
 func (l *listings) warm(key string, walk func() []string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -139,13 +180,17 @@ func (l *listings) warm(key string, walk func() []string) {
 func (l *listings) refreshLocked(key string, walk func() []string) {
 	l.walking = true
 	started := l.gen
+	settled := make(chan struct{})
+	l.settled = settled
 	go func() {
 		files := walk()
 		l.mu.Lock()
 		defer l.mu.Unlock()
+		defer close(settled)
 		l.walking = false
 		if l.gen != started {
 			l.stale = true
+			l.refreshLocked(key, walk)
 			return
 		}
 		l.files, l.key, l.built, l.stale = files, key, time.Now(), false

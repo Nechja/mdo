@@ -2,7 +2,6 @@ package pixels
 
 import (
 	"slices"
-	"strings"
 
 	"mdoffice/internal/core/fence"
 )
@@ -15,18 +14,13 @@ func FenceEnd(lines []string, line int) (int, bool) { return fence.End(lines, li
 
 func ReplaceBlock(lines []string, b Block, body []string) []string {
 	first, last := b.BodyRange(len(lines))
-	indent := strings.Repeat(" ", clampInt(b.Indent, 0, 3))
 	replaced := make([]string, 0, len(lines)-(last-first)+len(body)+1)
 	replaced = append(replaced, lines[:first]...)
 	for _, line := range body {
-		replaced = append(replaced, indent+line)
+		replaced = append(replaced, b.Indented(line))
 	}
 	if !b.Closed {
-		closing := b.Fence
-		if _, ok := fence.Parse(closing); !ok {
-			closing = "```"
-		}
-		replaced = append(replaced, indent+closing)
+		replaced = append(replaced, b.Indented(b.ClosingFence()))
 	}
 	return append(replaced, lines[last:]...)
 }

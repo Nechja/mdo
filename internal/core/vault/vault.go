@@ -537,3 +537,73 @@ func sortedSet(set []*note) []*note {
 const MaxNoteBytes = 64 << 20
 
 var noteLimit int64 = MaxNoteBytes
+
+func (v *Vault) Refresh(ctx context.Context, skip func(p string) bool) (bool, error) {
+	type file struct {
+		path  string
+		mod   time.Time
+		stamp uint64
+	}
+	walkRoot := v.root
+	if walkRoot == "" {
+		walkRoot = "."
+	}
+	onDisk := map[string]time.Time{}
+	err := v.fs.Walk(walkRoot, func(p string, info fs.FileInfo) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if IsNote(p) && info.Size() <= noteLimit {
+			onDisk[cleanPath(p)] = info.ModTime()
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	var changed, gone []file
+	v.mu.RLock()
+	for p, mod := range onDisk {
+		if n := v.notes[p]; (n == nil || !n.modTime.Equal(mod)) && !skip(p) {
+			changed = append(changed, file{p, mod, v.stamps[p]})
+		}
+	}
+	for p := range v.notes {
+		if _, ok := onDisk[p]; !ok && !skip(p) {
+			gone = append(gone, file{path: p, stamp: v.stamps[p]})
+		}
+	}
+	v.mu.RUnlock()
+	touched := false
+	for _, f := range changed {
+		if err := ctx.Err(); err != nil {
+			return touched, err
+		}
+		data, err := v.fs.ReadFile(f.path)
+		if err != nil || int64(len(data)) > noteLimit {
+			continue
+		}
+		if v.content(f.path) != string(data) {
+			if _, ok := v.UpdateAt(f.path, string(data), f.stamp); !ok {
+				continue
+			}
+			touched = true
+		}
+		v.SetModTime(f.path, f.mod)
+	}
+	for _, f := range gone {
+		if _, ok := v.RemoveAt(f.path, f.stamp); ok {
+			touched = true
+		}
+	}
+	return touched, nil
+}
+
+func (v *Vault) content(p string) string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if n := v.notes[p]; n != nil {
+		return n.content
+	}
+	return "\x00missing"
+}

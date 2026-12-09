@@ -67,6 +67,14 @@ func TestQA10ExportRefusesALinkedTargetAndAsksBeforeReplacingAForeignFile(t *tes
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("already exists and was not exported")
 	tm.Press("enter")
+	tm.WaitGone("already exists")
+	tm.WaitFor("Export cancelled")
+	if got := harness.ReadFile(t, filepath.Join(tm.Dir(), "notes.html")); got != "<p>my own page</p>\n" {
+		t.Fatalf("Enter on Replace File? replaced the file: %q", got)
+	}
+	runPalette(tm, "export to html", "Deck: Export to HTML")
+	tm.WaitFor("already exists and was not exported")
+	tm.ClickText("Replace  ")
 	tm.WaitFor("Exported 1 slide to notes.html")
 	runPalette(tm, "export to html", "Deck: Export to HTML")
 	tm.WaitFor("Exported 1 slide to notes.html")

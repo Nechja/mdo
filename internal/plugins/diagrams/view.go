@@ -152,7 +152,7 @@ func (v *diagramView) writeBody(body []string) {
 	fence := v.doc.Buffer().Line(v.block.Start)
 	updated := body
 	if !v.block.Closed {
-		updated = append(slices.Clone(body), v.block.IndentText()+v.block.ClosingFence())
+		updated = append(slices.Clone(body), v.block.Indented(v.block.ClosingFence()))
 	}
 	change, changed := diffLines(slices.Concat([]string{fence}, v.docBody), slices.Concat([]string{fence}, updated))
 	if !changed {

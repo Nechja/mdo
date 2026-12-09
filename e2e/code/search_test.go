@@ -46,7 +46,7 @@ func TestProjectSearchRespectsIgnoresAndOpensTheHit(t *testing.T) {
 		t.Fatalf("the first hit is in main.go:\n%s", tm.Screen().Text())
 	}
 	tm.Press("f4")
-	expectStatus(t, tm, "Result 2 of 3")
+	expectStatus(t, tm, "Result 2 of 4")
 	expectStatus(t, tm, "Ln 4, Col ")
 	tm.Press("alt+left")
 	expectStatus(t, tm, "Ln 16, Col ")

@@ -73,11 +73,13 @@ func (p *Plugin) exportSlides(d plugin.Document, ext, format string, encode func
 	if p.h.VaultFiles().Exists(target) && !p.ownExport(target) {
 		p.h.Confirm(plugin.ConfirmOptions{
 			Title: "Replace File?", Message: p.h.RelPath(target) + " already exists and was not exported from this presentation.",
-			Buttons: []plugin.Button{{Label: "Replace", Default: true}, {Label: "Cancel"}},
+			Buttons: []plugin.Button{{Label: "Replace", Danger: true}, {Label: "Cancel", Default: true}},
 			OnChoice: func(i int) {
-				if i == 0 {
-					write()
+				if i != 0 {
+					p.h.SetStatusMessage("Export cancelled")
+					return
 				}
+				write()
 			},
 		})
 		return

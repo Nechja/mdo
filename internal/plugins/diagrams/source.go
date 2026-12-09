@@ -48,14 +48,9 @@ func rawBody(lines []string, b diagram.Block) []string {
 }
 
 func indented(b diagram.Block, body []string) []string {
-	indent := b.IndentText()
 	out := make([]string, len(body))
 	for i, line := range body {
-		if line == "" {
-			out[i] = ""
-			continue
-		}
-		out[i] = indent + line
+		out[i] = b.Indented(line)
 	}
 	return out
 }

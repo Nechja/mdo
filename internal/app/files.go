@@ -181,7 +181,7 @@ func (w *Workspace) dropDeleted(p string) {
 func (w *Workspace) List(dir string) ([]Entry, error) { return w.DirLister()(dir) }
 
 func (w *Workspace) DirLister() func(dir string) ([]Entry, error) {
-	visible, key, fsys, now := w.visibility(), ignoreKey(w.settings().Vault.Ignore), w.fs, w.now
+	visible, key, fsys, now, walk := w.visibility(), ignoreKey(w.settings().Vault.Ignore), w.fs, w.now, w.FileLister()
 	return func(dir string) ([]Entry, error) {
 		dir = w.absolute(dir)
 		info, err := fsys.Stat(dir)
@@ -196,7 +196,7 @@ func (w *Workspace) DirLister() func(dir string) ([]Entry, error) {
 		}
 		entries, err := listDirectory(fsys, dir, childPrefix(dir), visible)
 		if err == nil {
-			w.listings.keepDir(dir, key, info.ModTime(), now(), slices.Clone(entries))
+			w.listings.keepDir(dir, key, info.ModTime(), now(), slices.Clone(entries), walk)
 		}
 		return entries, err
 	}
@@ -233,6 +233,16 @@ func (w *Workspace) CachedFileLister() func() []string {
 	key, now, walk := ignoreKey(w.settings().Vault.Ignore), w.now(), w.FileLister()
 	return func() []string { return slices.Clone(w.listings.fileList(key, now, walk)) }
 }
+
+func (w *Workspace) FreshFileLister() func() ([]string, func() []string) {
+	key, now, walk := ignoreKey(w.settings().Vault.Ignore), w.now(), w.FileLister()
+	return func() ([]string, func() []string) {
+		files, wait := w.listings.fresher(key, now, walk)
+		return slices.Clone(files), wait
+	}
+}
+
+func (w *Workspace) FolderChanges() uint64 { return w.listings.changes() }
 
 func (w *Workspace) WarmFiles() {
 	w.listings.warm(ignoreKey(w.settings().Vault.Ignore), w.FileLister())
