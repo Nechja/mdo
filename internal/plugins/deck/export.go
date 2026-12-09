@@ -12,6 +12,7 @@ import (
 	"mdoffice/internal/core/printpage"
 	"mdoffice/internal/core/safeurl"
 	"mdoffice/internal/core/theme"
+	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
 )
@@ -193,4 +194,26 @@ func plural(n int, noun string) string {
 		return "1 " + noun
 	}
 	return itoa(n) + " " + noun + "s"
+}
+
+var documentExports = []string{"export.html", "export.html-print", "export.text", "export.pdf", "export.copy-html", "export.copy-text"}
+
+func (p *Plugin) pickExport(d plugin.Document) {
+	items := []plugin.PickItem{
+		{Label: "Slides (PDF)", Detail: "one landscape page per slide", Section: "Slides", Icon: icons.Deck, HasIcon: true, Data: cmdExportPDF},
+		{Label: "Slides (HTML)", Detail: "the presentation in a browser, F for full screen", Section: "Slides", Icon: icons.Deck, HasIcon: true, Data: cmdExportHTML},
+	}
+	titles := map[string]string{}
+	for _, c := range p.h.Commands() {
+		titles[c.ID] = c.Title
+	}
+	for _, id := range documentExports {
+		if title, ok := titles[id]; ok && p.h.CommandEnabled(id) {
+			items = append(items, plugin.PickItem{Label: strings.TrimSuffix(title, "…"), Detail: "as a document", Section: "Document", Icon: icons.File, HasIcon: true, Data: id})
+		}
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: "Export " + d.Name(), Placeholder: "Slides or document format", Items: items,
+		OnAccept: func(item plugin.PickItem) { p.h.RunCommand(item.Data.(string)) },
+	})
 }

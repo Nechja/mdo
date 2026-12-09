@@ -18,16 +18,18 @@ const (
 const AnyView = "*"
 
 type Command struct {
-	ID       string
-	Title    string
-	Category string
-	Keys     []string
-	Scope    Scope
-	View     string
-	Hidden   bool
-	Enabled  func() bool
-	Checked  func() bool
-	Run      func()
+	ID        string
+	Title     string
+	Category  string
+	Keys      []string
+	Keywords  []string
+	Scope     Scope
+	View      string
+	Hidden    bool
+	Enabled   func() bool
+	Checked   func() bool
+	Preferred func() bool
+	Run       func()
 }
 
 const (
@@ -54,6 +56,7 @@ type MenuItem struct {
 	Run       func()
 	Enabled   func() bool
 	Checked   func() bool
+	Visible   func() bool
 	Submenu   []MenuItem
 	Dynamic   func() []MenuItem
 }
@@ -330,6 +333,7 @@ type StatusSegment struct {
 	Compact    func() string
 	Fit        func(width int) string
 	OnClick    func()
+	Zen        bool
 }
 
 func (s StatusSegment) Place() int {
@@ -393,12 +397,18 @@ type PickAction struct {
 	Run     func()
 }
 
+type PickKey struct {
+	Key string
+	Run func(item PickItem)
+}
+
 type PickOptions struct {
 	Title       string
 	Placeholder string
 	Query       string
 	Items       []PickItem
 	Actions     []PickAction
+	Keys        []PickKey
 	OnQuery     func(query string, p Picker)
 	Unfiltered  bool
 	Preview     func(item PickItem) []string

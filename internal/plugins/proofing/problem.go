@@ -49,6 +49,12 @@ type Source interface {
 	Revision() uint64
 }
 
+type DictionarySource interface {
+	AddToDictionary(d plugin.Document, p Problem) bool
+}
+
+func (p Problem) removes() bool { return p.HasFix && p.Suggestion == "" && p.Kind != Spelling }
+
 func sortProblems(problems []Problem) {
 	sort.SliceStable(problems, func(i, j int) bool {
 		if c := problems[i].Range.Start.Compare(problems[j].Range.Start); c != 0 {

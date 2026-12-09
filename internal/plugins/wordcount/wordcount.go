@@ -22,10 +22,12 @@ type Plugin struct {
 	docID    int
 	counting bool
 	recount  func()
+	saveSoon func()
 	known    map[int]markdown.Stats
+	tally    tally
 }
 
-func New() *Plugin { return &Plugin{known: map[int]markdown.Stats{}} }
+func New() *Plugin { return &Plugin{known: map[int]markdown.Stats{}, tally: newTally()} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{ID: ID, Name: "Word Count", Description: "Words, characters and reading time in the status bar"}
@@ -39,6 +41,8 @@ func (s bufferSource) Line(i int) string { return s.b.Line(i) }
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.recount = h.Debounce(250*time.Millisecond, p.count)
+	p.saveSoon = h.Debounce(2*time.Second, p.saveTally)
+	p.declareOptions()
 	h.AddDocumentListener(func(e plugin.DocumentEvent) {
 		switch e.Kind {
 		case plugin.DocumentActivated, plugin.DocumentOpened:
@@ -47,6 +51,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 			p.recount()
 		case plugin.DocumentClosed:
 			delete(p.known, e.Doc.ID())
+			p.tally.closed(e.Doc.ID())
 			if e.Doc.ID() == p.docID {
 				p.counted = false
 			}
@@ -54,8 +59,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 	})
 	h.AddCommand(plugin.Command{
 		ID: "wordcount.show", Title: "Document Statistics", Category: "Tools",
-		Enabled: func() bool { return h.ActiveDocument() != nil },
-		Run:     p.show,
+		Keywords: []string{"word count", "words", "goal", "characters", "reading time"},
+		Enabled:  func() bool { return h.ActiveDocument() != nil },
+		Run:      p.show,
 	})
 	h.AddMenuItems(plugin.MenuTools, 50, plugin.CommandItem("wordcount.show"))
 	h.AddStatusSegment(plugin.StatusSegment{
@@ -73,6 +79,15 @@ func (p *Plugin) Activate(h plugin.Host) {
 			return plural(p.stats.Words, "word")
 		},
 		OnClick: p.show,
+		Zen:     true,
+	})
+	h.AddStatusSegment(plugin.StatusSegment{
+		ID: "wordcount.goal", Side: plugin.SideRight, Priority: plugin.StatusPriorityWordCount - 1,
+		Text: p.goalText, Compact: p.goalCompact, OnClick: p.show, Zen: true,
+	})
+	h.AddQuitHook(func(done func()) {
+		p.saveTally()
+		done()
 	})
 }
 
@@ -109,6 +124,7 @@ func (p *Plugin) count() {
 		}
 		p.stats, p.counted = stats, true
 		p.known[id] = stats
+		p.recordCount(id, stats.Words)
 		p.h.Redraw()
 	})
 }
@@ -117,6 +133,7 @@ func (p *Plugin) countNow(d plugin.Document) {
 	p.stats = markdown.Count(bufferSource{d.Buffer()})
 	p.docID, p.counted = d.ID(), true
 	p.known[d.ID()] = p.stats
+	p.recordCount(d.ID(), p.stats.Words)
 }
 
 func plural(n int, noun string) string {

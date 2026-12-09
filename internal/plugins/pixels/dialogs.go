@@ -35,7 +35,7 @@ type colourDialog struct {
 func (v *canvasView) openColourDialog(title, initial string, accept func(px.RGB), live func(px.RGB, bool)) {
 	d := &colourDialog{input: widget.NewInput(), accept: accept, live: live}
 	d.input.Prefix = " "
-	d.input.Placeholder = "#RRGGBB"
+	d.input.Placeholder = "#RRGGBB or a name"
 	d.input.SetValue(initial)
 	d.input.SelectAll()
 	d.input.OnChange = func(string) { d.changed() }
@@ -48,8 +48,11 @@ func (v *canvasView) openColourDialog(title, initial string, accept func(px.RGB)
 }
 
 func (d *colourDialog) colour() (px.RGB, bool) {
-	colour, err := px.ParseHex(strings.TrimSpace(d.input.Value()))
-	return colour, err == nil
+	text := strings.TrimSpace(d.input.Value())
+	if colour, err := px.ParseHex(text); err == nil {
+		return colour, true
+	}
+	return px.ColourByName(text)
 }
 
 func (d *colourDialog) changed() {
@@ -64,7 +67,7 @@ func (d *colourDialog) Draw(c draw.Canvas, focused bool) {
 	muted := c.StyleOn(theme.TextMuted, theme.Dialog)
 	w := c.Width()
 	c.Fill(c.Bounds(), surface)
-	c.TextTruncated(1, 0, w-2, "A hex colour such as #E40303 or #FA0", muted)
+	c.TextTruncated(1, 0, w-2, "A hex such as #E40303 or a name like olive", muted)
 	swatch := draw.Rect{X: w - 9, Y: 1, W: 8, H: 1}
 	d.input.Draw(c.Sub(draw.Rect{Y: 1, W: w - 10, H: 1}), focused)
 	colour, valid := d.colour()
@@ -305,6 +308,8 @@ func (p *Plugin) flagChoices() []paletteChoice {
 	if stripes := p.themeStripes(); len(stripes) > 0 {
 		choices = append(choices, paletteChoice{name: p.h.Theme().Name + " stripes", colours: stripes})
 	}
+	earth := px.EarthPalette()
+	choices = append(choices, paletteChoice{name: earth.Name, colours: earth.Colours})
 	for _, flag := range px.FlagPalettes() {
 		choices = append(choices, paletteChoice{name: flag.Name, colours: flag.Colours})
 	}

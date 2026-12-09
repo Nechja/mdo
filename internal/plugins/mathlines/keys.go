@@ -80,6 +80,7 @@ func (g *gridView) navigate(key string) bool {
 }
 
 func (g *gridView) HandleKey(e plugin.KeyEvent) bool {
+	g.notice = ""
 	handled := g.handleKey(e)
 	g.intro = false
 	g.dropUnusedGrowth(false)
@@ -91,8 +92,19 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 	switch {
 	case g.nameBox != nil:
 		return g.nameBoxKey(e)
+	case g.finder != nil:
+		return g.findKey(e)
 	case g.edit != nil:
 		return g.editKey(e)
+	}
+	if slices.Contains(g.p.h.AllCommandKeys("file.save"), key) {
+		g.leaveSpareRowOut()
+		return false
+	}
+	resuming := g.spare != nil
+	g.resumeSpareRow(key, strings.TrimSpace(e.Text) != "")
+	if resuming && (key == "enter" || key == "down") && g.spare == nil && g.grown.set {
+		return true
 	}
 	if key == "shift+enter" {
 		g.move(0, -1, false)
@@ -114,6 +126,9 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 			g.p.h.SetStatusMessage("Selection cleared, Esc again returns to Write")
 		default:
 			g.p.h.CloseView(g.doc)
+			if reopen := g.p.h.CommandKeys(commandOpen); reopen != "" {
+				g.p.h.Toast(plugin.ToastInfo, "Back to editing text · "+reopen+" reopens the sheet")
+			}
 		}
 	case "ctrl+shift+z":
 		g.redo()

@@ -120,7 +120,7 @@ func parseItem(line string) item {
 	j := skipBlanks(line, it.markEnd)
 	it.content = j
 	if j > it.markEnd && j+3 <= n && line[j] == '[' && line[j+2] == ']' &&
-		(line[j+1] == ' ' || line[j+1] == 'x' || line[j+1] == 'X') && (j+3 == n || isBlank(line[j+3])) {
+		(line[j+1] == ' ' || line[j+1] == 'x' || line[j+1] == 'X' || line[j+1] == '>') && (j+3 == n || isBlank(line[j+3])) {
 		it.taskStart = j
 		it.content = skipBlanks(line, j+3)
 	}

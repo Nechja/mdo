@@ -17,8 +17,6 @@ func (p *Plugin) cachedSuggestions() map[string]string {
 	return p.suggested.top
 }
 
-func (p *Plugin) topSuggestion(word string) string { return p.cachedSuggestions()[word] }
-
 func (p *Plugin) unknownWords() []string {
 	known := p.cachedSuggestions()
 	seen := map[string]bool{}

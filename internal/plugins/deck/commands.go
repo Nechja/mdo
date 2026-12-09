@@ -54,6 +54,7 @@ const (
 	cmdSlideFromLayout = ID + ".new-slide-from-layout"
 	cmdSlideTransition = ID + ".slide-transition"
 	cmdDeckStyle       = ID + ".deck-style"
+	cmdExportSlides    = ID + ".export"
 	category           = "Deck"
 )
 
@@ -87,9 +88,19 @@ func (p *Plugin) slideCommand(id, title string, enabled func() bool, run func(d 
 	p.categorized(category, id, title, enabled, run, keys...)
 }
 
+var commandKeywords = map[string][]string{
+	cmdDeckStyle: {"theme", "look", "colours", "colors"},
+}
+
+var preferredInDecks = map[string]bool{cmdExportSlides: true, cmdExportHTML: true, cmdExportPDF: true}
+
 func (p *Plugin) categorized(group, id, title string, enabled func() bool, run func(d plugin.Document), keys ...string) {
+	var preferred func() bool
+	if preferredInDecks[id] {
+		preferred = p.writingDeck
+	}
 	p.h.AddCommand(plugin.Command{
-		ID: id, Title: title, Category: group, Keys: keys, Enabled: enabled,
+		ID: id, Title: title, Category: group, Keys: keys, Keywords: commandKeywords[id], Enabled: enabled, Preferred: preferred,
 		Run: func() {
 			if d := p.h.ActiveDocument(); d != nil {
 				run(d)
@@ -104,11 +115,12 @@ func (p *Plugin) registerCommands() {
 	p.documentCommand(cmdOverview, "Slide Overview", func(plugin.Document) { p.present(startInOverview) })
 	p.slideCommand(cmdNewSlide, "New Slide", p.writing, func(d plugin.Document) { p.newSlide(d, p.currentSlide(d)) }, "alt+shift+n")
 	p.slideCommand(cmdDuplicateSlide, "Duplicate Slide", p.writingDeck, func(d plugin.Document) { p.duplicateSlide(d, p.currentSlide(d)) })
-	p.slideCommand(cmdDeleteSlide, "Delete Slide", p.writingDeck, func(d plugin.Document) { p.deleteSlide(d, p.currentSlide(d)) })
+	p.slideCommand(cmdDeleteSlide, "Delete Slide", p.writingDeck, func(d plugin.Document) { p.deleteSlide(d, p.currentSlide(d)) }, "alt+shift+x")
 	p.slideCommand(cmdMoveSlideUp, "Move Slide Up", p.writingDeck, func(d plugin.Document) { p.moveSlide(d, p.currentSlide(d), -1) })
 	p.slideCommand(cmdMoveSlideDown, "Move Slide Down", p.writingDeck, func(d plugin.Document) { p.moveSlide(d, p.currentSlide(d), 1) })
 	p.documentCommand(cmdExportHTML, "Export to HTML", p.exportHTML)
 	p.documentCommand(cmdExportPDF, "Export Slides to PDF", p.exportPDF)
+	p.documentCommand(cmdExportSlides, "Export Slides…", p.pickExport)
 	p.slideCommand(cmdFixSlideBreak, "Turn Heading Underline into Slide Break", p.underlineAtCursor, p.fixSlideBreakAtCursor)
 	p.h.AddContextMenu(plugin.ContextEditor, func(ctx plugin.ContextInfo) []plugin.MenuItem {
 		if ctx.Doc == nil {
@@ -147,6 +159,11 @@ func (p *Plugin) registerCommands() {
 func (p *Plugin) registerMenus() {
 	h := p.h
 	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdNewExample))
+	h.AddMenuItems(plugin.MenuFile, 30, p.inDecks(plugin.CommandItem(cmdExportSlides)))
+	h.AddMenuItems(plugin.MenuEdit, 35, p.inDecks(plugin.CommandItem(cmdDeleteSlide)))
+	h.AddMenuItems(plugin.MenuFormat, 70, p.inDecks(plugin.Submenu("Slides",
+		plugin.CommandItem(cmdDeckStyle), plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground),
+	)))
 	fromLayout := plugin.CommandItem(cmdSlideFromLayout)
 	fromLayout.Title = "Slide from Layout…"
 	h.AddMenuItems(plugin.MenuInsert, 60, plugin.CommandItem(cmdNewSlide), fromLayout, plugin.CommandItem(cmdSlideElement))
@@ -165,6 +182,11 @@ func (p *Plugin) registerMenus() {
 		plugin.Separator(),
 		plugin.CommandItem(cmdTogglePanel), plugin.CommandItem(cmdExportHTML), plugin.CommandItem(cmdExportPDF), plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdNewExample),
 	))
+}
+
+func (p *Plugin) inDecks(item plugin.MenuItem) plugin.MenuItem {
+	item.Visible = p.writingDeck
+	return item
 }
 
 func (p *Plugin) underlineAtCursor() bool {

@@ -480,6 +480,12 @@ func (f *finder) HandleKey(e plugin.KeyEvent) bool {
 		f.accept(true)
 	case "alt+enter", "ctrl+enter":
 		f.accept(false)
+	case "ctrl+r", "ctrl+h":
+		if f.mode == modeText {
+			query := f.input.Value()
+			f.handle.Close()
+			f.p.promptVaultReplace(query)
+		}
 	case "tab":
 		f.setMode((f.mode+1)%modeCount, f.input.Value())
 	case "shift+tab":

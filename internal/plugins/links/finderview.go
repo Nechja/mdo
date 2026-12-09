@@ -125,7 +125,11 @@ func (f *finder) drawQuery(c draw.Canvas, focused bool) {
 func (f *finder) drawHints(c draw.Canvas) {
 	w := c.Width()
 	muted := c.StyleOn(theme.TextMuted, theme.Dialog)
-	keys := c.Icons().Label("Enter open · Alt+Enter keep open · Tab mode")
+	hint := "Enter open · Alt+Enter keep open · Tab mode"
+	if f.mode == modeText {
+		hint = "Enter open · Ctrl+R replace in all · Tab mode"
+	}
+	keys := c.Icons().Label(hint)
 	keysW := draw.TextWidth(keys)
 	left := w - 2
 	if w-keysW-4 >= 30 {

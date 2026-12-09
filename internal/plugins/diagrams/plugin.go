@@ -32,6 +32,7 @@ type Plugin struct {
 	jobs     map[staleKey]*jobSlot
 	stale    map[staleKey]preview
 	previews bool
+	hinting  bool
 }
 
 func New() *Plugin {
@@ -49,14 +50,14 @@ func (p *Plugin) Activate(h plugin.Host) {
 		NewCommand: newDocument, Available: p.viewAvailable, Open: p.openView,
 	})
 	h.AddCommand(plugin.Command{ID: editCommand, Title: "Edit Diagram", Category: category, Keys: []string{editKey}, Run: p.editDiagram})
-	h.AddCommand(plugin.Command{ID: insertCommand, Title: "Insert Diagram…", Category: category, Run: p.pickInsert})
+	h.AddCommand(plugin.Command{ID: insertCommand, Title: "Insert Diagram…", Category: category, Keywords: []string{"chart", "pie chart", "graph", "flowchart"}, Run: p.pickInsert})
 	h.AddCommand(plugin.Command{ID: newDocument, Title: "New Diagram…", Category: category, Run: p.pickNewDocument})
 	h.AddCommand(plugin.Command{
 		ID: previewCommand, Title: "Diagram Previews in Write", Category: category,
 		Checked: func() bool { return p.previews }, Run: p.togglePreviews,
 	})
 	h.AddMenuItems(plugin.MenuInsert, 62, plugin.CommandItem(insertCommand))
-	h.AddMenuItems(plugin.MenuFile, 13, plugin.CommandItem(newDocument))
+	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(newDocument))
 	h.AddMenuItems(plugin.MenuTools, 31, plugin.CommandItem(editCommand))
 	h.AddDecorator(p.decorate)
 	h.AddHoverProvider(p.hover)
@@ -107,6 +108,7 @@ func (p *Plugin) openView(d plugin.Document, line int) plugin.DocumentView {
 	}
 	v := newDiagramView(p, d, blocks, index, lines)
 	p.views[d.ID()] = v
+	p.firstTimeHint()
 	return v
 }
 
@@ -163,6 +165,29 @@ func (p *Plugin) togglePreviews() {
 	}
 	p.decor = map[int]*decorCache{}
 	p.h.Redraw()
+}
+
+const (
+	optionKeysHint = "keys_hint_seen"
+	keysHint       = "Keys are commands here · ? help · Esc back to Write"
+)
+
+func (p *Plugin) firstTimeHint() {
+	if p.h.Options().Bool(optionKeysHint, false) {
+		return
+	}
+	p.h.SetStatusMessage(keysHint)
+	p.hinting = true
+	if err := p.h.SetOption(optionKeysHint, true); err != nil {
+		p.h.Logf("diagrams: saving %s: %v", optionKeysHint, err)
+	}
+}
+
+func (p *Plugin) endHint() {
+	if p.hinting {
+		p.hinting = false
+		p.h.SetStatusMessage("")
+	}
 }
 
 func (p *Plugin) declareOptions() {

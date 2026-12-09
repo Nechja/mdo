@@ -109,6 +109,7 @@ func (m *Model) editorConfigFor(doc *app.Document) editor.Config {
 	cfg := m.editorConfig()
 	o := m.registry.DocumentOptions(doc)
 	cfg.Wrap = cfg.Wrap && !o.NoWrap
+	cfg.LineNumbers = cfg.LineNumbers && !m.zen
 	cfg.IndentGuides, cfg.StickyScroll = o.IndentGuides, o.StickyScroll
 	return cfg
 }

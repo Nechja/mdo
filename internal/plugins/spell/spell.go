@@ -73,6 +73,8 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.recheckSoon = h.Debounce(recheckDelay, p.recheckPending)
 	p.sweepSoon = h.Debounce(sweepDelay, p.sweepActive)
 	p.loadDictionaries()
+	p.learnTitles()
+	h.AddVaultListener(p.learnTitles)
 
 	h.AddDecorator(p.decorate)
 	h.AddDocumentListener(p.onDocument)
@@ -293,11 +295,19 @@ func (p *Plugin) misspellingAt(d plugin.Document, pos buffer.Pos) (misspelling, 
 	return misspelling{}, false
 }
 
+const noSuggestions = "no suggestions"
+
 func (p *Plugin) problem(m misspelling) proofing.Problem {
-	return proofing.Problem{
+	top, learned := p.cachedSuggestions()[m.Word]
+	problem := proofing.Problem{
 		Kind: proofing.Spelling, Range: m.textRange(), Excerpt: m.Word,
-		Message: "Not in the dictionary", Suggestion: p.topSuggestion(m.Word), HasFix: true,
+		Message: "Not in the dictionary", Suggestion: top, HasFix: true,
 	}
+	if learned && top == "" {
+		problem.Message += " · " + noSuggestions
+		problem.HasFix = false
+	}
+	return problem
 }
 
 func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
@@ -307,7 +317,11 @@ func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
 	}
 	problem := p.problem(m)
 	problem.Message = "“" + m.Word + "” is not in the dictionary"
-	if suggestions := p.checker.Suggest(m.Word, 3); len(suggestions) > 0 {
+	suggestions := p.checker.Suggest(m.Word, 3)
+	if len(suggestions) == 0 {
+		problem.Message += " (" + noSuggestions + ")"
+		problem.Suggestion, problem.HasFix = "", false
+	} else {
 		problem.Suggestion = joinWords(suggestions)
 	}
 	return p.hub.Hover(problem), true

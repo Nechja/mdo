@@ -69,7 +69,7 @@ func splitLine(line string) lineParts {
 	j := skipBlanks(line, lp.markEnd)
 	lp.content = j
 	if j > lp.markEnd && j+3 <= n && line[j] == '[' && line[j+2] == ']' &&
-		(line[j+1] == ' ' || line[j+1] == 'x' || line[j+1] == 'X') && (j+3 == n || isBlank(line[j+3])) {
+		(line[j+1] == ' ' || line[j+1] == 'x' || line[j+1] == 'X' || line[j+1] == '>') && (j+3 == n || isBlank(line[j+3])) {
 		lp.taskStart = j
 		lp.content = skipBlanks(line, j+3)
 	}

@@ -70,7 +70,10 @@ const viewCommandBoost = 16
 
 func paletteItem(c plugin.Command, hint, section string) plugin.PickItem {
 	item := plugin.PickItem{Label: commandLabel(c), Hint: hint, Section: section, Data: c.ID}
-	if c.Scope == plugin.ScopeView {
+	if len(c.Keywords) > 0 {
+		item.FilterText = item.Label + " " + strings.Join(c.Keywords, " ")
+	}
+	if c.Scope == plugin.ScopeView || c.Preferred != nil && c.Preferred() {
 		item.Boost = viewCommandBoost
 	}
 	return item

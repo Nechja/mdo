@@ -2,7 +2,9 @@ package slide
 
 import (
 	"mdoffice/internal/core/sheet"
+	"strconv"
 	"strings"
+	"time"
 
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/pixels"
@@ -47,6 +49,7 @@ type Meta struct {
 	DecimalComma bool
 	Style        Style
 	Look         string
+	Duration     time.Duration
 }
 
 type BlockKind uint8
@@ -257,7 +260,21 @@ func (m *Meta) applyDocumentKey(key, value string) {
 		m.Author = value
 	case "date":
 		m.Date = value
+	case "duration":
+		m.Duration = ParseDuration(value)
 	}
+}
+
+func ParseDuration(value string) time.Duration {
+	value = strings.TrimSpace(strings.ToLower(value))
+	if n, err := strconv.Atoi(value); err == nil {
+		return time.Duration(max(n, 0)) * time.Minute
+	}
+	d, err := time.ParseDuration(strings.TrimSuffix(strings.TrimSuffix(value, "in"), "ins"))
+	if err != nil || d < 0 {
+		return 0
+	}
+	return d
 }
 
 func (m *Meta) applyDeckKey(key, value string) {
@@ -276,6 +293,8 @@ func (m *Meta) applyDeckKey(key, value string) {
 		m.Align, _ = parseAlign(value)
 	case "paginate":
 		m.Paginate = truthy(value)
+	case "duration":
+		m.Duration = ParseDuration(value)
 	case "style", "look":
 		m.Look = strings.ToLower(strings.TrimSpace(value))
 	}

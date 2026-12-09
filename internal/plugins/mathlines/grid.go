@@ -52,6 +52,9 @@ type gridView struct {
 
 	edit    *cellEditor
 	nameBox *widget.Input
+	notice  string
+	finder  *gridFind
+	spare   *spareRow
 	trace   bool
 	clip    *clipState
 
@@ -421,6 +424,12 @@ func (g *gridView) HandlePaste(text string) bool {
 	switch {
 	case g.nameBox != nil:
 		return g.nameBox.HandlePaste(text)
+	case g.finder != nil:
+		handled := g.finder.input.HandlePaste(singleLine(text))
+		g.p.lastFind = g.finder.input.Value()
+		g.findHits()
+		g.findStep(0)
+		return handled
 	case g.edit != nil:
 		g.edit.point = nil
 		handled := g.edit.input.HandlePaste(singleLine(text))

@@ -50,7 +50,20 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerDiagnostics()
 	p.registerQuickOpen()
 	p.registerDisplay()
-	p.h.AddMenuItems(plugin.MenuGo, 10, plugin.Submenu("Code Navigation",
+	p.registerGoMenu()
+}
+
+func (p *Plugin) registerGoMenu() {
+	top := func(id string) plugin.MenuItem { return plugin.MenuItem{Command: id, Visible: p.codeActive} }
+	p.h.AddMenuItems(plugin.MenuGo, 5,
+		top("code.go-to-definition"), top("code.peek-definition"), top("code.find-references"),
+		plugin.MenuItem{Separator: true, Visible: p.codeActive},
+		top("code.go-to-symbol"), top("code.go-to-project-symbol"), top("code.quick-open"),
+		plugin.MenuItem{Command: "code.find-in-project", Title: "Search Project Files…", Visible: p.codeActive},
+		plugin.MenuItem{Separator: true, Visible: p.codeActive},
+		top("code.back"), top("code.forward"), top("code.jump-to-bracket"),
+	)
+	nav := plugin.Submenu("Code Navigation",
 		plugin.CommandItem("code.go-to-definition"),
 		plugin.CommandItem("code.peek-definition"),
 		plugin.CommandItem("code.find-references"),
@@ -62,7 +75,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 		plugin.CommandItem("code.go-to-project-symbol"),
 		plugin.CommandItem("code.quick-open"),
 		plugin.CommandItem("code.jump-to-bracket"),
-	))
+	)
+	nav.Visible = func() bool { return !p.codeActive() }
+	p.h.AddMenuItems(plugin.MenuGo, 10, nav)
 }
 
 func isCode(d plugin.Document) bool {

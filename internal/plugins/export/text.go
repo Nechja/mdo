@@ -105,6 +105,8 @@ func (w *textWriter) block(n node, first, rest string) {
 		if strings.TrimSpace(textOf(n.text)+first) != "" {
 			w.separated(first, rest, func() { w.heading(n, first, rest) })
 		}
+	case nodePageBreak:
+		w.separated(first, rest, func() { w.lines = append(w.lines, pageBreak) })
 	case nodeRule:
 		w.separated(first, rest, func() {
 			w.lines = append(w.lines, first+strings.Repeat("-", max(3, min(maxRuleLength, w.width-draw.TextWidth(first)))))

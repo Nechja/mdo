@@ -49,7 +49,11 @@ func (p *Plugin) start(f format) {
 	if doc == nil {
 		return
 	}
-	j := p.snapshot(doc, f)
+	p.startFrom(p.documentSource(doc), f)
+}
+
+func (p *Plugin) startFrom(src source, f format) {
+	j := p.snapshot(src, f)
 	if f.copies() {
 		p.copy(j)
 		return
@@ -58,28 +62,30 @@ func (p *Plugin) start(f format) {
 		p.h.Toast(plugin.ToastWarn, "PDF export needs Chrome or Chromium on your PATH")
 		return
 	}
-	p.askPath(j, p.defaultTarget(doc, f))
+	p.askPath(j, p.defaultTarget(src, f))
 }
 
-func (p *Plugin) snapshot(doc plugin.Document, f format) job {
-	buf := doc.Buffer()
-	lines := make([]string, buf.LineCount())
-	for i := range lines {
-		lines[i] = buf.Line(i)
+func (p *Plugin) snapshot(src source, f format) job {
+	lines := src.lines
+	if !src.expanded {
+		lines = p.expandEmbeds(src.path, src.dir, lines)
 	}
 	j := job{
-		format: f, lines: lines, name: strings.TrimSuffix(doc.Name(), filepath.Ext(doc.Name())),
-		docPath: doc.Path(), baseDir: p.documentDir(doc), wrap: p.wrapWidth(), browser: p.browser(), printer: p.h.Printer(),
+		format: f, lines: lines, name: src.name,
+		docPath: src.path, baseDir: src.dir, wrap: p.wrapWidth(), browser: p.browser(), printer: p.h.Printer(),
 		remote: p.boolOption("remote_images", false), notes: &pictureNotes{refused: map[string]bool{}},
-		look: Look{Theme: p.h.Theme()},
+		look: Look{Theme: p.lightTheme(), PrintFriendly: true},
 	}
-	if f.kind == formatPrintHTML || f.kind == formatPDF {
-		j.look = Look{Theme: p.lightTheme(), PrintFriendly: true}
+	switch f.kind {
+	case formatThemeHTML:
+		j.look = Look{Theme: p.h.Theme()}
+	case formatNeutralHTML:
+		j.look = Look{Theme: p.lightTheme(), Neutral: true}
 	}
 	linkExt := p.linkExtension()
 	j.opts = Options{
-		Name: j.name, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64),
-		Resolve: p.resolver(doc, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(doc), Picture: p.pictureCheck(doc, j.notes), Locate: p.locator(doc), WebPicture: func() { j.notes.web = true },
+		Name: j.name, Title: src.title, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64), KeepBreaks: p.keepBreaks(),
+		Resolve: p.resolver(src, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(src), Picture: p.pictureCheck(src, j.notes), Locate: p.locator(src), WebPicture: func() { j.notes.web = true },
 	}
 	return j
 }
@@ -98,14 +104,10 @@ func (p *Plugin) lightTheme() *theme.Theme {
 	return current
 }
 
-func (p *Plugin) resolver(doc plugin.Document, linkExt string) Resolver {
+func (p *Plugin) resolver(src source, linkExt string) Resolver {
 	v := p.h.Vault()
 	root := p.h.VaultRoot()
-	from := doc.Path()
-	dir := root
-	if from != "" {
-		dir = path.Dir(filepath.ToSlash(from))
-	}
+	from, dir := src.path, src.dir
 	return func(target, heading string) (string, bool) {
 		if v == nil {
 			return "", false
@@ -137,18 +139,11 @@ func (p *Plugin) resolver(doc plugin.Document, linkExt string) Resolver {
 	}
 }
 
-func (p *Plugin) documentDir(doc plugin.Document) string {
-	if from := doc.Path(); from != "" {
-		return path.Dir(filepath.ToSlash(from))
-	}
-	return filepath.ToSlash(p.h.VaultRoot())
-}
-
-func (p *Plugin) pictureCheck(doc plugin.Document, notes *pictureNotes) func(href string) bool {
-	dir, fsys := p.documentDir(doc), p.h.FS()
+func (p *Plugin) pictureCheck(src source, notes *pictureNotes) func(href string) bool {
+	dir, fsys := src.dir, p.h.FS()
 	root := p.h.VaultRoot()
-	if doc.Path() != "" {
-		root = p.h.VaultFiles().Root(root, doc.Path())
+	if src.path != "" {
+		root = p.h.VaultFiles().Root(root, src.path)
 	}
 	return func(href string) bool {
 		file := href
@@ -176,8 +171,8 @@ func (p *Plugin) pictureCheck(doc plugin.Document, notes *pictureNotes) func(hre
 	}
 }
 
-func (p *Plugin) locator(doc plugin.Document) func(href string, wiki bool) string {
-	dir, root, fsys := filepath.FromSlash(p.documentDir(doc)), p.h.VaultRoot(), p.h.FS()
+func (p *Plugin) locator(src source) func(href string, wiki bool) string {
+	dir, root, fsys := filepath.FromSlash(src.dir), p.h.VaultRoot(), p.h.FS()
 	return func(href string, wiki bool) string {
 		if urlScheme(href) != "" || strings.HasPrefix(href, "#") || strings.HasPrefix(href, "//") {
 			return href
@@ -207,9 +202,9 @@ func (p *Plugin) locator(doc plugin.Document) func(href string, wiki bool) strin
 	}
 }
 
-func (p *Plugin) missing(doc plugin.Document) func(file string) bool {
+func (p *Plugin) missing(src source) func(file string) bool {
 	fsys := p.h.FS()
-	dir := p.documentDir(doc)
+	dir := src.dir
 	return func(file string) bool {
 		if decoded, err := url.PathUnescape(file); err == nil {
 			file = decoded
@@ -243,6 +238,16 @@ func (p *Plugin) display(target string) string {
 	return shown
 }
 
+func fullDisplay(target string) string {
+	shown := filepath.ToSlash(target)
+	if home := homeDir(); home != "" && home != "/" {
+		if rest, ok := strings.CutPrefix(shown, home+"/"); ok {
+			return "~/" + rest
+		}
+	}
+	return shown
+}
+
 func (p *Plugin) failure(err error, target string) string {
 	if errors.Is(err, fs.ErrPermission) {
 		return "Export failed: no permission to write to " + p.display(target)
@@ -258,12 +263,50 @@ func escapePath(rel string) string {
 	return strings.Join(parts, "/")
 }
 
-func (p *Plugin) defaultTarget(doc plugin.Document, f format) string {
-	if doc.Untitled() || doc.Path() == "" {
-		return "Untitled" + f.ext
+func (p *Plugin) exportsDir() string {
+	return filepath.ToSlash(filepath.Join(p.h.VaultRoot(), exportsFolder))
+}
+
+func (p *Plugin) inExports(target string) bool {
+	rel, err := filepath.Rel(p.exportsDir(), target)
+	return err == nil && rel != "." && !strings.HasPrefix(filepath.ToSlash(rel), "../") && rel != ".."
+}
+
+func (p *Plugin) vaultRelative(file string) (string, bool) {
+	rel, err := filepath.Rel(p.h.VaultRoot(), file)
+	if err != nil || rel == ".." || strings.HasPrefix(filepath.ToSlash(rel), "../") {
+		return "", false
 	}
-	source := doc.Path()
-	return p.h.RelPath(strings.TrimSuffix(source, filepath.Ext(source)) + f.ext)
+	return filepath.ToSlash(rel), true
+}
+
+func (p *Plugin) defaultTarget(src source, f format) string {
+	stem := "Untitled"
+	switch {
+	case src.folder != "":
+		stem = src.name
+		if rel, ok := p.vaultRelative(src.folder); ok && rel != "." {
+			stem = rel
+		}
+	case src.path != "":
+		rel, ok := p.vaultRelative(src.path)
+		if !ok {
+			return p.h.RelPath(strings.TrimSuffix(src.path, filepath.Ext(src.path)) + f.ext)
+		}
+		stem = strings.TrimSuffix(rel, path.Ext(rel))
+	}
+	return p.h.RelPath(path.Join(p.exportsDir(), stem+f.ext))
+}
+
+func (p *Plugin) notesBeside(j job, target string) bool {
+	if j.docPath == "" || !p.inExports(target) {
+		return false
+	}
+	rel, ok := p.vaultRelative(j.baseDir)
+	if !ok {
+		return false
+	}
+	return path.Join(p.exportsDir(), rel) == path.Dir(filepath.ToSlash(target))
 }
 
 func (p *Plugin) absolute(value string) string {
@@ -308,7 +351,7 @@ func (p *Plugin) problem(value string, j job) string {
 	if p.h.VaultFiles().IsLink(target) || p.h.VaultFiles().Lexical(p.h.VaultRoot(), target) && p.h.CheckDerivedWrite(target) != nil {
 		return "That file is a link to somewhere else; pick another name"
 	}
-	if info, err := p.h.FS().Stat(filepath.Dir(target)); err != nil || !info.IsDir() {
+	if info, err := p.h.FS().Stat(filepath.Dir(target)); (err != nil || !info.IsDir()) && !(err != nil && p.inExports(target)) {
 		return "The folder " + p.h.RelPath(filepath.ToSlash(filepath.Dir(target))) + " does not exist"
 	}
 	return ""
@@ -332,10 +375,11 @@ func (p *Plugin) confirmTarget(j job, target string) {
 		p.write(j, target)
 		return
 	}
+	ours := p.inExports(target)
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title:   "Replace File?",
 		Message: p.display(target) + " already exists. Replace it with the new export?",
-		Buttons: []plugin.Button{{Label: "Replace", Danger: true}, {Label: "Cancel", Default: true}},
+		Buttons: []plugin.Button{{Label: "Replace", Danger: true, Default: ours}, {Label: "Cancel", Default: !ours}},
 		OnChoice: func(index int) {
 			if index != replaceConfirm {
 				p.h.SetStatusMessage("Export cancelled")
@@ -415,10 +459,14 @@ func (p *Plugin) write(j job, target string) {
 		return
 	}
 	j = j.placedAt(target)
+	j.opts.NotesBeside = p.notesBeside(j, target)
 	fsys := p.h.FS()
 	done := p.h.Busy("Exporting " + filepath.Base(target))
 	p.h.Go(func() any {
 		data, err := j.render()
+		if err == nil {
+			err = fsys.MkdirAll(path.Dir(target))
+		}
 		if err == nil {
 			err = fsys.WriteFile(target, data)
 		}
@@ -429,18 +477,22 @@ func (p *Plugin) write(j job, target string) {
 			p.h.Toast(plugin.ToastError, p.failure(err, target))
 			return
 		}
-		message, warn := "Exported to "+p.display(target), false
+		var warnings []string
 		if n := len(j.notes.refused); n > 0 {
-			message, warn = fmt.Sprintf("%s, %d %s left out: outside the vault or not a picture", message, n, plural(n, "picture")), true
+			warnings = append(warnings, fmt.Sprintf("%d %s left out: outside the vault or not a picture", n, plural(n, "picture")))
 		}
 		if j.format.kind == formatPDF && !j.remote && j.notes.web {
-			message, warn = message+", web pictures not loaded", true
+			offline := "printed offline, web pictures not loaded"
+			if len(warnings) == 0 {
+				offline = "Printed offline, web pictures not loaded"
+			}
+			warnings = append(warnings, offline)
 		}
-		if warn {
-			p.h.Toast(plugin.ToastWarn, message)
-			return
+		message, level := "Exported to "+fullDisplay(target), plugin.ToastSuccess
+		if len(warnings) > 0 {
+			message, level = strings.Join(warnings, "; ")+". "+message, plugin.ToastWarn
 		}
-		p.h.Toast(plugin.ToastSuccess, message)
+		p.h.ToastWithAction(level, message, plugin.ToastAction{Label: "Copy Path", Run: func() { p.h.CopyText(filepath.FromSlash(target)) }})
 	})
 }
 

@@ -15,6 +15,7 @@ const (
 	optionPushAfter    = "push_after_commit"
 	optionCommitAll    = "commit_when_nothing_staged"
 	optionSideBySide   = "diff_side_by_side"
+	optionAutoSkip     = "auto_commit_skip_new"
 	commitAllAsk       = "ask"
 	commitAllAlways    = "commit all"
 	commitAllNever     = "never"
@@ -24,9 +25,11 @@ const (
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionAutoCommit, Label: "Auto-commit notes", Kind: plugin.OptionBool, Default: false,
-			Description: "Commit every changed file in the vault repository on a timer, with a generated message."},
+			Description: "Commit every changed file in the vault repository on a timer, with a generated message. If the vault is not a repository yet, Git: Set Up Vault Backup… makes it one."},
 		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Auto-commit every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
 			Description: "How long after the first save the auto-commit runs. 0 commits a few seconds after each save. With auto-commit on, changes are also committed when mdo quits."},
+		plugin.OptionSpec{Key: optionAutoSkip, Label: "Keep new files out of auto-commit", Kind: plugin.OptionList, Default: []string{"*.pdf"},
+			Description: "New, untracked files matching these patterns are not auto-committed, so exported PDFs stay out of the history. Files already in git are still committed."},
 		plugin.OptionSpec{Key: optionPullOnOpen, Label: "Pull when the vault opens", Kind: plugin.OptionBool, Default: false,
 			Description: "Run a fast-forward-only pull when mdo opens a vault that is a git repository."},
 		plugin.OptionSpec{Key: optionPushAfter, Label: "Push after auto-commit", Kind: plugin.OptionBool, Default: false,
@@ -65,44 +68,45 @@ func (p *Plugin) editorCommand(id, title string, run func(), keys ...string) {
 func (p *Plugin) registerCommands() {
 	h := p.h
 	h.AddCommand(plugin.Command{
-		ID: "git.show-scm", Title: "Git: Show Source Control", Category: category, Keys: []string{"ctrl+shift+g", "ctrl+alt+g"},
+		ID: "git.show-scm", Title: "Show Source Control", Category: category, Keys: []string{"ctrl+shift+g", "ctrl+alt+g"},
 		Checked: func() bool { return p.registered && h.PanelVisible(panelID) },
 		Run:     p.showPanel,
 	})
-	p.command("git.refresh", "Git: Refresh", p.refreshCommand)
-	p.command("git.commit", "Git: Commit…", func() { p.commitCommand(false) })
-	p.command("git.commit-amend", "Git: Commit (Amend)…", func() { p.commitCommand(true) })
-	p.command("git.stage-file", "Git: Stage File", p.stageActive)
-	p.command("git.unstage-file", "Git: Unstage File", p.unstageActive)
-	p.command("git.discard-file", "Git: Discard Changes in File…", p.discardActive)
-	p.command("git.stage-all", "Git: Stage All Changes", p.stageAll)
-	p.command("git.unstage-all", "Git: Unstage All Changes", p.unstageAll)
-	p.command("git.discard-all", "Git: Discard All Changes…", p.discardAll)
-	p.editorCommand("git.next-change", "Git: Next Change", func() { p.jumpChange(true) }, "alt+f5")
-	p.editorCommand("git.prev-change", "Git: Previous Change", func() { p.jumpChange(false) }, "alt+shift+f5")
-	p.editorCommand("git.peek-change", "Git: Peek Change", p.peekChange, "alt+f3")
-	p.editorCommand("git.revert-change", "Git: Revert Change", p.revertChangeAtCursor)
-	p.editorCommand("git.stage-change", "Git: Stage Change", p.stageChangeAtCursor)
-	p.command("git.open-changes", "Git: Open Changes", func() { p.openActiveDiff(false) })
-	p.command("git.open-changes-tab", "Git: Open Changes in Tab", p.openActiveDiffTab)
-	p.command("git.open-staged", "Git: Open Staged Changes", func() { p.openActiveDiff(true) })
-	p.command("git.open-head", "Git: Open File at HEAD", p.openActiveAtHead)
-	p.command("git.branches", "Git: Switch Branch…", p.branchPicker)
-	p.command("git.create-branch", "Git: Create Branch…", p.createBranch)
-	p.command("git.delete-branch", "Git: Delete Branch…", p.deleteBranchPicker)
-	p.command("git.file-history", "Git: File History…", p.fileHistory)
-	p.command("git.log", "Git: Repository History…", p.repoHistory)
-	p.h.AddCommand(plugin.Command{ID: "git.toggle-blame", Title: "Git: Toggle Blame", Category: category, Checked: func() bool { return p.blameOn }, Run: p.toggleBlame})
-	p.command("git.fetch", "Git: Fetch", p.fetch)
-	p.command("git.pull", "Git: Pull", p.pull)
-	p.command("git.push", "Git: Push", p.push)
-	p.command("git.cancel", "Git: Cancel Running Operation", p.cancel)
-	p.editorCommand("git.conflict-resolve", "Git: Resolve Conflict…", p.resolveAtCursor)
-	p.editorCommand("git.conflict-current", "Git: Accept Current Change", func() { p.acceptAtCursor(0) })
-	p.editorCommand("git.conflict-incoming", "Git: Accept Incoming Change", func() { p.acceptAtCursor(1) })
-	p.editorCommand("git.conflict-both", "Git: Accept Both Changes", func() { p.acceptAtCursor(2) })
-	p.command("git.mark-resolved", "Git: Mark Resolved", p.markResolved)
-	p.command("git.auto-commit-now", "Git: Commit Vault Now", p.autoCommitNow)
+	p.command("git.refresh", "Refresh", p.refreshCommand)
+	p.command("git.commit", "Commit…", func() { p.commitCommand(false) })
+	p.command("git.commit-amend", "Commit (Amend)…", func() { p.commitCommand(true) })
+	p.command("git.stage-file", "Stage File", p.stageActive)
+	p.command("git.unstage-file", "Unstage File", p.unstageActive)
+	p.command("git.discard-file", "Discard Changes in File…", p.discardActive)
+	p.command("git.stage-all", "Stage All Changes", p.stageAll)
+	p.command("git.unstage-all", "Unstage All Changes", p.unstageAll)
+	p.command("git.discard-all", "Discard All Changes…", p.discardAll)
+	p.editorCommand("git.next-change", "Next Change", func() { p.jumpChange(true) }, "alt+f5")
+	p.editorCommand("git.prev-change", "Previous Change", func() { p.jumpChange(false) }, "alt+shift+f5")
+	p.editorCommand("git.peek-change", "Peek Change", p.peekChange, "alt+f3")
+	p.editorCommand("git.revert-change", "Revert Change", p.revertChangeAtCursor)
+	p.editorCommand("git.stage-change", "Stage Change", p.stageChangeAtCursor, "alt+shift+s")
+	p.command("git.open-changes", "Open Changes", func() { p.openActiveDiff(false) })
+	p.command("git.open-changes-tab", "Open Changes in Tab", p.openActiveDiffTab)
+	p.command("git.open-staged", "Open Staged Changes", func() { p.openActiveDiff(true) })
+	p.command("git.open-head", "Open File at HEAD", p.openActiveAtHead)
+	p.command("git.branches", "Switch Branch…", p.branchPicker)
+	p.command("git.create-branch", "Create Branch…", p.createBranch)
+	p.command("git.delete-branch", "Delete Branch…", p.deleteBranchPicker)
+	p.command("git.file-history", "File History…", p.fileHistory)
+	p.command("git.log", "Repository History…", p.repoHistory)
+	p.h.AddCommand(plugin.Command{ID: "git.toggle-blame", Title: "Toggle Blame", Category: category, Checked: func() bool { return p.blameOn }, Run: p.toggleBlame})
+	p.command("git.fetch", "Fetch", p.fetch)
+	p.command("git.pull", "Pull", p.pull)
+	p.command("git.push", "Push", p.push)
+	p.command("git.cancel", "Cancel Running Operation", p.cancel)
+	p.editorCommand("git.conflict-resolve", "Resolve Conflict…", p.resolveAtCursor)
+	p.editorCommand("git.conflict-current", "Accept Current Change", func() { p.acceptAtCursor(0) })
+	p.editorCommand("git.conflict-incoming", "Accept Incoming Change", func() { p.acceptAtCursor(1) })
+	p.editorCommand("git.conflict-both", "Accept Both Changes", func() { p.acceptAtCursor(2) })
+	p.command("git.mark-resolved", "Mark Resolved", p.markResolved)
+	p.command("git.auto-commit-now", "Commit Vault Now", p.autoCommitNow)
+	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Vault Backup…", Category: category, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
 }
 
 func (p *Plugin) registerPanel() {
@@ -119,10 +123,11 @@ func (p *Plugin) registerMenu() {
 	}
 	p.h.AddMenuItems(menuGit, 10, items("git.show-scm", "git.refresh")...)
 	p.h.AddMenuItems(menuGit, 20, items("git.commit", "git.commit-amend", "git.stage-all", "git.unstage-all", "git.discard-all")...)
-	p.h.AddMenuItems(menuGit, 30, items("git.open-changes", "git.open-changes-tab", "git.open-staged", "git.next-change", "git.prev-change", "git.peek-change")...)
+	p.h.AddMenuItems(menuGit, 30, items("git.open-changes", "git.open-changes-tab", "git.open-staged", "git.next-change", "git.prev-change", "git.peek-change", "git.stage-change", "git.revert-change")...)
 	p.h.AddMenuItems(menuGit, 40, items("git.branches", "git.create-branch", "git.delete-branch")...)
 	p.h.AddMenuItems(menuGit, 50, items("git.file-history", "git.log", "git.toggle-blame")...)
 	p.h.AddMenuItems(menuGit, 60, items("git.fetch", "git.pull", "git.push", "git.cancel")...)
+	p.h.AddMenuItems(menuGit, 70, plugin.MenuItem{Command: "git.setup-backup", Visible: p.canSetUpBackup})
 }
 
 func (p *Plugin) registerStatus() {

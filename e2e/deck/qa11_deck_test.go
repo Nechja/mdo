@@ -33,7 +33,7 @@ func TestQA11DocstringDocExportAgrees(t *testing.T) {
 	tm.WaitFor("Save to")
 	tm.Press("enter")
 	tm.WaitFor("Exported to")
-	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "py.html"))
+	out := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "py.html"))
 	if !strings.Contains(out, `<h2 id="two">Two</h2>`) {
 		t.Fatalf("doc export lost the heading:\n%s", out)
 	}

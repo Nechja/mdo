@@ -60,6 +60,13 @@ func (c *Client) Open(ctx context.Context, dir string) (*Repo, error) {
 	return r, nil
 }
 
+func (c *Client) Init(ctx context.Context, dir string) (*Repo, error) {
+	if _, err := c.run(ctx, call{dir: dir, args: []string{"init", "-q"}}); err != nil {
+		return nil, err
+	}
+	return c.Open(ctx, dir)
+}
+
 func (r *Repo) run(ctx context.Context, args ...string) ([]byte, error) {
 	return r.write(ctx, call{dir: r.Root, args: args, retry: true})
 }
@@ -277,6 +284,10 @@ func (r *Repo) Log(ctx context.Context, path string, limit int) ([]gitstate.Comm
 	return gitstate.ParseLog(out), nil
 }
 
+func (r *Repo) ShowCommit(ctx context.Context, rev string) ([]byte, error) {
+	return r.read(ctx, "show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "-M", "--format=fuller", rev, "--")
+}
+
 func (r *Repo) Blame(ctx context.Context, path string, contents []byte) ([]gitstate.BlameLine, error) {
 	args := []string{"blame", "--porcelain", "--no-textconv"}
 	if contents != nil {
@@ -296,6 +307,11 @@ func (r *Repo) Remotes(ctx context.Context) []string {
 		return nil
 	}
 	return strings.Fields(string(out))
+}
+
+func (r *Repo) AddRemote(ctx context.Context, name, url string) error {
+	_, err := r.run(ctx, "remote", "add", "--", name, url)
+	return err
 }
 
 func (r *Repo) Fetch(ctx context.Context) error {

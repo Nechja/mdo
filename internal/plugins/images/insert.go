@@ -28,27 +28,84 @@ const (
 	maxPickerPictures = 5000
 )
 
+type typedPath string
+
+func typedLikePath(query string) bool {
+	q := strings.TrimSpace(query)
+	for _, prefix := range []string{"~/", "/", "./", "../", "file://"} {
+		if strings.HasPrefix(q, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Plugin) insertImage() {
 	d := p.writable()
 	if d == nil {
 		return
 	}
+	var vault []plugin.PickItem
+	items := func(query string) []plugin.PickItem {
+		if !typedLikePath(query) {
+			return vault
+		}
+		typed := plugin.PickItem{
+			Label: "Insert " + strings.TrimSpace(query), Detail: "a picture from this path, copied into " + assetsFolder + "/",
+			FilterText: query, Icon: icons.Folder, HasIcon: true, Data: typedPath(query),
+		}
+		return append([]plugin.PickItem{typed}, vault...)
+	}
 	picker := p.h.Pick(plugin.PickOptions{
-		Title: "Insert Image", Placeholder: "Search images in the vault",
+		Title: "Insert Image", Placeholder: "Search images in the vault, or type a path like ~/Pictures/",
 		EmptyText: "No pictures in the vault yet",
 		Actions: []plugin.PickAction{{
 			Label: "Image from Outside the Vault…", Detail: "copies it into " + assetsFolder + "/ next to the note",
-			Icon: icons.Folder, HasIcon: true, Run: func() { p.promptOutside(d) },
+			Icon: icons.Folder, HasIcon: true, Run: func() { p.promptOutside(d, "") },
 		}},
-		Preview:  func(item plugin.PickItem) []string { return p.pickPreview(item.Data.(string)) },
-		OnAccept: func(item plugin.PickItem) { p.insertFiles(d, []string{item.Data.(string)}) },
+		OnQuery:  func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
+		Preview:  p.pickItemPreview,
+		OnAccept: func(item plugin.PickItem) { p.acceptPicked(d, item) },
 	})
 	picker.SetBusy(true)
 	root, src := p.h.VaultRoot(), p.h.FS()
-	plugin.Async(p.h, func() ([]plugin.PickItem, error) { return p.vaultPictures(src, root), nil }, func(items []plugin.PickItem, _ error) {
+	plugin.Async(p.h, func() ([]plugin.PickItem, error) { return p.vaultPictures(src, root), nil }, func(found []plugin.PickItem, _ error) {
+		vault = found
 		picker.SetBusy(false)
-		picker.SetItems(items)
+		picker.SetItems(items(picker.Query()))
 	})
+}
+
+func (p *Plugin) pickItemPreview(item plugin.PickItem) []string {
+	if typed, ok := item.Data.(typedPath); ok {
+		if path, ok := p.existingPicture(string(typed)); ok {
+			return p.pickPreview(path)
+		}
+		return []string{"Enter opens the path prompt, Tab completes there"}
+	}
+	return p.pickPreview(item.Data.(string))
+}
+
+func (p *Plugin) acceptPicked(d plugin.Document, item plugin.PickItem) {
+	typed, ok := item.Data.(typedPath)
+	if !ok {
+		p.insertPicture(d, item.Data.(string))
+		return
+	}
+	if path, ok := p.existingPicture(string(typed)); ok {
+		p.insertPicture(d, path)
+		return
+	}
+	p.promptOutside(d, strings.TrimSpace(string(typed)))
+}
+
+func (p *Plugin) existingPicture(value string) (string, bool) {
+	path, ok := p.parsePath(value)
+	if !ok || !isImagePath(path) {
+		return "", false
+	}
+	info, err := p.h.FS().Stat(path)
+	return path, err == nil && !info.IsDir()
 }
 
 func (p *Plugin) vaultPictures(src ports.FS, root string) []plugin.PickItem {
@@ -138,13 +195,13 @@ func shade(im *imagecell.Image, cols, rows int, dark bool) []string {
 	return out
 }
 
-func (p *Plugin) promptOutside(d plugin.Document) {
+func (p *Plugin) promptOutside(d plugin.Document, initial string) {
 	if d.Untitled() {
 		p.h.Toast(plugin.ToastWarn, "Save the note first, so the picture has a folder to go in")
 		return
 	}
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "Insert Image", Label: "Path to a png, jpeg or gif (Tab completes)", Placeholder: "~/Pictures/photo.png",
+		Title: "Insert Image", Label: "Path to a png, jpeg or gif (Tab completes)", Placeholder: "~/Pictures/photo.png", Initial: initial,
 		Complete: p.completePath,
 		Validate: func(value string) string {
 			path, ok := p.parsePath(value)
@@ -161,7 +218,7 @@ func (p *Plugin) promptOutside(d plugin.Document) {
 		},
 		OnAccept: func(value string) {
 			if path, ok := p.parsePath(value); ok {
-				p.insertFiles(d, []string{path})
+				p.insertPicture(d, path)
 			}
 		},
 	})
@@ -245,6 +302,23 @@ func (p *Plugin) parsePath(value string) (string, bool) {
 func (p *Plugin) insideVault(path string) bool {
 	rel, err := filepath.Rel(p.h.VaultRoot(), path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func (p *Plugin) insertPicture(d plugin.Document, path string) {
+	alt := altFor(path)
+	if !p.insertFiles(d, []string{path}) {
+		return
+	}
+	end := d.Buffer().Cursor()
+	link := d.Buffer().Line(end.Line)[:end.Col]
+	start := strings.LastIndex(link, "!["+alt+"](")
+	if start < 0 {
+		return
+	}
+	from := buffer.Pos{Line: end.Line, Col: start + 2}
+	to := buffer.Pos{Line: end.Line, Col: from.Col + len(alt)}
+	d.Buffer().SetSelection(buffer.Selection{Anchor: from, Head: to})
+	p.h.RevealRange(d, buffer.Range{Start: from, End: to})
 }
 
 func (p *Plugin) insertFiles(d plugin.Document, paths []string) bool {

@@ -185,7 +185,20 @@ func (p *Plugin) referencesAtCursor() {
 		p.h.SetStatusMessage("No symbol under the cursor")
 		return
 	}
+	if keywordAt(d, q.at.Start) {
+		p.h.SetStatusMessage("No references for a keyword")
+		return
+	}
 	p.showReferences(q)
+}
+
+func keywordAt(d plugin.Document, at buffer.Pos) bool {
+	for _, s := range d.Markdown().Line(at.Line) {
+		if s.Start <= at.Col && at.Col < s.End {
+			return s.Kind == markdown.KindCodeKeyword
+		}
+	}
+	return false
 }
 
 func (p *Plugin) showReferences(q symbolQuery) {

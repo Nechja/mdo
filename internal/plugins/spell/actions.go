@@ -61,6 +61,10 @@ func (s source) Fix(d plugin.Document, problem proofing.Problem) bool {
 	return true
 }
 
+func (s source) AddToDictionary(d plugin.Document, problem proofing.Problem) bool {
+	return s.p.addWord(problem.Excerpt)
+}
+
 func (s source) Dismiss(d plugin.Document, problem proofing.Problem) { s.p.ignoreAll(problem.Excerpt) }
 
 func (p *Plugin) quickFixes(d plugin.Document, m misspelling) []plugin.MenuItem {
@@ -109,9 +113,9 @@ func (p *Plugin) replace(d plugin.Document, m misspelling, with string) bool {
 	return true
 }
 
-func (p *Plugin) addWord(word string) {
+func (p *Plugin) addWord(word string) bool {
 	if !p.checker.AddWord(word) {
-		return
+		return false
 	}
 	store := p.h.Config()
 	plugin.Async(p.h, func() (struct{}, error) { return struct{}{}, store.AddDictionaryWord(word) }, func(_ struct{}, err error) {
@@ -121,6 +125,7 @@ func (p *Plugin) addWord(word string) {
 	})
 	p.refreshFlagged()
 	p.h.SetStatusMessage("Added “" + word + "” to the dictionary")
+	return true
 }
 
 func (p *Plugin) removeWord(word string) {

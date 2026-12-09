@@ -241,7 +241,7 @@ func (s *Sheet) renameRefs(old, name string, own bool) {
 			}
 			return refEdit{ref.nameStart, ref.start, ""}, true
 		}
-		return refEdit{ref.nameStart, ref.nameStart + len(ref.sheet), name}, true
+		return refEdit{ref.nameStart, ref.nameEnd, name}, true
 	})
 }
 
@@ -410,6 +410,26 @@ func (s *Sheet) AggregatesRowsAbove(row int) bool {
 		}
 	}
 	return false
+}
+
+func (s *Sheet) InsertRowAbove(at int) error {
+	if at > 1 && s.AggregatesRowsAbove(at) && !s.AggregatesRowsAbove(at-1) {
+		return s.ExtendRows(at)
+	}
+	return s.InsertRow(at)
+}
+
+func (s *Sheet) FillFormulasFromAbove(row int) {
+	above := row - 1
+	if above < 1 || row >= len(s.cells) || s.AggregatesRowsAbove(above) {
+		return
+	}
+	for col := 0; col < s.columns; col++ {
+		source, target := Ref{Col: col, Row: above}, Ref{Col: col, Row: row}
+		if s.IsFormula(source) && s.Text(target) == "" {
+			_, _ = s.SetCell(target, ShiftFormula(s.Text(source), 0, 1))
+		}
+	}
 }
 
 func (s *Sheet) SortableRows() (first, last int) {

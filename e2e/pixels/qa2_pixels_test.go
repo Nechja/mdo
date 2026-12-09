@@ -234,7 +234,7 @@ func TestQA2AFlagSearchThatMatchesNothingShowsTheDrawingAsItIs(t *testing.T) {
 	expectPixel(t, tm, g, 1, 1, pixelColor(entry.Colour))
 	tm.Type("zzz")
 	expectPixel(t, tm, g, 1, 1, red)
-	expectPixel(t, tm, g, 4, 3, green)
+	expectPixel(t, tm, g, 2, 2, red)
 	tm.Press("backspace", "backspace", "backspace")
 	expectPixel(t, tm, g, 1, 1, pixelColor(entry.Colour))
 	tm.Press("esc")

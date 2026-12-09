@@ -151,7 +151,7 @@ func TestClearAndFillRanges(t *testing.T) {
 	tm.Type("B2:C3")
 	tm.Press("enter")
 	tm.Press("delete")
-	tm.WaitFor("3  Apple │     │       │     0 │")
+	tm.WaitFor("3  Apple │     │       │       │")
 	tm.Press("ctrl+z")
 	tm.WaitFor("3  Apple │   1 │     5 │     5 │")
 	tm.Press("right", "backspace")

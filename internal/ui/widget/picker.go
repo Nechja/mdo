@@ -327,9 +327,28 @@ func (p *Picker) HandleKey(e plugin.KeyEvent) bool {
 	case "pgup", "pgdown", "ctrl+home", "ctrl+end":
 		p.list.HandleKey(e)
 	default:
+		if p.runKey(e.Key) {
+			return true
+		}
 		return p.input.HandleKey(e)
 	}
 	return true
+}
+
+func (p *Picker) runKey(key string) bool {
+	for _, k := range p.opts.Keys {
+		if k.Key != key || k.Run == nil {
+			continue
+		}
+		item, ok := p.HighlightedItem()
+		if !ok || p.closed {
+			return false
+		}
+		p.Close()
+		k.Run(item)
+		return true
+	}
+	return false
 }
 
 func (p *Picker) HandlePaste(text string) bool { return p.input.HandlePaste(text) }

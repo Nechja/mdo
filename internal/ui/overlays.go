@@ -314,7 +314,24 @@ func (m *Model) overlayKey(e plugin.KeyEvent) bool {
 		m.cancelOverlay(o)
 		return true
 	}
+	if o.spec.Modal && m.isQuitKey(e) {
+		m.closeOverlaysAndQuit()
+		return true
+	}
 	return o.spec.Modal
+}
+
+func (m *Model) isQuitKey(e plugin.KeyEvent) bool {
+	return m.keymap.Resolve(nil, e.Key, m.commandActive).Command == "file.quit"
+}
+
+func (m *Model) closeOverlaysAndQuit() {
+	for _, o := range slices.Backward(slices.Clone(m.overlays)) {
+		if !o.closed {
+			m.cancelOverlay(o)
+		}
+	}
+	m.requestQuit()
 }
 
 func (m *Model) clipboardKey(component plugin.Component, e plugin.KeyEvent) bool {

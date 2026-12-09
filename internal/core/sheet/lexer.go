@@ -79,6 +79,13 @@ func tokenize(source string, start int, decimalComma bool) ([]token, *FormulaErr
 			}
 			tokens = append(tokens, token{kind: tokenString, text: text, pos: i})
 			i = end
+		case c == '\'':
+			end := strings.IndexByte(source[i+1:], '\'')
+			if end < 1 {
+				return nil, &FormulaError{"unterminated quoted sheet name", i}
+			}
+			tokens = append(tokens, token{kind: tokenWord, text: source[i : i+end+2], pos: i})
+			i += end + 2
 		case c == '#':
 			code, ok := matchErrorLiteral(source[i:])
 			if !ok {

@@ -66,8 +66,8 @@ func TestQAExportHostileDocumentRunsNoScriptAndMarksMissingNotes(t *testing.T) {
 	dir := vaultWith(t, map[string]string{"Hostile.md": qaExportHostileNote})
 	tm := exportStart(t, harness.Launch{Dir: dir, Config: "[plugins.export]\ntoc = true\n"}, "Hostile.md")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "Hostile.html")
-	page := exportRead(t, tm, "Hostile.html")
+	exportAccept(tm, "Save to", "exports/Hostile.html")
+	page := exportRead(t, tm, "exports/Hostile.html")
 	exportExpect(t, page,
 		"<title>Review</title>", `<meta name="author" content="Ada Lovelace">`, `<p class="doc-meta">Ada Lovelace · 2026-12-02</p>`,
 		`<a class="wikilink" href="Roadmap.html">Roadmap</a>`, `<a href="Roadmap.html">plan</a>`,
@@ -81,7 +81,7 @@ func TestQAExportHostileDocumentRunsNoScriptAndMarksMissingNotes(t *testing.T) {
 			t.Errorf("the export contains %q", dead)
 		}
 	}
-	dom := qaExportChromeRun(t, "--virtual-time-budget=2000", "--dump-dom", "file://"+filepath.Join(dir, "Hostile.html"))
+	dom := qaExportChromeRun(t, "--virtual-time-budget=2000", "--dump-dom", "file://"+filepath.Join(dir, "exports", "Hostile.html"))
 	if !strings.Contains(dom, "<title>Review</title>") {
 		t.Errorf("a script changed the page, or it did not load:\n%.400s", dom)
 	}
@@ -122,7 +122,8 @@ func TestQAExportTildeMeansHomeAndTheToastNamesWhereTheFileWent(t *testing.T) {
 
 	qaExportPrompt(tm, "Export as Plain Text", ".notes")
 	tm.Press("enter")
-	tm.WaitFor("Exported to .notes.txt")
+	tm.WaitFor("Exported to")
+	tm.WaitFor(".notes.txt")
 	waitFile(tm, filepath.Join(dir, ".notes.txt"), "Export Me")
 }
 
@@ -156,8 +157,8 @@ func TestQAExportUsesTheUnsavedBufferAndLeavesTheSourceAlone(t *testing.T) {
 	tm.Type("Unsaved *words*.")
 	tm.WaitFor("Unsaved *words*.")
 	runFromPalette(tm, "Export as HTML")
-	exportAccept(tm, "Save to", "Note.html")
-	exportExpect(t, exportRead(t, tm, "Note.html"), "<p>Unsaved <em>words</em>.</p>")
+	exportAccept(tm, "Save to", "exports/Note.html")
+	exportExpect(t, exportRead(t, tm, "exports/Note.html"), "<p>Unsaved <em>words</em>.</p>")
 	if got := harness.ReadFile(t, filepath.Join(dir, "Note.md")); got != exportNote {
 		t.Errorf("exporting saved the document: %q", got)
 	}
@@ -174,10 +175,10 @@ func TestQAExportPDFOfThreeUnbreakableBlocksHasThreePages(t *testing.T) {
 	tm := exportStart(t, harness.Launch{Dir: dir, Config: exportTheme("rainbow-dark")}, "Pages.md")
 	runFromPalette(tm, "Export as PDF (via Browser)")
 	tm.WaitFor("Save to")
-	tm.WaitFor("Pages.pdf")
+	tm.WaitFor("exports/Pages.pdf")
 	tm.Press("enter")
-	tm.WaitFor("Exported to Pages.pdf", 90*time.Second)
-	data, err := os.ReadFile(filepath.Join(dir, "Pages.pdf"))
+	tm.WaitFor("Exported to", 90*time.Second)
+	data, err := os.ReadFile(filepath.Join(dir, "exports", "Pages.pdf"))
 	if err != nil {
 		t.Fatal(err)
 	}

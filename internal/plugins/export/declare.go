@@ -12,6 +12,8 @@ func (p *Plugin) declareOptions() {
 			Description: "Screen pixels per drawing pixel in exported HTML."},
 		plugin.OptionSpec{Key: "toc", Label: "Table of contents", Kind: plugin.OptionBool, Default: false,
 			Description: "Start HTML exports with a linked list of the headings."},
+		plugin.OptionSpec{Key: "line_breaks", Label: "Keep line breaks", Kind: plugin.OptionBool, Default: false,
+			Description: "Keep single line breaks inside paragraphs, for addresses and letter headers."},
 		plugin.OptionSpec{Key: "browser", Label: "Browser for PDF", Kind: plugin.OptionText, Default: "",
 			Description: "Chrome or Chromium binary used to print PDFs; empty finds one on PATH."},
 		plugin.OptionSpec{Key: "remote_images", Label: "Load remote images", Kind: plugin.OptionBool, Default: false,

@@ -124,6 +124,7 @@ func TestQCMultiLinePasteIntoReplaceKeepsEveryLine(t *testing.T) {
 	tm.WaitFor("x one y")
 	tm.Press("ctrl+r")
 	tm.WaitFor("Replace   All")
+	tm.Press("tab")
 	tm.Paste("a$1\\b\nc")
 	tm.WaitFor(`a$$1\\b\nc`)
 	tm.Press("alt+a")

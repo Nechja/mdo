@@ -40,14 +40,19 @@ func (c *composer) diagram(b Block, width int) ([]Row, bool) {
 		room = c.opts.Height
 	}
 	o := diagram.CellOptions{ASCII: !c.k.g.Blocks, Colours: c.diagramColours()}
-	var cells [][]diagram.Cell
-	var ok bool
+	fit := diagram.FitCells
 	if c.opts.Diagram != nil {
-		cells, ok = c.opts.Diagram(body, width, room, o)
-	} else {
-		cells, ok = diagram.FitCells(body, width, room, o)
+		fit = c.opts.Diagram
+	}
+	cells, ok := fit(body, width, room, o)
+	if !ok && c.opts.Thumbnail {
+		cells, ok = fit(body, 0, 0, o)
+		cells = cells[:min(len(cells), room)]
 	}
 	if !ok {
+		if c.opts.Thumbnail {
+			return c.diagramPlaceholder(b, width), true
+		}
 		return nil, false
 	}
 	w := 0
@@ -62,6 +67,13 @@ func (c *composer) diagram(b Block, width int) ([]Row, bool) {
 		return nil, false
 	}
 	return c.diagramRows(b, cells, w, width), true
+}
+
+func (c *composer) diagramPlaceholder(b Block, width int) []Row {
+	label := textGlyphs("diagram", c.k.muted.With(draw.Italic))
+	row := blankRow(width, b.Step)
+	putGlyphs(row.Cells, alignOffset(width, glyphsWidth(label), AlignCenter), label)
+	return []Row{row}
 }
 
 func (c *composer) diagramRows(b Block, cells [][]diagram.Cell, w, width int) []Row {

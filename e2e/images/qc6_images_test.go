@@ -22,7 +22,7 @@ func TestQC6ExportedPicturesThatWriteFindsInTheVaultRootAreNotBroken(t *testing.
 	tm.WaitFor("Save to")
 	tm.Press("enter")
 	tm.WaitFor("Exported to")
-	out := readFile(t, filepath.Join(dir, "talks", "note.html"))
+	out := readFile(t, filepath.Join(dir, "exports", "talks", "note.html"))
 	sources := qc6ImgSrc.FindAllStringSubmatch(out, -1)
 	if len(sources) != 3 {
 		t.Fatalf("want 3 pictures in the export, got %d", len(sources))
@@ -32,7 +32,7 @@ func TestQC6ExportedPicturesThatWriteFindsInTheVaultRootAreNotBroken(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(dir, "talks", filepath.FromSlash(file))); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, "exports", "talks", filepath.FromSlash(file))); err != nil {
 			t.Errorf("the exported picture %q does not lead to the file Write shows", m[1])
 		}
 	}
@@ -48,7 +48,7 @@ func TestQC6AWikiPictureEmbedExportsAsThePictureWriteShows(t *testing.T) {
 	tm.WaitFor("Save to")
 	tm.Press("enter")
 	tm.WaitFor("Exported to")
-	out := readFile(t, filepath.Join(dir, "talks", "note.html"))
+	out := readFile(t, filepath.Join(dir, "exports", "talks", "note.html"))
 	sources := qc6ImgSrc.FindAllStringSubmatch(out, -1)
 	if len(sources) != 2 {
 		t.Fatalf("want both wiki embeds exported as pictures, got %d:\n%s", len(sources), out[strings.Index(out, "<main>"):])
@@ -58,7 +58,7 @@ func TestQC6AWikiPictureEmbedExportsAsThePictureWriteShows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(dir, "talks", filepath.FromSlash(file))); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, "exports", "talks", filepath.FromSlash(file))); err != nil {
 			t.Errorf("the exported picture %q does not lead to the file Write shows", m[1])
 		}
 	}

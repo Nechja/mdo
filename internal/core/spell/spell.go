@@ -1,6 +1,7 @@
 package spell
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -40,9 +41,11 @@ type Checker struct {
 	opts   atomic.Uint32
 	rev    atomic.Uint64
 
-	mu      sync.RWMutex
-	user    wordSet
-	ignored wordSet
+	mu       sync.RWMutex
+	user     wordSet
+	ignored  wordSet
+	known    wordSet
+	knownKey string
 }
 
 func New(lang Language) (*Checker, error) {
@@ -50,7 +53,7 @@ func New(lang Language) (*Checker, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Checker{user: wordSet{}, ignored: wordSet{}}
+	c := &Checker{user: wordSet{}, ignored: wordSet{}, known: wordSet{}}
 	c.handle.Store(h)
 	c.opts.Store(DefaultOptions().pack())
 	go h.get()
@@ -191,9 +194,29 @@ func (c *Checker) ClearIgnored() {
 	c.rev.Add(1)
 }
 
+func (c *Checker) SetKnown(words []string) bool {
+	sorted := slices.Clone(words)
+	sort.Strings(sorted)
+	key := strings.Join(sorted, "\n")
+	s := make(wordSet, len(words))
+	for _, w := range sorted {
+		s.add(w)
+	}
+	c.mu.Lock()
+	changed := key != c.knownKey
+	if changed {
+		c.known, c.knownKey = s, key
+	}
+	c.mu.Unlock()
+	if changed {
+		c.rev.Add(1)
+	}
+	return changed
+}
+
 func (c *Checker) userHas(low []byte, word string, pat int) bool {
 	c.mu.RLock()
-	ok := c.user.has(low, word, pat) || c.ignored.has(low, word, pat)
+	ok := c.user.has(low, word, pat) || c.ignored.has(low, word, pat) || c.known.has(low, word, pat)
 	c.mu.RUnlock()
 	return ok
 }

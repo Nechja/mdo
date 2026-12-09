@@ -33,7 +33,7 @@ func (p *Plugin) registerInsertCommands() {
 
 func (p *Plugin) promptTable(d plugin.Document) {
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "Insert Table", Label: "Columns × rows, for example 3x2", Initial: "3x2",
+		Title: "Insert Table", Label: "Columns × rows, for example 3x2, plus a header row on top", Initial: "3x2",
 		Validate: func(value string) string {
 			if _, _, ok := parseTableSize(value); !ok {
 				return "Enter columns x rows, such as 3x2 (up to 26 x 200)"

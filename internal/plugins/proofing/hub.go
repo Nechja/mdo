@@ -173,7 +173,7 @@ func (hub *Hub) Hover(p Problem) plugin.Hover {
 	switch {
 	case p.Suggestion != "":
 		lines = append(lines, "Suggestion: "+p.Suggestion)
-	case p.HasFix:
+	case p.removes():
 		lines = append(lines, "Suggestion: remove it")
 	}
 	if keys := hub.host.CommandKeys(QuickFixCommand); keys != "" {

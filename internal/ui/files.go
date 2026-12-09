@@ -180,12 +180,32 @@ func (m *Model) promptSaveAs(t *tab, then func()) {
 	}
 	m.prompt(shellOwner, plugin.PromptOptions{
 		Title:    "Save As",
-		Label:    "File name, relative to the vault. Tab completes folders.",
+		Label:    "File name, relative to the " + m.rootNoun(t) + ". Tab completes folders.",
 		Initial:  initial,
 		Validate: validateFileName,
 		Complete: m.completePath,
-		OnAccept: func(value string) { m.saveAsChecked(t, m.absPath(strings.TrimSpace(value)), then) },
+		OnAccept: func(value string) {
+			m.saveAsChecked(t, m.absPath(withMarkdownExtension(strings.TrimSpace(value))), then)
+		},
 	})
+}
+
+var projectMarkers = []string{"go.mod", "package.json", "Cargo.toml", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "CMakeLists.txt", "Makefile"}
+
+func (m *Model) rootNoun(t *tab) string {
+	root := m.workspace.Root()
+	if root == "" {
+		return "vault"
+	}
+	for _, name := range projectMarkers {
+		if _, err := m.opts.FS.Stat(filepath.Join(root, name)); err == nil {
+			return "project"
+		}
+	}
+	if _, err := m.opts.FS.Stat(filepath.Join(root, ".git")); err == nil && !t.doc.Markdown().IsMarkdown() {
+		return "project"
+	}
+	return "vault"
 }
 
 func validateFileName(value string) string {

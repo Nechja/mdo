@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"strings"
 	"unicode"
 
@@ -25,11 +26,27 @@ func suggestedFileName(buf *buffer.Buffer, fallback string) string {
 			inFrontMatter = line != "---" && line != "..."
 			continue
 		}
+		if name, ok := contentKindName(line); ok {
+			return name
+		}
 		if name := fileNameFromLine(line); name != "" && filename.Unportable(name+".md", "file") == "" {
 			return name
 		}
 	}
 	return fallback
+}
+
+var fencedKindNames = map[string]string{"pixels": "Picture", "mermaid": "Diagram"}
+
+func contentKindName(line string) (string, bool) {
+	if strings.HasPrefix(line, "|") {
+		return "Spreadsheet", true
+	}
+	if info, ok := strings.CutPrefix(line, "```"); ok {
+		name, known := fencedKindNames[strings.ToLower(strings.TrimSpace(info))]
+		return name, known
+	}
+	return "", false
 }
 
 func fileNameFromLine(line string) string {
@@ -64,4 +81,25 @@ func trimName(name string) string {
 		}
 	}
 	return strings.TrimRight(strings.TrimLeft(name, ". "), ". ")
+}
+
+func withMarkdownExtension(name string) string {
+	if hasExtension(name) {
+		return name
+	}
+	return name + ".md"
+}
+
+func hasExtension(name string) bool {
+	ext := strings.TrimPrefix(filepath.Ext(name), ".")
+	letters := 0
+	for _, r := range ext {
+		switch {
+		case unicode.IsLetter(r):
+			letters++
+		case !unicode.IsDigit(r):
+			return false
+		}
+	}
+	return letters > 0
 }

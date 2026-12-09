@@ -14,9 +14,9 @@ const (
 )
 
 type trust struct {
-	list     trustlist.List
-	loaded   bool
-	prompted map[string]bool
+	list   trustlist.List
+	loaded bool
+	asked  bool
 }
 
 func (l *clients) trustPath() string {
@@ -71,13 +71,10 @@ func (l *clients) trusted(root string) bool {
 
 func (l *clients) askTrust(root string, again bool) {
 	folder := l.trustFolder(root)
-	if l.trust.prompted == nil {
-		l.trust.prompted = map[string]bool{}
-	}
-	if l.trust.prompted[folder] && !again {
+	if l.trust.asked && !again {
 		return
 	}
-	l.trust.prompted[folder] = true
+	l.trust.asked = true
 	l.p.h.ToastWithAction(plugin.ToastWarn,
 		"Language servers can run code from this project. Trust "+l.display(folder)+"?",
 		plugin.ToastAction{Label: "Trust", Run: func() { l.grant(folder) }})
@@ -122,10 +119,7 @@ func (l *clients) revoke(dir string) {
 			l.stop(c)
 		}
 	}
-	if l.trust.prompted == nil {
-		l.trust.prompted = map[string]bool{}
-	}
-	l.trust.prompted[l.trustFolder(dir)] = true
+	l.trust.asked = true
 	l.p.h.SetStatusMessage("Revoked trust for " + l.display(l.trustFolder(dir)) + " · language servers stopped")
 	l.p.h.Redraw()
 }

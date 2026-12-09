@@ -57,6 +57,7 @@ func (h *host) guardItems(items []plugin.MenuItem) []plugin.MenuItem {
 		item.Run = h.guardFunc(item.Run)
 		item.Enabled = h.guardBool(item.Enabled)
 		item.Checked = h.guardBool(item.Checked)
+		item.Visible = h.guardBool(item.Visible)
 		if item.Submenu != nil {
 			item.Submenu = h.guardItems(item.Submenu)
 		}
@@ -180,6 +181,7 @@ func (h *host) AddStatusSegment(s plugin.StatusSegment) {
 }
 
 func (h *host) AddCommand(c plugin.Command) {
+	c.Preferred = h.guardBool(c.Preferred)
 	h.Registration.AddCommand(c)
 	h.m.keymap.Bind(c.ID, c.Keys...)
 	h.m.keymap.SetRank(c.ID, int(c.Scope))
@@ -398,6 +400,11 @@ func (h *host) Pick(o plugin.PickOptions) plugin.Picker {
 	}
 	o.OnHighlight = guardItem(h, o.OnHighlight)
 	o.OnAccept = guardItem(h, o.OnAccept)
+	keys := make([]plugin.PickKey, len(o.Keys))
+	for i, k := range o.Keys {
+		keys[i] = plugin.PickKey{Key: k.Key, Run: guardItem(h, k.Run)}
+	}
+	o.Keys = keys
 	o.OnCancel = h.guardFunc(o.OnCancel)
 	return h.m.pick(h.Owner, o)
 }

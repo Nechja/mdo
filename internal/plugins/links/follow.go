@@ -40,6 +40,9 @@ func (p *Plugin) followAtCursor() {
 		p.openFinder(modeText, tagQuery(tag.Name))
 		return
 	}
+	if p.followPathAt(d, pos) {
+		return
+	}
 	p.h.SetStatusMessage("No link under the cursor")
 }
 
@@ -55,7 +58,7 @@ func (p *Plugin) clickLink(e plugin.ClickEvent) bool {
 		p.openFinder(modeText, tagQuery(tag.tag.Name))
 		return true
 	}
-	return false
+	return e.Doc != nil && p.followPathAt(e.Doc, e.Pos)
 }
 
 func tagQuery(name string) string { return "tag:#" + name + " " }
@@ -71,6 +74,7 @@ func (p *Plugin) follow(d plugin.Document, tag linkTag) {
 		p.openResolved(tag)
 	case tag.target.Asset:
 		p.openAsset(d, link)
+	case p.followFileLink(d, link.Target):
 	case tag.target.CreatePath != "":
 		p.offerCreate(tag.target.CreatePath, link.Target)
 	default:
@@ -298,6 +302,9 @@ func (p *Plugin) linkMenuItems(d plugin.Document, tag linkTag) []plugin.MenuItem
 		follow.Title = "Open Link in Browser"
 	case tag.broken():
 		follow.Title = "Create Note “" + tag.link.Target + "”"
+		if _, ok := p.existingFile(d, tag.link.Target); ok {
+			follow.Title = "Open File"
+		}
 	}
 	source := linkSource(d, tag.link)
 	copyTitle, copied := "Copy Link", source
@@ -368,16 +375,18 @@ func (p *Plugin) promptRenameTarget(file string) {
 			if target == file {
 				return
 			}
+			mentioned, mentions := p.mentionsOf(file, current)
 			links, err := p.h.RenamePath(file, target)
 			if err != nil {
 				p.h.Toast(plugin.ToastError, "Could not rename "+p.h.RelPath(file)+": "+plugin.ErrorReason(err))
 				return
 			}
-			message := "Renamed to " + strings.TrimSuffix(path.Base(target), path.Ext(target))
+			name := strings.TrimSuffix(path.Base(target), path.Ext(target))
+			message := "Renamed to " + name
 			if links > 0 {
 				message += ", updated " + plural(links, "link")
 			}
-			p.h.Toast(plugin.ToastSuccess, message)
+			p.offerMentionRename(message, current, name, mentioned, mentions)
 		},
 	})
 }

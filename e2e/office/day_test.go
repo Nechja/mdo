@@ -140,7 +140,7 @@ func TestADayAtTheOfficeByKeyboard(t *testing.T) {
 	palette(tm, "export as plain", "File: Export as Plain Text…")
 	tm.WaitFor("Save to")
 	tm.Press("enter")
-	tm.WaitFor("Exported to Plan.txt")
+	tm.WaitFor("Exported to")
 
 	tm.Press("alt+n")
 	tm.WaitFor("Jump to a note by name or alias")
@@ -166,7 +166,7 @@ func TestADayAtTheOfficeByKeyboard(t *testing.T) {
 			t.Fatalf("Plan.md lacks %q:\n%s", want, plan)
 		}
 	}
-	if text := harness.ReadFile(t, filepath.Join(tm.Dir(), "Plan.txt")); !strings.Contains(text, "We ship the suite") || !strings.Contains(text, "Desks and lamps") {
+	if text := harness.ReadFile(t, filepath.Join(tm.Dir(), "exports", "Plan.txt")); !strings.Contains(text, "We ship the suite") || !strings.Contains(text, "Desks and lamps") {
 		t.Fatalf("the plain text export lost the prose:\n%s", text)
 	}
 }

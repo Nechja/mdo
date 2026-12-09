@@ -466,6 +466,11 @@ func MetaProblem(line string) (key, value, problem string) {
 		return key, value, ""
 	case "theme", "author", "date", "title":
 		return key, value, ""
+	case "duration":
+		if ParseDuration(value) == 0 {
+			return key, value, "unknown duration " + strconv.Quote(value) + ", use minutes like 10m or 1h30m"
+		}
+		return key, value, ""
 	case "style", "look":
 		return key, value, LookProblem(value)
 	}
@@ -746,21 +751,42 @@ func (p *slideParser) paragraphRange(i, j int) int {
 	switch {
 	case len(runs) == 0:
 	case picturesOnly(runs):
-		var row []Block
-		for _, r := range runs {
-			if r.Image() {
-				row = append(row, Block{Kind: BlockImage, Text: []Run{r}, Source: r.URL, Step: p.step, Align: p.align, Scale: scale})
-			}
-		}
-		if len(row) == 1 {
-			p.add(row[0])
-			break
-		}
-		p.add(Block{Kind: BlockImage, Row: row})
+		p.addPictures(runs, scale)
 	default:
+		if pictures, text := leadingPictures(runs); len(pictures) > 0 {
+			p.addPictures(pictures, 0)
+			runs = text
+		}
 		p.add(Block{Kind: BlockParagraph, Text: runs})
 	}
 	return j
+}
+
+func (p *slideParser) addPictures(runs []Run, scale int) {
+	var row []Block
+	for _, r := range runs {
+		if r.Image() {
+			row = append(row, Block{Kind: BlockImage, Text: []Run{r}, Source: r.URL, Step: p.step, Align: p.align, Scale: scale})
+		}
+	}
+	if len(row) == 1 {
+		p.add(row[0])
+		return
+	}
+	p.add(Block{Kind: BlockImage, Row: row})
+}
+
+func leadingPictures(runs []Run) (pictures, text []Run) {
+	i := 0
+	for i < len(runs) && (runs[i].Image() || strings.TrimSpace(runs[i].Text) == "" && runs[i].URL == "") {
+		i++
+	}
+	if i == len(runs) || !picturesOnly(runs[:i]) {
+		return nil, runs
+	}
+	text = append([]Run(nil), runs[i:]...)
+	text[0].Text = strings.TrimLeft(text[0].Text, " \t")
+	return runs[:i], text
 }
 
 func picturesOnly(runs []Run) bool {

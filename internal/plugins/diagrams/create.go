@@ -16,7 +16,11 @@ type template struct {
 }
 
 var templates = []template{
-	{id: "flowchart", name: "Flowchart", detail: "boxes and arrows, steps and decisions", visual: true, body: []string{
+	{id: "flowchart", name: "Flowchart", detail: "boxes and arrows, starts with two steps", visual: true, body: []string{
+		"flowchart LR",
+		"    first[First step] --> next[Next step]",
+	}},
+	{id: "flowchart-example", name: "Flowchart Example", detail: "a worked example with a decision", visual: true, body: []string{
 		"flowchart TD",
 		"    start([Start]) --> idea[Have an idea]",
 		"    idea --> check{Worth it?}",
@@ -55,6 +59,12 @@ var templates = []template{
 		"    ORDER {",
 		"        int id PK",
 		"    }",
+	}},
+	{id: "pie", name: "Pie Chart", detail: "parts of a whole as slices", body: []string{
+		"pie title Budget",
+		"    \"Rent\" : 50",
+		"    \"Food\" : 30",
+		"    \"Fun\" : 20",
 	}},
 	{id: "mindmap", name: "Mind Map", detail: "an idea and its branches", body: []string{
 		"mindmap",

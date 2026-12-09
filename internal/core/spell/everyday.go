@@ -15,4 +15,8 @@ journaling subtask subtasks wikilink wikilinks backlink backlinks frontmatter
 ebook ebooks livestream livestreams vlog vlogs dm dms npm env envs localhost
 hotfix hotfixes refactor refactors refactoring refactored linter linters
 rollout rollouts uptime runbook runbooks cron
+attendee attendees invitee invitees stakeholder stakeholders deliverable deliverables
+offsite offsites onsite breakout breakouts timesheet timesheets payslip payslips
+workstream workstreams headcount learnings onboard offboard bcc whiteboard whiteboards
+subteam subteams
 `), "\n")

@@ -18,8 +18,8 @@ func TestInsertDiagramOffersEveryKindAndInsertsAFlowchartInTheEditor(t *testing.
 			t.Fatalf("Insert Diagram does not offer %q:\n%s", kind, s.Text())
 		}
 	}
-	tm.Type("flow")
-	tm.WaitFor("boxes and arrows")
+	tm.Type("flowchart example")
+	tm.WaitFor("worked example")
 	tm.Press("enter")
 	tm.WaitFor("Arrows select")
 	tm.WaitFor("Have an idea")
@@ -74,7 +74,8 @@ func TestThePaletteOffersOnlyTheFourDiagramCommandsEvenInsideTheEditor(t *testin
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
 	tm.Type("Diagrams:")
-	s := tm.WaitFor("Edit Diagram")
+	tm.WaitFor("⌕ Diagrams:")
+	s := tm.WaitGone("Deck: ")
 	for _, want := range []string{"Insert Diagram…", "New Diagram…", "Diagram Previews in Write"} {
 		if !s.Contains(want) {
 			t.Fatalf("the palette is missing %q:\n%s", want, s.Text())

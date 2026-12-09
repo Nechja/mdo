@@ -34,6 +34,7 @@ type Plugin struct {
 	startAtData   bool
 	startAtHeader bool
 	introduced    bool
+	lastFind      string
 }
 
 func New() *Plugin { return &Plugin{grids: map[int]*gridView{}} }

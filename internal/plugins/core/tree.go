@@ -69,7 +69,9 @@ func (p *Plugin) registerFileTree() {
 		out := items("files.new-file", "files.new-folder", "files.restore")
 		if ctx.Path != "" {
 			target := ctx.Path
-			out = append(out, plugin.Separator(), plugin.CommandItem("files.rename"), plugin.CommandItem("files.delete"),
+			out = append(out, plugin.Separator(), plugin.CommandItem("files.rename"))
+			out = append(out, p.duplicateMenuItem(ctx)...)
+			out = append(out, plugin.CommandItem("files.delete"),
 				plugin.Separator(), plugin.ActionItem("Copy Path", func() { p.h.CopyText(target) }))
 		}
 		return append(out, plugin.Separator(), plugin.CommandItem("files.expand-all"), plugin.CommandItem("files.collapse-all"), plugin.CommandItem("files.refresh"))

@@ -358,6 +358,9 @@ func (g *gridView) insertRow(below bool) {
 	for i := 0; i < count && err == nil; i++ {
 		err = insert(g.table, at)
 	}
+	for row := at; row < at+count && err == nil; row++ {
+		g.sh.FillFormulasFromAbove(row)
+	}
 	if g.structural("Insert row", err) {
 		g.selectArea(area{sel.col0, at, sel.col1, at + count - 1})
 	}

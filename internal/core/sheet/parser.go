@@ -30,6 +30,7 @@ const (
 type refNode struct {
 	sheet     string
 	nameStart int
+	nameEnd   int
 	kind      areaKind
 	from      address
 	to        address
@@ -225,12 +226,16 @@ func (p *parser) primary() node {
 func (p *parser) word() node {
 	t := p.peek()
 	following := p.peekAt(1).kind
+	name, quoted := strings.CutPrefix(t.text, "'")
+	if quoted && following != tokenBang {
+		return p.fail(t, "a quoted sheet name needs ! and a cell after it, like 'costs'!B2")
+	}
 	if following == tokenBang {
 		p.advance()
 		p.advance()
-		qualified := p.reference(t.text)
+		qualified := p.reference(strings.TrimSuffix(name, "'"))
 		if ref, ok := qualified.(refNode); ok {
-			ref.nameStart = t.pos
+			ref.nameStart, ref.nameEnd = t.pos, t.end()
 			return ref
 		}
 		return qualified

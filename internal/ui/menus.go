@@ -74,6 +74,9 @@ func trimSeparators(entries []widget.MenuEntry) []widget.MenuEntry {
 }
 
 func (m *Model) menuEntry(item plugin.MenuItem) (widget.MenuEntry, bool) {
+	if item.Visible != nil && !item.Visible() {
+		return widget.MenuEntry{}, false
+	}
 	if item.Separator {
 		return widget.MenuEntry{Separator: true}, true
 	}

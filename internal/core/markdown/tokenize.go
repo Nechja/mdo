@@ -395,7 +395,7 @@ func (p *parser) normal(next string, st State) (State, Info) {
 			case ' ':
 				p.add(j, j+3, KindTaskUnchecked, flags)
 				j = skipBlanks(line, j+3)
-			case 'x', 'X':
+			case 'x', 'X', '>':
 				p.add(j, j+3, KindTaskChecked, flags)
 				flags |= FlagDone
 				j = skipBlanks(line, j+3)

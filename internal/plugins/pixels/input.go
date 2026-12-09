@@ -430,6 +430,7 @@ func (v *canvasView) escape() {
 		v.commit()
 	default:
 		v.backToWrite()
+		v.p.h.Toast(plugin.ToastInfo, "Back to editing text · "+v.p.reopenHint()+" reopens the canvas")
 	}
 }
 

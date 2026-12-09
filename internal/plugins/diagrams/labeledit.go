@@ -57,7 +57,7 @@ func (v *diagramView) startEditor(it item, replace bool) {
 	v.say("Type the label: Enter keeps it, Esc cancels")
 }
 
-func (v *diagramView) startEditingFocus() { v.startEditor(v.focus, false) }
+func (v *diagramView) startEditingFocus() { v.startEditor(v.focus, true) }
 
 func (v *diagramView) commitEditor() {
 	e := v.editor
@@ -109,7 +109,10 @@ func (v *diagramView) editorKey(ev plugin.KeyEvent) bool {
 	case "right":
 		e.replace = false
 		e.cursor = min(len(e.text), e.cursor+1)
-	case "home", "ctrl+a":
+	case "ctrl+a":
+		e.replace = true
+		e.cursor = len(e.text)
+	case "home":
 		e.replace = false
 		e.cursor = 0
 	case "end", "ctrl+e":

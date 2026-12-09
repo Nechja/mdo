@@ -56,6 +56,8 @@ func TestInsertImageFromOutsideTheVaultCopiesItIntoAssets(t *testing.T) {
 		tm.WaitFor("Path to a png, jpeg or gif")
 		tm.Type(from)
 		tm.Press("enter")
+		tm.WaitFor(fmt.Sprintf("%d selected", len("my photo")))
+		tm.Press("end")
 		tm.WaitFor(fmt.Sprintf("Ln %d, Col %d", i+1, len(links[i])+1))
 	}
 	tm.WaitFor("![my photo](assets/my%20photo-1.png)")

@@ -43,6 +43,7 @@ const (
 	nodeRule
 	nodePixels
 	nodeDiagram
+	nodePageBreak
 )
 
 type node struct {
@@ -108,14 +109,17 @@ type document struct {
 type Resolver func(target, heading string) (href string, ok bool)
 
 type Options struct {
-	Name       string
-	Resolve    Resolver
-	LinkExt    string
-	PixelScale int
-	TOC        bool
-	Missing    func(file string) bool
-	Rebase     func(href string, image bool) string
-	Picture    func(href string) bool
-	Locate     func(href string, wiki bool) string
-	WebPicture func()
+	Name        string
+	Resolve     Resolver
+	LinkExt     string
+	PixelScale  int
+	TOC         bool
+	Missing     func(file string) bool
+	Rebase      func(href string, image bool) string
+	Picture     func(href string) bool
+	Locate      func(href string, wiki bool) string
+	WebPicture  func()
+	KeepBreaks  bool
+	Title       string
+	NotesBeside bool
 }

@@ -63,9 +63,9 @@ func (p *Plugin) registerSearch() {
 		Enabled: p.projectSearchWanted, Run: p.openSearch,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "code.search-project", Title: "Search Project Files…", Category: "Search", Run: p.openSearch,
+		ID: "code.search-project", Title: "Project Files…", Category: "Search", Run: p.openSearch,
 	})
-	p.h.AddMenuItems(plugin.MenuEdit, 40, plugin.CommandItem("code.search-project"))
+	p.h.AddMenuItems(plugin.MenuEdit, 40, plugin.MenuItem{Command: "code.search-project", Title: "Search Project Files…"})
 }
 
 func (p *Plugin) projectSearchWanted() bool { return p.codeActive() }

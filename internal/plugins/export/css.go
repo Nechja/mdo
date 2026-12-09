@@ -77,6 +77,40 @@ var proseVariables = []cssVariable{
 type Look struct {
 	Theme         *theme.Theme
 	PrintFriendly bool
+	Neutral       bool
+}
+
+const neutralID = "neutral"
+
+var (
+	neutralInk     = theme.MustHex("#1f1f1f")
+	neutralMuted   = theme.MustHex("#5f6368")
+	neutralLink    = theme.MustHex("#1a4fa0")
+	neutralBroken  = theme.MustHex("#a33a3a")
+	neutralLine    = theme.MustHex("#c8c8c8")
+	neutralSurface = theme.MustHex("#f4f4f4")
+	neutralMark    = theme.MustHex("#fff1a8")
+)
+
+func (l Look) id() string {
+	if l.Neutral {
+		return neutralID
+	}
+	return l.Theme.ID
+}
+
+func (l Look) neutralInk(role theme.Role) theme.Color {
+	switch role {
+	case theme.TextMuted, theme.MDBlockquote, theme.MDFootnote, theme.MDTaskCheckedText, theme.MDStrikethrough, theme.CodeComment, theme.MDTag:
+		return neutralMuted
+	case theme.MDLinkText, theme.MDWikilink:
+		return neutralLink
+	case theme.MDWikilinkBroken:
+		return neutralBroken
+	case theme.Border, theme.MDTablePipe, theme.MDHorizontalRule, theme.MDBlockquoteMarker, theme.MDCallout:
+		return neutralLine
+	}
+	return neutralInk
 }
 
 const bodyPrintContrast = 10
@@ -84,13 +118,19 @@ const bodyPrintContrast = 10
 var paper = theme.MustHex("#ffffff")
 
 func (l Look) background() theme.Color {
-	if l.PrintFriendly {
+	if l.PrintFriendly || l.Neutral {
 		return paper
 	}
 	return l.Theme.Style(theme.EditorBG).BG
 }
 
 func (l Look) surface(role theme.Role) theme.Color {
+	if l.Neutral && role == theme.MDHighlight {
+		return neutralMark
+	}
+	if l.Neutral {
+		return neutralSurface
+	}
 	bg := l.Theme.Style(role).BG
 	if !bg.IsSet() {
 		bg = l.Theme.Style(theme.MDCodeBlock).BG
@@ -111,6 +151,9 @@ func (l Look) surface(role theme.Role) theme.Color {
 }
 
 func (l Look) ink(role theme.Role, on theme.Color) theme.Color {
+	if l.Neutral {
+		return l.neutralInk(role)
+	}
 	fg := l.Theme.Style(role).FG
 	if !fg.IsSet() {
 		fg = l.Theme.Style(theme.Text).FG
@@ -158,6 +201,9 @@ type stripe struct {
 }
 
 func (l Look) stripes() []stripe {
+	if l.Neutral {
+		return nil
+	}
 	bg := l.background()
 	out := make([]stripe, len(l.Theme.Stripes()))
 	for i, c := range l.Theme.Stripes() {
@@ -178,7 +224,7 @@ func (s stripe) style() string {
 
 func (l Look) gradient() string {
 	stripes := l.Theme.Stripes()
-	if len(stripes) == 0 {
+	if len(stripes) == 0 || l.Neutral {
 		return "var(--border)"
 	}
 	bg := l.background()
@@ -257,12 +303,13 @@ sup.fn{line-height:0}
 sup.fn a{color:var(--footnote);text-decoration:none;padding-left:.1em}
 .footnotes{margin-top:3em;padding-top:1em;border-top:1px solid var(--border);color:var(--muted);font-size:.9rem}
 .footnotes a.back{text-decoration:none;margin-left:.4em;color:var(--footnote)}
-@media print{main{max-width:none;padding:1.5rem 0}pre.code{white-space:pre-wrap;overflow:visible}h1,h2,h3,h4,h5,h6{break-after:avoid}pre:not(.long),table:not(.long),blockquote,.callout,figure,.toc,li,tr{break-inside:avoid}p{orphans:3;widows:3}a{text-decoration-thickness:auto}}
+.page-break{height:0;margin:3em 0;border-top:1px dashed var(--border)}
+@media print{.page-break{margin:0;border:0;break-before:page}main{max-width:none;padding:1.5rem 0}pre.code{white-space:pre-wrap;overflow:visible}h1,h2,h3,h4,h5,h6{break-after:avoid}pre:not(.long),table:not(.long),blockquote,.callout,figure,.toc,li,tr{break-inside:avoid}p{orphans:3;widows:3}a{text-decoration-thickness:auto}}
 `
 
 func (l Look) CSS() string {
 	scheme := "light"
-	if l.Theme.Dark && !l.PrintFriendly {
+	if l.Theme.Dark && !l.PrintFriendly && !l.Neutral {
 		scheme = "dark"
 	}
 	return ":root{" + l.variables() + "}\n" + fmt.Sprintf(baseCSS, scheme, l.gradient(), codeRules())

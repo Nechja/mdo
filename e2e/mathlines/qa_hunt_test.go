@@ -57,7 +57,7 @@ func TestQATabThenEnterReturnsToTheStartingColumn(t *testing.T) {
 	quitDiscarding(t, tm)
 }
 
-func TestQANameBoxSelectsRangesSheetsAndKeepsBadInputOpen(t *testing.T) {
+func TestQANameBoxSelectsRangesSheetsAndClosesOnBadInput(t *testing.T) {
 	t.Parallel()
 	tm := openFileGrid(t, setup{}, "Linked.md", linkedSheets, "6")
 	tm.Press("ctrl+g")
@@ -68,9 +68,10 @@ func TestQANameBoxSelectsRangesSheetsAndKeepsBadInputOpen(t *testing.T) {
 	tm.Type("zz9")
 	tm.Press("enter")
 	s := tm.WaitFor("No such cell: zz9")
-	if !s.Contains("zz9    │ fx") || !s.Contains("Range A2:B3") {
-		t.Fatalf("a bad address must stay in the name box and leave the selection alone:\n%s", s.Text())
+	if !s.Contains("A2:B3  │ fx") || !s.Contains("Range A2:B3") {
+		t.Fatalf("a bad address closes the name box and leaves the selection alone:\n%s", s.Text())
 	}
+	tm.Press("ctrl+g")
 	tm.Type("report!b3")
 	tm.Press("enter")
 	tm.WaitFor("B3     │ fx =SUM(Data!B2:B4)+B2")

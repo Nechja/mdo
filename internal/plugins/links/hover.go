@@ -25,7 +25,7 @@ func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
 		return plugin.Hover{}, false
 	}
 	if tag, ok := p.linkAt(d, pos); ok {
-		return p.linkHover(tag), true
+		return p.linkHover(d, tag), true
 	}
 	if tag, ok := tagAt(d, pos); ok {
 		count := len(p.h.Vault().NotesWithTag(tag.Name))
@@ -38,7 +38,7 @@ func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
 	return plugin.Hover{}, false
 }
 
-func (p *Plugin) linkHover(tag linkTag) plugin.Hover {
+func (p *Plugin) linkHover(d plugin.Document, tag linkTag) plugin.Hover {
 	link := tag.link
 	hover := plugin.Hover{Range: linkRange(link)}
 	switch {
@@ -53,6 +53,9 @@ func (p *Plugin) linkHover(tag linkTag) plugin.Hover {
 	default:
 		hover.Title = link.Target
 		hover.Lines = []string{"Note not found. Follow the link to create it."}
+		if ref, ok := p.existingFile(d, link.Target); ok {
+			hover.Lines = []string{p.h.RelPath(ref.file), "Follow the link to open the file."}
+		}
 	}
 	return hover
 }

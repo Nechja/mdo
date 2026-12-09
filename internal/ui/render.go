@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,6 +29,7 @@ type frameLayout struct {
 	editor    draw.Rect
 	document  draw.Rect
 	statusBar draw.Rect
+	zenFooter draw.Rect
 	tooSmall  bool
 }
 
@@ -58,6 +60,7 @@ func (m *Model) computeLayout() frameLayout {
 		if w := m.zenWidth(rest.W); w < rest.W {
 			l.editor = draw.Rect{X: (rest.W - w) / 2, Y: 0, W: w, H: rest.H}
 		}
+		l.editor, l.zenFooter = l.editor.SplitBottom(1)
 		l.body, l.document = rest, l.editor
 		return l
 	}
@@ -187,6 +190,9 @@ func (m *Model) render() *draw.Frame {
 		c.Fill(l.screen, c.Style(theme.EditorBG))
 	}
 	m.drawDocumentArea(c.Sub(l.document))
+	if !l.zenFooter.Empty() {
+		m.drawZenFooter(c.Sub(l.zenFooter))
+	}
 	if !m.chromeHidden() {
 		m.drawDock(c, plugin.DockLeft, l.left)
 		m.drawDock(c, plugin.DockRight, l.right)
@@ -488,11 +494,26 @@ func (m *Model) drawDocumentArea(c draw.Canvas) {
 }
 
 func (m *Model) drawToasts(c draw.Canvas) {
+	if m.viewFullScreen() {
+		return
+	}
 	area := m.layout.screen
 	if !m.chromeHidden() && !m.layout.tooSmall {
 		area.H = max(0, area.H-1)
 	}
-	m.toasts.Draw(c.Sub(area), m.now(), m.settings.UI.ReducedMotion, m.toastAvoid.Intersect(area), m.caretRow.Intersect(area))
+	m.toasts.Draw(c.Sub(area), m.now(), m.settings.UI.ReducedMotion, m.toastAvoid.Intersect(area), m.caretRow.Intersect(area), m.layout.bottom.Intersect(area))
+}
+
+func (m *Model) drawZenFooter(c draw.Canvas) {
+	var parts []string
+	for _, o := range m.registry.StatusSegments(plugin.SideRight) {
+		if seg := o.Segment; seg.Zen && seg.Text != nil {
+			if text := m.icons.Label(seg.Text()); text != "" {
+				parts = append(parts, text)
+			}
+		}
+	}
+	c.TextRight(c.Width()-1, 0, strings.Join(parts, " · "), c.StyleOn(theme.TextMuted, theme.EditorBG))
 }
 
 func (m *Model) chromeHidden() bool { return m.zen || m.viewFullScreen() }

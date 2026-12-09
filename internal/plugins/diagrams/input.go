@@ -46,6 +46,7 @@ func arrowDelta(key string) (dx, dy int, ok bool) {
 }
 
 func (v *diagramView) HandleKey(e plugin.KeyEvent) bool {
+	v.p.endHint()
 	if v.editor != nil && v.editorKey(e) {
 		return true
 	}
@@ -228,7 +229,7 @@ func (v *diagramView) doubleClick(it item, at graph.Point) {
 		v.addNode(&at, "")
 	default:
 		v.selectOnly(it)
-		v.startEditor(it, false)
+		v.startEditor(it, true)
 	}
 }
 

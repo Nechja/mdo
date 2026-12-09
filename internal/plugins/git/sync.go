@@ -171,12 +171,12 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 		p.h.After(quitPoll, func() { p.quitCommit(done, until) })
 		return
 	}
-	repo, now, scope := p.automatic(r), p.now(), p.vaultScope(r)
+	repo, now, scope, skip := p.automatic(r), p.now(), p.vaultScope(r), p.autoSkip()
 	p.h.Go(func() any {
 		finished := make(chan struct{})
 		go func() {
 			defer close(finished)
-			_ = commitVault(context.Background(), repo, now, scope)
+			_ = commitVault(context.Background(), repo, now, scope, skip)
 		}()
 		select {
 		case <-finished:
@@ -186,12 +186,12 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 	}, func(any) { done() })
 }
 
-func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope string) error {
+func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope string, skip []string) error {
 	s, err := repo.Status(ctx)
 	if err != nil {
 		return err
 	}
-	changed := inScope(s.Entries, scope)
+	changed, left := splitSkipped(inScope(s.Entries, scope), skip)
 	if len(changed) == 0 {
 		return errNothing
 	}
@@ -201,17 +201,18 @@ func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope s
 	if s.Branch.Detached {
 		return errDetached
 	}
-	if scope == "" {
-		if err := repo.StageAll(ctx); err != nil {
-			return err
-		}
-		_, err = repo.Commit(ctx, gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, changed)})
+	paths := []string{nonEmpty(scope, ".")}
+	for _, e := range left {
+		paths = append(paths, ":(exclude,literal)"+e.Path)
+	}
+	if err := repo.Stage(ctx, paths...); err != nil {
 		return err
 	}
-	if err := repo.Stage(ctx, scope); err != nil {
-		return err
+	o := gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, changed)}
+	if scope != "" {
+		o.Paths = []string{scope}
 	}
-	_, err = repo.Commit(ctx, gitstate.CommitOptions{Message: gitstate.AutoCommitMessage(now, changed), Paths: []string{scope}})
+	_, err = repo.Commit(ctx, o)
 	return err
 }
 
@@ -225,6 +226,30 @@ func inScope(entries []gitstate.Entry, scope string) []gitstate.Entry {
 	return out
 }
 
+func splitSkipped(entries []gitstate.Entry, patterns []string) (kept, skipped []gitstate.Entry) {
+	for _, e := range entries {
+		if e.Untracked() && matchesAny(path.Base(e.Path), patterns) {
+			skipped = append(skipped, e)
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept, skipped
+}
+
+func matchesAny(name string, patterns []string) bool {
+	for _, pattern := range patterns {
+		if ok, _ := path.Match(strings.ToLower(pattern), strings.ToLower(name)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Plugin) autoSkip() []string {
+	return p.h.Options().Strings(optionAutoSkip, []string{"*.pdf"})
+}
+
 func (p *Plugin) vaultScope(r *repoState) string {
 	rel, _ := r.repo.Rel(p.h.VaultRoot())
 	return rel
@@ -234,6 +259,8 @@ type autoCommit struct {
 	timer  func()
 	armed  bool
 	pulled bool
+	on     bool
+	last   time.Time
 }
 
 func (a *autoCommit) noteSave(p *Plugin) {
@@ -252,6 +279,7 @@ func (a *autoCommit) noteSave(p *Plugin) {
 }
 
 func (p *Plugin) vaultOpened(r *repoState) {
+	p.loadLastBackup(r)
 	if p.auto.pulled || r.repo.Bare() || !p.boolOption(optionPullOnOpen, false) {
 		return
 	}
@@ -261,7 +289,7 @@ func (p *Plugin) vaultOpened(r *repoState) {
 
 func (p *Plugin) autoCommitNow() {
 	if p.vault == nil || p.vault.repo == nil {
-		p.h.Toast(plugin.ToastInfo, "The vault folder is not a git repository.")
+		p.offerSetUp("The vault folder is not a git repository.")
 		return
 	}
 	p.autoCommitVault(false)
@@ -276,14 +304,14 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		p.auto.noteSave(p)
 		return
 	}
-	repo, now, push, scope := r.repo, p.now(), p.boolOption(optionPushAfter, false), p.vaultScope(r)
+	repo, now, push, scope, skip := r.repo, p.now(), p.boolOption(optionPushAfter, false), p.vaultScope(r), p.autoSkip()
 	if quiet {
 		repo = p.automatic(r)
 	} else {
 		p.saveRepoDocs(r)
 	}
 	r.run("Committing vault…", localTimeout, func(ctx context.Context) error {
-		return commitVault(ctx, repo, now, scope)
+		return commitVault(ctx, repo, now, scope, skip)
 	}, func(err error) {
 		switch {
 		case err == errNothing:
@@ -297,6 +325,7 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		case err != nil:
 			p.fail(r, "commit", err)
 		default:
+			p.auto.last = now
 			p.h.SetStatusMessage("Vault committed")
 			if push && r.status.Branch.Upstream != "" {
 				p.later(func() { p.pushRepo(r, true) })

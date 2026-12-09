@@ -222,10 +222,10 @@ func TestFileSaveAsPromptCompletesFoldersAndValidates(t *testing.T) {
 	tm.SnapshotPNG("save-as-folder")
 	tm.Type("new")
 	tm.Press("enter")
-	tm.ExpectText("Saved new")
+	tm.ExpectText("Saved new.md")
 	tm.ExpectNoText("Save As")
-	rowContains(tm, tabRow, " new "+closeGlyph)
-	expectFile(t, filepath.Join(tm.Dir(), "projects", "new"), "body\n")
+	rowContains(tm, tabRow, " new.md "+closeGlyph)
+	expectFile(t, filepath.Join(tm.Dir(), "projects", "new.md"), "body\n")
 	quit(t, tm)
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 )
 
@@ -14,6 +15,14 @@ func (p *Plugin) registerFileCommands() {
 	p.command("file.new", "New File", "File", func() { p.h.NewDocument("") }, "ctrl+n")
 	p.command("file.open", "Open File…", "File", p.openFilePrompt, "ctrl+o")
 	p.command("file.quick-open", "Quick Open…", "File", p.quickOpen, "ctrl+p")
+	p.h.AddCommand(plugin.Command{
+		ID: "file.new-from-template", Title: "New from Template…", Category: "File",
+		Keywords: []string{"template", "invoice", "letter", "boilerplate"}, Run: p.newFromTemplate,
+	})
+	p.h.AddCommand(plugin.Command{
+		ID: "file.duplicate", Title: "Duplicate File", Category: "File",
+		Keywords: []string{"copy file", "clone"}, Enabled: p.canDuplicateActive, Run: p.duplicateActive,
+	})
 	p.documentCommand("file.save", "Save", "File", func(d plugin.Document) { _ = p.h.SaveDocument(d) }, "ctrl+s")
 	p.documentCommand("file.save-as", "Save As…", "File", p.h.PromptSaveAs, "ctrl+shift+s", "f12")
 	p.command("file.save-all", "Save All", "File", p.saveAll, "ctrl+alt+s")
@@ -147,8 +156,11 @@ func (p *Plugin) quickOpen() {
 	picker.SetBusy(true)
 	p.h.FilesAsync(func(files []string) {
 		items, seen = slices.Clip(recent), maps.Clone(recentSeen)
+		exports := root + "exports/"
 		for _, file := range files {
-			add(file, "Files")
+			if !strings.HasPrefix(file, exports) || vault.IsNote(file) {
+				add(file, "Files")
+			}
 		}
 		picker.SetItems(items)
 		picker.SetBusy(false)

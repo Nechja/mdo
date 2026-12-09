@@ -20,6 +20,7 @@ const (
 	groupPalette
 	groupView
 	groupFile
+	groupHelp
 )
 
 type action struct {
@@ -233,7 +234,9 @@ func (v *canvasView) buildMenu() []plugin.MenuItem {
 		plugin.Separator(),
 	)
 	items = append(items, v.groupItems(groupFile)...)
-	return append(items, plugin.Separator(), plugin.CommandItem("view.write"))
+	items = append(items, plugin.Separator())
+	items = append(items, v.groupItems(groupHelp)...)
+	return append(items, plugin.CommandItem("view.write"))
 }
 
 func parseSide(text string) (int, bool) {

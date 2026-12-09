@@ -1,6 +1,7 @@
 package mathlines
 
 import (
+	"regexp"
 	"strings"
 	"time"
 
@@ -101,11 +102,18 @@ func (g *gridView) commitEditGrowing(grow bool) (clean bool) {
 	g.returnHome()
 	g.edit = nil
 	g.cur, g.anchor = ed.ref, ed.ref
+	replaced := g.sh.IsFormula(ed.ref) && strings.TrimSpace(ed.value()) != "" && !isFormulaText(ed.value())
+	was := g.sh.Value(ed.ref)
 	changed, err := g.sh.SetCell(ed.ref, ed.value())
 	if !g.report("Edit cell", err) {
 		return false
 	}
+	if replaced {
+		g.keepLayout(ed.ref, was)
+		g.p.h.SetStatusMessage("Replaced the formula in " + ed.ref.String() + " · " + g.p.h.CommandKeys(gridID("undo")) + " to undo")
+	}
 	_, failed := g.sh.FormulaError(ed.ref)
+	g.offerNaming(ed.ref)
 	var before [][]string
 	if !failed && grow {
 		before = g.bookLines()
@@ -115,9 +123,21 @@ func (g *gridView) commitEditGrowing(grow bool) (clean bool) {
 		g.write("Edit cell")
 	}
 	if grew {
-		g.grown = grownRow{table: g.table, row: ed.ref.Row + 1, version: g.doc.Buffer().Version(), set: true, before: before}
+		g.markGrown(ed.ref.Row+1, before)
 	}
 	return !failed
+}
+
+func (g *gridView) keepLayout(ref sheet.Ref, was sheet.Value) {
+	now := g.sh.Value(ref)
+	if was.Kind != sheet.KindNumber || now.Kind != sheet.KindNumber || now.Layout != sheet.LayoutGeneral {
+		return
+	}
+	switch was.Layout {
+	case sheet.LayoutCurrency, sheet.LayoutGrouped, sheet.LayoutPlaces:
+		was.Num = now.Num
+		_, _ = g.sh.SetCell(ref, sheet.LocalNumber(sheet.FormatValue(was, g.p.maxDecimals), g.sh.DecimalComma()))
+	}
 }
 
 func (g *gridView) insertToday() {
@@ -155,13 +175,52 @@ func (g *gridView) growBelow(row int) bool {
 	if g.set.book.ExtendRows(g.table, next) != nil {
 		return false
 	}
-	for col := 0; col < g.sh.Columns(); col++ {
-		above := sheet.Ref{Col: col, Row: row}
-		if row >= 1 && g.sh.IsFormula(above) {
-			_, _ = g.sh.SetCell(sheet.Ref{Col: col, Row: next}, sheet.ShiftFormula(g.sh.Text(above), 0, 1))
-		}
-	}
+	g.sh.FillFormulasFromAbove(next)
 	return true
+}
+
+func (g *gridView) addRowBelow(row int) bool {
+	before := g.bookLines()
+	if !g.growBelow(row) {
+		return false
+	}
+	g.write("Add row")
+	g.markGrown(row+1, before)
+	return true
+}
+
+func (g *gridView) markGrown(row int, before [][]string) {
+	g.grown = grownRow{table: g.table, row: row, version: g.doc.Buffer().Version(), set: true, before: before}
+}
+
+type spareRow struct {
+	table int
+	at    sheet.Ref
+}
+
+func (g *gridView) leaveSpareRowOut() {
+	grown := g.grown
+	if !grown.set || grown.table != g.table || g.cur.Row != grown.row || grown.version != g.doc.Buffer().Version() || g.edit != nil {
+		return
+	}
+	at := sheet.Ref{Col: g.cur.Col, Row: grown.row - 1}
+	g.dropUnusedGrowth(true)
+	if g.grown.set || g.sh.Rows() <= at.Row {
+		return
+	}
+	g.moveTo(at, false)
+	g.spare = &spareRow{table: g.table, at: at}
+}
+
+func (g *gridView) resumeSpareRow(key string, typed bool) {
+	spare := g.spare
+	g.spare = nil
+	if spare == nil || spare.table != g.table || g.cur != spare.at || g.anchor != g.cur {
+		return
+	}
+	if (typed || key == "enter" || key == "down") && g.addRowBelow(spare.at.Row) {
+		g.moveTo(sheet.Ref{Col: spare.at.Col, Row: spare.at.Row + 1}, false)
+	}
 }
 
 type grownRow struct {
@@ -520,10 +579,7 @@ func (g *gridView) nameBoxKey(e plugin.KeyEvent) bool {
 	case "esc":
 		g.nameBox = nil
 	case "enter":
-		if box := g.nameBox; !g.jumpTo(box.Value()) {
-			g.nameBox = box
-			box.SelectAll()
-		}
+		g.jumpTo(g.nameBox.Value())
 	case "tab", "up", "down":
 	default:
 		if !g.nameBox.HandleKey(e) {
@@ -549,15 +605,54 @@ func (g *gridView) jumpTo(address string) bool {
 	if !qualified {
 		cells = name
 	} else if table = g.namedSheet(name); table < 0 {
-		g.p.h.Toast(plugin.ToastWarn, "No sheet is named "+strings.TrimSpace(name))
+		g.notice = "No sheet is named " + strings.TrimSpace(name)
 		return false
 	}
 	target, ok := parseArea(strings.ToUpper(cells))
 	if !ok || !g.set.book.Sheet(table).Contains(target.first()) {
-		g.p.h.Toast(plugin.ToastWarn, "No such cell: "+strings.TrimSpace(address))
+		g.notice = "No such cell: " + strings.TrimSpace(address)
 		return false
 	}
 	g.switchTo(table)
 	g.selectArea(target)
 	return true
+}
+
+var tableLabelRef = regexp.MustCompile(`(?i)'?\b(table\s*\d+)'?\s*!`)
+
+func squeeze(text string) string { return strings.ToLower(strings.Join(strings.Fields(text), "")) }
+
+func (g *gridView) unnamedSheetIn(ref sheet.Ref) int {
+	if _, _, failed := cellError(g.sh, ref); !failed {
+		return -1
+	}
+	for _, match := range tableLabelRef.FindAllStringSubmatch(g.sh.Text(ref), -1) {
+		for _, i := range g.set.indexes() {
+			if g.set.book.Sheet(i).Name() == "" && squeeze(g.set.label(i)) == squeeze(match[1]) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func (g *gridView) unnamedSheetHint(table int) string {
+	return g.set.label(table) + " has no name yet · Name This Sheet (" + g.p.h.CommandKeys(gridID("name-sheet")) + "), then use name!B2"
+}
+
+func (g *gridView) offerNaming(ref sheet.Ref) {
+	table := g.unnamedSheetIn(ref)
+	if table < 0 {
+		return
+	}
+	g.p.h.ToastWithAction(plugin.ToastWarn, g.unnamedSheetHint(table), plugin.ToastAction{
+		Label: "Name " + g.set.label(table),
+		Run: func() {
+			if g.p.activeGrid() != g || table >= g.set.book.Tables() {
+				return
+			}
+			g.switchTo(table)
+			g.promptName()
+		},
+	})
 }

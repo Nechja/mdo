@@ -23,7 +23,8 @@ type formatKind int
 
 const (
 	formatHTML formatKind = iota
-	formatPrintHTML
+	formatThemeHTML
+	formatNeutralHTML
 	formatText
 	formatPDF
 	formatCopyHTML
@@ -49,8 +50,9 @@ func (f format) commandTitle() string {
 }
 
 var formats = []format{
-	{formatHTML, "export.html", "Export as HTML", "HTML document", ".html", icons.Code},
-	{formatPrintHTML, "export.html-print", "Export as Print-Friendly HTML", "HTML, print-friendly light", ".html", icons.Write},
+	{formatHTML, "export.html", "Export as HTML", "HTML, print-friendly light", ".html", icons.Write},
+	{formatThemeHTML, "export.html-theme", "Export as HTML in App Theme", "HTML in app theme", ".html", icons.Code},
+	{formatNeutralHTML, "export.html-neutral", "Export as Neutral HTML", "HTML, neutral black on white", ".html", icons.Text},
 	{formatText, "export.text", "Export as Plain Text", "Plain text", ".txt", icons.Text},
 	{formatPDF, "export.pdf", "Export as PDF (via Browser)", "PDF (via browser)", ".pdf", icons.File},
 	{formatCopyHTML, "export.copy-html", "Copy as HTML", "Copy as HTML", "", icons.Code},
@@ -78,6 +80,11 @@ func (p *Plugin) Activate(h plugin.Host) {
 		}
 		direct = append(direct, plugin.CommandItem(f.command))
 	}
+	direct = append(direct, plugin.Separator(), plugin.CommandItem(compileCommand))
+	h.AddCommand(plugin.Command{
+		ID: compileCommand, Title: compileTitle + "…", Category: "File",
+		Run: p.compileFolder,
+	})
 	h.AddMenuItems(plugin.MenuFile, 30, plugin.CommandItem("export.open"), plugin.Submenu("Export As", direct...))
 }
 
@@ -116,6 +123,8 @@ func (p *Plugin) intOption(key string, fallback, lo, hi int) int {
 	}
 	return min(hi, max(lo, n))
 }
+
+func (p *Plugin) keepBreaks() bool { return p.boolOption("line_breaks", false) }
 
 func (p *Plugin) wrapWidth() int { return p.intOption("wrap", 80, minWrapWidth, 400) }
 

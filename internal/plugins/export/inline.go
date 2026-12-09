@@ -66,7 +66,11 @@ func (p *parser) inlineAt(s string, i int, b *spanBuilder) int {
 	case '\\':
 		return inlineEscape(rest, b)
 	case '\n':
-		b.add(span{kind: spanBreak, text: "\n"})
+		if p.opts.KeepBreaks {
+			b.add(span{kind: spanBreak})
+		} else {
+			b.add(span{kind: spanBreak, text: "\n"})
+		}
 		return 1
 	case ' ':
 		if n := hardBreak(rest); n > 0 {
@@ -316,7 +320,7 @@ func (p *parser) wikilink(rest string, embed bool, b *spanBuilder) int {
 		out.href, out.broken = "#"+slug(heading), false
 	} else if p.opts.Resolve != nil {
 		if href, ok := p.opts.Resolve(target, heading); ok {
-			out.href, out.broken = p.rebased(href, false), false
+			out.href, out.broken = p.rebasedLink(href, exportedNote(href, target)), false
 		}
 	}
 	b.add(out)
@@ -395,7 +399,7 @@ func (p *parser) link(rest string, image bool, b *spanBuilder) int {
 	}
 	local, missing := p.localHref(href)
 	if !missing {
-		local = p.rebased(local, false)
+		local = p.rebasedLink(local, local != href)
 	}
 	b.add(span{kind: spanLink, href: local, title: title, children: p.inline(label), broken: missing})
 	return consumed
@@ -430,6 +434,18 @@ func (p *parser) localHref(href string) (local string, missing bool) {
 		return file + "#" + fragment, false
 	}
 	return file, false
+}
+
+func exportedNote(href, target string) bool {
+	file, _, _ := strings.Cut(href, "#")
+	return strings.HasSuffix(file, ".html") && !strings.HasSuffix(strings.ToLower(target), ".html")
+}
+
+func (p *parser) rebasedLink(href string, note bool) string {
+	if note && p.opts.NotesBeside {
+		return href
+	}
+	return p.rebased(href, false)
 }
 
 func (p *parser) rebased(href string, image bool) string {

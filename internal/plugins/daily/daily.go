@@ -33,15 +33,17 @@ func (p *Plugin) Manifest() plugin.Manifest {
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.declareOptions()
-	h.AddCommand(plugin.Command{ID: "daily.today", Title: "Open Today's Note", Category: "File", Keys: []string{"alt+shift+d"},
+	h.AddCommand(plugin.Command{ID: "daily.today", Title: "Open Today's Note", Category: "File", Keys: []string{"alt+shift+d"}, Keywords: []string{"daily", "journal", "today"},
 		Run: func() { p.open(p.today()) }})
 	h.AddCommand(plugin.Command{ID: "daily.yesterday", Title: "Open Yesterday's Note", Category: "File",
-		Run: func() { p.open(p.today().AddDate(0, 0, -1)) }})
-	h.AddCommand(plugin.Command{ID: "daily.previous", Title: "Previous Daily Note", Category: "Go",
+		Run: p.yesterday})
+	h.AddCommand(plugin.Command{ID: "daily.carry-over", Title: "Carry Over Open Tasks", Category: "File",
+		Run: p.carryOver})
+	h.AddCommand(plugin.Command{ID: "daily.previous", Title: "Previous Daily Note", Category: "Go", Keys: []string{"alt+shift+pgup"},
 		Run: func() { p.step(-1) }})
-	h.AddCommand(plugin.Command{ID: "daily.next", Title: "Next Daily Note", Category: "Go",
+	h.AddCommand(plugin.Command{ID: "daily.next", Title: "Next Daily Note", Category: "Go", Keys: []string{"alt+shift+pgdown"},
 		Run: func() { p.step(1) }})
-	h.AddMenuItems(plugin.MenuFile, 15, plugin.CommandItem("daily.today"), plugin.CommandItem("daily.yesterday"))
+	h.AddMenuItems(plugin.MenuFile, 15, plugin.CommandItem("daily.today"), plugin.CommandItem("daily.yesterday"), plugin.CommandItem("daily.carry-over"))
 	h.AddMenuItems(plugin.MenuGo, 30, plugin.CommandItem("daily.previous"), plugin.CommandItem("daily.next"))
 }
 
@@ -52,7 +54,7 @@ func (p *Plugin) declareOptions() {
 		plugin.OptionSpec{Key: optionFormat, Label: "File name format", Kind: plugin.OptionText, Default: "",
 			Description: "A Go date layout such as 2006-01-02. Empty uses the date format setting."},
 		plugin.OptionSpec{Key: optionTemplate, Label: "Template", Kind: plugin.OptionText, Default: "",
-			Description: "A note in the vault used for new daily notes; {{date}}, {{time}} and {{title}} are filled in."},
+			Description: "A note in the vault used for new daily notes; {{date}}, {{time}}, {{title}} and {{open_tasks}} are filled in."},
 	)
 }
 
@@ -113,12 +115,15 @@ func (p *Plugin) open(day time.Time) {
 		p.fail("Could not create "+p.h.RelPath(file), err)
 		return
 	}
-	content := p.render(day, file)
+	content, carried := p.render(day, file)
 	if err := p.h.FS().WriteFile(file, []byte(content)); err != nil {
 		p.fail("Could not create "+p.h.RelPath(file), err)
 		return
 	}
 	p.h.Vault().Update(file, content)
+	if carried != nil {
+		p.fail("Could not mark the carried tasks in "+p.h.RelPath(carried.file), p.markMoved(*carried))
+	}
 	d, err := p.h.OpenDocument(file)
 	if err != nil {
 		p.fail("Could not open "+p.h.RelPath(file), err)
@@ -130,7 +135,7 @@ func (p *Plugin) open(day time.Time) {
 	p.h.SetStatusMessage("Created " + p.h.RelPath(file))
 }
 
-func (p *Plugin) render(day time.Time, file string) string {
+func (p *Plugin) render(day time.Time, file string) (string, *carry) {
 	content := defaultContent
 	if template := p.text(optionTemplate, ""); template != "" {
 		source := path.Join(p.h.VaultRoot(), template)
@@ -144,11 +149,20 @@ func (p *Plugin) render(day time.Time, file string) string {
 			content = string(data)
 		}
 	}
+	var carried *carry
+	tasks := ""
+	if strings.Contains(content, "{{open_tasks}}") {
+		if c, ok := p.openTasksBefore(day); ok && len(c.tasks) > 0 {
+			carried = &c
+			tasks = strings.Join(c.carriedLines(), "\n") + "\n"
+		}
+	}
 	return strings.NewReplacer(
 		"{{date}}", day.Format(p.h.Settings().DateFormat),
 		"{{time}}", time.Now().Format("15:04"),
 		"{{title}}", strings.TrimSuffix(path.Base(file), ".md"),
-	).Replace(content)
+		"{{open_tasks}}", tasks,
+	).Replace(content), carried
 }
 
 func (p *Plugin) dayOf(file string) (time.Time, bool) {
@@ -167,16 +181,8 @@ func (p *Plugin) step(direction int) {
 			from = day
 		}
 	}
-	var days []time.Time
-	files := map[time.Time]string{}
-	for _, file := range p.h.Files() {
-		if day, ok := p.dayOf(file); ok {
-			days = append(days, day)
-			files[day] = file
-		}
-	}
-	sort.Slice(days, func(i, j int) bool { return days[i].Before(days[j]) })
 	if direction > 0 {
+		days, files := p.notes()
 		for _, day := range days {
 			if day.After(from) {
 				p.openFile(files[day])
@@ -186,13 +192,40 @@ func (p *Plugin) step(direction int) {
 		p.h.SetStatusMessage("No later daily note")
 		return
 	}
-	for i := len(days) - 1; i >= 0; i-- {
-		if days[i].Before(from) {
-			p.openFile(files[days[i]])
-			return
-		}
+	p.openEarlier(from)
+}
+
+func (p *Plugin) yesterday() { p.openEarlier(p.today()) }
+
+func (p *Plugin) openEarlier(day time.Time) {
+	if file, ok := p.noteBefore(day); ok {
+		p.openFile(file)
+		return
 	}
 	p.h.SetStatusMessage("No earlier daily note")
+}
+
+func (p *Plugin) notes() ([]time.Time, map[time.Time]string) {
+	var days []time.Time
+	files := map[time.Time]string{}
+	for _, file := range p.h.Files() {
+		if day, ok := p.dayOf(file); ok {
+			days = append(days, day)
+			files[day] = file
+		}
+	}
+	sort.Slice(days, func(i, j int) bool { return days[i].Before(days[j]) })
+	return days, files
+}
+
+func (p *Plugin) noteBefore(day time.Time) (string, bool) {
+	days, files := p.notes()
+	for i := len(days) - 1; i >= 0; i-- {
+		if days[i].Before(day) {
+			return files[days[i]], true
+		}
+	}
+	return "", false
 }
 
 func (p *Plugin) openFile(file string) {

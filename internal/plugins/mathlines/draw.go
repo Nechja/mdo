@@ -361,7 +361,7 @@ func drawAligned(c draw.Canvas, x, y, w int, text string, alignment sheet.Alignm
 
 func (g *gridView) drawCell(c draw.Canvas, slot columnSlot, y int, ref sheet.Ref, style draw.Style) {
 	c.Fill(draw.Rect{X: slot.x, Y: y, W: slot.w, H: 1}, style)
-	drawAligned(c, slot.x+cellPadding, y, slot.w-2*cellPadding, displayText(g.sh, ref), g.alignmentOf(ref), style)
+	drawAligned(c, slot.x+cellPadding, y, slot.w-2*cellPadding, shownText(g.sh, ref), g.alignmentOf(ref), style)
 }
 
 func (g *gridView) drawRow(c draw.Canvas, lay gridLayout, st gridStyles, marks cellMarks, sel area, row, y int) {
@@ -507,7 +507,13 @@ func (g *gridView) barMessage() (string, bool) {
 	if g.edit != nil {
 		return g.signatureHint(), false
 	}
+	if g.notice != "" {
+		return g.notice, true
+	}
 	_, message, failed := cellError(g.sh, g.cur)
+	if table := g.unnamedSheetIn(g.cur); table >= 0 {
+		message = g.unnamedSheetHint(table)
+	}
 	return message, failed
 }
 
@@ -541,6 +547,10 @@ func (g *gridView) drawBarContent(c draw.Canvas, lay gridLayout, st gridStyles, 
 	area := c.Sub(lay.formula)
 	width := area.Width()
 	if width <= 0 {
+		return
+	}
+	if g.finder != nil {
+		g.drawFind(area, st, focused)
 		return
 	}
 	message, failed := g.barMessage()

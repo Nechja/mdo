@@ -22,6 +22,7 @@ type CommitOptions struct {
 type Git interface {
 	Available() bool
 	Open(ctx context.Context, dir string) (Repo, error)
+	Init(ctx context.Context, dir string) (Repo, error)
 	Watch(gitPaths []string, worktree string) (Watcher, error)
 }
 
@@ -54,8 +55,10 @@ type Repo interface {
 	CreateBranch(ctx context.Context, name string) error
 	DeleteBranch(ctx context.Context, name string, unmerged bool) error
 	Log(ctx context.Context, path string, limit int) ([]Commit, error)
+	ShowCommit(ctx context.Context, rev string) ([]byte, error)
 	Blame(ctx context.Context, path string, contents []byte) ([]BlameLine, error)
 	Remotes(ctx context.Context) []string
+	AddRemote(ctx context.Context, name, url string) error
 	Fetch(ctx context.Context) error
 	Pull(ctx context.Context) error
 	Push(ctx context.Context) error

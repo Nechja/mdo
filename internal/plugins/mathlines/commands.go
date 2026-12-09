@@ -39,6 +39,7 @@ func (p *Plugin) gridCommands() []gridCommand {
 	return []gridCommand{
 		{id: gridID("edit"), title: "Edit Cell", keys: []string{"f2"}, run: (*gridView).editCurrent},
 		{id: gridID("go-to-cell"), title: "Go to Cell…", keys: []string{"ctrl+g"}, run: (*gridView).focusNameBox},
+		{id: gridID("find"), title: "Find in Sheet…", keys: []string{"ctrl+f"}, run: (*gridView).openFind},
 		{id: gridID("undo"), title: "Undo", keys: []string{"ctrl+z"}, run: (*gridView).undo},
 		{id: gridID("redo"), title: "Redo", keys: []string{"ctrl+y"}, run: (*gridView).redo},
 		{id: gridID("cut"), title: "Cut Cells", keys: []string{"ctrl+x"}, run: func(g *gridView) { g.copySelection(true) }},
@@ -114,7 +115,7 @@ func (p *Plugin) registerGridCommand(command gridCommand) {
 		Enabled: func() bool { _, ok := active(); return ok },
 		Run: func() {
 			if g, ok := active(); ok {
-				g.nameBox = nil
+				g.nameBox, g.finder = nil, nil
 				command.run(g)
 			}
 		},
@@ -203,7 +204,7 @@ func (g *gridView) sheetItems() []plugin.MenuItem {
 }
 
 func (g *gridView) Menu() (string, []plugin.MenuItem) {
-	menu := gridItems("edit", "go-to-cell", "", "undo", "redo", "", "cut", "copy", "copy-values", "paste", "clear", "select-all", "", "fill-down", "fill-right", "")
+	menu := gridItems("edit", "go-to-cell", "find", "", "undo", "redo", "", "cut", "copy", "copy-values", "paste", "clear", "select-all", "", "fill-down", "fill-right", "")
 	menu = append(menu,
 		plugin.Submenu("Insert", gridItems("insert-row-above", "insert-row-below", "insert-column-left", "insert-column-right")...),
 		plugin.Submenu("Delete", gridItems("delete-row", "delete-column")...),

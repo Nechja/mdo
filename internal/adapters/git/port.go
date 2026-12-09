@@ -20,6 +20,14 @@ func (p port) Open(ctx context.Context, dir string) (gitstate.Repo, error) {
 	return repoPort{r}, nil
 }
 
+func (p port) Init(ctx context.Context, dir string) (gitstate.Repo, error) {
+	r, err := p.c.Init(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	return repoPort{r}, nil
+}
+
 func (p port) Watch(gitPaths []string, worktree string) (gitstate.Watcher, error) {
 	w, err := Watch(gitPaths, worktree)
 	if err != nil {

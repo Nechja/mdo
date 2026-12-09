@@ -179,11 +179,12 @@ func (p *Plugin) open(withReplace bool) {
 	if seed != "" {
 		b.find.SetValue(seed)
 	}
+	toReplace := withReplace && !fresh && b.focused && b.find.Value() != ""
 	b.find.SelectAll()
+	b.replace.SelectAll()
 	b.focused, b.item = true, itemFind
-	if withReplace && b.find.Value() != "" {
+	if toReplace {
 		b.item = itemReplace
-		b.replace.SelectAll()
 	}
 	p.h.FocusEditor()
 	p.findHistory.rewind()

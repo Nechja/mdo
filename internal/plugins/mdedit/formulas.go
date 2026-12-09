@@ -12,8 +12,8 @@ import (
 type sheetEdit func(sh *sheet.Sheet, row, col, newRow, newCol int) error
 
 var tableSheetEdits = map[string]sheetEdit{
-	"mdedit.table-row-above":         func(sh *sheet.Sheet, _, _, at, _ int) error { return sh.InsertRow(at) },
-	"mdedit.table-row-below":         func(sh *sheet.Sheet, _, _, at, _ int) error { return sh.InsertRow(at) },
+	"mdedit.table-row-above":         insertRowWithFormulas,
+	"mdedit.table-row-below":         insertRowWithFormulas,
 	"mdedit.table-delete-row":        func(sh *sheet.Sheet, row, _, _, _ int) error { return sh.DeleteRow(row) },
 	"mdedit.table-move-row-up":       func(sh *sheet.Sheet, row, _, to, _ int) error { return sh.MoveRow(row, to) },
 	"mdedit.table-move-row-down":     func(sh *sheet.Sheet, row, _, to, _ int) error { return sh.MoveRow(row, to) },
@@ -22,6 +22,14 @@ var tableSheetEdits = map[string]sheetEdit{
 	"mdedit.table-delete-column":     func(sh *sheet.Sheet, _, col, _, _ int) error { return sh.DeleteColumn(col) },
 	"mdedit.table-move-column-left":  func(sh *sheet.Sheet, _, col, _, to int) error { return sh.MoveColumn(col, to) },
 	"mdedit.table-move-column-right": func(sh *sheet.Sheet, _, col, _, to int) error { return sh.MoveColumn(col, to) },
+}
+
+func insertRowWithFormulas(sh *sheet.Sheet, _, _, at, _ int) error {
+	if err := sh.InsertRowAbove(at); err != nil {
+		return err
+	}
+	sh.FillFormulasFromAbove(at)
+	return nil
 }
 
 func cloneRows(rows [][]string) [][]string {

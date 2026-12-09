@@ -3,7 +3,9 @@ package pixels
 import (
 	"math"
 	"mdoffice/internal/core/theme"
+	"slices"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -45,6 +47,11 @@ var colourNames = func() []namedColour {
 }()
 
 func ColourName(colour RGB) string {
+	for _, named := range earthNames {
+		if named.colour == colour {
+			return named.name
+		}
+	}
 	best, distance := "", math.Inf(1)
 	for _, named := range colourNames {
 		if named.colour == colour {
@@ -76,4 +83,37 @@ func NamedEntries(colours []RGB) []PaletteEntry {
 		entries = append(entries, PaletteEntry{Key: key, Colour: colour, Name: name})
 	}
 	return entries
+}
+
+var earthNames = []namedColour{
+	{"cream", theme.RGB(0xF3, 0xE9, 0xD2)},
+	{"sand", theme.RGB(0xD9, 0xC1, 0x9A)},
+	{"ochre", theme.RGB(0xC8, 0x90, 0x2E)},
+	{"terracotta", theme.RGB(0xC8, 0x55, 0x3D)},
+	{"rust", theme.RGB(0x9C, 0x3D, 0x1E)},
+	{"moss", theme.RGB(0x6B, 0x7A, 0x3A)},
+	{"sage", theme.RGB(0xA3, 0xB1, 0x8A)},
+	{"umber", theme.RGB(0x5C, 0x40, 0x33)},
+	{"espresso", theme.RGB(0x3B, 0x2A, 0x20)},
+}
+
+func EarthPalette() NamedPalette {
+	colours := make([]RGB, len(earthNames))
+	for i, named := range earthNames {
+		colours[i] = named.colour
+	}
+	return NamedPalette{Name: "Earth", Colours: colours}
+}
+
+func ColourByName(text string) (RGB, bool) {
+	wanted := strings.ReplaceAll(strings.ToLower(text), " ", "")
+	if wanted == "" {
+		return RGB{}, false
+	}
+	for _, named := range slices.Concat(colourNames, earthNames) {
+		if strings.ReplaceAll(named.name, " ", "") == wanted {
+			return named.colour, true
+		}
+	}
+	return RGB{}, false
 }

@@ -42,7 +42,7 @@ const (
 	labelRegex      = ".*"
 	labelKeepCase   = "AB"
 	labelReplace    = "Replace"
-	labelReplaceAll = "All"
+	labelReplaceAll = "All (Alt+A)"
 )
 
 var hints = map[item]string{
@@ -332,6 +332,9 @@ func (b *bar) cycle(step int) {
 		at = (at + step + len(tabOrder)) % len(tabOrder)
 		if b.visible(tabOrder[at]) {
 			b.item = tabOrder[at]
+			if input := b.input(); input != nil {
+				input.SelectAll()
+			}
 			b.announce(b.item)
 			return
 		}

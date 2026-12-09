@@ -12,8 +12,7 @@ import (
 
 const (
 	chooserWidth       = 54
-	chooserFooterLines = 3
-	chooserKeyHints    = "Enter export · 1-6 quick pick · Esc cancel"
+	chooserFooterLines = 4
 )
 
 type chooser struct {
@@ -22,6 +21,11 @@ type chooser struct {
 	handle plugin.OverlayHandle
 	themed string
 	chrome string
+	start  func(format)
+}
+
+func chooserKeyHints() string {
+	return "Enter export · 1-" + strconv.Itoa(len(formats)) + " quick pick · Esc cancel"
 }
 
 func (p *Plugin) openChooser() {
@@ -29,13 +33,17 @@ func (p *Plugin) openChooser() {
 	if doc == nil {
 		return
 	}
-	c := &chooser{p: p, list: widget.NewList(), themed: p.h.Theme().Name, chrome: p.browser()}
+	p.choose("Export "+doc.Name(), p.start)
+}
+
+func (p *Plugin) choose(title string, start func(format)) {
+	c := &chooser{p: p, list: widget.NewList(), themed: p.h.Theme().Name, chrome: p.browser(), start: start}
 	c.list.AcceptOnClick = true
 	c.list.OnAccept = c.accept
 	c.list.SetRows(c.rows())
 	c.list.SetSelected(0)
 	c.handle = p.h.OpenOverlay(plugin.Overlay{
-		Component: c, Title: "Export " + doc.Name(), Modal: true, Anchor: plugin.AnchorCenter,
+		Component: c, Title: title, Modal: true, Anchor: plugin.AnchorCenter,
 		Measure: c.measure,
 	})
 }
@@ -63,15 +71,17 @@ func (c *chooser) measure(maxW, maxH int) (w, h int) {
 func (c *chooser) accept(index int) {
 	f := formats[index]
 	c.handle.Close()
-	c.p.start(f)
+	c.start(f)
 }
 
 func (c *chooser) describe(f format) (text string, warning bool) {
 	switch f.kind {
 	case formatHTML:
+		return "One file in light colours on white paper.", false
+	case formatThemeHTML:
 		return "One self-contained file styled with " + c.themed + ".", false
-	case formatPrintHTML:
-		return "The same page in light colours on white paper.", false
+	case formatNeutralHTML:
+		return "Plain black text on white, no theme colours.", false
 	case formatText:
 		return fmt.Sprintf("Markup stripped, wrapped at %d columns.", c.p.wrapWidth()), false
 	case formatPDF:
@@ -101,12 +111,29 @@ func (c *chooser) Draw(cv draw.Canvas, focused bool) {
 		st = surface.WithFG(cv.Style(theme.GutterWarning).FG)
 	}
 	cv.TextTruncated(1, listH+1, w-2, text, st)
+	muted := cv.StyleOn(theme.TextMuted, theme.Dialog)
 	if h >= listH+chooserFooterLines {
-		cv.TextTruncated(1, h-1, w-2, cv.Icons().Label(chooserKeyHints), cv.StyleOn(theme.TextMuted, theme.Dialog))
+		cv.TextTruncated(1, h-2, w-2, "b  Keep line breaks: "+onOff(c.p.keepBreaks()), muted)
+	}
+	if h >= listH+chooserFooterLines-1 {
+		cv.TextTruncated(1, h-1, w-2, cv.Icons().Label(chooserKeyHints()), muted)
 	}
 }
 
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
 func (c *chooser) HandleKey(e plugin.KeyEvent) bool {
+	if e.Text == "b" {
+		if err := c.p.h.SetOption("line_breaks", !c.p.keepBreaks()); err != nil {
+			c.p.h.Toast(plugin.ToastError, "Could not save the line break choice: "+err.Error())
+		}
+		return true
+	}
 	if len(e.Text) == 1 && e.Text[0] >= '1' && int(e.Text[0]-'1') < len(formats) {
 		index := int(e.Text[0] - '1')
 		c.list.SetSelected(index)

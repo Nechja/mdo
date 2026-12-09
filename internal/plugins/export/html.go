@@ -27,16 +27,19 @@ func RenderHTML(doc *document, look Look) string {
 	w.b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
 	w.b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	w.b.WriteString("<meta name=\"generator\" content=\"MDO\">\n")
-	fmt.Fprintf(&w.b, "<meta name=\"mdo-theme\" content=\"%s\">\n", esc(look.Theme.ID))
+	fmt.Fprintf(&w.b, "<meta name=\"mdo-theme\" content=\"%s\">\n", esc(look.id()))
 	if doc.author != "" {
 		fmt.Fprintf(&w.b, "<meta name=\"author\" content=\"%s\">\n", esc(doc.author))
 	}
 	fmt.Fprintf(&w.b, "<title>%s</title>\n<style>\n%s</style>\n</head>\n<body>\n", esc(doc.title), look.CSS())
-	w.b.WriteString("<div class=\"stripes\" aria-hidden=\"true\">")
-	for _, s := range look.stripes() {
-		fmt.Fprintf(&w.b, "<span style=\"%s\"></span>", s.style())
+	if stripes := look.stripes(); len(stripes) > 0 {
+		w.b.WriteString("<div class=\"stripes\" aria-hidden=\"true\">")
+		for _, s := range stripes {
+			fmt.Fprintf(&w.b, "<span style=\"%s\"></span>", s.style())
+		}
+		w.b.WriteString("</div>\n")
 	}
-	w.b.WriteString("</div>\n<main>\n")
+	w.b.WriteString("<main>\n")
 	w.body(doc)
 	w.b.WriteString("</main>\n</body>\n</html>\n")
 	return w.b.String()
@@ -116,6 +119,8 @@ func (w *htmlWriter) block(n node) {
 		fmt.Fprintf(&w.b, "</h%d>\n", n.level)
 	case nodeRule:
 		w.b.WriteString("<hr>\n")
+	case nodePageBreak:
+		w.b.WriteString("<div class=\"page-break\"></div>\n")
 	case nodeCode:
 		w.code(n)
 	case nodePixels:

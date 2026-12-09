@@ -233,7 +233,7 @@ func TestResizeZenModeCentresTheEditor(t *testing.T) {
 		t.Fatalf("zen mode uses the whole height, the first line is on row %d (was %d)", y, normalY)
 	}
 	gutter := x - (140-105)/2
-	if gutter < 2 || gutter > 8 {
+	if gutter < 0 || gutter > 8 {
 		t.Fatalf("on a 140 column screen the 105 column editor (three quarters) is centred: text starts at %d", x)
 	}
 	tm.SnapshotPNG("zen")

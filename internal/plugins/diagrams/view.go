@@ -225,6 +225,7 @@ func (v *diagramView) lose(reason string) {
 
 func (v *diagramView) Close() {
 	v.closed = true
+	v.p.endHint()
 	v.cancelInteraction()
 	if v.p.views[v.doc.ID()] == v {
 		delete(v.p.views, v.doc.ID())

@@ -35,7 +35,10 @@ var (
 	setextPattern  = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t]*$`)
 )
 
-const commentOpen = "<!--"
+const (
+	commentOpen = "<!--"
+	pageBreak   = "\f"
+)
 
 func slug(text string) string { return mdlink.Slug(text) }
 
@@ -69,11 +72,15 @@ func Parse(lines []string, opts Options) *document {
 		id := p.noteOrder[i]
 		doc.footnotes = append(doc.footnotes, footnote{id: id, number: i + 1, blocks: p.blocks(p.noteLines[id])})
 	}
-	doc.title = documentTitle(doc, opts.Name)
+	doc.title = documentTitle(doc, opts)
 	return doc
 }
 
-func documentTitle(doc *document, name string) string {
+func documentTitle(doc *document, opts Options) string {
+	if opts.Title != "" {
+		return opts.Title
+	}
+	name := opts.Name
 	heading := ""
 	for _, b := range doc.blocks {
 		if b.kind == nodeHeading && b.level == 1 {
@@ -140,6 +147,9 @@ func stripIndent(line string, n int) string {
 func isBlank(line string) bool {
 	if line == "" {
 		return true
+	}
+	if line == pageBreak {
+		return false
 	}
 	if last := line[len(line)-1]; last < utf8.RuneSelf && !unicode.IsSpace(rune(last)) {
 		return false
@@ -237,6 +247,11 @@ func (p *parser) blocksWith(lines []string, hints []tableHint) []node {
 	}
 	for i := 0; i < len(lines); {
 		line := lines[i]
+		if line == pageBreak {
+			out = append(out, node{kind: nodePageBreak})
+			i++
+			continue
+		}
 		if isBlank(line) {
 			i++
 			continue
@@ -404,6 +419,9 @@ func parseMarker(line string) (listMarker, bool) {
 }
 
 func (p *parser) startsBlock(line string) bool {
+	if line == pageBreak {
+		return true
+	}
 	if _, ok := openFence(line); ok {
 		return true
 	}

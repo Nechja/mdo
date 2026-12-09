@@ -12,6 +12,9 @@ import (
 func (p *Plugin) enter(d plugin.Document) bool {
 	b := d.Buffer()
 	cur := b.Cursor()
+	if info := d.Markdown().Info(cur.Line); info.Block == markdown.BlockCode && info.Quote == 0 {
+		return p.bracketEnter(d)
+	}
 	if structural(d, cur.Line) {
 		return false
 	}

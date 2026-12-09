@@ -253,6 +253,28 @@ func capitalize(s string) string {
 	return s
 }
 
+func shownText(sh *sheet.Sheet, ref sheet.Ref) string {
+	if awaitsInput(sh, ref, map[sheet.Ref]bool{}) {
+		return ""
+	}
+	return displayText(sh, ref)
+}
+
+func awaitsInput(sh *sheet.Sheet, ref sheet.Ref, seen map[sheet.Ref]bool) bool {
+	value := sh.Value(ref)
+	if seen[ref] || !sh.IsFormula(ref) || value.Kind != sheet.KindNumber || value.Num != 0 {
+		return false
+	}
+	seen[ref] = true
+	inputs := sh.Precedents(ref)
+	for _, input := range inputs {
+		if sh.Text(input) != "" && !awaitsInput(sh, input, seen) {
+			return false
+		}
+	}
+	return len(inputs) > 0
+}
+
 func displayText(sh *sheet.Sheet, ref sheet.Ref) string {
 	return strings.ReplaceAll(sh.Display(ref), `\|`, "|")
 }

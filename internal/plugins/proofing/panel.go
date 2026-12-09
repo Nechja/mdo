@@ -14,7 +14,7 @@ import (
 const (
 	panelIcon       = icons.Warning
 	maxExcerptWidth = 22
-	keyHints        = "Enter jump · F fix · D dismiss · Tab filter"
+	keyHints        = "Enter jump · F fix · A add · D dismiss · Tab filter"
 )
 
 type filter int
@@ -160,7 +160,7 @@ func (p *panel) rows() []widget.Row {
 		switch {
 		case problem.Suggestion != "":
 			detail += " " + arrow + " " + problem.Suggestion
-		case problem.HasFix:
+		case problem.removes():
 			detail += " " + arrow + " remove"
 		}
 		glyph := icons.Warning
@@ -228,10 +228,30 @@ func (p *panel) fix() {
 		return
 	}
 	if !problem.HasFix || !problem.source.Fix(d, problem) {
-		h.SetStatusMessage("No suggestion for “" + problem.Excerpt + "”")
+		message := "No suggestions for “" + problem.Excerpt + "”"
+		if _, ok := problem.source.(DictionarySource); ok {
+			message += " · A adds it to the dictionary"
+		}
+		h.SetStatusMessage(message)
 		return
 	}
 	p.fresh = false
+}
+
+func (p *panel) addToDictionary() {
+	d := p.document()
+	problem, ok := p.selected()
+	if d == nil || !ok {
+		return
+	}
+	source, ok := problem.source.(DictionarySource)
+	if !ok {
+		p.hub.host.SetStatusMessage("Only spelling problems can be added to the dictionary")
+		return
+	}
+	if source.AddToDictionary(d, problem) {
+		p.fresh = false
+	}
 }
 
 func (p *panel) dismiss() {
@@ -300,6 +320,8 @@ func (p *panel) HandleKey(e plugin.KeyEvent) bool {
 		p.stepFilter(-1)
 	case e.Text == "f" || e.Text == "F":
 		p.fix()
+	case e.Text == "a" || e.Text == "A":
+		p.addToDictionary()
 	case e.Text == "d" || e.Text == "D" || e.Key == "delete":
 		p.dismiss()
 	case e.Text == "1" || e.Text == "2" || e.Text == "3" || (e.Text == "4" && p.offered(filterCode)):

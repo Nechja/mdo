@@ -939,6 +939,27 @@ func (v *presenter) drawProgress(c draw.Canvas, y int, st *docState, page *slide
 	}
 }
 
+func (v *presenter) pace(st *docState) string {
+	planned := st.meta.Duration
+	if planned <= 0 || st.count() == 0 {
+		return ""
+	}
+	spent := v.elapsed()
+	left := "over by " + clockText(spent-planned)
+	if spent <= planned {
+		left = clockText(planned-spent) + " left"
+	}
+	due := planned * time.Duration(v.index) / time.Duration(st.count())
+	state := "on pace"
+	switch {
+	case spent > due+planned/10+30*time.Second:
+		state = "behind"
+	case spent+planned/10+30*time.Second < due:
+		state = "ahead"
+	}
+	return " · " + left + " · " + state
+}
+
 func clockText(d time.Duration) string {
 	total := int(d / time.Second)
 	return fmt.Sprintf("%02d:%02d:%02d", total/3600, total/60%60, total%60)
@@ -1004,7 +1025,7 @@ func (v *presenter) drawNotesPane(c draw.Canvas, st *docState, side bool) {
 		timerLabel = "Paused "
 	}
 	c.Text(x0, timerY, c.Icon(icons.Clock)+" "+time.Now().Format("15:04"), muted)
-	c.TextRight(width-2, timerY, timerLabel+elapsed, text.With(draw.Bold))
+	c.TextRight(width-2, timerY, timerLabel+elapsed+v.pace(st), text.With(draw.Bold))
 	bottom := timerY
 	if side {
 		bottom--

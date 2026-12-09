@@ -171,7 +171,7 @@ func TestQA3BudgetTotalsReadAsMoneyAndCategoriesAddUpWithSumifs(t *testing.T) {
 	goToCell(tm, "A2")
 	tm.Press("shift+down", "shift+down", "shift+down", "shift+right", "shift+right", "shift+right", "delete")
 	tm.WaitFor("Range A2:D5")
-	tm.WaitFor("Total │      0 │")
+	tm.WaitFor("Total │        │")
 	goToCell(tm, "A2")
 	tm.Paste("2026-12-01\t$15.00\tFood\tyes\n2026-12-02\t$1,200.00\tRent\tyes\n")
 	s = tm.WaitFor("$1,215.00")

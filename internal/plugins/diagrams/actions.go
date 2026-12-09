@@ -113,6 +113,38 @@ var viewActions = func() []action {
 	return out
 }()
 
+func init() {
+	viewActions = append(viewActions, action{id: "keys", title: "Diagram Keys…", keys: []string{"?"}, group: groupView, run: (*diagramView).showKeys})
+}
+
+var basicKeys = []plugin.PickItem{
+	{Label: "Select the nearest node that way", Hint: "Arrows"},
+	{Label: "Next or previous node and connection", Hint: "Tab  Shift+Tab"},
+	{Label: "Pan the canvas", Hint: "Alt+Arrows"},
+	{Label: "Cancel, then back to Write", Hint: "Esc"},
+}
+
+func (v *diagramView) showKeys() {
+	items := append([]plugin.PickItem(nil), basicKeys...)
+	for i := range items {
+		items[i].Section = "Moving around"
+	}
+	for _, a := range viewActions {
+		if len(a.keys) == 0 || a.id == "keys" {
+			continue
+		}
+		items = append(items, plugin.PickItem{Label: a.title, Hint: a.shortcut(), Section: "Commands", Data: a})
+	}
+	v.p.h.Pick(plugin.PickOptions{
+		Title: "Diagram Keys", Placeholder: "Letter keys are commands while the diagram is open", Items: items,
+		OnAccept: func(item plugin.PickItem) {
+			if a, ok := item.Data.(action); ok {
+				v.run(a)
+			}
+		},
+	})
+}
+
 func (v *diagramView) focusedNode() *graph.Node {
 	if v.focus.kind != itemNode {
 		return nil

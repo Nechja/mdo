@@ -188,6 +188,13 @@ figure[style*="--w"] img{width:var(--w);max-width:var(--w)}
 figure.diagram{--text:var(--fg);--row-bg:color-mix(in srgb,var(--fg) 5%,transparent);--mark-bg:var(--mark);--callout:var(--note);margin:.6em auto;text-align:center}
 figure.diagram svg{width:min(100%,48em);max-height:62vh;height:auto}
 #progress{position:fixed;left:0;bottom:0;height:.5vh;width:0;background:var(--gradient);background-size:100vw 100%;transition:width .2s;z-index:5}
+.mdo-panel{position:fixed;z-index:6;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:.4em;font-size:max(14px,1.8vh);line-height:1.45;box-shadow:0 .3em 1.4em rgba(0,0,0,.35)}
+.mdo-panel[hidden]{display:none}
+#mdo-notes{left:2vw;right:2vw;bottom:2vh;max-height:35vh;overflow:auto;padding:.8em 1.2em;white-space:pre-wrap}
+#mdo-keys{left:50%;top:50%;transform:translate(-50%,-50%);padding:1em 1.6em}
+#mdo-keys h2{margin:0 0 .5em;font-size:1.2em;color:var(--h2)}
+#mdo-keys td{padding:.15em .8em .15em 0;border:0;text-align:left}
+#mdo-keys kbd{font:inherit;font-weight:bold;color:var(--accent)}
 .slide.enter{animation-duration:var(--dur,.55s)!important;animation-timing-function:var(--ease,cubic-bezier(.2,.7,.2,1))!important;animation-fill-mode:both}
 .slide[class*=leave-]{animation-duration:var(--dur,.55s)!important;animation-timing-function:var(--ease,cubic-bezier(.2,.7,.2,1))!important;animation-fill-mode:both}
 .slide.enter[data-transition=fade]{animation-name:mdo-fade}
@@ -242,6 +249,7 @@ var printRules = [][2]string{
 	{".slide>header", "position:absolute"},
 	{"figure img", "max-height:4.5in"},
 	{"#progress", "display:none"},
+	{".mdo-panel", "display:none!important"},
 	{"[data-step].pending", "visibility:visible"},
 	{"pre .line", "opacity:1!important;transition:none"},
 	{"pre .line.mark", "background:color-mix(in srgb,var(--accent) 20%,transparent);box-shadow:inset .18em 0 var(--accent)"},
@@ -282,22 +290,34 @@ marks(cur,step);
 if(!root.classList.contains('printing')){fitOne(cur);flags(cur)}
 document.getElementById('progress').style.width=((index+(step+1)/steps(index))/slides.length*100)+'%';
 if(location.hash!=='#'+(index+1))history.replaceState(null,'','#'+(index+1));
+if(ready)showNotes();
 ready=true;
 }
 slides.forEach(function(el){el.addEventListener('animationend',function(e){if(e.target!==el||!el.classList.contains('current'))return;
 el.classList.remove('enter');slides.forEach(function(o){o.classList.remove('leaving','leave-slide-left','leave-slide-right','leave-slide-up')})})});
 function next(){if(step<steps(index)-1)show(index,step+1);else show(index+1,0)}
 function prev(){if(step>0)show(index,step-1);else if(index>0)show(index-1,steps(index-1)-1)}
+function panel(id,html){var el=document.createElement('div');el.id=id;el.className='mdo-panel';el.hidden=true;el.innerHTML=html;document.body.appendChild(el);return el}
+var notes=panel('mdo-notes',''),keys=panel('mdo-keys','<h2>Keys</h2><table>'+[
+['F','full screen'],['&rarr; Space Enter PgDn','next step or slide'],['&larr; Backspace PgUp','previous'],['Home / End','first / last slide'],
+['N','speaker notes'],['?','this help'],['Click','next, or previous on the left quarter'],['Esc','close this']
+].map(function(k){return '<tr><td><kbd>'+k[0]+'</kbd></td><td>'+k[1]+'</td></tr>'}).join('')+'</table>');
+function noteText(){var a=slides[index].querySelector('aside.notes');return a?a.textContent:'No speaker notes on this slide.'}
+function showNotes(){if(!notes.hidden)notes.textContent='Notes for slide '+(index+1)+': '+noteText()}
 document.addEventListener('keydown',function(e){
+if(e.ctrlKey||e.metaKey||e.altKey)return;
 switch(e.key){
 case'ArrowRight':case' ':case'Enter':case'PageDown':next();break;
 case'ArrowLeft':case'Backspace':case'PageUp':prev();break;
 case'Home':show(0,0);break;
 case'End':show(slides.length-1,0);break;
-case'f':if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen();break;
+case'f':case'F':if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen();break;
+case'n':case'N':notes.hidden=!notes.hidden;showNotes();break;
+case'?':keys.hidden=!keys.hidden;break;
+case'Escape':if(keys.hidden&&notes.hidden)return;keys.hidden=true;notes.hidden=true;break;
 default:return}
 e.preventDefault()});
-document.addEventListener('click',function(e){if(e.target.closest('a'))return;if(e.clientX<window.innerWidth/4)prev();else next()});
+document.addEventListener('click',function(e){if(e.target.closest('a')||e.target.closest('#mdo-notes'))return;if(!keys.hidden){keys.hidden=true;return}if(e.clientX<window.innerWidth/4)prev();else next()});
 window.addEventListener('hashchange',function(){var n=parseInt(location.hash.slice(1),10);if(n&&n-1!==index)show(n-1,0)});
 function fitOne(el){var c=el.querySelector('.content');if(!c)return;c.style.zoom='';
 var cs=getComputedStyle(el),room=el.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);

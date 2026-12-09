@@ -92,6 +92,8 @@ func (p *Plugin) document() plugin.Document {
 
 func (p *Plugin) codeKey(d plugin.Document, e plugin.KeyEvent) bool {
 	switch {
+	case e.Key == "enter":
+		return p.bracketEnter(d)
 	case e.Key == "backspace":
 		return p.backspacePair(d)
 	case e.Text != "" && (!d.Buffer().HasSelection() || codeWrapPairs[e.Text] != ""):

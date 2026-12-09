@@ -150,6 +150,7 @@ func (g *gridView) press(e plugin.MouseEvent) {
 	if e.Y != barRow && g.nameBox != nil {
 		g.nameBox = nil
 	}
+	g.finder = nil
 	switch {
 	case e.Y == barRow:
 		g.pressBar(e)
