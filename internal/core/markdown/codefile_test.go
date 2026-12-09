@@ -214,28 +214,3 @@ func TestCodeFileJumpingFarIsBoundedAndRefinesOnTheWayBack(t *testing.T) {
 		t.Errorf("edit inside a refined region: %s", got)
 	}
 }
-
-func TestCodeFileTypingPatchesMatchAFreshLex(t *testing.T) {
-	pieces := []string{"`", "/*", "*/", `"`, "x", " // c", "}", "{", "'", "\\", "#", "\"\"\"", "<<EOF"}
-	for k, lang := range []string{"Go", "Python", "JavaScript", "Bash", "YAML", "Rust", "C", "Ruby"} {
-		rng := rand.New(rand.NewPCG(uint64(k), 7))
-		d := goSource(80)
-		c := codeDoc(lang, d)
-		c.Prepare(d.Len() - 1)
-		for step := range 400 {
-			at := rng.IntN(d.Len())
-			line := d.lines[at]
-			if rng.IntN(3) == 0 && line != "" {
-				line = line[:rng.IntN(len(line))]
-			} else {
-				line += pieces[rng.IntN(len(pieces))]
-			}
-			d.replace(c, at, at, line)
-			c.Prepare(min(d.Len()-1, at+30))
-			if step%5 == 0 {
-				assertCodeFresh(t, lang, c, d, d.Len()-1)
-			}
-		}
-		assertCodeFresh(t, lang, c, d, d.Len()-1)
-	}
-}

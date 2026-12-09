@@ -1,7 +1,6 @@
 package markdown
 
 import (
-	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -208,7 +207,6 @@ type blockLexer struct {
 
 type segment struct {
 	lines [][]Span
-	safes []int
 
 	grow int
 }
@@ -322,7 +320,7 @@ func lexSegmentWith(lx chroma.Lexer, win []string, text string, atEnd, greedy bo
 		return segment{lines: [][]Span{plainCode(win[0])}}
 	}
 	if atEnd {
-		return segment{lines: rows, safes: safes}
+		return segment{lines: rows}
 	}
 	limit := len(win) - 1
 	for i := range limit {
@@ -339,7 +337,7 @@ func lexSegmentWith(lx chroma.Lexer, win []string, text string, atEnd, greedy bo
 	}
 	switch {
 	case last >= 0:
-		return segment{lines: rows[:last+1], safes: safes[:slices.Index(safes, last)+1]}
+		return segment{lines: rows[:last+1]}
 	case limit == len(win)-1:
 		return segment{grow: 2 * len(win)}
 	case len(win) > maxFenceLines:
