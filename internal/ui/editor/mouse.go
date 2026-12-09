@@ -44,6 +44,9 @@ func (e *Editor) gutterMouse(ev draw.MouseEvent) {
 	case draw.MouseWheel:
 		e.wheel(ev)
 	case draw.MousePress:
+		if e.gutterClicked(ev) {
+			return
+		}
 		if ev.Button == draw.ButtonLeft {
 			e.pressGutter(ev)
 		}
@@ -263,4 +266,12 @@ func (e *Editor) AutoScrollTick() {
 	}
 	e.scrollColumns(autoScrollStep(cols))
 	e.extendDrag(e.dragPos())
+}
+
+func (e *Editor) gutterClicked(ev draw.MouseEvent) bool {
+	if e.hooks.GutterClick == nil {
+		return false
+	}
+	pos, _ := e.hit(0, ev.Y)
+	return e.hooks.GutterClick(pos.Line, e.decorate(pos.Line).Gutter, ev)
 }

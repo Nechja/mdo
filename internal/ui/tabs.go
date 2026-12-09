@@ -142,6 +142,9 @@ func (m *Model) editorHooks(doc *app.Document) editor.Hooks {
 			m.editorHovered(doc, pos, onText && e.Action == draw.MouseHover, e.ScreenX, e.ScreenY)
 		},
 		MiddleClick: func(pos buffer.Pos) { m.pastePrimaryAt(doc, pos) },
+		GutterClick: func(line int, marks []plugin.GutterMark, e draw.MouseEvent) bool {
+			return m.registry.HandleGutterClick(plugin.GutterClick{Doc: doc, Line: line, Marks: marks, Button: e.Button, Clicks: e.Clicks})
+		},
 	}
 }
 

@@ -211,6 +211,9 @@ func buildPairings() []Pairing {
 		MenuItemDisabled, MenuShortcut, InputPlaceholder, DialogBorder, ScrollbarThumb)
 	add(TierFaint, false, nil, ScrollbarTrack)
 	add(TierDim, false, nil, Dim)
+	add(TierBody, false, []Role{EditorBG, CurrentLine, Sidebar, SidebarItemSelected, Dialog},
+		GitAdded, GitModified, GitDeleted, GitUntracked, GitConflict)
+	add(TierDim, false, []Role{EditorBG, CurrentLine, Sidebar, SidebarItemSelected}, GitIgnored)
 	add(TierDim, true, nil, TabActive)
 	add(TierBody, false, []Role{MenuItemSelected, PickerItemSelected, SidebarItemSelected}, MenuShortcut, TextMuted)
 	add(TierDim, false, []Role{Dialog, MenuItem, PickerItem}, DialogBorder)

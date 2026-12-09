@@ -81,6 +81,14 @@ func (l *List) SetSelected(i int) {
 	l.reveal = true
 }
 
+func (l *List) SetSelectedAtTop(i int) {
+	l.SetSelected(i)
+	l.offset = max(0, l.selected)
+	for l.offset > 0 && l.rows[l.offset-1].Header {
+		l.offset--
+	}
+}
+
 func (l *List) SelectedRow() (Row, bool) {
 	i := l.Selected()
 	if i < 0 {

@@ -23,6 +23,7 @@ const (
 
 func (e *Editor) Draw(c draw.Canvas, focused bool) {
 	e.attach(c)
+	e.noteMarkColumn()
 	p := e.newPainter(c)
 	c.Fill(c.Bounds(), p.base)
 	if e.width == 0 || e.height == 0 {
@@ -305,7 +306,9 @@ func (p *painter) drawGutter(y, line int, marks []plugin.GutterMark) {
 	if line == p.cursor.Line {
 		role = theme.LineNumberActive
 	}
-	gutter.TextRight(gutterMarkWidth+p.m.digits, y, strconv.Itoa(line+1), p.pal.over(role, p.base))
+	if p.m.digits > 0 {
+		gutter.TextRight(gutterMarkWidth+p.m.digits, y, strconv.Itoa(line+1), p.pal.over(role, p.base))
+	}
 }
 
 var gutterSeverity = map[theme.Role]int{

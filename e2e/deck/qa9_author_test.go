@@ -61,7 +61,7 @@ func TestQA9GalleryPreviewsOnTheStageThenInsertsAndTabFillsTheFields(t *testing.
 	if s.Contains("2 / 3") || !s.Contains("Ln 7, Col 1") {
 		t.Fatalf("Esc did not return to Write with the cursor where it was:\n%s", s.Text())
 	}
-	runPalette(tm, "slide element", "Deck: Slide Element…")
+	runPalette(tm, "slide element", "Insert: Slide Element…")
 	tm.WaitFor("2 / 3")
 	tm.Type("quote")
 	tm.WaitFor("a large quote with its attribution")
@@ -93,8 +93,8 @@ func TestQA9TabWalksANewSlideAndStopsAfterEscOrAnEditElsewhere(t *testing.T) {
 	tm := qa9Start(t, launch{}, qa9Talk)
 	goToLine(tm, 5)
 	clickMenu(t, tm, "Insert")
-	tm.WaitFor("New Slide from Layout…")
-	tm.ClickText("New Slide from Layout…")
+	tm.WaitFor("Slide from Layout…")
+	tm.ClickText("Slide from Layout…")
 	tm.WaitFor("a heading over two columns")
 	tm.Type("two col")
 	tm.Press("enter")
@@ -135,7 +135,7 @@ func TestQA9DeckStyleWritesAndRewritesTheFrontMatter(t *testing.T) {
 	t.Parallel()
 	tm := qa9Start(t, launch{}, qa9Talk)
 	goToLine(tm, 5)
-	runPalette(tm, "deck style", "Deck: Deck Style…")
+	runPalette(tm, "deck style", "Format: Deck Style…")
 	tm.WaitFor("rainbow gradient with flag stripes")
 	tm.WaitFor("2 / 3")
 	tm.Type("pride")
@@ -149,7 +149,7 @@ func TestQA9DeckStyleWritesAndRewritesTheFrontMatter(t *testing.T) {
 	if got := qa8ReadAuthor(t, tm); got != want {
 		t.Fatalf("saved %q, want %q", got, want)
 	}
-	runPalette(tm, "deck style", "Deck: Deck Style…")
+	runPalette(tm, "deck style", "Format: Deck Style…")
 	s = tm.WaitFor("hacker green on black")
 	if _, y := find(t, s, "rainbow gradient with flag stripes"); !strings.Contains(s.Line(y), "rainbow") {
 		t.Fatalf("Pride is not marked as the deck's style:\n%s", s.Text())
@@ -171,7 +171,7 @@ func TestQA9TransitionPickerReplaysEachHighlightAndTakesTypedTiming(t *testing.T
 	source := "# Talk\n\n---\n<!-- _band: frame -->\n<!-- _bg: gradient -->\n\n## Two\n\n- a\n- b\n"
 	tm := qa9Start(t, launch{motion: true}, source)
 	goToLine(tm, 9)
-	runPalette(tm, "slide transition", "Deck: Slide Transition…")
+	runPalette(tm, "slide transition", "Format: Slide Transition…")
 	tm.WaitFor("cross-fades through the background")
 	settled := tm.WaitStable(300 * time.Millisecond)
 	tm.Press("down")
@@ -187,7 +187,7 @@ func TestQA9TransitionPickerReplaysEachHighlightAndTakesTypedTiming(t *testing.T
 	if got := qa8ReadAuthor(t, tm); got != strings.Replace(source, "<!-- _band: frame -->", "<!-- _transition: dissolve 900ms ease-in -->\n<!-- _band: frame -->", 1) {
 		t.Fatalf("saved %q", got)
 	}
-	runPalette(tm, "slide transition", "Deck: Slide Transition…")
+	runPalette(tm, "slide transition", "Format: Slide Transition…")
 	tm.WaitFor("cross-fades through the background")
 	tm.Type("zoom 12parsecs")
 	tm.WaitFor(`"12parsecs" is not a duration or easing`)

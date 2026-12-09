@@ -30,13 +30,16 @@ func TestQA8ViewMenuPresentStartsAtTheFirstSlideWithF5Shown(t *testing.T) {
 	tm := startTalk(t, launch{cols: 120, rows: 36})
 	goToLine(tm, lineNumber(t, talkSource(t), "## Numbers add up"))
 	clickMenu(t, tm, "View")
-	s := tm.WaitFor("Present from Current Slide")
+	s := tm.WaitFor("Slides Panel")
 	x, y := menuRow(t, s, "Present")
 	if line := s.Line(y); !strings.Contains(line, "F5") {
 		t.Fatalf("the Present item does not show F5: %q", line)
 	}
-	if line := s.Line(y + 1); !strings.Contains(line, "Present from Current Slide") || !strings.Contains(line, "Shift+F5") {
-		t.Fatalf("Present from Current Slide with Shift+F5 is not next to Present: %q", line)
+	if line := s.Line(y + 1); !strings.Contains(line, "Slides Panel") {
+		t.Fatalf("Slides Panel is not next to Present: %q", line)
+	}
+	if s.Contains("Present from Current Slide") || s.Contains("Slide Overview") {
+		t.Fatalf("the View menu carries more than Present and Slides Panel:\n%s", s.Text())
 	}
 	tm.Click(x+1, y)
 	s = tm.WaitFor("1 / 7")

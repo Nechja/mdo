@@ -8,6 +8,7 @@ import (
 
 	"mdoffice/internal/app"
 	"mdoffice/internal/core/settings"
+	"mdoffice/internal/icons"
 )
 
 const hotExitDelay = 1200 * time.Millisecond
@@ -156,8 +157,35 @@ func (m *Model) saveSession() {
 	m.writeSession(mine, m.sessionKey())
 }
 
+const quitHookDeadline = 2 * time.Second
+
 func (m *Model) finishQuit() {
 	m.workspace.DiscardAllRecovery()
 	m.saveSession()
-	m.quitting = true
+	hooks := m.registry.QuitHooks()
+	if len(hooks) == 0 || m.quitWaiting > 0 {
+		m.quitting = m.quitting || len(hooks) == 0
+		return
+	}
+	m.quitWaiting = len(hooks)
+	m.status = statusMessage{text: "Finishing up" + m.icons.Glyph(icons.Ellipsis), expires: m.now().Add(quitHookDeadline + time.Second)}
+	m.scheduler.after(m, shellOwner, quitHookDeadline, func() { m.quitting = true })
+	for _, h := range hooks {
+		finished := false
+		done := func() {
+			if finished {
+				return
+			}
+			finished = true
+			m.post(func() {
+				m.quitWaiting--
+				if m.quitWaiting <= 0 {
+					m.quitting = true
+				}
+			})
+		}
+		if !m.registry.Guard(h.Owner, func() { h.Hook(done) }) {
+			done()
+		}
+	}
 }

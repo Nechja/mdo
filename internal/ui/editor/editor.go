@@ -24,6 +24,7 @@ type Editor struct {
 	pending          pendingReveal
 	drag             dragState
 	rowEnd           rowEndHold
+	markColumn       bool
 }
 
 type rowEndHold struct {

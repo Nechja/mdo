@@ -84,8 +84,12 @@ func (p *Plugin) documentCommand(id, title string, run func(d plugin.Document), 
 }
 
 func (p *Plugin) slideCommand(id, title string, enabled func() bool, run func(d plugin.Document), keys ...string) {
+	p.categorized(category, id, title, enabled, run, keys...)
+}
+
+func (p *Plugin) categorized(group, id, title string, enabled func() bool, run func(d plugin.Document), keys ...string) {
 	p.h.AddCommand(plugin.Command{
-		ID: id, Title: title, Category: category, Keys: keys, Enabled: enabled,
+		ID: id, Title: title, Category: group, Keys: keys, Enabled: enabled,
 		Run: func() {
 			if d := p.h.ActiveDocument(); d != nil {
 				run(d)
@@ -116,18 +120,18 @@ func (p *Plugin) registerCommands() {
 		}
 		return []plugin.MenuItem{plugin.ActionItem("Make This a Slide Break", func() { p.fixSlideBreak(ctx.Doc, line) })}
 	})
-	p.slideCommand(cmdFixDirective, "Fix Slide Directive", p.fixableAtCursor, func(d plugin.Document) { p.applyDirectiveFix(d, d.Buffer().Cursor().Line) })
+	p.categorized(plugin.MenuFormat, cmdFixDirective, "Fix Slide Directive", p.fixableAtCursor, func(d plugin.Document) { p.applyDirectiveFix(d, d.Buffer().Cursor().Line) })
 	p.h.AddContextMenu(plugin.ContextEditor, p.fixMenu)
-	p.slideCommand(cmdSlideLayout, "Slide Layout…", p.writing, p.pickLayout)
-	p.slideCommand(cmdSlideBackground, "Slide Background…", p.writing, p.pickBackground)
+	p.categorized(plugin.MenuFormat, cmdSlideLayout, "Slide Layout…", p.writing, p.pickLayout)
+	p.categorized(plugin.MenuFormat, cmdSlideBackground, "Slide Background…", p.writing, p.pickBackground)
 	a := &author{p: p}
 	a.snip.p = p
 	a.registerCompletion()
 	a.snip.register()
-	p.slideCommand(cmdSlideFromLayout, "New Slide from Layout…", p.writing, a.pickNewSlide)
-	p.slideCommand(cmdSlideElement, "Slide Element…", p.writing, a.pickElement)
-	p.slideCommand(cmdSlideTransition, "Slide Transition…", p.writing, a.pickTransition)
-	p.slideCommand(cmdDeckStyle, "Deck Style…", p.writing, a.pickDeckStyle)
+	p.categorized(plugin.MenuInsert, cmdSlideFromLayout, "New Slide from Layout…", p.writing, a.pickNewSlide)
+	p.categorized(plugin.MenuInsert, cmdSlideElement, "Slide Element…", p.writing, a.pickElement)
+	p.categorized(plugin.MenuFormat, cmdSlideTransition, "Slide Transition…", p.writing, a.pickTransition)
+	p.categorized(plugin.MenuFormat, cmdDeckStyle, "Deck Style…", p.writing, a.pickDeckStyle)
 	p.h.AddContextMenu(plugin.ContextEditor, a.slideMenu)
 	p.h.AddHoverProvider(p.directiveHover)
 	p.h.AddCommand(plugin.Command{ID: cmdNewPresentation, Title: "New Presentation", Category: category, Run: p.newPresentation})
@@ -143,13 +147,12 @@ func (p *Plugin) registerCommands() {
 func (p *Plugin) registerMenus() {
 	h := p.h
 	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdNewExample))
-	h.AddMenuItems(plugin.MenuInsert, 60,
-		plugin.CommandItem(cmdNewSlide), plugin.CommandItem(cmdSlideFromLayout), plugin.CommandItem(cmdSlideElement),
-		plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground), plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdDeckStyle))
+	fromLayout := plugin.CommandItem(cmdSlideFromLayout)
+	fromLayout.Title = "Slide from Layout…"
+	h.AddMenuItems(plugin.MenuInsert, 60, plugin.CommandItem(cmdNewSlide), fromLayout, plugin.CommandItem(cmdSlideElement))
 	presentItem := plugin.CommandItem(cmdPresent)
 	presentItem.Title = "Present"
-	h.AddMenuItems(plugin.MenuView, 24, presentItem, plugin.CommandItem(cmdPresentCurrent))
-	h.AddMenuItems(plugin.MenuView, 25, plugin.CommandItem(cmdTogglePanel))
+	h.AddMenuItems(plugin.MenuView, 24, presentItem, plugin.CommandItem(cmdTogglePanel))
 	h.AddMenuItems(plugin.MenuGo, 20, plugin.CommandItem(cmdFocusPanel))
 	h.AddMenuItems(plugin.MenuTools, 30, plugin.Submenu("Deck",
 		plugin.CommandItem(cmdPresent), plugin.CommandItem(cmdPresentCurrent), plugin.CommandItem(cmdOverview),

@@ -9,6 +9,7 @@ import (
 const (
 	minLineNumberDigits = 3
 	horizontalMargin    = 4
+	minMarkColumnText   = 8
 	maxAutoScrollStep   = 3
 )
 
@@ -33,6 +34,8 @@ func (e *Editor) metrics() metrics {
 	if digits := e.lineNumberDigits(); e.cfg.LineNumbers && w > digits+2 {
 		m.digits = digits
 		m.gutterW = digits + 2
+	} else if e.markColumn && w > gutterMarkWidth+minMarkColumnText {
+		m.gutterW = gutterMarkWidth
 	}
 	m.textX = m.gutterW
 	m.textW = max(w-m.gutterW, 0)
@@ -352,4 +355,20 @@ func (e *Editor) PosAtScreen(x, y int) (pos buffer.Pos, onText bool) {
 	x, y = x-e.originX-m.textX, y-e.originY
 	pos, onText = e.hit(x, y)
 	return pos, onText && x >= 0 && x < m.textW && y >= 0 && y < m.h
+}
+
+func (e *Editor) noteMarkColumn() {
+	show := false
+	if !e.cfg.LineNumbers && e.hooks.Decorate != nil {
+		for line := e.top; line < e.buf.LineCount() && line < e.top+e.height; line++ {
+			if len(e.decorate(line).Gutter) > 0 {
+				show = true
+				break
+			}
+		}
+	}
+	if show != e.markColumn {
+		e.markColumn = show
+		e.views = map[int]*lineView{}
+	}
 }

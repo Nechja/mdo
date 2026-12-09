@@ -581,8 +581,10 @@ func (k *panel) drawList(c draw.Canvas, focused bool, muted draw.Style) {
 
 func stateRole(s gitstate.FileState) theme.Role {
 	switch s {
-	case gitstate.Added, gitstate.Untrack:
+	case gitstate.Added:
 		return roleAdded
+	case gitstate.Untrack:
+		return roleUntracked
 	case gitstate.Deleted:
 		return roleDeleted
 	case gitstate.Conflicted:

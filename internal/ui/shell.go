@@ -51,6 +51,7 @@ type Model struct {
 	toastAvoid   draw.Rect
 	caretRow     draw.Rect
 	terminated   bool
+	quitWaiting  int
 	colorless    bool
 	opts         Options
 	workspace    *app.Workspace

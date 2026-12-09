@@ -73,9 +73,11 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.FocusMsg:
 		m.focused = true
 		m.checkExternalChanges()
+		m.registry.NotifyFocus(true)
 	case tea.BlurMsg:
 		m.focused = false
 		m.autosaveOnFocusChange()
+		m.registry.NotifyFocus(false)
 	case frameMsg:
 		m.ticking = false
 		m.advanceAnimations()
@@ -345,7 +347,7 @@ func (m *Model) viewFocused(viewID string) bool {
 }
 
 func (m *Model) shownKeys(id string) string {
-	return m.keymap.ShownIn(id, m.enhancedKeys, m.commandInContext)
+	return m.keymap.ShownIn(id, m.enhancedKeys, m.commandActive)
 }
 
 func (m *Model) runCommand(id string) bool {

@@ -54,6 +54,10 @@ type Registrar interface {
 	AddStatusSegment(s StatusSegment)
 	AddIdleListener(delay time.Duration, l func())
 	AddVaultListener(l func())
+	AddFocusListener(l func(focused bool))
+	AddQuitHook(h QuitHook)
+	AddGutterClickHandler(h GutterClickHandler)
+	AddTreeDecorator(d TreeDecorator)
 }
 
 type Documents interface {

@@ -36,4 +36,5 @@ type Hooks struct {
 	ContextMenu func(pos buffer.Pos, e draw.MouseEvent, tags []any)
 	Hover       func(pos buffer.Pos, onText bool, e draw.MouseEvent)
 	MiddleClick func(pos buffer.Pos)
+	GutterClick func(line int, marks []plugin.GutterMark, e draw.MouseEvent) bool
 }

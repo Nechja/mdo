@@ -128,7 +128,7 @@ func TestQA8AuthorInvalidDirectiveIsFixedFromTheContextMenuAndUndone(t *testing.
 	goToLine(tm, 5)
 	tm.Press("ctrl+z")
 	tm.WaitFor("did you mean split?")
-	runPalette(tm, "fix slide directive", "Deck: Fix Slide Directive")
+	runPalette(tm, "fix slide directive", "Format: Fix Slide Directive")
 	tm.WaitFor("<!-- layout: split -->")
 	if got := qa8ReadAuthor(t, tm); got != strings.Replace(source, "splt", "split", 1) {
 		t.Fatalf("saved %q", got)
@@ -141,15 +141,13 @@ func TestQA8AuthorSlideLayoutPickerInsertsThenReplaces(t *testing.T) {
 	source := "# One\n\n---\n\n## Two\n\n- a\n- b\n\n---\n\n## Three\n"
 	tm := qa8StartAuthor(t, source)
 	goToLine(tm, 7)
-	runPalette(tm, "slide layout", "Deck: Slide Layout…")
+	runPalette(tm, "slide layout", "Format: Slide Layout…")
 	tm.WaitFor("cards: one per")
 	tm.Type("grid")
 	tm.Press("enter")
 	tm.WaitFor("<!-- layout: grid -->")
 	tm.WaitFor("Ln 8, Col 1")
-	clickMenu(t, tm, "Insert")
-	tm.WaitFor("Slide Layout…")
-	tm.ClickText("Slide Layout…")
+	deckMenu(t, tm, "Slide Layout…")
 	tm.WaitFor("cards: one per")
 	tm.Type("quote")
 	tm.Press("enter")
@@ -161,7 +159,7 @@ func TestQA8AuthorSlideLayoutPickerInsertsThenReplaces(t *testing.T) {
 	if got := qa8ReadAuthor(t, tm); got != want {
 		t.Fatalf("saved %q, want %q", got, want)
 	}
-	runPalette(tm, "slide layout", "Deck: Slide Layout…")
+	runPalette(tm, "slide layout", "Format: Slide Layout…")
 	s = tm.WaitFor("cards: one per")
 	if _, y := find(t, s, "large quote with its attribution"); !strings.Contains(s.Line(y), "current") {
 		t.Fatalf("the slide's layout is not marked current:\n%s", s.Text())

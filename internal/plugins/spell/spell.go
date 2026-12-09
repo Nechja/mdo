@@ -2,6 +2,7 @@ package spell
 
 import (
 	"fmt"
+	"mdoffice/internal/core/markdown"
 	"os"
 	"time"
 
@@ -219,7 +220,7 @@ func (p *Plugin) registerStatus() {
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "spell.language", Side: plugin.SideRight, Priority: plugin.StatusPriorityProofingLanguage,
 		Text: func() string {
-			if d := h.ActiveDocument(); !p.enabled || d == nil || h.ActiveViewID(d) != "" {
+			if d := h.ActiveDocument(); !p.enabled || d == nil || h.ActiveViewID(d) != "" || codeFile(d) {
 				return ""
 			}
 			return string(p.checker.Language())
@@ -231,7 +232,7 @@ func (p *Plugin) registerStatus() {
 func (p *Plugin) countText() string {
 	p.hub.Adopt(p.h, ID)
 	d := p.h.ActiveDocument()
-	if !p.enabled || d == nil || p.h.ActiveViewID(d) != "" {
+	if !p.enabled || d == nil || p.h.ActiveViewID(d) != "" || codeFile(d) {
 		return ""
 	}
 	switch {
@@ -319,4 +320,9 @@ func joinWords(words []string) string {
 		out += w
 	}
 	return out
+}
+
+func codeFile(d plugin.Document) bool {
+	lang := d.Markdown().Language()
+	return lang != markdown.LanguageMarkdown && lang != markdown.LanguageText
 }

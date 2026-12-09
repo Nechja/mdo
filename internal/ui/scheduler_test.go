@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"mdoffice/internal/plugin"
 )
 
@@ -78,5 +80,122 @@ func TestDebounceRunsOnceAfterTheQuietPeriodAndRearmsOnTheNextTrigger(t *testing
 	h.m.View()
 	if len(h.timersOf("debouncer")) != 1 {
 		t.Fatal("the next trigger must arm the debounce again")
+	}
+}
+
+type panickyScheduler struct{ h plugin.Host }
+
+func (p *panickyScheduler) Manifest() plugin.Manifest {
+	return plugin.Manifest{ID: "panicky", Name: "Panicky"}
+}
+
+func (p *panickyScheduler) Activate(h plugin.Host) { p.h = h }
+
+func (h *harness) drainCommands() {
+	for len(h.m.cmds) > 0 {
+		cmds := h.m.cmds
+		h.m.cmds = nil
+		for _, cmd := range cmds {
+			if cmd == nil {
+				continue
+			}
+			if msg := cmd(); msg != nil {
+				h.send(msg)
+			}
+		}
+	}
+}
+
+func TestPanicsInPostedWorkAndPluginCommandsOnlyDisableThePlugin(t *testing.T) {
+	for name, schedule := range map[string]func(plugin.Host){
+		"post":    func(h plugin.Host) { h.Post(func() { panic("posted") }) },
+		"command": func(h plugin.Host) { h.Command(func() tea.Msg { panic("command") }, func(tea.Msg) {}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &panickyScheduler{}
+			h := newHarness(t, nil, p)
+			schedule(p.h)
+			h.drainCommands()
+			if h.m.registry.Active("panicky") {
+				t.Fatal("the plugin that panicked is still active")
+			}
+		})
+	}
+}
+
+type keyRivals struct{}
+
+func (keyRivals) Manifest() plugin.Manifest { return plugin.Manifest{ID: "rivals", Name: "Rivals"} }
+
+func (keyRivals) Activate(h plugin.Host) {
+	h.AddCommand(plugin.Command{ID: "rivals.save-as", Title: "Save As", Category: "File", Keys: []string{"f12"}, Run: func() {}})
+	h.AddCommand(plugin.Command{
+		ID: "rivals.definition", Title: "Go to Definition", Category: "Code", Keys: []string{"f12"}, Scope: plugin.ScopeEditor,
+		Enabled: func() bool { return false }, Run: func() {},
+	})
+}
+
+func TestADisabledCommandDoesNotHideAnotherCommandsKey(t *testing.T) {
+	h := newHarness(t, map[string]string{"note.md": "text\n"}, keyRivals{})
+	if _, err := h.m.openPath(filepath.Join(h.root, "note.md")); err != nil {
+		t.Fatal(err)
+	}
+	h.m.View()
+	if got := h.m.shownKeys("rivals.save-as"); got != "F12" {
+		t.Fatalf("Save As shows %q while the only rival for F12 is disabled", got)
+	}
+}
+
+type quitWatcher struct {
+	focus []bool
+	done  func()
+	asked int
+}
+
+func (*quitWatcher) Manifest() plugin.Manifest { return plugin.Manifest{ID: "watcher", Name: "Watcher"} }
+
+func (q *quitWatcher) Activate(h plugin.Host) {
+	h.AddFocusListener(func(focused bool) { q.focus = append(q.focus, focused) })
+	h.AddQuitHook(func(done func()) { q.asked++; q.done = done })
+}
+
+func TestQuitHooksDelayTheQuitUntilDoneOrTheDeadline(t *testing.T) {
+	for _, finish := range []bool{true, false} {
+		q := &quitWatcher{}
+		h := newHarness(t, nil, q)
+		h.m.finishQuit()
+		if q.asked != 1 || h.m.quitting {
+			t.Fatalf("finish=%v: asked %d, quitting %v before the hook finished", finish, q.asked, h.m.quitting)
+		}
+		if finish {
+			q.done()
+			h.drainCommands()
+		} else {
+			for _, id := range h.timersOf(shellOwner) {
+				h.m.scheduler.fire(h.m, id)
+			}
+		}
+		if !h.m.quitting {
+			t.Fatalf("finish=%v: the quit never happened", finish)
+		}
+	}
+}
+
+func TestTheSignalQuitSkipsQuitHooks(t *testing.T) {
+	q := &quitWatcher{}
+	h := newHarness(t, nil, q)
+	h.m.terminate()
+	if q.asked != 0 || !h.m.quitting {
+		t.Fatalf("a terminate ran %d quit hooks, quitting %v", q.asked, h.m.quitting)
+	}
+}
+
+func TestFocusListenersHearTerminalFocusAndBlur(t *testing.T) {
+	q := &quitWatcher{}
+	h := newHarness(t, nil, q)
+	h.send(tea.BlurMsg{})
+	h.send(tea.FocusMsg{})
+	if len(q.focus) != 2 || q.focus[0] || !q.focus[1] {
+		t.Fatalf("focus events %v", q.focus)
 	}
 }

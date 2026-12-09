@@ -166,7 +166,7 @@ func (p *Picker) queryChanged(query string) {
 func (p *Picker) refresh(selectFirst bool) {
 	p.list.SetRows(p.buildRows())
 	if selectFirst {
-		p.list.SetSelected(p.initialRow())
+		p.list.SetSelectedAtTop(p.initialRow())
 	}
 	p.previewItem, p.previewLines = noHighlight, nil
 	p.notifyHighlight()

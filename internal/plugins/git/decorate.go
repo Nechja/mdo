@@ -15,10 +15,11 @@ import (
 type conflictTag struct{ line int }
 
 var (
-	roleAdded    = theme.CodeInserted
-	roleModified = theme.GutterWarning
-	roleDeleted  = theme.CodeDeleted
-	roleConflict = theme.GutterError
+	roleAdded     = theme.GitAdded
+	roleModified  = theme.GitModified
+	roleDeleted   = theme.GitDeleted
+	roleConflict  = theme.GitConflict
+	roleUntracked = theme.GitUntracked
 )
 
 func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {

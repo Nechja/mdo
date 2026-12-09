@@ -94,7 +94,12 @@ func (m *Model) runTeaCommand(owner string, cmd tea.Cmd, done func(tea.Msg)) {
 	if cmd == nil {
 		return
 	}
-	m.queue(func() tea.Msg {
+	m.queue(func() (out tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				out = asyncMsg{owner: owner, panic: r, stack: string(debug.Stack())}
+			}
+		}()
 		msg := cmd()
 		if done == nil {
 			return nil

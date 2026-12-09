@@ -325,11 +325,9 @@ func TestLifecycleWelcomeTabKeyboardAndLogo(t *testing.T) {
 	clickTitleMark(tm)
 	tm.WaitFor("Start")
 	expectTabs(tm, "Untitled-1", "Welcome")
-	tm.Press("home")
-	for range 7 {
-		tm.Press("down")
-	}
-	tm.ExpectCellBg(x, y+9, selected)
+	tm.Press("end", "up")
+	px, py, _ := tm.Screen().Find("Command Palette")
+	tm.ExpectCellBg(px, py, selected)
 	tm.Press("enter")
 	tm.WaitFor("Type a command")
 	tm.Press("esc")

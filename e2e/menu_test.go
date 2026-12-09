@@ -828,8 +828,15 @@ func TestMenuMouseOpensSwitchesAndCloses(t *testing.T) {
 	x, y, _ = scr.Find("Zen Mode")
 	tm.MouseMove(x+1, y)
 	menuSelected(tm, "Zen Mode")
-	tm.ExpectNoText("Icon Set…")
-	tm.Click(34, 30)
+	scr = tm.ExpectNoText("Icon Set…")
+	right := 0
+	for _, box := range menuBoxes(scr) {
+		right = max(right, box.right)
+	}
+	if cols, _ := scr.Size(); right+4 >= cols {
+		t.Fatalf("no room right of the open menus to click away:\n%s", scr.Text())
+	}
+	tm.Click(right+4, 10)
 	menuClosed(tm)
 	tm.ExpectText("Selection")
 }

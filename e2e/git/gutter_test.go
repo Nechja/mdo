@@ -18,18 +18,18 @@ func TestGutterMarksFollowTypingLive(t *testing.T) {
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("epsilon")
-	waitGutter(tm, "epsilon", role(theme.CodeInserted))
+	waitGutter(tm, "epsilon", role(theme.GitAdded))
 	gotoLine(tm, "5")
 	tm.Press("ctrl+shift+k")
-	waitGutter(tm, "delta", role(theme.CodeDeleted))
+	waitGutter(tm, "delta", role(theme.GitDeleted))
 	tm.Press("ctrl+z")
 	waitNoGutter(tm, "gamma")
 	waitNoGutter(tm, "delta")
 	gotoLine(tm, "4")
 	tm.Press("end")
 	tm.Type("!")
-	waitGutter(tm, "beta!", role(theme.GutterWarning))
-	waitGutter(tm, "epsilon", role(theme.CodeInserted))
+	waitGutter(tm, "beta!", role(theme.GitModified))
+	waitGutter(tm, "epsilon", role(theme.GitAdded))
 }
 
 func TestPeekShowsTheOriginalAndRevertsTheHunk(t *testing.T) {
@@ -40,7 +40,7 @@ func TestPeekShowsTheOriginalAndRevertsTheHunk(t *testing.T) {
 	gotoLine(tm, "3")
 	tm.Press("shift+end")
 	tm.Type("ALPHA rewritten")
-	waitGutter(tm, "ALPHA rewritten", role(theme.GutterWarning))
+	waitGutter(tm, "ALPHA rewritten", role(theme.GitModified))
 	tm.Press("alt+f3")
 	sc := tm.WaitFor("Change 1 of 1")
 	if !sc.Contains("- alpha") || !sc.Contains("Revert Change") || !sc.Contains("Stage Change") {
@@ -64,7 +64,7 @@ func TestStageChangeStagesOnlyThatHunk(t *testing.T) {
 	gotoLine(tm, "6")
 	tm.Press("end")
 	tm.Type(" two")
-	waitGutter(tm, "delta two", role(theme.GutterWarning))
+	waitGutter(tm, "delta two", role(theme.GitModified))
 	runPalette(tm, "Git: Stage Change")
 	waitGit(t, "the second hunk to be staged", func() bool {
 		staged := s.git("diff", "--cached")
@@ -85,7 +85,7 @@ func TestNextChangeKeysWalkHunksAndWrap(t *testing.T) {
 	s := newRepo(t, map[string]string{"long.md": "top\n" + body + "bottom\n"})
 	s.write("long.md", "TOP\n"+body+"BOTTOM\n")
 	tm := s.open("long.md", harness.Launch{})
-	waitGutter(tm, "TOP", role(theme.GutterWarning))
+	waitGutter(tm, "TOP", role(theme.GitModified))
 	tm.Press("alt+f5")
 	waitStatus(tm, "Ln 62")
 	tm.Press("alt+f5")
@@ -106,7 +106,7 @@ func TestCRLFFileWithAutocrlfShowsNoSpuriousChanges(t *testing.T) {
 	gotoLine(tm, "2")
 	tm.Press("end")
 	tm.Type("!")
-	waitGutter(tm, "two!", role(theme.GutterWarning))
+	waitGutter(tm, "two!", role(theme.GitModified))
 	sc := tm.Screen()
 	for _, l := range []string{"one", "three"} {
 		if _, ok := gutterFg(sc, l); ok {
@@ -127,7 +127,7 @@ func TestContextMenuOffersHunkActions(t *testing.T) {
 	gotoLine(tm, "4")
 	tm.Press("end")
 	tm.Type("X")
-	waitGutter(tm, "betaX", role(theme.GutterWarning))
+	waitGutter(tm, "betaX", role(theme.GitModified))
 	x, y, _ := tm.Screen().Find("betaX")
 	tm.RightClick(x+1, y)
 	tm.WaitFor("Peek Change")

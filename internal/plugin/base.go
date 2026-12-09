@@ -61,3 +61,13 @@ func (b Registration) AddVaultListener(l func()) { b.Registry.AddVaultListener(b
 func (b Registration) AddIdleListener(delay time.Duration, l func()) {
 	b.Registry.AddIdleListener(b.Owner, delay, l)
 }
+
+func (b Registration) AddFocusListener(l func(focused bool)) { b.Registry.AddFocusListener(b.Owner, l) }
+
+func (b Registration) AddQuitHook(h QuitHook) { b.Registry.AddQuitHook(b.Owner, h) }
+
+func (b Registration) AddGutterClickHandler(h GutterClickHandler) {
+	b.Registry.AddGutterClickHandler(b.Owner, h)
+}
+
+func (b Registration) AddTreeDecorator(d TreeDecorator) { b.Registry.AddTreeDecorator(b.Owner, d) }

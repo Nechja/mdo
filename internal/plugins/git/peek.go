@@ -131,7 +131,7 @@ func (k *peek) Draw(c draw.Canvas, focused bool) {
 	w, h := c.Size()
 	surface := c.Style(theme.Dialog)
 	c.Clear(surface)
-	deleted := c.StyleOn(theme.CodeDeleted, theme.Dialog)
+	deleted := c.StyleOn(theme.GitDeleted, theme.Dialog)
 	muted := c.StyleOn(theme.TextMuted, theme.Dialog)
 	rows := max(0, h-2)
 	if len(k.lines) == 0 {

@@ -166,6 +166,11 @@ func (b *builder) seed(t *Theme, spec Spec) {
 			t.styles[r].FG = c
 		}
 	}
+	for from, to := range map[Role]Role{CodeInserted: GitAdded, CodeDeleted: GitDeleted} {
+		if c, ok := spec.Seeds[from]; ok && c.IsSet() {
+			t.styles[to].FG = c
+		}
+	}
 }
 
 func (b *builder) pickHue(spec Spec) {
@@ -531,4 +536,10 @@ func (b *builder) fill(t *Theme) {
 	s[GutterInfo] = fg(blue)
 	s[GutterWarning] = fg(amber)
 	s[GutterError] = fg(red)
+	s[GitAdded] = fg(green)
+	s[GitModified] = fg(amber)
+	s[GitDeleted] = fg(red)
+	s[GitUntracked] = fg(FromOKLCH((lv.accentLo+lv.accentHi)/2, 0.09, 205).WithContrast(b.bodyMin, b.surfaces...))
+	s[GitConflict] = bold(fg(sem(355)))
+	s[GitIgnored] = fg(dim)
 }

@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"path"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -64,6 +65,10 @@ type Registry struct {
 	segments     []owned[StatusSegment]
 	idles        []owned[IdleListener]
 	vaults       []owned[func()]
+	focuses      []owned[func(bool)]
+	quitHooks    []owned[QuitHook]
+	gutterClicks []owned[GutterClickHandler]
+	treeBadges   []owned[TreeDecorator]
 	options      []PluginOptions
 }
 
@@ -147,6 +152,10 @@ func (r *Registry) Disable(owner string) {
 	r.segments = withoutOwner(r.segments, owner)
 	r.idles = withoutOwner(r.idles, owner)
 	r.vaults = withoutOwner(r.vaults, owner)
+	r.focuses = withoutOwner(r.focuses, owner)
+	r.quitHooks = withoutOwner(r.quitHooks, owner)
+	r.gutterClicks = withoutOwner(r.gutterClicks, owner)
+	r.treeBadges = withoutOwner(r.treeBadges, owner)
 }
 
 func withoutOwner[T any](list []owned[T], owner string) []owned[T] {
@@ -551,4 +560,78 @@ func (r *Registry) NotifyVault() {
 	for _, l := range slices.Clone(r.vaults) {
 		r.Guard(l.owner, l.value)
 	}
+}
+
+func (r *Registry) AddFocusListener(owner string, l func(focused bool)) {
+	add(r, &r.focuses, owner, 0, l)
+}
+
+func (r *Registry) NotifyFocus(focused bool) {
+	for _, l := range slices.Clone(r.focuses) {
+		r.Guard(l.owner, func() { l.value(focused) })
+	}
+}
+
+func (r *Registry) AddQuitHook(owner string, h QuitHook) { add(r, &r.quitHooks, owner, 0, h) }
+
+type OwnedQuitHook struct {
+	Owner string
+	Hook  QuitHook
+}
+
+func (r *Registry) QuitHooks() []OwnedQuitHook {
+	out := make([]OwnedQuitHook, len(r.quitHooks))
+	for i, h := range r.quitHooks {
+		out[i] = OwnedQuitHook{Owner: h.owner, Hook: h.value}
+	}
+	return out
+}
+
+func (r *Registry) AddGutterClickHandler(owner string, h GutterClickHandler) {
+	add(r, &r.gutterClicks, owner, 0, h)
+}
+
+func (r *Registry) HandleGutterClick(c GutterClick) bool {
+	for _, h := range slices.Clone(r.gutterClicks) {
+		handled := false
+		r.Guard(h.owner, func() { handled = h.value(c) })
+		if handled {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Registry) AddTreeDecorator(owner string, d TreeDecorator) {
+	add(r, &r.treeBadges, owner, 0, d)
+}
+
+func (r *Registry) TreeBadges() map[string]TreeBadge {
+	if len(r.treeBadges) == 0 {
+		return nil
+	}
+	out := map[string]TreeBadge{}
+	for _, d := range slices.Clone(r.treeBadges) {
+		r.Guard(d.owner, func() {
+			for p, b := range d.value() {
+				if _, taken := out[p]; !taken {
+					out[p] = b
+				}
+			}
+		})
+	}
+	files := make([]string, 0, len(out))
+	for p := range out {
+		files = append(files, p)
+	}
+	slices.Sort(files)
+	for _, p := range files {
+		for dir := path.Dir(p); dir != "/" && dir != "." && dir != p; dir = path.Dir(dir) {
+			if _, taken := out[dir]; taken {
+				break
+			}
+			out[dir] = TreeBadge{Letter: "•", Role: out[p].Role, Folder: true}
+		}
+	}
+	return out
 }

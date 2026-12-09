@@ -409,3 +409,23 @@ const (
 	ToastWarn
 	ToastError
 )
+
+type QuitHook func(done func())
+
+type GutterClick struct {
+	Doc    Document
+	Line   int
+	Marks  []GutterMark
+	Button draw.MouseButton
+	Clicks int
+}
+
+type GutterClickHandler func(c GutterClick) bool
+
+type TreeBadge struct {
+	Letter string
+	Role   theme.Role
+	Folder bool
+}
+
+type TreeDecorator func() map[string]TreeBadge

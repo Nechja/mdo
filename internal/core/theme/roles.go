@@ -137,6 +137,13 @@ const (
 	GutterWarning
 	GutterError
 
+	GitAdded
+	GitModified
+	GitDeleted
+	GitUntracked
+	GitConflict
+	GitIgnored
+
 	roleCount
 )
 
@@ -269,6 +276,12 @@ var roleNames = [roleCount]string{
 	GutterInfo:    "gutter.info",
 	GutterWarning: "gutter.warning",
 	GutterError:   "gutter.error",
+	GitAdded:      "git.added",
+	GitModified:   "git.modified",
+	GitDeleted:    "git.deleted",
+	GitUntracked:  "git.untracked",
+	GitConflict:   "git.conflict",
+	GitIgnored:    "git.ignored",
 }
 
 var rolesByName = func() map[string]Role {
