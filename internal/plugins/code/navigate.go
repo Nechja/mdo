@@ -9,10 +9,7 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-const (
-	bigJumpLines   = 10
-	interceptOrder = 50
-)
+const bigJumpLines = 10
 
 type tracker struct {
 	here   cc.Place
@@ -33,14 +30,13 @@ func (p *Plugin) registerNavigation() {
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.referencesAtCursor,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "code.back", Title: "Back to Previous Location", Category: "Go",
+		ID: "code.back", Title: "Back to Previous Location", Category: "Go", Keys: []string{"alt+left"},
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goBack,
 	})
 	p.h.AddCommand(plugin.Command{
-		ID: "code.forward", Title: "Forward to Next Location", Category: "Go",
+		ID: "code.forward", Title: "Forward to Next Location", Category: "Go", Keys: []string{"alt+right"},
 		Scope: plugin.ScopeEditor, Enabled: p.codeActive, Run: p.goForward,
 	})
-	p.h.AddKeyInterceptor(interceptOrder, p.navigationKey)
 	p.h.AddClickHandler(p.ctrlClick)
 	p.h.AddCursorListener(func(d plugin.Document) { p.track(d) })
 	p.h.AddDocumentListener(func(e plugin.DocumentEvent) {
@@ -95,24 +91,6 @@ func (p *Plugin) track(d plugin.Document) {
 		}
 	}
 	p.nav.tracker.here = cur
-}
-
-func (p *Plugin) navigationKey(d plugin.Document, e plugin.KeyEvent) bool {
-	if !isCode(d) {
-		return false
-	}
-	if run, ok := codeKeys[e.Key]; ok {
-		run(p)
-		return true
-	}
-	return false
-}
-
-var codeKeys = map[string]func(p *Plugin){
-	"alt+left":  (*Plugin).goBack,
-	"alt+right": (*Plugin).goForward,
-	"f4":        func(p *Plugin) { p.stepResults(1) },
-	"shift+f4":  func(p *Plugin) { p.stepResults(-1) },
 }
 
 func (p *Plugin) stepResults(delta int) {

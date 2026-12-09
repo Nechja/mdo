@@ -3,7 +3,7 @@ package slide
 import (
 	"strings"
 
-	"mdoffice/internal/core/pixels"
+	"mdoffice/internal/core/imagecell"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/ui/draw"
@@ -21,7 +21,7 @@ type Options struct {
 }
 
 type Picture struct {
-	Art           *pixels.Canvas
+	Image         *imagecell.Image
 	Width, Height int
 	Problem       string
 }

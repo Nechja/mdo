@@ -24,6 +24,10 @@ type diffRequest struct {
 	hasOld    bool
 	hasNew    bool
 	untracked bool
+	key       string
+	repo      *repoState
+	src       *docState
+	asTab     bool
 }
 
 const headRev = "HEAD"
@@ -36,10 +40,28 @@ func (p *Plugin) openActiveDiff(staged bool) {
 	p.openDiffFor(ds, staged, ds.doc.Buffer().Cursor().Line)
 }
 
+func (p *Plugin) openActiveDiffTab() {
+	if d := p.h.ActiveDocument(); d != nil {
+		if t, isDiff := p.diffTabs[d.ID()]; isDiff && t.src != nil {
+			p.openDiffIn(t.src, false, 0, true)
+			return
+		}
+	}
+	_, ds, ok := p.activeEntry()
+	if !ok {
+		return
+	}
+	p.openDiffIn(ds, false, ds.doc.Buffer().Cursor().Line, true)
+}
+
 func (p *Plugin) openDiffFor(ds *docState, staged bool, line int) {
+	p.openDiffIn(ds, staged, line, false)
+}
+
+func (p *Plugin) openDiffIn(ds *docState, staged bool, line int, asTab bool) {
 	entry, _ := ds.repo.status.Lookup(ds.rel)
 	req := p.entryRequest(ds.repo, entry, ds.rel, staged)
-	req.line = line
+	req.line, req.asTab, req.src = line, asTab, ds
 	if !staged {
 		req.current, req.fromDisk = gitstate.TrimCR(snapshot(ds.doc.Buffer())), false
 		req.title = ds.rel + " · Working Tree ↔ HEAD"
@@ -85,7 +107,7 @@ func (p *Plugin) openRevision(r *repoState, rev, path, label string) {
 	if label == "" {
 		label = rev
 	}
-	p.openDiff(r, diffRequest{title: path + " @ " + label, newRev: rev, newPath: path, plain: true, line: 0, hasNew: true})
+	p.openDiff(r, diffRequest{title: path + " @ " + label, key: r.repo.Root + "\x00" + rev + "\x00" + path, newRev: rev, newPath: path, plain: true, line: 0, hasNew: true})
 }
 
 func (p *Plugin) openCommitDiff(r *repoState, c gitstate.Commit, path string) {
@@ -98,6 +120,7 @@ type diffResult struct {
 }
 
 func (p *Plugin) openDiff(r *repoState, req diffRequest) {
+	req.repo = r
 	repo := r.repo
 	done := p.h.Busy("Loading diff…")
 	plugin.Async(p.h, func() (diffResult, error) {
@@ -141,6 +164,10 @@ func (p *Plugin) openDiff(r *repoState, req diffRequest) {
 }
 
 func (p *Plugin) showDiff(req diffRequest, res diffResult) {
+	if req.asTab {
+		p.openDiffTab(req, res)
+		return
+	}
 	opts := diffview.Options{
 		Title: req.title, Old: res.old.Lines, New: res.cur.Lines, Plain: req.plain, Binary: res.binary, Line: req.line,
 		SideBySide: p.boolOption(optionSideBySide, false),
@@ -152,8 +179,17 @@ func (p *Plugin) showDiff(req diffRequest, res diffResult) {
 	if opts.New == nil {
 		opts.New = []string{}
 	}
+	if req.plain {
+		p.openRevisionTab(req, res)
+		return
+	}
+	var handle plugin.OverlayHandle
+	opts.OnOpenTab = func() {
+		handle.Close()
+		p.openDiffTab(req, res)
+	}
 	v := diffview.New(opts)
-	p.h.OpenOverlay(plugin.Overlay{
+	handle = p.h.OpenOverlay(plugin.Overlay{
 		Component: v, Modal: true,
 		Measure: func(maxW, maxH int) (int, int) { return maxW, maxH },
 	})

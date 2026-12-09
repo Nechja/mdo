@@ -18,6 +18,7 @@ type Options struct {
 	Line       int
 	SideBySide bool
 	OnLayout   func(sideBySide bool)
+	OnOpenTab  func()
 }
 
 const (
@@ -183,6 +184,11 @@ func (v *View) expandFold(index int) bool {
 func (v *View) HandleKey(e plugin.KeyEvent) bool {
 	page := max(1, v.height-1)
 	switch e.Key {
+	case "o":
+		if v.o.OnOpenTab == nil {
+			return false
+		}
+		v.o.OnOpenTab()
 	case "up":
 		v.scrollTo(v.top - 1)
 	case "down":
@@ -325,6 +331,9 @@ func (v *View) drawHeader(c draw.Canvas, pal palette) {
 			mode = "inline"
 		}
 		right += "  t " + mode
+	}
+	if v.o.OnOpenTab != nil && w >= 80 {
+		right += "  o open as tab"
 	}
 	if w >= 50 {
 		right += "  Esc close"

@@ -9,32 +9,35 @@ import (
 	"mdoffice/internal/core/theme"
 )
 
-const previewGap = 2
+const tripNote = "# Trip\n\n![red](red.png)\n\nWe went north.\nIt rained.\n"
 
-const tripNote = "# Trip\n\n![red](red.png)\n\nWe went north.\nIt rained.\n\n- tent\n- stove\n- map\n- boots\n\nThe end.\n"
+func linkAt(t testing.TB, s *rig.Screen, link string) (x, y int) {
+	t.Helper()
+	x, y, ok := s.Find(link)
+	if !ok {
+		t.Fatalf("%q is not on the screen:\n%s", link, s.Text())
+	}
+	return x, y
+}
 
-func TestWritePaintsALinkedPictureBesideTheLinkInItsOwnColours(t *testing.T) {
+func TestWritePaintsALinkedPictureUnderItsLinkInItsOwnColours(t *testing.T) {
 	t.Parallel()
 	dir := vault(t, map[string]string{"Trip.md": tripNote}, map[string][]byte{"red.png": flag(32, 16)})
 	tm := open(t, dir, "Trip.md", harness.Launch{})
 	s, reds := waitForPicture(t, tm, rigColor(red), rigColor(red), 32*4)
 	blues := halfBlocks(s, rigColor(blue), rigColor(blue))
-	if len(blues) != 32*4 {
-		t.Fatalf("found %d blue cells, want %d:\n%s", len(blues), 32*4, s.Dump())
+	if len(reds) != 32*4 || len(blues) != 32*4 {
+		t.Fatalf("found %d red and %d blue cells, want %d each:\n%s", len(reds), len(blues), 32*4, s.Dump())
 	}
-	link := lineOf(s, "![red](red.png)")
-	if reds[0].y != link {
-		t.Fatalf("the picture starts on row %d, the link is on row %d", reds[0].y, link)
+	x, y := linkAt(t, s, "![red](red.png)")
+	if reds[0] != (spot{x, y + 1}) {
+		t.Fatalf("the picture starts at %v, want right under the link at %v", reds[0], spot{x, y + 1})
 	}
-	x, _, _ := s.Find("![red](red.png)")
-	if reds[0].x <= x+len("![red](red.png)") {
-		t.Fatalf("the picture covers the link text at column %d", reds[0].x)
+	if last := blues[len(blues)-1]; last != (spot{x + 31, y + 8}) {
+		t.Fatalf("the picture ends at %v, want %v", last, spot{x + 31, y + 8})
 	}
-	if blues[len(blues)-1].y != link+7 {
-		t.Fatalf("the picture ends on row %d, want %d", blues[len(blues)-1].y, link+7)
-	}
-	if !strings.Contains(s.Line(link+2), "We went north.") {
-		t.Fatalf("the text beside the picture moved:\n%s", s.Text())
+	if got := lineOf(s, "We went north."); got != y+10 {
+		t.Fatalf("the paragraph after the picture is on row %d, want %d:\n%s", got, y+10, s.Text())
 	}
 	tm.SnapshotPNG("dark")
 
@@ -63,13 +66,15 @@ func TestTransparentPixelsTakeTheThemesPaperColour(t *testing.T) {
 				if !ok {
 					return false
 				}
-				c := s.Cell(x+len("![ball](ball.png)")+previewGap, y)
+				c := s.Cell(x, y+1)
 				return c.Content == "▀" && c.Fg == paper && c.Bg == paper
 			})
-			x, y, _ := s.Find("![ball](ball.png)")
-			left := x + len("![ball](ball.png)") + previewGap
-			if c := s.Cell(left+11, y+5); c.Content != "▀" || c.Fg == paper || c.Bg == paper {
+			x, y := linkAt(t, s, "![ball](ball.png)")
+			if c := s.Cell(x+20, y+10); c.Content != "▀" || c.Fg == paper || c.Bg == paper {
 				t.Fatalf("the middle of the ball is not painted: %+v", c)
+			}
+			if got := lineOf(s, "We went north."); got != y+22 {
+				t.Fatalf("a 40x40 picture should take 20 rows; the text after it is on row %d, want %d", got, y+22)
 			}
 			tm.SnapshotPNG(name)
 			harness.Quit(t, tm)
@@ -77,9 +82,38 @@ func TestTransparentPixelsTakeTheThemesPaperColour(t *testing.T) {
 	}
 }
 
+func TestAWidthHintHalvesThePicture(t *testing.T) {
+	t.Parallel()
+	note := "![full](wide.png)\n\nbetween\n\n![half](wide.png){width=50%}\n\nafter\n"
+	dir := vault(t, map[string]string{"Wide.md": note}, map[string][]byte{"wide.png": flag(400, 40)})
+	tm := open(t, dir, "Wide.md", harness.Launch{})
+	s := tm.WaitForFunc("both pictures", func(s *rig.Screen) bool {
+		_, y, ok := s.Find("![half](wide.png){width=50%}")
+		return ok && redRow(s, y+1) > 0 && redRow(s, 1+lineOf(s, "![full](wide.png)")) > 0
+	})
+	full := redRow(s, 1+lineOf(s, "![full](wide.png)"))
+	half := redRow(s, 1+lineOf(s, "![half](wide.png){width=50%}"))
+	if half < full/2-1 || half > full/2+1 || full < 40 {
+		t.Fatalf("the full picture is %d columns and the half one %d:\n%s", full, half, s.Text())
+	}
+	tm.SnapshotPNG("widths")
+	harness.Quit(t, tm)
+}
+
+func redRow(s *rig.Screen, y int) int {
+	cols, _ := s.Size()
+	n := 0
+	for x := range cols {
+		if c := s.Cell(x, y); c.Content == "▀" && c.Fg == rigColor(red) {
+			n++
+		}
+	}
+	return n
+}
+
 func TestAMissingPictureShowsAPlaceholderWithItsPath(t *testing.T) {
 	t.Parallel()
-	note := "# Gone\n\n![a lost cat](pics/cat.png)\n\none\ntwo\nthree\nfour\n"
+	note := "# Gone\n\n![a lost cat](pics/cat.png)\n\none\ntwo\n"
 	dir := vault(t, map[string]string{"Gone.md": note}, nil)
 	tm := open(t, dir, "Gone.md", harness.Launch{})
 	s := tm.WaitFor("not found: pics/cat.png")
@@ -104,6 +138,10 @@ func TestAsciiIconsAndNoColorShowAPlaceholderInsteadOfBlocks(t *testing.T) {
 			dir := vault(t, map[string]string{"Trip.md": tripNote}, map[string][]byte{"red.png": flag(32, 16)})
 			tm := open(t, dir, "Trip.md", l)
 			s := tm.WaitFor("[image: red]")
+			_, y := linkAt(t, s, "![red](red.png)")
+			if label := lineOf(s, "[image: red]"); label != y+2 {
+				t.Fatalf("the placeholder label is on row %d, want inside a frame under the link at row %d:\n%s", label, y+2, s.Text())
+			}
 			if !s.Contains("red.png 32") {
 				t.Fatalf("the placeholder does not describe the picture:\n%s", s.Text())
 			}
@@ -117,12 +155,12 @@ func TestAsciiIconsAndNoColorShowAPlaceholderInsteadOfBlocks(t *testing.T) {
 
 func TestPicturesInCodeAreLeftAlone(t *testing.T) {
 	t.Parallel()
-	note := "```\n![red](red.png)\n```\n\nInline `![red](red.png)` code.\n\n![blue](red.png)\n\na\nb\nc\nd\ne\nf\ng\nh\n"
+	note := "```\n![red](red.png)\n```\n\nInline `![red](red.png)` code.\n\n![blue](red.png)\n\nend\n"
 	dir := vault(t, map[string]string{"Code.md": note}, map[string][]byte{"red.png": flag(32, 16)})
 	tm := open(t, dir, "Code.md", harness.Launch{})
 	s, reds := waitForPicture(t, tm, rigColor(red), rigColor(red), 32*4)
-	if link := lineOf(s, "![blue](red.png)"); reds[0].y != link {
-		t.Fatalf("the picture is on row %d, want the real link on row %d:\n%s", reds[0].y, link, s.Text())
+	if link := lineOf(s, "![blue](red.png)"); reds[0].y != link+1 {
+		t.Fatalf("the picture is on row %d, want under the real link on row %d:\n%s", reds[0].y, link, s.Text())
 	}
 	if got := len(reds); got != 32*4 {
 		t.Fatalf("%d red cells: a picture in code was drawn", got)
@@ -130,23 +168,31 @@ func TestPicturesInCodeAreLeftAlone(t *testing.T) {
 	harness.Quit(t, tm)
 }
 
-func TestAPictureAtTheEndOfANoteNamesItselfAndViewImageShowsItWhole(t *testing.T) {
+func TestAPictureOnTheLastLineShowsAndDoubleClickViewsItWhole(t *testing.T) {
 	t.Parallel()
-	dir := vault(t, map[string]string{"End.md": "# End\n\n![red](red.png)\n"}, map[string][]byte{"red.png": flag(64, 32)})
+	dir := vault(t, map[string]string{"End.md": "# End\n\n![red](red.png)"}, map[string][]byte{"red.png": flag(64, 32)})
 	tm := open(t, dir, "End.md", harness.Launch{})
-	tm.WaitFor("red.png 64×32 png")
-	tm.Press("down", "down")
-	runCommand(tm, "View Image")
-	s, _ := waitForPicture(t, tm, rigColor(red), rigColor(red), 64*8)
-	if blues := halfBlocks(s, rigColor(blue), rigColor(blue)); len(blues) != 64*8 {
-		t.Fatalf("the viewer shows %d blue cells, want the whole 64x32 picture:\n%s", len(blues), s.Text())
+	s, reds := waitForPicture(t, tm, rigColor(red), rigColor(red), 64*8)
+	_, y := linkAt(t, s, "![red](red.png)")
+	if reds[0].y != y+1 {
+		t.Fatalf("the picture on the last line starts on row %d, want %d", reds[0].y, y+1)
 	}
-	if !s.Contains("red.png · 64×32 png") {
-		t.Fatalf("the viewer has no title:\n%s", s.Text())
+	if s.Contains("· 64×32 png") {
+		t.Fatalf("the viewer is open before the double click:\n%s", s.Text())
+	}
+	tm.DoubleClick(reds[10].x, reds[10].y)
+	s = tm.WaitFor("red.png · 64×32 png")
+	if blues := halfBlocks(s, rigColor(blue), rigColor(blue)); len(blues) < 64*8 {
+		t.Fatalf("the viewer shows %d blue cells, want at least the whole 64x32 picture:\n%s", len(blues), s.Text())
 	}
 	tm.SnapshotPNG("viewer")
 	tm.Press("esc")
-	tm.WaitForFunc("the viewer closed", func(s *rig.Screen) bool { return len(halfBlocks(s, rigColor(red), rigColor(red))) == 0 })
+	tm.WaitGone("red.png · 64×32 png")
+	tm.Press("ctrl+end")
+	runCommand(tm, "View Image")
+	tm.WaitFor("red.png · 64×32 png")
+	tm.Press("esc")
+	tm.WaitGone("red.png · 64×32 png")
 	harness.Quit(t, tm)
 }
 
@@ -160,17 +206,5 @@ func TestAProblemHidesWhileTheCaretIsOnItsLinkAndReturnsWhenItLeaves(t *testing.
 	tm.WaitGone("not found: gone.png")
 	tm.Press("down")
 	tm.WaitFor("not found: gone.png")
-	harness.Quit(t, tm)
-}
-
-func TestAPictureStopsBeforeAFencedBlock(t *testing.T) {
-	t.Parallel()
-	note := "![red](red.png)\n\n```\ncode\n```\n\nmore\nlines\nhere\n"
-	dir := vault(t, map[string]string{"Fence.md": note}, map[string][]byte{"red.png": flag(16, 8)})
-	tm := open(t, dir, "Fence.md", harness.Launch{})
-	s := tm.WaitFor("red.png 16×8 png")
-	if len(halfBlocks(s, rigColor(red), rigColor(red))) > 0 {
-		t.Fatalf("the picture was drawn beside the fenced code:\n%s", s.Text())
-	}
 	harness.Quit(t, tm)
 }

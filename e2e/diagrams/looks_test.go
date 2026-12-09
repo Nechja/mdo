@@ -28,7 +28,7 @@ func TestLooksOfTheFourSampleDiagramsInBothThemesAndSizes(t *testing.T) {
 					tm.WaitFor("to edit")
 					tm.SnapshotPNG("write")
 					tm.Press(editKey)
-					s := tm.WaitFor("Auto-layout")
+					s := tm.WaitFor("Diagrams · ")
 					if !s.Contains(sample.mark) {
 						t.Fatalf("%s is not drawn in the editor:\n%s", sample.mark, s.Text())
 					}

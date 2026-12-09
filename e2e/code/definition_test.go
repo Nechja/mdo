@@ -148,11 +148,33 @@ func TestNoSymbolUnderTheCursorSaysSo(t *testing.T) {
 	expectStatus(t, tm, "No symbol under the cursor")
 }
 
-func TestF12StillSavesAsInMarkdown(t *testing.T) {
-	dir := project(t, map[string]string{"notes.md": "# Notes\n"})
+func TestF12StillSavesAsAndAltLeftMovesByWordInMarkdown(t *testing.T) {
+	dir := project(t, map[string]string{"notes.md": "# Notes here\n"})
 	tm := open(t, dir, "notes.md", harness.Launch{})
+	tm.Press("end")
+	expectStatus(t, tm, "Ln 1, Col 13")
+	tm.Press("alt+left")
+	expectStatus(t, tm, "Ln 1, Col 9")
 	tm.Press("f12")
 	tm.WaitFor("Save As")
+}
+
+func TestPeekShowsALongDefinitionWhole(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("package long\n\nfunc Body() int {\n")
+	for i := 0; i < 20; i++ {
+		b.WriteString("\tv" + itoa(i) + " := " + itoa(i) + "\n")
+	}
+	b.WriteString("\treturn LASTLINE\n}\n")
+	files := map[string]string{"go.mod": "module long\n", "long.go": b.String(), "use.go": "package long\n\nvar used = Body()\n"}
+	tm := open(t, project(t, files), "use.go", harness.Launch{})
+	goTo(tm, 3, 13)
+	tm.Press("alt+f12")
+	tm.WaitFor("long.go:3")
+	s := tm.WaitFor("return LASTLINE")
+	if !strings.Contains(activeTab(s), "use.go") {
+		t.Fatalf("peek must not leave use.go:\n%s", s.Text())
+	}
 }
 
 func paletteRow(t testing.TB, tm *rig.Term, query, title string) string {

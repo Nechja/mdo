@@ -1,12 +1,16 @@
 package testplugin
 
 import (
+	"fmt"
 	"time"
 
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/draw"
 )
+
+var depthNames = map[draw.Depth]string{draw.DepthTrue: "true", draw.Depth256: "256", draw.Depth16: "16"}
 
 const idleDelay = 600 * time.Millisecond
 
@@ -26,6 +30,10 @@ func (p *Plugin) registerListeners() {
 	p.h.AddIdleListener(idleDelay, func() { p.counters.idleRuns++ })
 	p.h.AddThemeListener(func(t *theme.Theme) { p.events.add("theme %s", t.ID) })
 	p.h.AddSettingsListener(func(s settings.Settings) { p.events.add("settings wrap=%v", s.Editor.SoftWrap) })
+	p.command("color-depth", "Report the Colour Depth", func() {
+		depth, mono := p.h.ColorDepth()
+		p.h.SetStatusMessage(fmt.Sprintf("colour depth %s mono %v", depthNames[depth], mono))
+	})
 	p.h.AddVaultListener(func() { p.events.add("vault indexed %d notes", p.h.Vault().Len()) })
 }
 

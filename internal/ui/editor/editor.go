@@ -23,6 +23,9 @@ type Editor struct {
 	width, height    int
 	cursorInView     bool
 	pending          pendingReveal
+	follow           pendingReveal
+	scrolled         bool
+	drawnPos         buffer.Pos
 	drag             dragState
 	rowEnd           rowEndHold
 	markColumn       bool

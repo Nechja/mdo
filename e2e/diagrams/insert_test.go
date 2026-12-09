@@ -21,7 +21,7 @@ func TestInsertDiagramOffersEveryKindAndInsertsAFlowchartInTheEditor(t *testing.
 	tm.Type("flow")
 	tm.WaitFor("boxes and arrows")
 	tm.Press("enter")
-	tm.WaitFor("Auto-layout")
+	tm.WaitFor("Arrows select")
 	tm.WaitFor("Have an idea")
 	tm.Press("esc")
 	tm.WaitFor("```mermaid")
@@ -59,7 +59,7 @@ func TestNewDiagramOpensAnUntitledDocumentInTheEditor(t *testing.T) {
 	tm.Type("state")
 	tm.WaitFor("events that move")
 	tm.Press("enter")
-	s := tm.WaitFor("Auto-layout")
+	s := tm.WaitFor("Arrows select")
 	if !s.Contains("Working") || !s.Contains("Idle") {
 		t.Fatalf("the new state diagram is not drawn:\n%s", s.Text())
 	}

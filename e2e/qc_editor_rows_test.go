@@ -360,3 +360,30 @@ func TestPluginBreadcrumbsAppearOnlyWhenProvidedAndJumpWhenClicked(t *testing.T)
 	}
 	quit(t, tm)
 }
+
+func TestPluginsSeeTheColourDepthActuallyRendered(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name    string
+		env     []string
+		want    string
+		changed bool
+	}{
+		{"truecolor", nil, "colour depth true mono false", false},
+		{"256", []string{"COLORTERM="}, "colour depth 256 mono false", true},
+		{"no colour", []string{"NO_COLOR=1"}, "mono true", false},
+		{"dumb", []string{"TERM=dumb", "COLORTERM="}, "mono true", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			tm := pluginDecorated(t, launch{env: c.env})
+			pluginRun(tm, "testplugin.color-depth")
+			tm.WaitFor(c.want)
+			pluginEvents(tm)
+			if s := tm.ExpectText("Events"); s.Contains("theme rainbow-dark") != c.changed {
+				t.Fatalf("a theme event should come with a colour depth change (%v):\n%s", c.changed, s.Text())
+			}
+			quit(t, tm)
+		})
+	}
+}

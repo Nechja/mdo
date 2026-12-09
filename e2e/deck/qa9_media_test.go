@@ -85,3 +85,61 @@ func TestQA9PicturesAndDiagramsShowOnSlides(t *testing.T) {
 	}
 	quit(t, tm)
 }
+
+func qa9PictureSpan(s *rig.Screen) (left, right int) {
+	paint := func(c rig.Color) bool {
+		return c.R > 0xc0 && c.G < 0x40 && c.B < 0x40 || c.B > 0xc0 && c.R < 0x40 && c.G < 0x60
+	}
+	left, right = -1, -1
+	w, h := s.Size()
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if c := s.Cell(x, y); c.Content == "▀" && (paint(c.Fg) || paint(c.Bg)) {
+				if left < 0 || x < left {
+					left = x
+				}
+				right = max(right, x)
+			}
+		}
+	}
+	return left, right
+}
+
+func TestQA9PictureFillsTheSlideAndAWidthHintHalvesIt(t *testing.T) {
+	t.Parallel()
+	source := "## Full\n\n![Halves](halves.png)\n\n---\n## Half\n\n![Halves](halves.png){width=50%}\n"
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"sized.md": source, "halves.png": qa9Picture(t)}, open: "sized.md"})
+	tm.WaitFor("## Full")
+	s := present(tm, 2)
+	fl, fr := qa9PictureSpan(s)
+	full := fr - fl + 1
+	if fl < 0 || full < 60 {
+		t.Fatalf("a small picture should grow to fill the slide, it spans %d columns:\n%s", full, s.Text())
+	}
+	mid := (fl + fr) / 2
+	redLeft, blueRight := 0, 0
+	w, h := s.Size()
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := s.Cell(x, y).Bg
+			if c.R > 0xc0 && c.G < 0x40 && c.B < 0x40 && x < mid {
+				redLeft++
+			}
+			if c.B > 0xc0 && c.R < 0x40 && x > mid {
+				blueRight++
+			}
+		}
+	}
+	if redLeft == 0 || blueRight == 0 {
+		t.Fatalf("red should sit left of blue (red-left %d, blue-right %d)", redLeft, blueRight)
+	}
+	tm.Press("right")
+	s = tm.WaitFor("2 / 2")
+	hl, hr := qa9PictureSpan(s)
+	half := hr - hl + 1
+	if hl < 0 || half*10 < full*4 || half*10 > full*6 {
+		t.Fatalf("{width=50%%} should halve the picture: full %d columns, hinted %d:\n%s", full, half, s.Text())
+	}
+	tm.Press("esc")
+	quit(t, tm)
+}

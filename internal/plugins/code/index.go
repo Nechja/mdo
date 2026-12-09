@@ -1,9 +1,7 @@
 package code
 
 import (
-	"io/fs"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -12,10 +10,6 @@ import (
 )
 
 const indexFreshFor = 15 * time.Second
-
-type dirReader interface {
-	ReadDir(dir string) ([]fs.FileInfo, error)
-}
 
 type index struct {
 	p         *Plugin
@@ -60,12 +54,7 @@ func (ix *index) with(fn func(files []string)) {
 	ix.stop.Store(false)
 	root := ix.p.h.VaultRoot()
 	fsys := ix.p.h.FS()
-	src := cc.WalkSource{ReadFile: fsys.ReadFile, Stop: ix.stop.Load}
-	if r, ok := fsys.(dirReader); ok {
-		src.ReadDir = r.ReadDir
-	} else {
-		src.ReadDir = walkedDir(fsys.Walk)
-	}
+	src := cc.WalkSource{ReadDir: fsys.ReadDir, ReadFile: fsys.ReadFile, Stop: ix.stop.Load}
 	plugin.Async(ix.p.h, func() (cc.WalkResult, error) {
 		return cc.WalkProject(root, src, cc.WalkLimits{}), nil
 	}, func(r cc.WalkResult, _ error) {
@@ -81,34 +70,3 @@ func (ix *index) with(fn func(files []string)) {
 		}
 	})
 }
-
-func walkedDir(walk func(root string, fn func(path string, info fs.FileInfo) error) error) func(string) ([]fs.FileInfo, error) {
-	return func(dir string) ([]fs.FileInfo, error) {
-		var out []fs.FileInfo
-		seen := map[string]bool{}
-		err := walk(dir, func(p string, info fs.FileInfo) error {
-			rest := p[min(len(p), len(dir)+1):]
-			name, _, nested := strings.Cut(rest, "/")
-			if seen[name] {
-				return nil
-			}
-			seen[name] = true
-			if nested {
-				out = append(out, dirInfo(name))
-				return nil
-			}
-			out = append(out, info)
-			return nil
-		})
-		return out, err
-	}
-}
-
-type dirInfo string
-
-func (d dirInfo) Name() string       { return string(d) }
-func (d dirInfo) Size() int64        { return 0 }
-func (d dirInfo) Mode() fs.FileMode  { return fs.ModeDir }
-func (d dirInfo) ModTime() time.Time { return time.Time{} }
-func (d dirInfo) IsDir() bool        { return true }
-func (d dirInfo) Sys() any           { return nil }

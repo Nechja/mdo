@@ -2,6 +2,7 @@ package images
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"mdoffice/internal/core/markdown"
@@ -22,9 +23,10 @@ func isImagePath(p string) bool {
 }
 
 type ref struct {
-	alt    string
-	target string
-	wiki   bool
+	alt     string
+	target  string
+	wiki    bool
+	percent int
 }
 
 func lineRef(md *markdown.Cache, line int, text string) *ref {
@@ -42,7 +44,7 @@ func lineRef(md *markdown.Cache, line int, text string) *ref {
 		if strings.Contains(target, "://") || !isImagePath(target) {
 			continue
 		}
-		r := &ref{alt: l.Text, target: target, wiki: l.Kind == mdlink.Wiki}
+		r := &ref{alt: l.Text, target: target, wiki: l.Kind == mdlink.Wiki, percent: sizeHint(text[min(l.End, len(text)):])}
 		if r.wiki {
 			r.alt = ""
 			if l.Text != "" && l.Text != l.Target {
@@ -52,6 +54,31 @@ func lineRef(md *markdown.Cache, line int, text string) *ref {
 		return r
 	}
 	return nil
+}
+
+func sizeHint(rest string) int {
+	t := strings.TrimLeft(rest, " \t")
+	if !strings.HasPrefix(t, "{") {
+		return 0
+	}
+	end := strings.IndexByte(t, '}')
+	if end < 0 {
+		return 0
+	}
+	key, value, ok := strings.Cut(t[1:end], "=")
+	if !ok {
+		return 0
+	}
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "width", "w", "size", "scale":
+	default:
+		return 0
+	}
+	n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(value), "%"))
+	if err != nil || n < 5 || n > 100 {
+		return 0
+	}
+	return n
 }
 
 func structural(md *markdown.Cache, line int) bool {

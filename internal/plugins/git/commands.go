@@ -105,6 +105,7 @@ func (p *Plugin) registerCommands() {
 	p.editorCommand("git.revert-change", "Git: Revert Change", p.revertChangeAtCursor)
 	p.editorCommand("git.stage-change", "Git: Stage Change", p.stageChangeAtCursor)
 	p.command("git.open-changes", "Git: Open Changes", func() { p.openActiveDiff(false) })
+	p.command("git.open-changes-tab", "Git: Open Changes in Tab", p.openActiveDiffTab)
 	p.command("git.open-staged", "Git: Open Staged Changes", func() { p.openActiveDiff(true) })
 	p.command("git.open-head", "Git: Open File at HEAD", p.openActiveAtHead)
 	p.command("git.branches", "Git: Switch Branch…", p.branchPicker)
@@ -139,7 +140,7 @@ func (p *Plugin) registerMenu() {
 	}
 	p.h.AddMenuItems(menuGit, 10, items("git.show-scm", "git.refresh")...)
 	p.h.AddMenuItems(menuGit, 20, items("git.commit", "git.commit-amend", "git.stage-all", "git.unstage-all", "git.discard-all")...)
-	p.h.AddMenuItems(menuGit, 30, items("git.open-changes", "git.open-staged", "git.next-change", "git.prev-change", "git.peek-change")...)
+	p.h.AddMenuItems(menuGit, 30, items("git.open-changes", "git.open-changes-tab", "git.open-staged", "git.next-change", "git.prev-change", "git.peek-change")...)
 	p.h.AddMenuItems(menuGit, 40, items("git.branches", "git.create-branch", "git.delete-branch")...)
 	p.h.AddMenuItems(menuGit, 50, items("git.file-history", "git.log", "git.toggle-blame")...)
 	p.h.AddMenuItems(menuGit, 60, items("git.fetch", "git.pull", "git.push", "git.cancel")...)

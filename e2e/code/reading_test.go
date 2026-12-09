@@ -44,18 +44,102 @@ func TestGoToSymbolInProjectFindsDefinitionsInOtherFiles(t *testing.T) {
 	tm.WaitGone("Go to Symbol in Project")
 	tm.WaitForFunc("animals.py active", func(s *rig.Screen) bool { return strings.Contains(activeTab(s), "animals.py") })
 	expectStatus(t, tm, "Ln 5, Col 14")
-	expectStatus(t, tm, "Animal › speak")
+	tm.WaitForFunc("crumbs show Animal › speak", func(s *rig.Screen) bool {
+		return strings.Contains(crumbRowOf(s, "zoo/animals.py ›"), "Animal › speak")
+	})
 }
 
-func TestBreadcrumbsFollowTheCursor(t *testing.T) {
+func crumbRowOf(s *rig.Screen, file string) string {
+	for y := 0; y < 40; y++ {
+		if line := s.Line(y); strings.Contains(line, file) {
+			return line
+		}
+	}
+	return ""
+}
+
+func crumbRow(s *rig.Screen) string { return crumbRowOf(s, "store/store.go ›") }
+
+func TestBreadcrumbsFollowTheCursorAndScopeGoToSymbol(t *testing.T) {
 	tm := open(t, project(t, goProject), "store/store.go", harness.Launch{})
 	goTo(tm, 10, 3)
-	expectStatus(t, tm, "Store › Add")
+	tm.WaitForFunc("crumbs show Store › Add", func(s *rig.Screen) bool {
+		return strings.Contains(crumbRow(s), "store/store.go › Store › Add")
+	})
+	if strings.Contains(statusLine(tm.Screen()), "Store › Add") {
+		t.Fatal("breadcrumbs belong in the editor's crumb row, not the status bar")
+	}
 	goTo(tm, 14, 3)
 	tm.WaitForFunc("crumbs show Open only", func(s *rig.Screen) bool {
-		line := statusLine(s)
-		return strings.Contains(line, "Open") && !strings.Contains(line, "Add")
+		row := crumbRow(s)
+		return strings.Contains(row, "› Open") && !strings.Contains(row, "Add")
 	})
+	goTo(tm, 10, 3)
+	s := tm.WaitForFunc("crumbs show Store › Add", func(s *rig.Screen) bool {
+		return strings.Contains(crumbRow(s), "› Store ›")
+	})
+	_, y, _ := s.Find("store/store.go ›")
+	x := strings.Index(s.Line(y), "› Store")
+	tm.Click(len([]rune(s.Line(y)[:x]))+3, y)
+	s = tm.WaitFor("Go to Symbol in Store")
+	tm.Type("Open")
+	tm.WaitForFunc("Open is outside the Store scope", func(s *rig.Screen) bool {
+		return s.Contains("Go to Symbol in Store") && !s.Contains("function")
+	})
+	tm.Press("ctrl+a", "backspace")
+	tm.Type("Add")
+	tm.WaitFor("method in Store")
+	tm.Press("enter")
+	expectStatus(t, tm, "Ln 9, Col 20")
+}
+
+func longGo() string {
+	var b strings.Builder
+	b.WriteString("package big\n\nfunc Long() {\n\tif true {\n")
+	for i := 0; i < 40; i++ {
+		b.WriteString("\t\tx" + itoa(i) + " := " + itoa(i) + "\n")
+	}
+	b.WriteString("\t\twide := \"" + strings.Repeat("w", 220) + "WIDEEND\"\n")
+	b.WriteString("\t}\n}\n\nfunc Short() {}\n")
+	return b.String()
+}
+
+func TestCodeFilesFoldShowGuidesStickyScopesAndDoNotWrap(t *testing.T) {
+	dir := project(t, map[string]string{"go.mod": "module big\n", "big.go": longGo(), "notes.md": "# Notes\n\n" + strings.Repeat("wrapped words ", 30) + "TAIL\n"})
+	tm := open(t, dir, "big.go", harness.Launch{Keyboard: rig.KeyboardLegacy})
+	s := tm.WaitFor("x0 := 0")
+	if s.Contains("WIDEEND") {
+		t.Fatalf("a code file wrapped its long line:\n%s", s.Text())
+	}
+	_, y, _ := s.Find("x0 := 0")
+	x, _, _ := s.Find("if true {")
+	if got := s.Region(x-4, y, 5, 1).Line(0); got != "│   │" {
+		t.Fatalf("indent guides on a body row = %q\n%s", got, s.Text())
+	}
+	goTo(tm, 30, 1)
+	s = tm.WaitForFunc("the function and if scopes stick to the top", func(s *rig.Screen) bool {
+		_, fy, fok := s.Find("func Long() {")
+		_, iy, iok := s.Find("if true {")
+		return fok && iok && iy == fy+1 && !s.Contains("package big")
+	})
+	goTo(tm, 3, 1)
+	tm.Press("alt+{")
+	s = tm.WaitFor("44 lines")
+	if s.Contains("x0 := 0") || !s.Contains("func Short() {}") {
+		t.Fatalf("func Long did not fold:\n%s", s.Text())
+	}
+	tm.Press("alt+}")
+	tm.WaitFor("x0 := 0")
+	tm.ExpectNoText("44 lines")
+	tm.Press("ctrl+p")
+	tm.WaitFor("Quick Open")
+	tm.Type("notes.md")
+	tm.WaitFor("notes.md")
+	tm.Press("enter")
+	s = tm.WaitFor("TAIL")
+	if strings.Contains(s.Text(), "│   │") {
+		t.Fatalf("code display options leaked into prose:\n%s", s.Text())
+	}
 }
 
 func TestVendoredFilesOpenInViewMode(t *testing.T) {
@@ -94,9 +178,11 @@ func TestVendoredFilesOpenInViewMode(t *testing.T) {
 func TestMatchingBracketIsHighlightedAndJumpable(t *testing.T) {
 	tm := open(t, project(t, goProject), "store/store.go", harness.Launch{Config: "theme = \"trans-dark\"\n[ui]\n" + noServers})
 	goTo(tm, 9, 41)
-	s := tm.WaitFor("func (s *Store) Add(name string, n int) {")
+	s := tm.WaitForFunc("the crumb row is shown above the code", func(s *rig.Screen) bool {
+		return strings.Contains(crumbRow(s), "› Store › Add") && s.Contains("func (s *Store) Add(name string, n int) {")
+	})
 	x, y, _ := s.Find("func (s *Store) Add(name string, n int) {")
-	_, closeY, _ := s.Find("     s.items[name] += n")
+	_, closeY, _ := s.Find("s.items[name] += n")
 	want := colorOf(theme.NewRegistry().GetOrDefault("trans-dark"), theme.MatchingBracket)
 	tm.ExpectCellBg(x+len("func (s *Store) Add(name string, n int) "), y, want, 8)
 	tm.ExpectCellBg(x, closeY+1, want, 8)

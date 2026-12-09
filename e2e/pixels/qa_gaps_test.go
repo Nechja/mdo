@@ -118,43 +118,6 @@ func TestQAResizingAndRecolouringKeepUnknownHeaderKeysWhereTheyStand(t *testing.
 	harness.Quit(t, tm)
 }
 
-func TestQAWriteShowsAHalfBlockThumbnailBesideTheHeader(t *testing.T) {
-	t.Parallel()
-	tm := openArt(t, artNote, harness.Launch{})
-	s := tm.WaitFor("8×6 · 3 colours · Alt+U to paint")
-	sx, sy := find(t, s, "size: 8x6")
-	left := sx + len("  .: transparent") + 2
-	type want struct {
-		x, y   int
-		glyph  string
-		colour rig.Color
-	}
-	for _, w := range []want{
-		{1, 0, "▄", red}, {2, 0, "▄", red},
-		{1, 1, "▀", red}, {2, 1, "▀", red}, {4, 1, "▄", green}, {5, 1, "▄", green},
-		{4, 2, "▀", green}, {5, 2, "▀", green},
-	} {
-		cell := s.Cell(left+w.x, sy+w.y)
-		if cell.Content != w.glyph || cell.Fg != w.colour {
-			t.Fatalf("thumbnail cell %d,%d is %s, want %s in %s:\n%s", w.x, w.y, cell, w.glyph, w.colour, s.Text())
-		}
-	}
-	for _, blank := range [][2]int{{0, 0}, {3, 1}, {0, 2}, {7, 2}} {
-		if cell := s.Cell(left+blank[0], sy+blank[1]); cell.Content != " " && cell.Content != "" {
-			t.Fatalf("thumbnail cell %d,%d should be empty, it is %s", blank[0], blank[1], cell)
-		}
-	}
-	tm.Press("alt+u")
-	tm.WaitFor("8×6 px")
-	tm.Press("space", "esc")
-	tm.WaitFor("After the drawing.")
-	tm.WaitForFunc("the thumbnail to follow the canvas", func(s *rig.Screen) bool {
-		cell := s.Cell(left, sy)
-		return cell.Content == "▀" && cell.Fg == red
-	})
-	finish(t, tm)
-}
-
 const messyNote = "# T\r\n\r\n- item\twith tab  \r\n\r\n  ```pixels\r\n  title: Heart  \r\n  size: 3x3\r\n  palette:\r\n  \t.: transparent\r\n  \tr: #e40303   red \r\n  note: x\r\n  ---\r\n  r.r \r\n  rrr\r\n  .r.\r\n  ```\r\n\r\ntrailing  \r\n\r\n~~~pixels\r\nsize: 2x1\r\npalette:\r\n  .: transparent\r\n  k: #000\r\n---\r\nk.\r\n~~~\r\nlast line no newline"
 
 func TestQACanvasOpsLeaveEveryOtherByteOfAMessyWindowsFileAlone(t *testing.T) {

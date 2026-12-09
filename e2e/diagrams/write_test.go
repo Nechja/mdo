@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"mdoffice/e2e/harness"
+	"mdoffice/e2e/rig"
 	"mdoffice/internal/core/theme"
 )
 
@@ -15,40 +16,44 @@ const tall = "```mermaid\n" +
 	"    b --> c[Ship]\n" +
 	"```\n"
 
-func TestWriteDrawsThePreviewBesideTheSourceAndRedrawsAsYouType(t *testing.T) {
+func TestWriteDrawsThePreviewUnderTheBlockAndRedrawsAsYouType(t *testing.T) {
 	t.Parallel()
 	tm := open(t, note(tall), harness.Launch{Cols: 160, Rows: 30})
 	s := tm.WaitFor("flowchart · 3 nodes LR · Alt+Shift+M to edit")
-	_, fy := find(t, s, "flowchart LR")
-	rx, ry := find(t, s, "│ Review ")
-	if ry < fy || ry > fy+3 {
-		t.Fatalf("the preview is not beside the block (fence row %d, preview row %d):\n%s", fy, ry, s.Text())
-	}
-	sx, _ := find(t, s, "b --> c[Ship]")
-	if rx <= sx+len("b --> c[Ship]") {
-		t.Fatalf("the preview overlaps the source:\n%s", s.Text())
+	_, fy := find(t, s, "b --> c[Ship]")
+	_, ry := find(t, s, "│ Review ")
+	_, ay := find(t, s, "After the diagram.")
+	if ry <= fy+1 || ry >= ay {
+		t.Fatalf("the preview is not between the closing fence and the next paragraph (source row %d, preview row %d, after row %d):\n%s", fy, ry, ay, s.Text())
 	}
 	th := builtinTheme("rainbow-dark")
 	kx, ky := find(t, s, "flowchart LR")
 	if got, want := s.Cell(kx, ky).Fg, rigColor(th.On(theme.CodeKeyword, theme.EditorBG).FG); got != want {
 		t.Fatalf("the mermaid keyword is %s, want the keyword colour %s", got, want)
 	}
-	ax, ay := find(t, s, "a[Write] -->")
-	if got, want := s.Cell(ax+9, ay).Fg, rigColor(th.On(theme.CodeOperator, theme.EditorBG).FG); got != want {
+	ax, ay2 := find(t, s, "a[Write] -->")
+	if got, want := s.Cell(ax+9, ay2).Fg, rigColor(th.On(theme.CodeOperator, theme.EditorBG).FG); got != want {
 		t.Fatalf("the arrow is %s, want the operator colour %s", got, want)
 	}
 	tm.Press("ctrl+g")
 	tm.WaitFor("Go to Line")
-	tm.Type("8")
+	tm.Type("9")
 	tm.Press("enter")
+	tm.WaitFor("Ln 9, Col 1")
+	tm.Press("down")
+	tm.WaitFor("Ln 10, Col 1")
+	if cy := tm.Screen().Cursor.Y; cy <= ry {
+		t.Fatalf("the cursor stopped inside the preview at row %d:\n%s", cy, tm.Screen().Text())
+	}
+	tm.Press("up", "up")
 	tm.WaitFor("Ln 8, Col 1")
 	tm.Press("end")
 	tm.Type("\nc --> d[Celebrate]")
 	tm.WaitFor("│ Celebrate ")
 	tm.WaitFor("4 nodes LR")
+	tm.SnapshotPNG("write-preview")
 	tm.Press("ctrl+z")
 	tm.WaitGone("│ Celebrate ")
-	tm.SnapshotPNG("write-preview")
 	harness.Quit(t, tm)
 }
 
@@ -80,23 +85,32 @@ func TestWriteFlagsProblemsInTheGutterWithTheirMessage(t *testing.T) {
 	harness.Quit(t, tm)
 }
 
-func TestHoverShowsMoreOfTheDiagramWhenThePreviewIsCropped(t *testing.T) {
+func TestATallPreviewIsCappedWithAFooterAndDoubleClickOpensTheEditor(t *testing.T) {
 	t.Parallel()
-	tm := open(t, note(pipeline), harness.Launch{Cols: 120, Rows: 50})
-	tm.WaitFor("to edit")
-	s := tm.WaitFor(" rows · Alt+Shift")
-	if s.Contains("│ Unit tests │") {
-		t.Fatalf("the cropped preview already shows the bottom of the diagram:\n%s", s.Text())
+	var b strings.Builder
+	b.WriteString("```mermaid\nflowchart TD\n")
+	for i := range 16 {
+		fmt.Fprintf(&b, "    s%d[Stage %d] --> s%d[Stage %d]\n", i, i, i+1, i+1)
 	}
-	tm.Press("ctrl+g")
-	tm.WaitFor("Go to Line")
-	tm.Type("8")
-	tm.Press("enter")
-	tm.WaitFor("Ln 8, Col 1")
-	tm.Press("alt+k")
-	tm.WaitFor("│ Unit tests │")
-	tm.Press("esc")
-	tm.WaitGone("│ Unit tests │")
+	b.WriteString("```\n")
+	tm := open(t, note(b.String()), harness.Launch{Cols: 120, Rows: 36})
+	tm.WaitFor("17 nodes TD")
+	tm.Press("ctrl+end")
+	s := tm.WaitFor(" rows · Alt+Shift+M shows it all")
+	if s.Contains("│ Stage 16 │") {
+		t.Fatalf("the capped preview still shows the last stage:\n%s", s.Text())
+	}
+	tm.SnapshotPNG("capped")
+	x, y := find(t, s, "│ Stage 3 │")
+	tm.Wheel(x, y, -3)
+	tm.WaitForFunc("the wheel over the preview scrolls the note", func(sc *rig.Screen) bool {
+		_, ny, ok := sc.Find("│ Stage 3 │")
+		return ok && ny > y
+	})
+	x, y = find(t, tm.Screen(), "│ Stage 3 │")
+	tm.DoubleClick(x+3, y)
+	tm.WaitFor("Arrows select")
+	tm.WaitFor("Edit  Stage 0")
 	harness.Quit(t, tm)
 }
 
@@ -119,14 +133,14 @@ func TestAsciiIconsDrawDiagramsWithPlainCharacters(t *testing.T) {
 	_, y := find(t, s, "| Review |")
 	for _, row := range []int{y - 1, y, y + 1} {
 		line := s.Line(row)
-		for _, r := range line[strings.Index(line, "b --> c")+1:] {
+		for _, r := range line[strings.LastIndex(line, "│")+len("│"):] {
 			if r > 126 {
 				t.Fatalf("row %d of the ascii preview has %q:\n%s", row, r, s.Text())
 			}
 		}
 	}
 	tm.Press(editKey)
-	s = tm.WaitFor("Auto-layout")
+	s = tm.WaitFor("Arrows select")
 	for _, line := range s.Lines()[1 : len(s.Lines())-2] {
 		for _, r := range line {
 			if r > 126 && r != '│' {

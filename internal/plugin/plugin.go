@@ -146,6 +146,7 @@ type Environment interface {
 	SetTheme(id string, persist bool) error
 	PreviewTheme(t *theme.Theme)
 	Style(role theme.Role) draw.Style
+	ColorDepth() (depth draw.Depth, monochrome bool)
 	Icons() icons.Set
 	FS() ports.FS
 	Files() []string

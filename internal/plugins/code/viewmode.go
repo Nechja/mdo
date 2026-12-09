@@ -7,15 +7,6 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-const viewModePriority = 800
-
-var editingCommands = []string{
-	"editor.backspace", "editor.delete", "editor.newline", "editor.paste", "editor.cut", "editor.indent", "editor.outdent",
-	"editor.delete-line", "editor.duplicate-line", "editor.move-line-up", "editor.move-line-down",
-	"editor.delete-word-left", "editor.delete-word-right", "editor.undo", "editor.redo", "editor.toggle-comment",
-	"edit.insert-date", "find.replace", "find.replace-enhanced",
-}
-
 type viewMode struct {
 	p       *Plugin
 	on      map[int]bool
@@ -26,10 +17,6 @@ func (p *Plugin) registerViewMode() {
 	v := &viewMode{p: p, on: map[int]bool{}, decided: map[int]bool{}}
 	p.view = v
 	p.h.AddDocumentListener(v.documentEvent)
-	p.h.AddKeyInterceptor(viewModePriority, v.key)
-	if r, ok := p.h.(plugin.PasteRegistrar); ok {
-		r.AddPasteInterceptor(func(d plugin.Document, _ string) bool { return v.refuse(d) })
-	}
 	p.h.AddCommand(plugin.Command{
 		ID: "code.toggle-view-mode", Title: "View Mode (Read-Only)", Category: "View",
 		Enabled: func() bool { return p.h.ActiveDocument() != nil },
@@ -57,7 +44,7 @@ func (v *viewMode) documentEvent(e plugin.DocumentEvent) {
 		}
 		v.decided[id] = true
 		if v.matches(v.p.rel(e.Doc.Path())) {
-			v.on[id] = true
+			v.set(e.Doc, true)
 		}
 	case plugin.DocumentClosed:
 		delete(v.on, id)
@@ -101,7 +88,7 @@ func (v *viewMode) toggleActive() {
 		return
 	}
 	v.decided[d.ID()] = true
-	v.on[d.ID()] = !v.on[d.ID()]
+	v.set(d, !v.on[d.ID()])
 	if v.on[d.ID()] {
 		v.p.h.SetStatusMessage("View mode: " + d.Name() + " is read-only")
 	} else {
@@ -109,40 +96,7 @@ func (v *viewMode) toggleActive() {
 	}
 }
 
-func (v *viewMode) key(d plugin.Document, e plugin.KeyEvent) bool {
-	if d == nil || !v.on[d.ID()] {
-		return false
-	}
-	if e.Text != "" && !strings.Contains(e.Key, "ctrl+") && !strings.Contains(e.Key, "alt+") || v.editingKey(e.Key) {
-		return v.refuse(d)
-	}
-	return false
-}
-
-func (v *viewMode) editingKey(key string) bool {
-	for _, id := range editingCommands {
-		for _, k := range v.p.h.AllCommandKeys(id) {
-			if k == key {
-				return true
-			}
-		}
-	}
-	for _, c := range v.p.h.Commands() {
-		if c.Scope == plugin.ScopeEditor && strings.HasPrefix(c.ID, "mdedit.") {
-			for _, k := range v.p.h.AllCommandKeys(c.ID) {
-				if k == key {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func (v *viewMode) refuse(d plugin.Document) bool {
-	if d == nil || !v.on[d.ID()] {
-		return false
-	}
-	v.p.h.SetStatusMessage("View mode: " + d.Name() + " is read-only · click “View mode” in the status bar to edit")
-	return true
+func (v *viewMode) set(d plugin.Document, on bool) {
+	v.on[d.ID()] = on
+	d.Buffer().SetReadOnly(on)
 }

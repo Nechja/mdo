@@ -28,6 +28,9 @@ var (
 func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	ds, ok := p.docs[d.ID()]
 	if !ok {
+		if t, isDiff := p.diffTabs[d.ID()]; isDiff {
+			return p.decorateDiffTab(t, d, line)
+		}
 		return plugin.LineDecorations{}
 	}
 	var out plugin.LineDecorations

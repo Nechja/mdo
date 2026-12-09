@@ -212,12 +212,15 @@ func depthOf(p colorprofile.Profile) draw.Depth {
 	return draw.DepthTrue
 }
 
-func (m *Model) frameOutput(th *theme.Theme) *draw.Output {
-	mono := m.monochrome()
-	depth := m.colorDepth
-	if mono {
-		depth = draw.DepthTrue
+func (m *Model) renderedDepth() (draw.Depth, bool) {
+	if m.monochrome() {
+		return draw.DepthTrue, true
 	}
+	return m.colorDepth, false
+}
+
+func (m *Model) frameOutput(th *theme.Theme) *draw.Output {
+	depth, mono := m.renderedDepth()
 	clear := m.settings.UI.TransparentBackground && !mono
 	if depth == draw.DepthTrue && !mono && !clear {
 		return nil

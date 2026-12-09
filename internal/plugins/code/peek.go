@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	peekHeight   = 14
-	peekMaxWidth = 110
-	peekLead     = 2
+	peekMinHeight = 8
+	peekMaxWidth  = 110
+	peekLead      = 2
+	peekScanLines = 2000
 )
 
 type peekView struct {
@@ -36,11 +37,24 @@ func (p *Plugin) peek(q symbolQuery, c cc.Candidate) {
 	v := &peekView{p: p, q: q, c: c, lines: lines, top: max(0, c.Pos.Line-peekLead)}
 	sw, sh := p.h.ScreenSize()
 	w := min(peekMaxWidth, max(20, sw-4))
-	h := min(peekHeight, max(4, sh/2))
+	h := min(peekHeightFor(lines, c.Pos.Line), max(4, sh*2/3))
 	v.handle = p.h.OpenOverlay(plugin.Overlay{
 		Component: v, Title: p.rel(c.Path) + ":" + strconv.Itoa(c.Pos.Line+1) + " — Enter opens · Esc closes",
 		Width: w, Height: h, Anchor: plugin.AnchorCursor, DismissOutside: true,
 	})
+}
+
+func peekHeightFor(lines []string, at int) int {
+	at = min(max(at, 0), len(lines))
+	end := min(len(lines), at+peekScanLines)
+	span := 0
+	for _, f := range cc.IndentFolds(lines[at:end], 4) {
+		if f.Start == 0 {
+			span = f.End
+			break
+		}
+	}
+	return max(peekMinHeight, span+1+peekLead+1)
 }
 
 func (v *peekView) Draw(c draw.Canvas, focused bool) {

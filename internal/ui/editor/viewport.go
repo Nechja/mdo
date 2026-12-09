@@ -227,6 +227,13 @@ func (e *Editor) resolvePendingReveal() {
 }
 
 func (e *Editor) reveal(pos buffer.Pos, center bool) {
+	e.follow = pendingReveal{active: true, pos: pos, center: center}
+	e.scrolled = false
+	e.discoverAbove(pos.Line)
+	e.place(pos, center)
+}
+
+func (e *Editor) place(pos buffer.Pos, center bool) {
 	e.pending = pendingReveal{}
 	e.unfoldAround(pos.Line)
 	e.clampScroll()
@@ -271,13 +278,13 @@ func (e *Editor) ScrollTop() int { return e.top }
 func (e *Editor) ScrollOffset() [3]int { return [3]int{e.top, e.topRow, e.left} }
 
 func (e *Editor) SetScrollTop(line int) {
-	e.pending = pendingReveal{}
+	e.pending, e.follow, e.scrolled = pendingReveal{}, pendingReveal{}, true
 	e.top, e.topRow = line, 0
 	e.clampScroll()
 }
 
 func (e *Editor) ScrollBy(rows int) {
-	e.pending = pendingReveal{}
+	e.pending, e.follow, e.scrolled = pendingReveal{}, pendingReveal{}, true
 	e.clampScroll()
 	if rows < 0 {
 		e.setTop(e.rowsBack(e.topRef(), -rows))

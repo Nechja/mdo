@@ -1,0 +1,56 @@
+package code
+
+import (
+	cc "mdoffice/internal/core/code"
+	"mdoffice/internal/plugin"
+)
+
+const maxFoldLines = 200_000
+
+type foldCache struct {
+	docID   int
+	version uint64
+	folds   []plugin.FoldRange
+	refresh func()
+}
+
+func (p *Plugin) registerDisplay() {
+	p.foldState.refresh = p.h.Debounce(breadcrumbDelay, func() {
+		if d := p.activeCode(); d != nil {
+			p.computeFolds(d)
+			p.h.Redraw()
+		}
+	})
+	p.h.AddFoldProvider(p.folds)
+	p.h.AddDocumentOptions(func(d plugin.Document) (plugin.DocumentOptions, bool) {
+		if !isCode(d) {
+			return plugin.DocumentOptions{}, false
+		}
+		return plugin.DocumentOptions{NoWrap: true, IndentGuides: true, StickyScroll: true}, true
+	})
+}
+
+func (p *Plugin) folds(d plugin.Document) []plugin.FoldRange {
+	if !isCode(d) || d.Buffer().LineCount() > maxFoldLines {
+		return nil
+	}
+	c := &p.foldState
+	if c.docID == d.ID() && c.version == d.Buffer().Version() {
+		return c.folds
+	}
+	if c.docID == d.ID() && d.Buffer().LineCount() > syncOutlineLines {
+		c.refresh()
+		return c.folds
+	}
+	return p.computeFolds(d)
+}
+
+func (p *Plugin) computeFolds(d plugin.Document) []plugin.FoldRange {
+	folds := cc.IndentFolds(snapshot(d), 4)
+	out := make([]plugin.FoldRange, len(folds))
+	for i, f := range folds {
+		out[i] = plugin.FoldRange{Start: f.Start, End: f.End}
+	}
+	p.foldState = foldCache{docID: d.ID(), version: d.Buffer().Version(), folds: out, refresh: p.foldState.refresh}
+	return out
+}

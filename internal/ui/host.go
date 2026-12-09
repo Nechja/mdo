@@ -506,6 +506,8 @@ func (h *host) Theme() *theme.Theme { return h.m.activeTheme() }
 
 func (h *host) Themes() *theme.Registry { return h.m.themes }
 
+func (h *host) ColorDepth() (draw.Depth, bool) { return h.m.renderedDepth() }
+
 func (h *host) SetTheme(id string, persist bool) error { return h.m.setTheme(id, persist) }
 
 func (h *host) PreviewTheme(t *theme.Theme) { h.m.previewTheme(h.Owner, t) }

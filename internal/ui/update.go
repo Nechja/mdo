@@ -55,8 +55,13 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case TerminateMsg:
 		m.terminate()
 	case tea.ColorProfileMsg:
+		depth, mono := m.renderedDepth()
 		m.colorDepth = depthOf(msg.Profile)
 		m.colorless = msg.Profile <= colorprofile.ASCII
+		if d, c := m.renderedDepth(); d != depth || c != mono {
+			m.invalidateEditors()
+			m.registry.NotifyTheme(m.activeTheme())
+		}
 	case tea.KeyboardEnhancementsMsg:
 		m.enhancedKeys = msg.SupportsKeyDisambiguation()
 	case tea.KeyPressMsg:

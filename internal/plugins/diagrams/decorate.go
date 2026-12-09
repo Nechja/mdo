@@ -11,15 +11,12 @@ import (
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
-	"mdoffice/internal/ui/draw"
 )
 
 const (
 	maxDecoratedLines = 1200
-	previewMaxColumns = 96
-	previewGap        = 4
-	previewMinColumns = 24
-	gutterGuess       = 8
+	previewMaxRows    = 40
+	previewIndent     = 2
 	hoverMaxRows      = 60
 	hoverMaxColumns   = 140
 )
@@ -33,7 +30,6 @@ type decorCache struct {
 	version uint64
 	icons   string
 	theme   string
-	width   int
 	blocks  []*decoratedBlock
 }
 
@@ -60,10 +56,10 @@ func insideMermaidFence(md *markdown.Cache, line int) bool {
 func (p *Plugin) ascii() bool { return p.h.Icons().Kind() == icons.KindASCII }
 
 func (p *Plugin) decorCacheFor(d plugin.Document) *decorCache {
-	version, iconKind, themeID, width := d.Buffer().Version(), p.h.Icons().Kind(), p.h.Theme().ID, screenWidth(p.h)
+	version, iconKind, themeID := d.Buffer().Version(), p.h.Icons().Kind(), p.h.Theme().ID
 	cache := p.decor[d.ID()]
-	if cache == nil || cache.version != version || cache.icons != iconKind || cache.theme != themeID || cache.width != width {
-		cache = &decorCache{version: version, icons: iconKind, theme: themeID, width: width}
+	if cache == nil || cache.version != version || cache.icons != iconKind || cache.theme != themeID {
+		cache = &decorCache{version: version, icons: iconKind, theme: themeID}
 		p.decor[d.ID()] = cache
 	}
 	return cache
@@ -112,30 +108,14 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	if len(blocks) == 0 || blocks[0].Start != 0 {
 		return block
 	}
-	block.lines = p.blockDecorations(d.ID(), start, lines, blocks[0])
+	block.lines = p.blockDecorations(d, start, lines, blocks[0])
 	return block
 }
 
-func (p *Plugin) previewWidth(column int) int {
-	width, _ := p.h.ScreenSize()
-	left := gutterGuess
-	if !p.h.ZenMode() {
-		left += width / 5
-	}
-	return max(previewMinColumns, min(previewMaxColumns, width-left-column-2))
-}
-
-func screenWidth(h plugin.Host) int {
-	width, _ := h.ScreenSize()
-	return width
-}
-
-func (p *Plugin) blockDecorations(doc, start int, lines []string, b diagram.Block) []plugin.LineDecorations {
+func (p *Plugin) blockDecorations(d plugin.Document, start int, lines []string, b diagram.Block) []plugin.LineDecorations {
 	out := make([]plugin.LineDecorations, len(lines))
 	body := b.Body(lines)
-	rows := p.previewRows(lines, b)
-	column := previewColumn(lines, rows)
-	shown, current := p.previewFor(doc, start, body, p.previewWidth(column), rows)
+	shown, current := p.previewFor(d.ID(), start, body, 0, 0)
 	if shown.full == nil {
 		out[0].EndOfLine = []plugin.Annotation{{Text: "drawing" + p.ellipsis(), Role: theme.TextMuted}}
 	}
@@ -161,18 +141,11 @@ func (p *Plugin) blockDecorations(doc, start int, lines []string, b diagram.Bloc
 			p.markProblem(out, lines, body, problem)
 		}
 	}
-	if len(found) == 0 && p.previews {
-		p.addPreview(out, lines, column, shown.fitted)
+	if len(found) == 0 && p.previews && b.Closed && b.End < len(out) {
+		at := b.End
+		out[at].Blocks = append(out[at].Blocks, p.previewBlock(d, start, body))
 	}
 	return out
-}
-
-func previewColumn(lines []string, rows int) int {
-	column := 0
-	for i := range min(rows, len(lines)-1) {
-		column = max(column, draw.TextWidth(lines[i+1]))
-	}
-	return column + previewGap
 }
 
 func (p *Plugin) editHint() string {
@@ -225,87 +198,12 @@ func (p *Plugin) markProblem(out []plugin.LineDecorations, lines, body []string,
 	out[index].Gutter = []plugin.GutterMark{{Glyph: p.h.Icons().Glyph(icons.Error), Role: theme.GutterError}}
 }
 
-func (p *Plugin) previewRows(lines []string, b diagram.Block) int {
-	rows := len(lines) - 1
-	for i := 1; i < len(lines); i++ {
-		if strings.ContainsRune(lines[i], '\t') {
-			return i - 1
-		}
-	}
-	return rows
-}
-
-func cellRuns(row []render.Cell, pal *palette) []plugin.Annotation {
-	var runs []plugin.Annotation
-	var previous draw.Style
-	for i, cell := range row {
-		if cell.Width == 0 && cell.Text == "" {
-			continue
-		}
-		text := cell.Text
-		if text == "" {
-			text = " "
-		}
-		st := pal.style(cell)
-		if cell.Ink == render.InkNone && !cell.Filled {
-			st = draw.Style{}
-		}
-		if i > 0 && len(runs) > 0 && st == previous {
-			runs[len(runs)-1].Text += text
-			continue
-		}
-		style := st
-		runs = append(runs, plugin.Annotation{Text: text, Style: &style, Joined: true})
-		previous = st
-	}
-	return runs
-}
-
 func trimRow(row []render.Cell, width int) []render.Cell {
 	end := min(len(row), width)
 	for end > 0 && row[end-1].Ink == render.InkNone && !row[end-1].Filled {
 		end--
 	}
 	return row[:end]
-}
-
-func (p *Plugin) addPreview(out []plugin.LineDecorations, lines []string, column int, pic *picture) {
-	rows := len(lines) - 1
-	for i := 1; i < len(lines); i++ {
-		if strings.ContainsRune(lines[i], '\t') {
-			rows = i - 1
-			break
-		}
-	}
-	if rows < 1 || pic == nil {
-		return
-	}
-	width := p.previewWidth(column)
-	cells := pic.cells
-	if len(cells) == 0 {
-		return
-	}
-	shown := cells
-	more := 0
-	if len(cells) > rows {
-		shown, more = cells[:max(0, rows-1)], len(cells)-max(0, rows-1)
-	}
-	pal := newPalette(p.h.Theme(), theme.EditorBG, false)
-	for i, row := range shown {
-		runs := cellRuns(trimRow(row, width), pal)
-		if len(runs) == 0 {
-			continue
-		}
-		pad := strings.Repeat(" ", column-draw.TextWidth(lines[i+1]))
-		out[i+1].EndOfLine = append(out[i+1].EndOfLine, plugin.Annotation{Text: pad, Style: &draw.Style{}})
-		out[i+1].EndOfLine = append(out[i+1].EndOfLine, runs...)
-	}
-	if more > 0 {
-		at := len(shown) + 1
-		pad := strings.Repeat(" ", column-draw.TextWidth(lines[at]))
-		note := p.morePreview(more)
-		out[at].EndOfLine = append(out[at].EndOfLine, plugin.Annotation{Text: pad, Style: &draw.Style{}}, plugin.Annotation{Text: note, Role: theme.TextMuted, Joined: true})
-	}
 }
 
 func (p *Plugin) morePreview(more int) string {

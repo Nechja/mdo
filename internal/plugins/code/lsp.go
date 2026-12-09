@@ -543,7 +543,7 @@ func (l *clients) statusClicked() {
 
 const (
 	hoverWait     = 2 * time.Second
-	hoverMaxLines = 14
+	hoverMaxLines = 200
 )
 
 func (l *clients) hoverAt(d plugin.Document, pos buffer.Pos) ([]string, buffer.Range, bool) {

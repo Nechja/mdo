@@ -8,7 +8,6 @@ import (
 	"mdoffice/internal/core/buffer"
 	cc "mdoffice/internal/core/code"
 	"mdoffice/internal/core/markdown"
-	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 )
 
@@ -31,7 +30,6 @@ type symbolState struct {
 	project    []cc.Symbol
 	projectFor time.Time
 	building   bool
-	crumbs     string
 	refresh    func()
 }
 
@@ -60,13 +58,28 @@ func (p *Plugin) symbolsOf(d plugin.Document) []cc.Symbol {
 	return o.symbols
 }
 
-func (p *Plugin) goToSymbol() {
+func (p *Plugin) goToSymbol() { p.goToSymbolIn(nil) }
+
+func (p *Plugin) goToSymbolIn(scope *cc.Symbol) {
 	d := p.activeCode()
 	if d == nil {
 		return
 	}
 	origin := d.Buffer().Selection()
-	syms := p.symbolsOf(d)
+	var syms []cc.Symbol
+	for _, s := range p.symbolsOf(d) {
+		if inScope(s, scope) {
+			syms = append(syms, s)
+		}
+	}
+	if len(syms) == 0 && scope != nil {
+		syms = p.symbolsOf(d)
+		scope = nil
+	}
+	title := "Go to Symbol in " + d.Name()
+	if scope != nil {
+		title = "Go to Symbol in " + scope.Name
+	}
 	if len(syms) == 0 {
 		p.h.SetStatusMessage("No symbols found in " + d.Name())
 		return
@@ -85,7 +98,7 @@ func (p *Plugin) goToSymbol() {
 	}
 	accepted := false
 	p.h.Pick(plugin.PickOptions{
-		Title: "Go to Symbol in " + d.Name(), Placeholder: plural(len(syms), "symbol") + " · type to filter", Items: items,
+		Title: title, Placeholder: plural(len(syms), "symbol") + " · type to filter", Items: items,
 		OnHighlight: func(item plugin.PickItem) {
 			if s, ok := item.Data.(cc.Symbol); ok {
 				p.h.RevealRange(d, s.Select)
@@ -256,52 +269,46 @@ func navigable(lang string) bool {
 }
 
 func (p *Plugin) registerBreadcrumbs() {
-	p.syms.refresh = p.h.Debounce(breadcrumbDelay, p.updateBreadcrumbs)
-	p.h.AddCursorListener(func(d plugin.Document) {
-		if isCode(d) {
-			p.syms.refresh()
-		} else if p.syms.crumbs != "" {
-			p.syms.crumbs = ""
+	p.syms.refresh = p.h.Debounce(breadcrumbDelay, func() {
+		if d := p.activeCode(); d != nil {
+			p.symbolsOf(d)
+			p.h.Redraw()
 		}
 	})
-	p.h.AddDocumentListener(func(e plugin.DocumentEvent) {
-		if e.Kind == plugin.DocumentActivated {
-			p.syms.crumbs = ""
-			if isCode(e.Doc) {
-				p.syms.refresh()
-			}
-		}
-	})
-	p.h.AddStatusSegment(plugin.StatusSegment{
-		ID: "code.breadcrumbs", Side: plugin.SideLeft, Priority: plugin.StatusPriorityDocumentPart, Shrinkable: true,
-		Text: func() string {
-			if !p.codeActive() {
-				return ""
-			}
-			return p.syms.crumbs
-		},
-		OnClick: p.goToSymbol,
-	})
+	p.h.AddBreadcrumbProvider(p.crumbs)
 }
 
-func (p *Plugin) updateBreadcrumbs() {
-	d := p.activeCode()
-	if d == nil {
-		p.syms.crumbs = ""
-		return
+func (p *Plugin) crumbs(d plugin.Document, pos buffer.Pos) []plugin.Crumb {
+	if !isCode(d) || d.Path() == "" {
+		return nil
 	}
+	file := plugin.Crumb{Text: p.rel(d.Path()), Icon: p.h.Icons().ForFile(d.Path()), HasIcon: true, Run: func() { p.goToSymbolIn(nil) }}
+	out := []plugin.Crumb{file}
 	if d.Buffer().LineCount() > maxBreadcrumbLines {
-		p.syms.crumbs = ""
-		return
+		return out
 	}
-	p.syms.crumbs = breadcrumbs(p.symbolsOf(d), d.Buffer().Cursor(), p.h.Icons().Glyph(icons.ChevronRight))
-	p.h.Redraw()
+	for _, s := range breadcrumbs(p.outlineOf(d), pos) {
+		scope := s
+		out = append(out, plugin.Crumb{Text: s.Name, Run: func() { p.goToSymbolIn(&scope) }})
+	}
+	return out
+}
+
+func (p *Plugin) outlineOf(d plugin.Document) []cc.Symbol {
+	o := &p.syms.outline
+	if o.docID == d.ID() && o.version != d.Buffer().Version() && d.Buffer().LineCount() > syncOutlineLines {
+		p.syms.refresh()
+		return o.symbols
+	}
+	return p.symbolsOf(d)
 }
 
 const maxBreadcrumbLines = 20_000
 
-func breadcrumbs(syms []cc.Symbol, at buffer.Pos, sep string) string {
-	var chain []string
+const syncOutlineLines = 3000
+
+func breadcrumbs(syms []cc.Symbol, at buffer.Pos) []cc.Symbol {
+	var chain []cc.Symbol
 	depth := -1
 	for _, s := range syms {
 		if s.Kind == cc.SymbolField || s.Kind == cc.SymbolVariable && s.Depth > 0 {
@@ -309,11 +316,24 @@ func breadcrumbs(syms []cc.Symbol, at buffer.Pos, sep string) string {
 		}
 		if s.Range.Start.Line <= at.Line && at.Line <= s.Range.End.Line && s.Depth > depth {
 			if len(chain) == 0 && s.Container != "" {
-				chain = append(chain, s.Container)
+				chain = append(chain, cc.Symbol{Name: s.Container, Depth: -1})
 			}
-			chain = append(chain, s.Name)
+			chain = append(chain, s)
 			depth = s.Depth
 		}
 	}
-	return strings.Join(chain, " "+sep+" ")
+	return chain
+}
+
+func inScope(s cc.Symbol, scope *cc.Symbol) bool {
+	if scope == nil {
+		return true
+	}
+	if scope.Depth < 0 {
+		return s.Container == scope.Name || s.Name == scope.Name
+	}
+	if s.Name == scope.Name && s.Range == scope.Range {
+		return false
+	}
+	return !s.Range.Start.Before(scope.Range.Start) && !scope.Range.End.Before(s.Range.End)
 }

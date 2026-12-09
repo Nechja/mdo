@@ -31,6 +31,8 @@ type Plugin struct {
 	repos      map[string]*repoState
 	dirs       map[string]*repoState
 	docs       map[int]*docState
+	diffTabs   map[int]*diffTab
+	revTabs    map[int]revTab
 	vault      *repoState
 	panel      *panel
 	registered bool
@@ -44,7 +46,7 @@ type Plugin struct {
 func New() *Plugin { return NewWith(gitcli.New()) }
 
 func NewWith(c *gitcli.Client) *Plugin {
-	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, now: time.Now}
+	return &Plugin{client: c, repos: map[string]*repoState{}, dirs: map[string]*repoState{}, docs: map[int]*docState{}, diffTabs: map[int]*diffTab{}, revTabs: map[int]revTab{}, now: time.Now}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -66,6 +68,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddIdleListener(idleRefresh, p.refreshAll)
 	h.AddVaultListener(p.refreshAll)
 	h.AddFocusListener(p.focusChanged)
+	h.AddFoldProvider(p.foldDiffTab)
 	h.AddGutterClickHandler(p.gutterClick)
 	h.AddTreeDecorator(p.treeBadges)
 	h.AddQuitHook(p.quitting)

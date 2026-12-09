@@ -1,6 +1,7 @@
 package diagrams
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestKeyboardOnlyBuildsAFlowchartAndEveryStepIsOneUndo(t *testing.T) {
 		t.Fatalf("the label was not written in place of the placeholder:\n%s", saved)
 	}
 	tm.Press(editKey)
-	tm.WaitFor("Auto-layout")
+	tm.WaitFor("Arrows select")
 	tm.Press("ctrl+z")
 	tm.WaitGone("Ship it")
 	s = tm.WaitFor("Finish")
@@ -186,12 +187,12 @@ func TestEscLeavesTheEditorAtTheBlockAndTheKeyTogglesBack(t *testing.T) {
 	tm := openEditor(t, note(small), harness.Launch{})
 	tm.Press("esc")
 	tm.Press("esc")
-	tm.WaitGone("Auto-layout")
+	tm.WaitGone("Arrows select")
 	tm.WaitFor("Ln 5, Col 1")
 	tm.Press(editKey)
-	tm.WaitFor("Auto-layout")
+	tm.WaitFor("Arrows select")
 	tm.Press(editKey)
-	tm.WaitGone("Auto-layout")
+	tm.WaitGone("Arrows select")
 	harness.Quit(t, tm)
 }
 
@@ -234,4 +235,42 @@ func TestKeyboardMultiSelectGroupMoveAndUppercaseActions(t *testing.T) {
 		t.Fatalf("Shift+L did not clear the pin from Shift+Right:\n%s", saved)
 	}
 	harness.Quit(t, tm)
+}
+
+func TestTheChipBarShrinksSoTheTitleStaysVisible(t *testing.T) {
+	t.Parallel()
+	for _, size := range []struct {
+		cols, rows  int
+		shown, gone []string
+	}{
+		{200, 60, []string{"Auto-layout", "Connect"}, []string{"↻"}},
+		{120, 36, []string{"↻", "→"}, []string{"Auto-layout", "Connect"}},
+		{80, 30, []string{"⋯"}, []string{"Auto-layout", "↻"}},
+	} {
+		t.Run(fmt.Sprintf("%dx%d", size.cols, size.rows), func(t *testing.T) {
+			t.Parallel()
+			tm := openEditor(t, note(pipeline), harness.Launch{Cols: size.cols, Rows: size.rows})
+			s := tm.WaitFor("Diagrams · flowchart · 8 nodes TD")
+			_, ty := find(t, s, "Diagrams · flowchart · 8 nodes TD")
+			for _, want := range size.shown {
+				x, y, ok := s.Find(want)
+				if !ok || y != ty {
+					t.Fatalf("%q is not on the header row (%d, %d, %v):\n%s", want, x, y, ok, s.Text())
+				}
+			}
+			for _, unwanted := range size.gone {
+				if _, y, ok := s.Find(unwanted); ok && y == ty {
+					t.Fatalf("%q still crowds the header:\n%s", unwanted, s.Text())
+				}
+			}
+			tm.SnapshotPNG("header")
+			if size.cols == 80 {
+				tm.ClickText("⋯")
+				tm.WaitFor("Switch Direction")
+				tm.ClickText("Switch Direction")
+				tm.WaitFor("Diagrams · flowchart · 8 nodes LR")
+			}
+			harness.Quit(t, tm)
+		})
+	}
 }

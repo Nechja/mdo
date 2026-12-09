@@ -12,18 +12,19 @@ import (
 const ID = "code"
 
 type Plugin struct {
-	h        plugin.Host
-	servers  cc.LanguageServers
-	index    *index
-	history  cc.History
-	results  *resultsPanel
-	lsp      *clients
-	view     *viewMode
-	brace    *braces
-	nav      navState
-	syms     symbolState
-	docked   bool
-	problems bool
+	h         plugin.Host
+	servers   cc.LanguageServers
+	index     *index
+	history   cc.History
+	results   *resultsPanel
+	lsp       *clients
+	view      *viewMode
+	brace     *braces
+	nav       navState
+	syms      symbolState
+	docked    bool
+	foldState foldCache
+	problems  bool
 }
 
 func New(servers cc.LanguageServers) *Plugin { return &Plugin{servers: servers} }
@@ -47,13 +48,14 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerBreadcrumbs()
 	p.registerDiagnostics()
 	p.registerQuickOpen()
+	p.registerDisplay()
 	p.h.AddMenuItems(plugin.MenuGo, 10, plugin.Submenu("Code Navigation",
 		plugin.CommandItem("code.go-to-definition"),
 		plugin.CommandItem("code.peek-definition"),
 		plugin.CommandItem("code.find-references"),
 		plugin.Separator(),
-		plugin.MenuItem{Command: "code.back", Shortcut: "Alt+←"},
-		plugin.MenuItem{Command: "code.forward", Shortcut: "Alt+→"},
+		plugin.CommandItem("code.back"),
+		plugin.CommandItem("code.forward"),
 		plugin.Separator(),
 		plugin.CommandItem("code.go-to-symbol"),
 		plugin.CommandItem("code.go-to-project-symbol"),

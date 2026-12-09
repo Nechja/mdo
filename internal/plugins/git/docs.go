@@ -57,6 +57,8 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 		p.auto.noteSave(p)
 	case plugin.DocumentClosed:
 		delete(p.docs, e.Doc.ID())
+		delete(p.diffTabs, e.Doc.ID())
+		delete(p.revTabs, e.Doc.ID())
 	}
 }
 

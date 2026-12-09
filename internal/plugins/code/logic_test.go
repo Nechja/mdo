@@ -75,6 +75,14 @@ func TestViewModeGlobs(t *testing.T) {
 	}
 }
 
+func crumbNames(syms []cc.Symbol, at buffer.Pos) string {
+	var names []string
+	for _, s := range breadcrumbs(syms, at) {
+		names = append(names, s.Name)
+	}
+	return strings.Join(names, " > ")
+}
+
 func TestBreadcrumbsNestAndUseContainers(t *testing.T) {
 	at := func(l1, l2 int) buffer.Range {
 		return buffer.Range{Start: buffer.Pos{Line: l1}, End: buffer.Pos{Line: l2}}
@@ -84,7 +92,7 @@ func TestBreadcrumbsNestAndUseContainers(t *testing.T) {
 		{Name: "speak", Depth: 1, Range: at(4, 6)},
 		{Name: "make", Range: at(12, 14)},
 	}
-	if got := breadcrumbs(py, buffer.Pos{Line: 5}, ">"); got != "Animal > speak" {
+	if got := crumbNames(py, buffer.Pos{Line: 5}); got != "Animal > speak" {
 		t.Errorf("python crumbs = %q", got)
 	}
 	goSyms := []cc.Symbol{
@@ -92,10 +100,17 @@ func TestBreadcrumbsNestAndUseContainers(t *testing.T) {
 		{Name: "items", Kind: cc.SymbolField, Depth: 1, Range: at(1, 1)},
 		{Name: "Add", Kind: cc.SymbolMethod, Container: "Store", Range: at(5, 8)},
 	}
-	if got := breadcrumbs(goSyms, buffer.Pos{Line: 6}, ">"); got != "Store > Add" {
+	if got := crumbNames(goSyms, buffer.Pos{Line: 6}); got != "Store > Add" {
 		t.Errorf("go crumbs = %q", got)
 	}
-	if got := breadcrumbs(goSyms, buffer.Pos{Line: 1}, ">"); got != "Store" {
+	if got := crumbNames(goSyms, buffer.Pos{Line: 1}); got != "Store" {
 		t.Errorf("fields are not crumbs: %q", got)
+	}
+	chain := breadcrumbs(goSyms, buffer.Pos{Line: 6})
+	if !inScope(goSyms[2], &chain[0]) || inScope(goSyms[2], &chain[1]) {
+		t.Errorf("the receiver crumb scopes its methods and a crumb does not contain itself")
+	}
+	if !inScope(py[1], &py[0]) || inScope(py[2], &py[0]) {
+		t.Errorf("a class crumb scopes exactly the symbols inside it")
 	}
 }

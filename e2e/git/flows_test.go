@@ -204,11 +204,12 @@ func TestBlameShowsAuthorOnTheCursorLine(t *testing.T) {
 	tm.WaitGone("You · uncommitted change")
 }
 
-func TestFileHistoryOpensARevisionReadOnly(t *testing.T) {
+func TestFileHistoryOpensARevisionAsAReadOnlyTab(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"a.md": "version one\n"})
-	s.write("a.md", "version two\n")
+	s := newRepo(t, map[string]string{"a.md": "# version one\n"})
+	s.write("a.md", "# version two\n")
 	s.git("commit", "-qam", "Second version")
+	first := strings.TrimSpace(s.git("rev-list", "--max-parents=0", "HEAD"))[:7]
 	tm := s.open("a.md", harness.Launch{})
 	waitStatus(tm, "main")
 	runPalette(tm, "Git: File History")
@@ -217,16 +218,68 @@ func TestFileHistoryOpensARevisionReadOnly(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("Open File at This Revision")
 	tm.Press("enter")
-	sc := tm.WaitFor("version one")
-	if !sc.Contains("a.md @ ") {
-		t.Fatalf("revision view:\n%s", sc.Text())
+	sc := tm.WaitFor("a.md @ " + first)
+	if !sc.Contains("# version one") {
+		t.Fatalf("revision tab:\n%s", sc.Text())
 	}
 	tm.Type("x")
-	tm.Press("esc")
-	tm.WaitGone("version one")
-	if s.read("a.md") != "version two\n" {
-		t.Fatal("revision view edited the file")
+	tm.Press("ctrl+s")
+	tm.WaitForFunc("the revision text to stay untouched", func(sc *rig.Screen) bool {
+		return sc.Contains("# version one") && !sc.Contains("x# version one")
+	})
+	if s.read("a.md") != "# version two\n" {
+		t.Fatal("the revision tab wrote to the working file")
 	}
+	runPalette(tm, "Git: File History")
+	tm.WaitFor("Second version")
+	tm.Type("Initial")
+	tm.Press("enter")
+	tm.WaitFor("Open File at This Revision")
+	tm.Press("enter")
+	tm.WaitForFunc("the same tab reused", func(sc *rig.Screen) bool { return strings.Count(sc.Line(1), "a.md @ "+first) == 1 })
+}
+
+func TestOpenFileAtHeadIsATab(t *testing.T) {
+	t.Parallel()
+	s := newRepo(t, map[string]string{"code.go": "package main\n\nfunc main() {}\n"})
+	s.write("code.go", "package main\n\nfunc main() { println() }\n")
+	tm := s.open("code.go", harness.Launch{})
+	waitStatus(tm, "main ●1")
+	runPalette(tm, "Git: Open File at HEAD")
+	sc := tm.WaitFor("code.go @ HEAD")
+	if !sc.Contains("func main() {}") {
+		t.Fatalf("HEAD tab:\n%s", sc.Text())
+	}
+}
+
+func TestDiffOpensAsATabWithFoldableContext(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("same\n", 30)
+	s := newRepo(t, map[string]string{"long.md": "first line\n" + body + "last line\n"})
+	s.write("long.md", "first LINE\n"+body+"last LINE\n")
+	tm := s.open("long.md", harness.Launch{})
+	waitStatus(tm, "main ●1")
+	runPalette(tm, "Git: Open Changes")
+	tm.WaitFor("o open as tab")
+	tm.Press("o")
+	sc := tm.WaitFor("long.md · Changes")
+	for _, want := range []string{"-first line", "+first LINE", "--- a/long.md"} {
+		if !sc.Contains(want) {
+			t.Fatalf("%q missing from the diff tab:\n%s", want, sc.Text())
+		}
+	}
+	x, y, _ := sc.Find("+first LINE")
+	if c := sc.Cell(x+7, y); !c.Reverse || sc.Cell(x+1, y).Reverse {
+		t.Fatalf("changed word not highlighted: %+v", c)
+	}
+	gotoLine(tm, "7")
+	tm.Press("alt+{")
+	sc = tm.WaitFor("… 26 lines")
+	if _, y, _ := sc.Find("+first LINE"); !strings.Contains(sc.Line(y+1), "same") || !strings.Contains(sc.Line(y+2), "same  … 26 lines") || !strings.Contains(sc.Line(y+3), " 34 ") {
+		t.Fatalf("context lines around the fold should stay visible:\n%s", sc.Text())
+	}
+	runPalette(tm, "Git: Open Changes in Tab")
+	tm.WaitForFunc("the diff tab reused", func(sc *rig.Screen) bool { return strings.Count(sc.Line(1), "long.md · Changes") == 1 })
 }
 
 func TestVaultCommitNowUsesAGeneratedMessage(t *testing.T) {

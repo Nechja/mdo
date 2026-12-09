@@ -69,7 +69,7 @@ var templates = []template{
 func (p *Plugin) templateItems() []plugin.PickItem {
 	items := make([]plugin.PickItem, len(templates))
 	for i, t := range templates {
-		items[i] = plugin.PickItem{Label: t.name, Detail: t.detail, Icon: icons.Outline, HasIcon: true, Data: t}
+		items[i] = plugin.PickItem{Label: t.name, Detail: t.detail, Icon: icons.Diagram, HasIcon: true, Data: t}
 	}
 	return items
 }

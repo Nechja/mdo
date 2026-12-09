@@ -15,9 +15,9 @@ import (
 
 const (
 	maxDecoratedLines = 1200
-	thumbMaxColumns   = 32
-	thumbMaxRows      = 16
-	thumbWideRows     = 48
+	thumbMaxColumns   = 64
+	thumbMaxRows      = 8
+	thumbMaxZoom      = 4
 )
 
 type decoratedBlock struct {
@@ -105,11 +105,11 @@ func (p *Plugin) decorateBlockAround(d plugin.Document, md *markdown.Cache, line
 	if len(blocks) == 0 || blocks[0].Start != 0 {
 		return block
 	}
-	block.lines = p.blockDecorations(lines, blocks[0])
+	block.lines = p.blockDecorations(d, start, lines, blocks[0])
 	return block
 }
 
-func (p *Plugin) blockDecorations(lines []string, b px.Block) []plugin.LineDecorations {
+func (p *Plugin) blockDecorations(d plugin.Document, start int, lines []string, b px.Block) []plugin.LineDecorations {
 	out := make([]plugin.LineDecorations, len(lines))
 	body := b.Body(lines)
 	canvas, err := px.ParseLines(body)
@@ -138,78 +138,91 @@ func (p *Plugin) blockDecorations(lines []string, b px.Block) []plugin.LineDecor
 	for _, problem := range problems {
 		p.markProblem(out, lines, body, problem)
 	}
-	if len(problems) == 0 {
-		addThumbnail(out, lines, body, canvas, p.h.Icons().Kind() == icons.KindASCII)
+	if len(problems) == 0 && b.Closed && b.End < len(out) {
+		out[b.End].Blocks = []plugin.Block{p.thumbnailBlock(d, start, b.Indent, canvas)}
 	}
 	return out
 }
 
-func thumbnailLines(lines, body []string, c *px.Canvas) int {
-	count := 0
-	for i, text := range body {
-		count = i + 1
-		if isSeparatorLine(text) {
-			if c.Width() <= thumbWideRows {
-				count = len(body)
+func (p *Plugin) thumbnailBlock(d plugin.Document, start, indent int, c *px.Canvas) plugin.Block {
+	asciiOnly := p.h.Icons().Kind() == icons.KindASCII
+	sized := map[int][][]px.Cell{}
+	cellsFor := func(width int) [][]px.Cell {
+		if cells, ok := sized[width]; ok {
+			return cells
+		}
+		cells := px.Thumbnail(c, min(thumbMaxColumns, width-indent, c.Width()*thumbMaxZoom), min(thumbMaxRows, (c.Height()*thumbMaxZoom+1)/2))
+		if !anyPainted(cells) {
+			cells = nil
+		}
+		sized[width] = cells
+		return cells
+	}
+	return plugin.Block{
+		Height: len(cellsFor(thumbMaxColumns + indent)),
+		Rows:   func(width int) int { return len(cellsFor(width)) },
+		Draw: func(canvas draw.Canvas, firstRow int) {
+			cells := cellsFor(canvas.Width())
+			for y := 0; y < canvas.Height() && firstRow+y < len(cells); y++ {
+				row := cells[firstRow+y]
+				if asciiOnly {
+					row = blockCells(row)
+				}
+				drawThumbnailRow(canvas, indent, y, row)
 			}
-			break
-		}
+		},
+		Mouse: func(e plugin.MouseEvent, row int) bool {
+			if e.Action != draw.MousePress || e.Button != draw.ButtonLeft {
+				return e.Action != draw.MouseWheel
+			}
+			if e.Clicks >= 2 {
+				p.openBlockAt(d, start)
+				return true
+			}
+			if keys := p.h.CommandKeys(editCommand); keys != "" {
+				p.h.SetStatusMessage("Double-click the picture or press " + keys + " to paint it")
+			} else {
+				p.h.SetStatusMessage("Double-click the picture to paint it")
+			}
+			return true
+		},
 	}
-	count = min(count, len(lines)-1)
-	for i := 1; i <= count; i++ {
-		if strings.ContainsRune(lines[i], '\t') {
-			return i - 1
-		}
-	}
-	return count
 }
 
-func thumbnailRuns(row []px.Cell) []plugin.Annotation {
-	end := len(row)
-	for end > 0 && !row[end-1].FG.Set && !row[end-1].BG.Set {
-		end--
+func anyPainted(cells [][]px.Cell) bool {
+	for _, row := range cells {
+		for _, cell := range row {
+			if cell.FG.Set || cell.BG.Set {
+				return true
+			}
+		}
 	}
-	var runs []plugin.Annotation
-	var previous px.Cell
-	for i, cell := range row[:end] {
-		if i > 0 && cell.FG == previous.FG && cell.BG == previous.BG {
-			runs[len(runs)-1].Text += string(cell.Rune)
+	return false
+}
+
+func drawThumbnailRow(canvas draw.Canvas, x, y int, row []px.Cell) {
+	for i, cell := range row {
+		if !cell.FG.Set && !cell.BG.Set {
 			continue
 		}
-		st := &draw.Style{}
+		st := canvas.Get(x+i, y).Style
 		if cell.FG.Set {
 			st.FG = rgb(cell.FG.RGB)
 		}
 		if cell.BG.Set {
 			st.BG = rgb(cell.BG.RGB)
 		}
-		runs = append(runs, plugin.Annotation{Text: string(cell.Rune), Style: st, Joined: true})
-		previous = cell
+		canvas.Set(x+i, y, string(cell.Rune), 1, st)
 	}
-	return runs
 }
 
-func addThumbnail(out []plugin.LineDecorations, lines, body []string, c *px.Canvas, asciiOnly bool) {
-	available := min(thumbnailLines(lines, body, c), thumbMaxRows)
-	cells := px.Thumbnail(c, min(thumbMaxColumns, c.Width()), min(available, (c.Height()+1)/2))
-	if available < 1 || len(cells) == 0 {
-		return
-	}
-	column := 0
-	for i := range cells {
-		column = max(column, draw.TextWidth(lines[i+1]))
-	}
-	for i, row := range cells {
-		if asciiOnly {
-			row = blockCells(row)
+func (p *Plugin) openBlockAt(d plugin.Document, start int) {
+	lines := documentLines(d)
+	for _, b := range px.FindBlocks(lines) {
+		if b.Start == start {
+			p.openBlock(d, lines, b)
+			return
 		}
-		runs := thumbnailRuns(row)
-		if len(runs) == 0 {
-			continue
-		}
-		pad := strings.Repeat(" ", column-draw.TextWidth(lines[i+1]))
-		out[i+1].EndOfLine = append(out[i+1].EndOfLine, plugin.Annotation{Text: pad, Style: &draw.Style{}})
-		out[i+1].EndOfLine = append(out[i+1].EndOfLine, runs...)
 	}
 }
 

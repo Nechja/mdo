@@ -119,7 +119,7 @@ func openEditor(t testing.TB, content string, l harness.Launch) *rig.Term {
 	t.Helper()
 	tm := open(t, content, l)
 	tm.Press(editKey)
-	tm.WaitFor("Auto-layout")
+	tm.WaitFor("Arrows select")
 	return tm
 }
 

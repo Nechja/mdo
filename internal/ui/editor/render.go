@@ -27,6 +27,7 @@ func (e *Editor) Draw(c draw.Canvas, focused bool) {
 	e.unfoldAround(e.buf.Cursor().Line)
 	e.discoverBlocks(c.Height())
 	e.attach(c)
+	e.keepFollowing()
 	e.noteMarkColumn()
 	p := e.newPainter(c)
 	c.Fill(c.Bounds(), p.base)
@@ -39,6 +40,7 @@ func (e *Editor) Draw(c draw.Canvas, focused bool) {
 	p.registerZones()
 	x, y, ok := e.cellOf(e.buf.Cursor())
 	e.cursorInView = ok
+	e.drawnPos = e.buf.Cursor()
 	e.drawnCursor = screenCell{x: e.originX + p.m.textX + x, y: e.originY + y, ok: ok}
 	if ok && focused {
 		c.ShowCursor(p.m.textX+x, y, e.cfg.CursorShape)
@@ -91,6 +93,41 @@ func (e *Editor) newPainter(c draw.Canvas) *painter {
 		blank:   pal.role(theme.Whitespace).FG,
 		sel:     e.buf.Selection().Range(),
 		cursor:  e.buf.Cursor(),
+	}
+}
+
+func (e *Editor) keepFollowing() {
+	f := e.follow
+	e.follow = pendingReveal{}
+	if !e.sized() {
+		return
+	}
+	target, center := e.drawnPos, false
+	switch {
+	case f.active:
+		target, center = f.pos, f.center
+	case !e.cursorInView || e.scrolled || e.buf.Cursor() != e.drawnPos:
+		return
+	}
+	for range 2 {
+		if _, _, ok := e.cellOf(target); ok && !f.active {
+			return
+		}
+		known := e.hasBlocks
+		e.place(target, center)
+		e.discoverBlocks(e.metrics().h)
+		if e.hasBlocks == known {
+			return
+		}
+	}
+}
+
+func (e *Editor) discoverAbove(line int) {
+	if e.hasBlocks || e.hooks.Decorate == nil {
+		return
+	}
+	for l := max(line-e.metrics().h, 0); l < e.buf.LineCount() && l <= line && !e.hasBlocks; l++ {
+		e.decorate(l)
 	}
 }
 

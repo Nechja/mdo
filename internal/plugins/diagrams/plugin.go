@@ -44,7 +44,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	h.AddView(plugin.ViewSpec{
-		ID: viewID, Name: AppName, Description: "Mermaid diagrams drawn as boxes and arrows", Icon: icons.Outline,
+		ID: viewID, Name: AppName, Description: "Mermaid diagrams drawn as boxes and arrows", Icon: icons.Diagram,
 		NewCommand: newDocument, Available: p.viewAvailable, Open: p.openView,
 	})
 	h.AddCommand(plugin.Command{ID: editCommand, Title: "Edit Diagram", Category: category, Keys: []string{editKey}, Run: p.editDiagram})
@@ -146,7 +146,7 @@ func (p *Plugin) pickDiagram(d plugin.Document, lines []string, blocks []diagram
 		pic := p.pictures.get(b.Body(lines), false)
 		items[i] = plugin.PickItem{
 			Label: fmt.Sprintf("Diagram %d", i+1), Detail: describe(pic), Hint: fmt.Sprintf("line %d", b.Start+1),
-			Icon: icons.Outline, HasIcon: true, Data: b,
+			Icon: icons.Diagram, HasIcon: true, Data: b,
 		}
 	}
 	p.h.Pick(plugin.PickOptions{

@@ -2,11 +2,13 @@ package slide
 
 import (
 	"fmt"
+	"image/color"
 	"path"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"mdoffice/internal/core/imagecell"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/pixels"
 	"mdoffice/internal/core/theme"
@@ -697,12 +699,12 @@ func (c *composer) image(b Block, width int) []Row {
 		return c.imageLine(b, width)
 	}
 	pic := c.opts.Picture(b.Source)
-	if pic.Art != nil {
+	if pic.Image != nil {
 		artWidth := width
 		if b.Scale > 0 {
 			artWidth = max(4, width*b.Scale/100)
 		}
-		rows := c.art(Block{Kind: BlockPixels, Art: pic.Art, Align: AlignLeft, Step: b.Step}, artWidth)
+		rows := c.photo(pic.Image, artWidth, b.Step)
 		for i := range rows {
 			rows[i] = widenRow(rows[i], width, b.Align)
 		}
@@ -796,6 +798,56 @@ func (c *composer) art(b Block, width int) []Row {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+func (c *composer) photo(im *imagecell.Image, width, step int) []Row {
+	cells := photoCells(im, width, max(1, c.artRows), rgbaOf(c.k.bg))
+	c.artUsed = max(c.artUsed, len(cells))
+	rows := make([]Row, 0, len(cells))
+	for _, line := range cells {
+		row := blankRow(width, step)
+		for x, cell := range line {
+			if x >= width {
+				break
+			}
+			row.Cells[x] = draw.Cell{Text: cell.Text, Width: 1, Style: draw.Style{
+				FG: draw.RGB(cell.FG.R, cell.FG.G, cell.FG.B), BG: draw.RGB(cell.BG.R, cell.BG.G, cell.BG.B),
+			}}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func rgbaOf(c draw.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255} }
+
+func photoCells(im *imagecell.Image, cols, rows int, bg color.RGBA) [][]imagecell.Cell {
+	pw, ph := im.Size()
+	if pw < 1 || ph < 1 || cols < 1 || rows < 1 {
+		return nil
+	}
+	scale := min(float64(cols)/float64(pw), float64(2*rows)/float64(ph))
+	if scale <= 1 {
+		return im.Cells(cols, rows, imagecell.ModeTrueColor, bg)
+	}
+	w := min(cols, max(1, int(float64(pw)*scale+0.5)))
+	pixelRows := min(2*rows, max(1, int(float64(ph)*scale+0.5)))
+	at := func(x, y int) color.RGBA {
+		return imagecell.Blend(im.At(min(pw-1, x*pw/w), min(ph-1, y*ph/pixelRows)), bg)
+	}
+	out := make([][]imagecell.Cell, (pixelRows+1)/2)
+	for y := range out {
+		row := make([]imagecell.Cell, w)
+		for x := range row {
+			bottom := bg
+			if 2*y+1 < pixelRows {
+				bottom = at(x, 2*y+1)
+			}
+			row[x] = imagecell.Cell{Text: imagecell.UpperHalf, FG: at(x, 2*y), BG: bottom, HasFG: true, HasBG: true}
+		}
+		out[y] = row
+	}
+	return out
 }
 
 func inked(cell pixels.Cell) bool { return cell.FG.Set || cell.BG.Set }

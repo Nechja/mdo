@@ -4,38 +4,26 @@ import (
 	"fmt"
 	"image/color"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"mdoffice/internal/core/imagecell"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/theme"
-	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/draw"
 )
 
 const (
-	maxPreviewRows    = 40
-	maxPreviewCols    = 100
-	minPreviewCols    = 8
-	minPreviewRows    = 3
-	previewGap        = 2
-	minGutterDigits   = 3
-	placeholderWidth  = 48
-	sideDockMinScreen = 64
-	minEditorWidth    = 24
+	maxPreviewRows   = 20
+	placeholderWidth = 48
+	placeholderRows  = 4
 )
 
 type previewKey struct {
 	version uint64
 	epoch   uint64
-	width   int
-	editor  int
 	icons   string
 	theme   string
 	plain   bool
-	tab     int
 }
 
 type docPreview struct {
@@ -45,16 +33,14 @@ type docPreview struct {
 }
 
 type placement struct {
-	rows    [][]plugin.Annotation
-	problem bool
-	load    *load
+	deco plugin.LineDecorations
+	load *load
 }
 
 func (p *Plugin) previewKey(d plugin.Document) previewKey {
-	width, _ := p.h.ScreenSize()
 	return previewKey{
-		version: d.Buffer().Version(), epoch: p.epoch, width: width, editor: p.editorWidth(),
-		icons: p.h.Icons().Kind(), theme: p.h.Theme().ID, plain: p.colourless(), tab: p.h.Settings().Editor.TabWidth,
+		version: d.Buffer().Version(), epoch: p.epoch,
+		icons: p.h.Icons().Kind(), theme: p.h.Theme().ID, plain: p.colourless(),
 	}
 }
 
@@ -83,26 +69,21 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 		return plugin.LineDecorations{}
 	}
 	c := p.cacheFor(d)
-	for k := 0; k < maxPreviewRows && line-k >= 0; k++ {
-		at := line - k
-		r := c.refAt(d, md, at)
-		if r == nil {
-			continue
-		}
-		pl := c.places[at]
-		if pl == nil {
-			pl = p.place(d, md, c, at, *r)
-			c.places[at] = pl
-		}
-		if pl.load != nil {
-			pl.load.seen = p.generation
-		}
-		if k < len(pl.rows) && !(pl.problem && d.Buffer().Cursor().Line == at) {
-			return plugin.LineDecorations{EndOfLine: pl.rows[k]}
-		}
-		break
+	r := c.refAt(d, md, line)
+	if r == nil {
+		return plugin.LineDecorations{}
 	}
-	return plugin.LineDecorations{}
+	pl := c.places[line]
+	if pl == nil {
+		l := p.imageFor(p.noteDir(d), *r)
+		pl = &placement{deco: p.layout(*r, l), load: l}
+		c.places[line] = pl
+	}
+	pl.load.seen = p.generation
+	if len(pl.deco.EndOfLine) > 0 && d.Buffer().Cursor().Line == line {
+		return plugin.LineDecorations{}
+	}
+	return pl.deco
 }
 
 func (p *Plugin) imageAt(d plugin.Document, line int) (*load, bool) {
@@ -110,112 +91,102 @@ func (p *Plugin) imageAt(d plugin.Document, line int) (*load, bool) {
 	if md == nil || !md.IsMarkdown() || line < 0 || line >= d.Buffer().LineCount() {
 		return nil, false
 	}
-	c := p.cacheFor(d)
-	for k := 0; k < maxPreviewRows && line-k >= 0; k++ {
-		r := c.refAt(d, md, line-k)
-		if r == nil {
-			continue
-		}
-		if k > 0 {
-			if pl := c.places[line-k]; pl == nil || k >= len(pl.rows) {
-				return nil, false
-			}
-		}
-		l := p.imageFor(p.noteDir(d), *r)
-		return l, l.done && l.err == nil
+	r := p.cacheFor(d).refAt(d, md, line)
+	if r == nil {
+		return nil, false
 	}
-	return nil, false
+	l := p.imageFor(p.noteDir(d), *r)
+	return l, l.done && l.err == nil
 }
 
-func (p *Plugin) editorWidth() int {
-	screen, _ := p.h.ScreenSize()
-	s := p.h.Settings()
-	if p.h.ZenMode() {
-		w := s.UI.ZenWidth
-		if w == 0 {
-			w = min(max(screen*3/4, 80), 140)
-		}
-		return min(w, screen)
-	}
-	if s.Sidebar.Visible && screen >= sideDockMinScreen {
-		screen -= min(s.Sidebar.Width, screen-minEditorWidth)
-	}
-	return screen
-}
-
-func (p *Plugin) textWidth(d plugin.Document) int {
-	digits := max(len(strconv.Itoa(d.Buffer().LineCount())), minGutterDigits)
-	return p.editorWidth() - 1 - (digits + 2)
-}
-
-func (p *Plugin) lineWidth(text string) int {
-	if strings.Contains(text, "\t") {
-		text = strings.ReplaceAll(text, "\t", strings.Repeat(" ", max(1, p.h.Settings().Editor.TabWidth)))
-	}
-	return draw.TextWidth(text)
-}
-
-func (p *Plugin) run(d plugin.Document, md *markdown.Cache, c *docPreview, at, limit, need int) (widths []int) {
-	b := d.Buffer()
-	for line := at; line < b.LineCount() && len(widths) < maxPreviewRows; line++ {
-		if line > at && (c.refAt(d, md, line) != nil || structural(md, line)) {
-			break
-		}
-		w := p.lineWidth(b.Line(line))
-		if w+previewGap+need > limit {
-			break
-		}
-		widths = append(widths, w)
-	}
-	return widths
-}
-
-func column(widths []int) int {
-	col := 0
-	for _, w := range widths {
-		col = max(col, w)
-	}
-	return col + previewGap
-}
-
-func (p *Plugin) place(d plugin.Document, md *markdown.Cache, c *docPreview, at int, r ref) *placement {
-	l := p.imageFor(p.noteDir(d), r)
-	pl := p.layout(d, md, c, at, r, l)
-	pl.load = l
-	return pl
-}
-
-func (p *Plugin) layout(d plugin.Document, md *markdown.Cache, c *docPreview, at int, r ref, l *load) *placement {
-	if !l.done {
-		return &placement{}
-	}
-	limit := p.textWidth(d)
-	if l.err != nil {
+func (p *Plugin) layout(r ref, l *load) plugin.LineDecorations {
+	switch {
+	case !l.done:
+		return plugin.LineDecorations{}
+	case l.err != nil:
 		text := imagecell.Label(r.alt) + " " + problem(r, l.err)
-		return &placement{rows: [][]plugin.Annotation{{{Text: text, Style: p.ink(theme.GutterWarning)}}}, problem: true}
+		return plugin.LineDecorations{EndOfLine: []plugin.Annotation{{Text: text, Style: p.ink(theme.GutterWarning)}}}
+	case p.ascii() || p.colourless():
+		return plugin.LineDecorations{Blocks: []plugin.Block{p.placeholderBlock(r.alt, p.describe(l))}}
 	}
-	if p.ascii() || p.colourless() {
-		return p.placeholder(d, md, c, at, limit, r.alt, p.describe(l), theme.TextMuted)
-	}
-	widths := p.run(d, md, c, at, limit, minPreviewCols)
-	if len(widths) < minPreviewRows {
-		return p.compact(l)
-	}
-	cols := min(maxPreviewCols, limit-column(widths))
-	_, h := l.image.Fit(cols, len(widths))
-	widths = widths[:h]
-	col := column(widths)
-	cols = min(maxPreviewCols, limit-col)
-	cells := l.image.Cells(cols, h, imagecell.ModeTrueColor, p.background())
-	pl := &placement{rows: make([][]plugin.Annotation, len(cells))}
-	for i, row := range cells {
-		pl.rows[i] = append([]plugin.Annotation{pad(col - widths[i])}, runs(row)...)
-	}
-	return pl
+	return plugin.LineDecorations{Blocks: []plugin.Block{p.pictureBlock(r, l)}}
 }
 
-func pad(n int) plugin.Annotation {
-	return plugin.Annotation{Text: strings.Repeat(" ", max(0, n)), Style: &draw.Style{}, Joined: true}
+func pictureColumns(width, percent int) int {
+	if percent <= 0 || percent > 100 {
+		percent = 100
+	}
+	return max(1, width*percent/100)
+}
+
+func (p *Plugin) pictureBlock(r ref, l *load) plugin.Block {
+	im := l.image
+	title := p.h.RelPath(l.path) + " " + p.dot() + " " + p.dimensions(im)
+	cells := &cellCache{}
+	return plugin.Block{
+		Rows: func(width int) int {
+			_, h := im.Fit(pictureColumns(width, r.percent), maxPreviewRows)
+			return h
+		},
+		Draw: func(c draw.Canvas, firstRow int) {
+			w, _ := c.Size()
+			rows := cells.get(im, pictureColumns(w, r.percent), maxPreviewRows, p.background())
+			for y := firstRow; y < len(rows); y++ {
+				for x, cell := range rows[y] {
+					c.Set(x, y-firstRow, cell.Text, 1, cellStyle(cell))
+				}
+			}
+		},
+		Mouse: func(e plugin.MouseEvent, row int) bool {
+			if e.Action == draw.MousePress && e.Button == draw.ButtonLeft && e.Clicks == 2 {
+				p.view(im, title)
+				return true
+			}
+			return false
+		},
+	}
+}
+
+type cellCache struct {
+	cols, rows int
+	bg         color.RGBA
+	cells      [][]imagecell.Cell
+}
+
+func (c *cellCache) get(im *imagecell.Image, cols, rows int, bg color.RGBA) [][]imagecell.Cell {
+	if c.cells == nil || c.cols != cols || c.rows != rows || c.bg != bg {
+		c.cols, c.rows, c.bg = cols, rows, bg
+		c.cells = im.Cells(cols, rows, imagecell.ModeTrueColor, bg)
+	}
+	return c.cells
+}
+
+func cellStyle(cell imagecell.Cell) draw.Style {
+	st := draw.Style{}
+	if cell.HasFG {
+		st.FG = rgb(cell.FG)
+	}
+	if cell.HasBG {
+		st.BG = rgb(cell.BG)
+	}
+	return st
+}
+
+func (p *Plugin) placeholderBlock(alt, detail string) plugin.Block {
+	ascii := p.ascii()
+	ink := *p.ink(theme.TextMuted)
+	return plugin.Block{
+		Rows: func(width int) int {
+			return len(imagecell.Placeholder(alt, detail, min(placeholderWidth, width), placeholderRows, ascii))
+		},
+		Draw: func(c draw.Canvas, firstRow int) {
+			w, _ := c.Size()
+			rows := imagecell.Placeholder(alt, detail, min(placeholderWidth, w), placeholderRows, ascii)
+			for y := firstRow; y < len(rows); y++ {
+				c.Text(0, y-firstRow, imagecell.Text(rows[y]), ink)
+			}
+		},
+	}
 }
 
 func (p *Plugin) background() color.RGBA {
@@ -225,60 +196,8 @@ func (p *Plugin) background() color.RGBA {
 
 func rgb(c color.RGBA) draw.Color { return draw.RGB(c.R, c.G, c.B) }
 
-func runs(row []imagecell.Cell) []plugin.Annotation {
-	var out []plugin.Annotation
-	var last draw.Style
-	for _, cell := range row {
-		if cell.Text == "" {
-			continue
-		}
-		st := draw.Style{}
-		if cell.HasFG {
-			st.FG = rgb(cell.FG)
-		}
-		if cell.HasBG {
-			st.BG = rgb(cell.BG)
-		}
-		if len(out) > 0 && st == last {
-			out[len(out)-1].Text += cell.Text
-			continue
-		}
-		style := st
-		out = append(out, plugin.Annotation{Text: cell.Text, Style: &style, Joined: true})
-		last = st
-	}
-	return out
-}
-
-func (p *Plugin) placeholder(d plugin.Document, md *markdown.Cache, c *docPreview, at, limit int, alt, detail string, role theme.Role) *placement {
-	need := min(placeholderWidth, max(len(imagecell.Label(alt)), len(detail))+4)
-	widths := p.run(d, md, c, at, limit, need)
-	if len(widths) < minPreviewRows {
-		text := imagecell.Label(alt)
-		if detail != "" {
-			text += " " + detail
-		}
-		return &placement{rows: [][]plugin.Annotation{{{Text: text, Style: p.ink(role)}}}}
-	}
-	col := column(widths[:min(len(widths), 4)])
-	cells := imagecell.Placeholder(alt, detail, min(placeholderWidth, limit-col), min(4, len(widths)), p.ascii())
-	pl := &placement{rows: make([][]plugin.Annotation, len(cells))}
-	for i, row := range cells {
-		pl.rows[i] = []plugin.Annotation{pad(col - widths[i]), {Text: imagecell.Text(row), Style: p.ink(role), Joined: true}}
-	}
-	return pl
-}
-
 func (p *Plugin) ink(role theme.Role) *draw.Style {
 	return &draw.Style{FG: p.h.Style(role).FG}
-}
-
-func (p *Plugin) compact(l *load) *placement {
-	text := p.h.Icons().Glyph(icons.Image) + " " + p.describe(l)
-	if keys := p.h.CommandKeys(viewCommand); keys != "" {
-		text += " " + p.dot() + " " + keys + " to view"
-	}
-	return &placement{rows: [][]plugin.Annotation{{{Text: text, Role: theme.TextMuted}}}}
 }
 
 func (p *Plugin) dot() string {

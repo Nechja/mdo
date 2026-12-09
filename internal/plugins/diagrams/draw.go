@@ -7,6 +7,7 @@ import (
 	"mdoffice/internal/core/diagram/graph"
 	"mdoffice/internal/core/diagram/render"
 	"mdoffice/internal/core/theme"
+	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/draw"
 )
 
@@ -391,45 +392,76 @@ func (v *diagramView) drawEditor(c draw.Canvas) {
 }
 
 type chip struct {
+	id    string
 	label string
+	icon  string
+	plain string
 	tip   string
-	run   func()
 	on    bool
 	off   bool
 }
 
 func (v *diagramView) chips() []chip {
 	ed := v.editable()
-	on := func(id string) func() {
-		return func() {
-			for _, a := range viewActions {
-				if a.id == id {
-					v.run(a)
-				}
+	minus := "−"
+	if v.p.ascii() {
+		minus = "-"
+	}
+	out := []chip{
+		{id: "add-node", label: "+ Node", icon: "+", plain: "+", tip: "Add a node (N), or double-click empty space", off: !ed},
+		{id: "connect", label: "Connect", icon: "→", plain: "->", tip: "Connect the selected node to another (C), or drag from a node's edge", on: v.connect != nil, off: !nodeFocused(v)},
+		{id: "pick-shape", label: "Shape", icon: "◇", plain: "<>", tip: "Change the shape of the selected node (S, Shift+S for a list)", off: !nodeFocused(v)},
+		{id: "rename", label: "Label", icon: "Aa", plain: "Aa", tip: "Edit the label (Enter, F2 or double-click)", off: !hasTargets(v)},
+		{id: "delete", label: "Delete", icon: "×", plain: "x", tip: "Delete the selection (Delete)", off: !hasTargets(v)},
+		{id: "group", label: "Group", icon: "▢", plain: "[]", tip: "Group the selected nodes in a subgraph (G)", off: !hasTargets(v)},
+		{id: "auto-layout", label: "Auto-layout", icon: "↻", plain: "@", tip: "Forget hand-placed positions and lay everything out again (Shift+L)", off: !ed},
+	}
+	if ed {
+		d := v.diagram().Direction.String()
+		out = append(out, chip{id: "flip-direction", label: d, icon: d, plain: d, tip: "Switch between top-down and left-right (D)"})
+	}
+	return append(out,
+		chip{id: "zoom-out", label: minus, icon: minus, plain: "-", tip: "Zoom out (-)", on: v.zoom > 1},
+		chip{id: "zoom-in", label: "+", icon: "+", plain: "+", tip: "Zoom in (+)", on: v.zoom == 1},
+	)
+}
+
+func (v *diagramView) runAction(id string) {
+	for _, a := range viewActions {
+		if a.id == id {
+			v.run(a)
+		}
+	}
+}
+
+func (v *diagramView) chipText(ch chip, compact bool) string {
+	switch {
+	case !compact:
+		return ch.label
+	case v.p.ascii():
+		return ch.plain
+	}
+	return ch.icon
+}
+
+func (v *diagramView) chipsWidth(chips []chip, compact bool) int {
+	total := 0
+	for _, ch := range chips {
+		total += draw.TextWidth(v.chipText(ch, compact)) + 3
+	}
+	return total
+}
+
+func (v *diagramView) chipMenu() []plugin.MenuItem {
+	var items []plugin.MenuItem
+	for _, ch := range v.chips() {
+		for _, a := range viewActions {
+			if a.id == ch.id {
+				items = append(items, v.menuItem(a))
 			}
 		}
 	}
-	plus, minus := "+", "-"
-	if !v.p.ascii() {
-		minus = "−"
-	}
-	out := []chip{
-		{label: plus + " Node", tip: "Add a node (N), or double-click empty space", run: on("add-node"), off: !ed},
-		{label: "Connect", tip: "Connect the selected node to another (C), or drag from a node's edge", run: on("connect"), on: v.connect != nil, off: !nodeFocused(v)},
-		{label: "Shape", tip: "Change the shape of the selected node (S, Shift+S for a list)", run: on("pick-shape"), off: !nodeFocused(v)},
-		{label: "Label", tip: "Edit the label (Enter, F2 or double-click)", run: on("rename"), off: !hasTargets(v)},
-		{label: "Delete", tip: "Delete the selection (Delete)", run: on("delete"), off: !hasTargets(v)},
-		{label: "Group", tip: "Group the selected nodes in a subgraph (G)", run: on("group"), off: !hasTargets(v)},
-		{label: "Auto-layout", tip: "Forget hand-placed positions and lay everything out again (Shift+L)", run: on("auto-layout"), off: !ed},
-	}
-	if ed {
-		out = append(out, chip{label: v.diagram().Direction.String(), tip: "Switch between top-down and left-right (D)", run: on("flip-direction")})
-	}
-	out = append(out, []chip{
-		{label: minus, tip: "Zoom out (-)", run: on("zoom-out"), on: v.zoom > 1},
-		{label: plus, tip: "Zoom in (+)", run: on("zoom-in"), on: v.zoom == 1},
-	}...)
-	return out
+	return items
 }
 
 func (v *diagramView) title() string {
@@ -440,30 +472,28 @@ func (v *diagramView) title() string {
 	return text
 }
 
+const titleRoom = 28
+
 func (v *diagramView) drawHeader(c draw.Canvas) {
 	w, _ := c.Size()
-	bar := c.Style(theme.TabBar)
-	c.Fill(draw.Rect{X: 0, Y: 0, W: w, H: 1}, bar)
+	c.Fill(draw.Rect{X: 0, Y: 0, W: w, H: 1}, c.Style(theme.TabBar))
+	title := v.title()
+	room := min(draw.TextWidth(title), titleRoom) + 3
 	chips := v.chips()
-	total := 0
+	compact := false
+	if v.chipsWidth(chips, false) > w-room {
+		compact = true
+	}
+	if compact && v.chipsWidth(chips, true) > w-room {
+		more := v.p.ellipsis()
+		chips = []chip{{id: "more", label: more, icon: more, plain: more, tip: "Diagram tools"}}
+	}
+	x := max(0, w-v.chipsWidth(chips, compact))
+	c.TextTruncated(1, 0, max(0, x-2), title, c.Style(theme.TabActive).With(draw.Bold))
+	screen := c.ScreenRect()
 	for _, ch := range chips {
-		total += draw.TextWidth(ch.label) + 3
-	}
-	x := w - total
-	titleWidth := x - 2
-	if titleWidth < 12 {
-		x = 0
-		titleWidth = 0
-	}
-	if titleWidth > 0 {
-		c.TextTruncated(1, 0, titleWidth, v.title(), c.Style(theme.TabActive).With(draw.Bold))
-	}
-	for _, ch := range chips {
-		label := " " + ch.label + " "
+		label := " " + v.chipText(ch, compact) + " "
 		width := draw.TextWidth(label)
-		if x+width > w {
-			break
-		}
 		st := c.Style(theme.Button)
 		switch {
 		case ch.off:
@@ -473,7 +503,11 @@ func (v *diagramView) drawHeader(c draw.Canvas) {
 		}
 		c.Text(x, 0, label, st)
 		if !ch.off {
-			run := ch.run
+			id, at := ch.id, x
+			run := func() { v.runAction(id) }
+			if id == "more" {
+				run = func() { v.p.h.PopupMenu(screen.X+at, screen.Y+1, v.chipMenu()) }
+			}
 			v.hits = append(v.hits, hit{rect: draw.Rect{X: x, Y: 0, W: width, H: 1}, tip: ch.tip, run: run})
 		}
 		x += width + 1

@@ -187,6 +187,12 @@ func (p *Plugin) confirmDeleteUnmerged(r *repoState, name string) {
 }
 
 func (p *Plugin) fileHistory() {
+	if d := p.h.ActiveDocument(); d != nil {
+		if rt, isRev := p.revTabs[d.ID()]; isRev {
+			p.history(rt.repo, rt.rel)
+			return
+		}
+	}
 	r, ds, ok := p.activeEntry()
 	if !ok {
 		return
