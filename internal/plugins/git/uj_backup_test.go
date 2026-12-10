@@ -1,14 +1,11 @@
 package git
 
 import (
-	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/ignore"
 )
 
@@ -88,52 +85,11 @@ func countLine(text, line string) int {
 	return n
 }
 
-func TestUJBackupTellsPeoplesHistoryFromMDOs(t *testing.T) {
-	mdo := gitstate.Commit{Author: backupName, Subject: backupMessage}
-	ada := gitstate.Commit{Author: "Ada", Subject: "Fix parser"}
-	old := gitstate.Commit{Author: "Ada", Subject: "vault backup: 2026-01-02 03:04 (a.md)"}
-	for name, c := range map[string]struct {
-		commits []gitstate.Commit
-		want    authorship
-	}{
-		"empty":  {nil, historyEmpty},
-		"mdo":    {[]gitstate.Commit{mdo, old}, historyByMDO},
-		"people": {[]gitstate.Commit{mdo, ada}, historyByPeople},
-	} {
-		if got := historyOf(c.commits); got != c.want {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
-		}
-	}
-}
-
 func TestUJBackupRefusalNamesTheBranch(t *testing.T) {
 	got := codeRepoReason(true, "tool", "main")
 	for _, want := range []string{"This folder", "code repository tool", "onto its branch main", "stays off"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q lacks %q", got, want)
 		}
-	}
-}
-
-type longHistory struct {
-	gitstate.Repo
-	recent, roots []gitstate.Commit
-}
-
-func (r longHistory) Log(context.Context, string, int) ([]gitstate.Commit, error) {
-	return r.recent, nil
-}
-
-func (r longHistory) RootCommits(context.Context) ([]gitstate.Commit, error) { return r.roots, nil }
-
-func TestUJBackupLooksAtTheFirstCommitBehindALongRunOfBackups(t *testing.T) {
-	mdo := gitstate.Commit{Author: backupName, Subject: backupMessage}
-	recent := slices.Repeat([]gitstate.Commit{mdo}, historyProbe)
-	ada := gitstate.Commit{Author: "Ada", Subject: "Initial commit"}
-	if _, got, _ := readHistory(context.Background(), longHistory{recent: recent, roots: []gitstate.Commit{ada}}); got != historyByPeople {
-		t.Fatalf("history begun by a person = %v", got)
-	}
-	if _, got, _ := readHistory(context.Background(), longHistory{recent: recent, roots: []gitstate.Commit{mdo}}); got != historyByMDO {
-		t.Fatalf("history begun by MDO = %v", got)
 	}
 }

@@ -719,10 +719,12 @@ func (v *View) planHeader(w int) headerPlan {
 	}
 	floor := max(draw.TextWidth(name), min(draw.TextWidth(full), max(titleFloor, draw.TextWidth(name+labels))))
 	for _, style := range []hintStyle{fullHints, shortHints} {
-		right := fitHints(v.hints(style), w-floor-headerPadding, hintSep)
+		hints := v.hints(style)
+		right := fitHints(hints, w-floor-headerPadding, hintSep)
 		if v.complete(right, style) && (v.o.Detail == "" || strings.Contains(right, v.o.Detail)) {
 			room := max(0, w-draw.TextWidth(right)-headerPadding)
-			return headerPlan{title: fitTitle(name, labels, folder, room), right: right}
+			left := slices.DeleteFunc(hints, func(h hint) bool { return strings.Contains(right, h.text) })
+			return headerPlan{title: fitTitle(name, labels, folder, room), right: right, keys: fitHints(left, w-2, hintSep)}
 		}
 	}
 	plan := headerPlan{right: v.o.Detail}

@@ -3,6 +3,7 @@ package plugin
 import (
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
+	"mdoffice/internal/ports"
 )
 
 const backUpNowCommand = "git.back-up-now"
@@ -13,15 +14,13 @@ func FolderWritable(h Host) bool {
 		return false
 	}
 	info, err := h.FS().Stat(root)
-	return err == nil && info.IsDir() && info.Mode().Perm()&0o222 != 0
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	return ports.CanWrite(h.FS(), root)
 }
 
-func CodeFolder(h Host) bool {
-	return settings.CodeFolder(h.VaultRoot(), h.Getenv, func(file string) bool {
-		_, err := h.FS().Stat(file)
-		return err == nil
-	})
-}
+func CodeFolder(h Host) bool { return h.CodeProject() }
 
 func CanKeepFolderSettings(h Host) bool {
 	root := h.VaultRoot()

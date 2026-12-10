@@ -57,9 +57,14 @@ func (w *Workspace) BeginAutosave(d *Document) (AutosaveJob, bool) {
 	if !w.owns(d) || d.autosaving || d.autosaveHeld || d.Untitled() || !d.Modified() || d.externallyChanged || d.deletedOnDisk {
 		return AutosaveJob{}, false
 	}
+	data := d.diskBytes()
+	d.autosaveUnkept = !w.changedSince(d.path, d.disk) && w.keepTarget(d, d.path, data) != nil
+	if d.autosaveUnkept {
+		return AutosaveJob{}, false
+	}
 	d.autosaving = true
 	w.autosaves.Add(1)
-	return AutosaveJob{doc: d, path: d.path, data: d.diskBytes(), version: d.buf.Version(), expected: d.disk}, true
+	return AutosaveJob{doc: d, path: d.path, data: data, version: d.buf.Version(), expected: d.disk}, true
 }
 
 func (w *Workspace) RunAutosave(job AutosaveJob) (result AutosaveResult) {

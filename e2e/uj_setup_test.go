@@ -85,7 +85,7 @@ func readFileQuiet(path string) string {
 
 func TestUJSetupRowStaysOutOfCodeProjects(t *testing.T) {
 	t.Parallel()
-	for name, marker := range map[string]string{"go project": "go.mod", "repository": ".git/HEAD"} {
+	for name, marker := range map[string]string{"go project": "go.mod", "javascript project": "package.json"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()

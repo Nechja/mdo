@@ -224,7 +224,7 @@ func conflictsLeft(r *repoState) int {
 
 func (p *Plugin) resolveOnSave(ds *docState) {
 	r := ds.repo
-	if r == nil || r.repo == nil || ds.rel == "" || !r.merging || r.busy() {
+	if r == nil || r.repo == nil || ds.rel == "" || !r.merging && !r.rebasing || r.busy() {
 		return
 	}
 	if e, ok := r.status.Lookup(ds.rel); !ok || !e.Conflict() || !ds.hadMarkers {
@@ -290,17 +290,23 @@ func containsPath(paths []string, path string) bool {
 	return false
 }
 
+type panelLink struct {
+	label string
+	run   func()
+}
+
 func (k *panel) drawMerge(c draw.Canvas, y, w int, r *repoState) int {
 	if r == nil || !r.merging {
 		return 0
 	}
-	c.TextTruncated(1, y, w-2, mergeTitle, c.StyleOn(theme.DiagWarning, theme.Sidebar).With(draw.Bold))
+	return drawOperation(c, y, w, mergeTitle, []panelLink{{finishLabel, k.p.finishMerge}, {abortLabel, k.p.abortMerge}})
+}
+
+func drawOperation(c draw.Canvas, y, w int, title string, links []panelLink) int {
+	c.TextTruncated(1, y, w-2, title, c.StyleOn(theme.DiagWarning, theme.Sidebar).With(draw.Bold))
 	link := c.StyleOn(theme.MDLinkText, theme.Sidebar)
 	x := 1
-	for i, a := range []struct {
-		label string
-		run   func()
-	}{{finishLabel, k.p.finishMerge}, {abortLabel, k.p.abortMerge}} {
+	for i, a := range links {
 		if i > 0 {
 			x += c.Text(x, y+1, " · ", c.StyleOn(theme.TextMuted, theme.Sidebar))
 		}

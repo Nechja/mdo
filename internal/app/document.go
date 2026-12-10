@@ -64,6 +64,8 @@ type Document struct {
 	base              []byte
 	outside           []byte
 	historyStarted    bool
+	overwriteUnkept   bool
+	autosaveUnkept    bool
 	reloadedFrom      *string
 	mergedOutside     *string
 	savedEditsAtRisk  bool
@@ -99,6 +101,8 @@ func (d *Document) Name() string {
 func (d *Document) Untitled() bool { return d.path == "" }
 
 func (d *Document) Virtual() string { return d.virtualKey }
+
+func (d *Document) AutosaveWaitsToKeep() bool { return d.autosaveUnkept }
 
 func (d *Document) Modified() bool {
 	if d.virtualKey != "" {

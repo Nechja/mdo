@@ -75,6 +75,40 @@ func (f *FS) Remove(p string) error { return os.Remove(f.abs(p)) }
 
 func (f *FS) Chmod(p string, mode fs.FileMode) error { return os.Chmod(f.abs(p), mode) }
 
+func (f *FS) MkdirPrivate(p string) error {
+	if err := os.MkdirAll(f.abs(p), 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(f.abs(p), 0o700)
+}
+
+func (f *FS) WritePrivate(p string, data []byte) (err error) {
+	target := f.abs(p)
+	tmp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			tmp.Close()
+			os.Remove(tmp.Name())
+		}
+	}()
+	if err = tmp.Chmod(0o600); err != nil {
+		return err
+	}
+	if _, err = tmp.Write(data); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), target)
+}
+
 func (f *FS) RemoveAll(p string) error { return os.RemoveAll(f.abs(p)) }
 
 func (f *FS) WriteFile(p string, data []byte) error {

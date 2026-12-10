@@ -74,7 +74,7 @@ func TestUJAMeanTypedInTheRowAboveTheTotalStaysOutOfTheTotal(t *testing.T) {
 	tm.Press("tab")
 	tm.Type("=AVERAGE(B2:B4)")
 	tm.Press("enter")
-	tm.WaitFor("Kept row 5 out of the total in B6")
+	tm.ClickText("Leave Row 5 Out")
 	s := tm.WaitFor("2060")
 	if s.Contains("leave out") || s.Contains("leaves out") {
 		t.Fatalf("a total that stops above the mean is not short:\n%s", s.Text())

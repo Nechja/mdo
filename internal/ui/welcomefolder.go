@@ -59,6 +59,7 @@ func (m *Model) offerFolderSetUp() bool {
 
 type folderFacts struct {
 	root    string
+	kind    string
 	changes uint64
 	known   bool
 	code    bool
@@ -66,11 +67,11 @@ type folderFacts struct {
 }
 
 func (m *Model) folderFacts() folderFacts {
-	root, changes := m.workspace.Root(), m.workspace.FolderChanges()
-	if f := m.welcome.facts; f.known && f.root == root && f.changes == changes {
+	root, kind, changes := m.workspace.Root(), m.settings.Notes.FolderKind, m.workspace.FolderChanges()
+	if f := m.welcome.facts; f.known && f.root == root && f.kind == kind && f.changes == changes {
 		return f
 	}
-	m.welcome.facts = folderFacts{root: root, changes: changes, known: true, code: m.codeFolder(root), notes: m.hasNotes()}
+	m.welcome.facts = folderFacts{root: root, kind: kind, changes: changes, known: true, code: m.codeProject(root, kind), notes: m.hasNotes()}
 	return m.welcome.facts
 }
 
@@ -78,11 +79,16 @@ func (m *Model) hasNotes() bool {
 	return slices.ContainsFunc(m.workspace.Files(), func(file string) bool { return strings.EqualFold(path.Ext(file), ".md") })
 }
 
-func (m *Model) codeFolder(root string) bool {
-	return settings.CodeFolder(root, m.opts.Getenv, func(file string) bool {
-		_, err := m.opts.FS.Stat(file)
-		return err == nil
-	})
+func (m *Model) codeProject(root, kind string) bool {
+	return settings.CodeProject(settings.Project{Root: root, Kind: kind, Getenv: m.opts.Getenv, Files: m.workspace.Files(),
+		Names: func(dir string) []string {
+			infos, _ := m.opts.FS.ReadDir(dir)
+			names := make([]string, len(infos))
+			for i, info := range infos {
+				names[i] = info.Name()
+			}
+			return names
+		}})
 }
 
 func (m *Model) folderKey() string { return filepath.Clean(m.workspace.Root()) }

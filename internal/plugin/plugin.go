@@ -152,6 +152,8 @@ type Dialogs interface {
 type Environment interface {
 	Vault() *vault.Vault
 	VaultRoot() string
+	CodeProject() bool
+	SharedRepository() bool
 	Settings() settings.Settings
 	UpdateSettings(change func(s *settings.Settings)) error
 	Options() Options
@@ -180,6 +182,7 @@ type Environment interface {
 	DirLister() func(dir string) ([]FileEntry, error)
 	CreateFile(path string) error
 	CheckDerivedWrite(path string) error
+	RewriteNote(path string, change func(old []byte) []byte) error
 	CreateFolder(path string) error
 	RenamePath(oldPath, newPath string) (updatedLinks int, err error)
 	DeletePath(path string) error

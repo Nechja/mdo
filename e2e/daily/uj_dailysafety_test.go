@@ -21,6 +21,7 @@ func TestUJDailyOfferKeepsTheChoiceOutOfHomeAndCodeFolders(t *testing.T) {
 			if code {
 				home = t.TempDir()
 				harness.WriteFile(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
+				harness.WriteFile(t, filepath.Join(dir, "go.mod"), "module journal\n")
 			}
 			dailyNotesIn(t, dir, "Journal", "2026-11-01", "2026-11-02", "2026-11-03")
 			tm := start(t, harness.Launch{Dir: dir, Home: home, Args: []string{"Home.md"}, Cols: 140})

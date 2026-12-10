@@ -170,12 +170,12 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 		p.h.After(quitPoll, func() { p.quitCommit(done, until) })
 		return
 	}
-	repo, now, scope, filter := p.automatic(r), p.now(), p.vaultScope(r), p.backupFilter()
+	repo, now, scope, filter, since := p.automatic(r), p.now(), p.vaultScope(r), p.backupFilter(), p.sinceFor()(r.repo.Root())
 	p.h.Go(func() any {
 		finished := make(chan struct{})
 		go func() {
 			defer close(finished)
-			_ = commitVault(context.Background(), repo, now, scope, filter)
+			_ = commitVault(context.Background(), repo, now, scope, filter, since)
 		}()
 		select {
 		case <-finished:
@@ -185,8 +185,12 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 	}, func(any) { done() })
 }
 
-func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope string, filter backupFilter) error {
-	if _, history, err := readHistory(ctx, repo); err == nil && history == historyByPeople {
+func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope string, filter backupFilter, since gitstate.Since) error {
+	_, history, err := readHistory(ctx, repo, since)
+	if err != nil {
+		return errors.Join(gitstate.ErrHistoryUnread, err)
+	}
+	if history == historyByPeople {
 		return errPeople
 	}
 	s, err := repo.Status(ctx)
@@ -279,16 +283,18 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		p.auto.noteSave(p)
 		return
 	}
-	repo, now, push, scope, filter := r.repo, p.now(), p.backingUp() && p.boolOption(optionPushAfter, false), p.vaultScope(r), p.backupFilter()
+	repo, now, push, scope, filter, since := r.repo, p.now(), p.backingUp() && p.boolOption(optionPushAfter, false), p.vaultScope(r), p.backupFilter(), p.sinceFor()(r.repo.Root())
 	if quiet {
 		repo = p.automatic(r)
 	} else {
 		p.saveRepoDocs(r)
 	}
 	r.run("Backing up…", localTimeout, func(ctx context.Context) error {
-		return commitVault(ctx, repo, now, scope, filter)
+		return commitVault(ctx, repo, now, scope, filter, since)
 	}, func(err error) {
 		switch {
+		case errors.Is(err, gitstate.ErrHistoryUnread):
+			p.h.Toast(plugin.ToastWarn, historyUnread)
 		case err == errPeople:
 			r.history = historyByPeople
 			p.ensureRegistered()

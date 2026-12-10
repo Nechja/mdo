@@ -41,7 +41,7 @@ func qa8ReadAuthor(t testing.TB, tm *rig.Term) string {
 
 func TestQA8AuthorCompletesADirectiveNameThenItsValue(t *testing.T) {
 	t.Parallel()
-	tm := qa8StartAuthor(t, "# One\n\n---\n\n## Two\n\n")
+	tm := qa8StartAuthor(t, "# One\n\n---\n\n## Two\n\n---\n\n## Three\n\n")
 	tm.Press("ctrl+end")
 	tm.Type("<!-- ")
 	s := tm.WaitFor("slide layout: title")
@@ -65,7 +65,7 @@ func TestQA8AuthorCompletesADirectiveNameThenItsValue(t *testing.T) {
 	tm.Type("diag")
 	tm.Press("tab")
 	qa8AuthorLine(tm, "<!-- _band: diagonal -->")
-	if got := qa8ReadAuthor(t, tm); got != "# One\n\n---\n\n## Two\n\n<!-- layout: grid -->\n<!-- _band: diagonal -->\n" {
+	if got := qa8ReadAuthor(t, tm); got != "# One\n\n---\n\n## Two\n\n---\n\n## Three\n\n<!-- layout: grid -->\n<!-- _band: diagonal -->\n" {
 		t.Fatalf("saved %q", got)
 	}
 	tm.Press("ctrl+z")
@@ -75,7 +75,7 @@ func TestQA8AuthorCompletesADirectiveNameThenItsValue(t *testing.T) {
 
 func TestQA8AuthorEscapedDirectiveCompletionStaysClosedWhileTyping(t *testing.T) {
 	t.Parallel()
-	tm := qa8StartAuthor(t, "# One\n\n---\n\n## Two\n\n")
+	tm := qa8StartAuthor(t, "# One\n\n---\n\n## Two\n\n---\n\n## Three\n\n")
 	tm.Press("ctrl+end")
 	tm.Type("<!-- ")
 	tm.WaitFor("slide layout: title")
@@ -102,7 +102,7 @@ func TestQA8AuthorEscapedDirectiveCompletionStaysClosedWhileTyping(t *testing.T)
 
 func TestQA8AuthorInvalidDirectiveIsFixedFromTheContextMenuAndUndone(t *testing.T) {
 	t.Parallel()
-	source := "# One\n\n---\n\n<!-- layout: splt -->\n## Two\n\nbody\n"
+	source := "# One\n\n---\n\n<!-- layout: splt -->\n## Two\n\nbody\n\n---\n\n## Three\n"
 	tm := qa8StartAuthor(t, source)
 	s := tm.WaitFor("did you mean split?")
 	x, y := find(t, s, "<!-- layout: splt -->")

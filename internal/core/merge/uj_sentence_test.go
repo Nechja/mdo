@@ -47,9 +47,9 @@ func TestUJKeepBothPutsTheOldSentenceBackBesideTheNewOne(t *testing.T) {
 }
 
 func TestSentencesPartitionTheLine(t *testing.T) {
-	line := "One. Two!  Three? four"
+	line := "First one. Second!  Third? fourth"
 	got := Sentences(line)
-	if strings.Join(got, "") != line || !slices.Equal(got, []string{"One.", " Two!", "  Three?", " four"}) {
+	if strings.Join(got, "") != line || !slices.Equal(got, []string{"First one.", " Second!", "  Third? fourth"}) {
 		t.Fatalf("got %q", got)
 	}
 }

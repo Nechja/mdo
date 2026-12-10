@@ -71,12 +71,14 @@ func (p *Plugin) carryOver() {
 		return
 	}
 	cs, looked := p.recentTasks(p.today())
+	older := p.olderTasks(p.today(), looked)
 	if len(cs) == 0 {
 		where := "the daily notes of the last week"
 		if len(looked) == 1 {
 			where = p.h.RelPath(looked[0])
 		}
 		p.h.SetStatusMessage("No open tasks in " + where)
+		p.mentionOlder(older)
 		return
 	}
 	end, err := p.appendTasks(today, cs)
@@ -85,26 +87,41 @@ func (p *Plugin) carryOver() {
 		return
 	}
 	p.h.RevealPosition(today, end)
+	marked := 0
 	for _, c := range cs {
-		if err := p.markMoved(c); err != nil {
+		n, err := p.markMoved(c)
+		if err != nil {
 			p.fail("Could not mark the carried tasks in "+p.h.RelPath(c.file), err)
 			return
 		}
+		marked += n
 	}
-	noun, them := "tasks", "them"
-	if cs.count() == 1 {
-		noun, them = "task", "it"
-	}
-	from := p.h.RelPath(cs[0].file)
-	if len(cs) > 1 {
-		from = fmt.Sprintf("%d daily notes", len(cs))
-	}
-	p.h.SetStatusMessage(fmt.Sprintf("Carried over %d open %s from %s and marked %s [>] there", cs.count(), noun, from, them))
+	p.h.SetStatusMessage(carriedMessage(cs.count(), marked, p.h.RelPath(cs[0].file), len(cs)))
+	p.mentionOlder(older)
 }
 
-func (p *Plugin) openTasksBefore(day time.Time) carried {
-	cs, _ := p.recentTasks(day)
-	return cs
+func carriedMessage(count, marked int, first string, notes int) string {
+	noun, them := "tasks", "them"
+	if count == 1 {
+		noun, them = "task", "it"
+	}
+	from := first
+	if notes > 1 {
+		from = fmt.Sprintf("%d daily notes", notes)
+	}
+	text := fmt.Sprintf("Carried over %d open %s from %s", count, noun, from)
+	switch {
+	case marked == count:
+		return text + " and marked " + them + " [>] there"
+	case marked == 0:
+		return text + "; none could be marked [>] there because the note changed on disk"
+	}
+	return fmt.Sprintf("%s; marked %d [>] there, the rest changed on disk", text, marked)
+}
+
+func (p *Plugin) tasksBefore(day time.Time) (recent, older carried) {
+	recent, looked := p.recentTasks(day)
+	return recent, p.olderTasks(day, looked)
 }
 
 func (p *Plugin) recentTasks(day time.Time) (carried, []string) {
@@ -132,6 +149,58 @@ func (p *Plugin) recentTasks(day time.Time) (carried, []string) {
 	return cs, looked
 }
 
+func (p *Plugin) olderTasks(day time.Time, looked []string) carried {
+	days, files := p.notes()
+	var cs carried
+	for i := len(days) - 1; i >= 0; i-- {
+		file := files[days[i]]
+		if !days[i].Before(day) || slices.Contains(looked, file) {
+			continue
+		}
+		if c, err := p.read(file); err == nil && len(c.tasks) > 0 {
+			cs = append(cs, c)
+		}
+	}
+	return cs
+}
+
+func (p *Plugin) mentionOlder(older carried) {
+	n := older.count()
+	if n == 0 {
+		return
+	}
+	text := fmt.Sprintf("%d older open tasks not carried", n)
+	if n == 1 {
+		text = "1 older open task not carried"
+	}
+	p.h.ToastWithAction(plugin.ToastInfo, text, plugin.ToastAction{Label: "Show", Run: func() { p.showOlder(older) }})
+}
+
+func (p *Plugin) showOlder(older carried) {
+	if len(older) == 1 {
+		p.openFile(older[0].file)
+		return
+	}
+	items := make([]plugin.PickItem, len(older))
+	for i, c := range older {
+		noun := "open tasks"
+		if len(c.tasks) == 1 {
+			noun = "open task"
+		}
+		items[i] = plugin.PickItem{Label: p.h.RelPath(c.file), Detail: fmt.Sprintf("%d %s", len(c.tasks), noun), Data: c.file}
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title:       "Older Open Tasks",
+		Placeholder: "Open a daily note",
+		Items:       items,
+		OnAccept: func(item plugin.PickItem) {
+			if file, ok := item.Data.(string); ok {
+				p.openFile(file)
+			}
+		},
+	})
+}
+
 func (p *Plugin) documentFor(file string) plugin.Document {
 	for _, d := range p.h.Documents() {
 		if d.Path() == file {
@@ -155,9 +224,15 @@ func (p *Plugin) read(file string) (carry, error) {
 		}
 		c.lines = strings.Split(string(data), "\n")
 	}
-	spans := markdown.NewCache(markdown.Lines(c.lines))
+	c.tasks = openTasks(c.lines)
+	return c, nil
+}
+
+func openTasks(lines []string) []taskAt {
+	var tasks []taskAt
+	spans := markdown.NewCache(markdown.Lines(lines))
 	heading := ""
-	for i, line := range c.lines {
+	for i, line := range lines {
 		if info := spans.Info(i); info.Block == markdown.BlockHeading {
 			heading = ""
 			if info.Level > 1 {
@@ -166,11 +241,11 @@ func (p *Plugin) read(file string) (carry, error) {
 		}
 		for _, span := range spans.Line(i) {
 			if span.Kind == markdown.KindTaskUnchecked && strings.TrimSpace(line[min(len(line), span.Start+3):]) != "" {
-				c.tasks = append(c.tasks, taskAt{line: i, col: span.Start, heading: heading})
+				tasks = append(tasks, taskAt{line: i, col: span.Start, heading: heading})
 			}
 		}
 	}
-	return c, nil
+	return tasks
 }
 
 func (p *Plugin) appendTasks(d plugin.Document, cs carried) (buffer.Pos, error) {
@@ -280,29 +355,55 @@ func headingLevel(line string) int {
 	return n
 }
 
-func (p *Plugin) markMoved(c carry) error {
+func (p *Plugin) markMoved(c carry) (int, error) {
 	if c.doc != nil {
 		p.h.KeepVersion(c.doc.Path(), c.doc.Buffer().Bytes(), history.BeforeBulk)
 		edits := make([]buffer.Edit, len(c.tasks))
 		for i, t := range c.tasks {
 			edits[i] = buffer.Edit{Range: buffer.Range{Start: buffer.Pos{Line: t.line, Col: t.col + 1}, End: buffer.Pos{Line: t.line, Col: t.col + 2}}, Text: ">"}
 		}
-		return p.changeAndSave(c.doc, func() error { return c.doc.Apply(edits) })
+		return len(edits), p.changeAndSave(c.doc, func() error { return c.doc.Apply(edits) })
 	}
-	if err := p.h.CheckDerivedWrite(c.file); err != nil {
-		return err
+	marked := 0
+	err := p.h.RewriteNote(c.file, func(old []byte) []byte {
+		lines, n := markedOnDisk(c, string(old))
+		if marked = n; n == 0 {
+			return nil
+		}
+		return []byte(strings.Join(lines, "\n"))
+	})
+	if err != nil {
+		return 0, err
 	}
-	lines := append([]string{}, c.lines...)
+	return marked, nil
+}
+
+func markedOnDisk(c carry, onDisk string) ([]string, int) {
+	lines := strings.Split(onDisk, "\n")
+	claimed := map[int]bool{}
+	marked := 0
 	for _, t := range c.tasks {
-		lines[t.line] = lines[t.line][:t.col+1] + ">" + lines[t.line][t.col+2:]
+		want := c.lines[t.line]
+		at := t.line
+		if at >= len(lines) || lines[at] != want || claimed[at] {
+			at = slices.IndexFunc(lines, func(line string) bool { return line == want })
+			for at >= 0 && claimed[at] {
+				next := slices.IndexFunc(lines[at+1:], func(line string) bool { return line == want })
+				if next < 0 {
+					at = -1
+					break
+				}
+				at += next + 1
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		claimed[at] = true
+		lines[at] = lines[at][:t.col+1] + ">" + lines[at][t.col+2:]
+		marked++
 	}
-	content := strings.Join(lines, "\n")
-	p.h.KeepVersion(c.file, []byte(strings.Join(c.lines, "\n")), history.BeforeBulk)
-	if err := p.h.FS().WriteFile(c.file, []byte(content)); err != nil {
-		return err
-	}
-	p.h.Vault().Update(c.file, content)
-	return nil
+	return lines, marked
 }
 
 func (p *Plugin) changeAndSave(d plugin.Document, change func() error) error {

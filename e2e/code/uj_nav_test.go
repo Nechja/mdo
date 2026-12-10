@@ -131,8 +131,8 @@ func TestUJSaveAsFromACodeTabSuggestsTheDecisionsFolder(t *testing.T) {
 	for k, v := range goProject {
 		files[k] = v
 	}
-	for name, title := range map[string]string{"plain title": "# Use Postgres for orders", "numbered title": "# 3. Use Postgres for orders"} {
-		t.Run(name, func(t *testing.T) {
+	for title, want := range map[string]string{"# Use Postgres for orders": "docs/adr/0002-use-postgres-for-orders.md", "# ADR-7: Use Postgres for orders": "docs/adr/0002-use-postgres-for-orders.md", "# 3. Use Postgres for orders": "docs/adr/0002-use-postgres-for-orders.md"} {
+		t.Run(title, func(t *testing.T) {
 			t.Parallel()
 			tm := open(t, project(t, files), "cmd/shop/main.go", harness.Launch{})
 			tm.WaitFor("func main()")
@@ -141,7 +141,7 @@ func TestUJSaveAsFromACodeTabSuggestsTheDecisionsFolder(t *testing.T) {
 			tm.Type(title)
 			harness.RunPalette(tm, "save as", "File: Save As…")
 			tm.WaitFor("File name")
-			tm.WaitFor("docs/adr/0002-use-postgres-for-orders.md")
+			tm.WaitFor(want)
 		})
 	}
 }

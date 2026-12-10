@@ -120,7 +120,7 @@ func (p *Plugin) registerFinder() {
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: ID + ".search", Title: "Search Notes…", Category: "Links", Keys: []string{"ctrl+t", "ctrl+shift+f"},
-		Keywords: []string{"vault", "find in notes", "full text"}, Run: func() { p.openFinder(modeText, "") },
+		Keywords: []string{"search", "vault", "find in notes", "full text"}, Run: func() { p.openFinder(modeText, "") },
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: ID + ".open-tasks", Title: "Open Tasks Mentioning This Note", Category: "Links",

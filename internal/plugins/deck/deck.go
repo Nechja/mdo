@@ -73,14 +73,15 @@ type saidStatus struct {
 }
 
 type docState struct {
-	dir      string
-	version  uint64
-	lines    []string
-	meta     slide.Meta
-	slides   []markdown.Slide
-	styles   []slide.Style
-	queued   bool
-	scanning bool
+	dir       string
+	version   uint64
+	lines     []string
+	meta      slide.Meta
+	slides    []markdown.Slide
+	styles    []slide.Style
+	queued    bool
+	scanning  bool
+	presented bool
 }
 
 type parsedKey struct {
@@ -160,6 +161,12 @@ func (p *Plugin) compute(d plugin.Document) *docState {
 }
 
 func (p *Plugin) state(d plugin.Document) *docState {
+	st := p.outlined(d)
+	st.presented = p.decks[d.ID()]
+	return st
+}
+
+func (p *Plugin) outlined(d plugin.Document) *docState {
 	st := p.docs[d.ID()]
 	b := d.Buffer()
 	if st != nil && st.version == b.Version() {
@@ -184,10 +191,12 @@ func (p *Plugin) queue(st *docState) {
 }
 
 func (p *Plugin) fresh(d plugin.Document) *docState {
-	if st := p.docs[d.ID()]; st != nil && st.version == d.Buffer().Version() {
-		return st
+	st := p.docs[d.ID()]
+	if st == nil || st.version != d.Buffer().Version() {
+		st = p.compute(d)
 	}
-	return p.compute(d)
+	st.presented = p.decks[d.ID()]
+	return st
 }
 
 func (p *Plugin) documentChanged(d plugin.Document, c buffer.Change) {
@@ -409,7 +418,7 @@ func (p *Plugin) underlineAt(d plugin.Document, st *docState, line int) bool {
 	if d.Markdown().Info(line).Block != markdown.BlockSetextUnderline {
 		return false
 	}
-	return st.count() >= 2 || st.meta.Deck || headingFollows(st.lines, line+1)
+	return st.clearlyDeck() || headingFollows(st.lines, line+1)
 }
 
 func headingFollows(lines []string, from int) bool {

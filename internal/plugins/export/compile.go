@@ -154,23 +154,7 @@ func (p *Plugin) isDeck(file string) bool {
 		return false
 	}
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	if fm, ok := mdlink.ParseFrontMatter(text); ok && fm.Present {
-		for _, key := range []string{"deck", "marp"} {
-			if values := fm.Fields[key]; len(values) > 0 && strings.EqualFold(strings.TrimSpace(values[0]), "true") {
-				return true
-			}
-		}
-	}
-	slides := markdown.Slides(markdown.Lines(lines))
-	if len(slides) < 3 {
-		return false
-	}
-	for _, s := range slides {
-		if s.Title == "" {
-			return false
-		}
-	}
-	return true
+	return markdown.ClearlyDeck(lines, markdown.Slides(markdown.Lines(lines)), false)
 }
 
 func (p *Plugin) folderKey(folder string) string {

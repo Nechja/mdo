@@ -30,16 +30,17 @@ type Plugin struct {
 	maxColumnWidth int
 	traceByDefault bool
 
-	commands    []gridCommand
-	startAtData bool
-	startAt     *sheet.Ref
-	introduced  bool
-	lastFind    string
-	hinted      tableHint
-	shortSeen   map[int]map[shortKey]sheet.ShortTotal
-	remembered  map[string]int
-	considered  map[int]bool
-	quitting    bool
+	commands     []gridCommand
+	startAtData  bool
+	startAt      *sheet.Ref
+	introduced   bool
+	lastFind     string
+	hinted       tableHint
+	shortSeen    map[int]map[shortKey]bool
+	shortFlagged map[int]map[shortKey]bool
+	remembered   map[string]int
+	considered   map[int]bool
+	quitting     bool
 }
 
 type tableHint struct {
@@ -48,7 +49,7 @@ type tableHint struct {
 }
 
 func New() *Plugin {
-	return &Plugin{grids: map[int]*gridView{}, shortSeen: map[int]map[shortKey]sheet.ShortTotal{}, considered: map[int]bool{}}
+	return &Plugin{grids: map[int]*gridView{}, shortSeen: map[int]map[shortKey]bool{}, shortFlagged: map[int]map[shortKey]bool{}, considered: map[int]bool{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {

@@ -12,12 +12,11 @@ import (
 const (
 	suffix     = ".md"
 	originFile = "origin"
-	privateDir = 0o700
-	privateDoc = 0o600
 )
 
-type chmodder interface {
-	Chmod(path string, mode fs.FileMode) error
+type privateFS interface {
+	MkdirPrivate(path string) error
+	WritePrivate(path string, data []byte) error
 }
 
 type Store struct {
@@ -35,27 +34,25 @@ func (s *Store) folder(key string) string { return path.Join(s.dir, key) }
 
 func (s *Store) file(key, name string) string { return path.Join(s.folder(key), name+suffix) }
 
-func (s *Store) private(p string, mode fs.FileMode) {
-	if c, ok := s.fs.(chmodder); ok {
-		_ = c.Chmod(p, mode)
+func (s *Store) mkdir(p string) error {
+	if f, ok := s.fs.(privateFS); ok {
+		return f.MkdirPrivate(p)
 	}
+	return s.fs.MkdirAll(p)
 }
 
 func (s *Store) ensure(key string) error {
-	if err := s.fs.MkdirAll(s.folder(key)); err != nil {
+	if err := s.mkdir(s.dir); err != nil {
 		return err
 	}
-	s.private(s.dir, privateDir)
-	s.private(s.folder(key), privateDir)
-	return nil
+	return s.mkdir(s.folder(key))
 }
 
 func (s *Store) write(p string, data []byte) error {
-	if err := s.fs.WriteFile(p, data); err != nil {
-		return err
+	if f, ok := s.fs.(privateFS); ok {
+		return f.WritePrivate(p, data)
 	}
-	s.private(p, privateDoc)
-	return nil
+	return s.fs.WriteFile(p, data)
 }
 
 func (s *Store) List(key string) ([]ports.StoredVersion, error) {
@@ -140,7 +137,7 @@ func (s *Store) Move(from, to string) error {
 	if _, err := s.fs.Stat(s.folder(to)); err == nil {
 		return s.merge(from, to)
 	}
-	if err := s.fs.MkdirAll(s.dir); err != nil {
+	if err := s.mkdir(s.dir); err != nil {
 		return err
 	}
 	return s.fs.Rename(s.folder(from), s.folder(to))

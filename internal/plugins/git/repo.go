@@ -34,10 +34,12 @@ type repoState struct {
 	closed           bool
 	compare          *comparison
 	merging          bool
+	rebasing         bool
 	announceResolved bool
 	finishResolved   bool
 	unmarked         map[string]bool
 	history          authorship
+	starter          bool
 }
 
 const statusTimeout = 2 * time.Minute
@@ -81,6 +83,7 @@ func (r *repoState) load() {
 		}
 		r.failed = ""
 		r.status, r.loaded = s, true
+		r.rebasing = repo.RebaseInProgress()
 		r.p.mergeState(r, repo.MergeInProgress())
 		r.statusSeq++
 		stamp := r.indexStamp()

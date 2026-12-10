@@ -21,6 +21,7 @@ func TestUJFolderSetupNotOfferedInHomeOrRepoSubfolders(t *testing.T) {
 
 	repo := t.TempDir()
 	writeFile(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(t, filepath.Join(repo, "go.mod"), "module shop\n")
 	writeFile(t, filepath.Join(repo, "docs", "guide.md"), "# Guide\n")
 	docs := start(t, launch{dir: filepath.Join(repo, "docs"), cols: 140, rows: 44})
 	docs.WaitFor("(the folder you started mdo in)")

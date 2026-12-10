@@ -320,7 +320,7 @@ func TestDiffOpensAsATabWithARealHeaderPerHunk(t *testing.T) {
 	body := strings.Repeat("same\n", 30)
 	s := newRepo(t, map[string]string{"long.md": "first line\n" + body + "last line\n"})
 	s.write("long.md", "first LINE\n"+body+"last LINE\n")
-	tm := s.open("long.md", harness.Launch{Cols: 190})
+	tm := s.open("long.md", harness.Launch{Cols: 150})
 	waitStatus(tm, "main ●1")
 	runPalette(tm, "Git: Open Changes")
 	tm.WaitFor("o open as tab")

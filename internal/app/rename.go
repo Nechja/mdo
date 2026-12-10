@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -261,8 +262,10 @@ func (w *Workspace) rewriteLinksOnDisk(p string, changes []lineChange) (int, err
 	}
 	rewritten, applied := rewriteLines(string(data), changes)
 	if applied > 0 {
-		w.KeepVersion(p, data, history.BeforeBulk)
-		if err = w.fs.WriteFile(p, []byte(rewritten)); err != nil {
+		if err = w.keepVersion(p, data, history.BeforeBulk); err != nil {
+			rewritten, applied = string(data), 0
+			err = &fs.PathError{Op: "rewrite links", Path: p, Err: errors.Join(ErrNotKept, err)}
+		} else if err = w.fs.WriteFile(p, []byte(rewritten)); err != nil {
 			rewritten, applied = string(data), 0
 		}
 	}

@@ -58,6 +58,8 @@ type Repo interface {
 	DeleteBranch(ctx context.Context, name string, unmerged bool) error
 	Log(ctx context.Context, path string, limit int) ([]Commit, error)
 	RootCommits(ctx context.Context) ([]Commit, error)
+	LogSince(ctx context.Context, start string) ([]Commit, error)
+	CommitFiles(ctx context.Context, rev string) ([]string, error)
 	ShowCommit(ctx context.Context, rev string) ([]byte, error)
 	MergeBase(ctx context.Context, a, b string) (string, error)
 	DiffNames(ctx context.Context, base, head string) ([]ChangedFile, error)
@@ -72,11 +74,21 @@ type Repo interface {
 	Merge(ctx context.Context, ref Ref) (string, error)
 	MergeInProgress() bool
 	AbortMerge(ctx context.Context) error
+	RebaseInProgress() bool
+	Rebase(ctx context.Context, step RebaseStep) error
 	OperationInProgress() bool
 	WatchPaths() []string
 	StaleLock(maxAge time.Duration) (string, bool)
 	RemoveStaleLock(maxAge time.Duration) error
 }
+
+type RebaseStep string
+
+const (
+	RebaseContinue RebaseStep = "--continue"
+	RebaseSkip     RebaseStep = "--skip"
+	RebaseAbort    RebaseStep = "--abort"
+)
 
 type failure interface {
 	FailureKind() FailureKind

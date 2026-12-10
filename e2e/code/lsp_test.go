@@ -226,6 +226,13 @@ func TestLanguageServersWaitForProjectTrustWhichPersistsAndCanBeRevoked(t *testi
 	tm.WaitFor("Language servers can run code")
 	expectStatus(t, tm, "fakelsp untrusted")
 	tm.Press("alt+shift+a")
+	time.Sleep(300 * time.Millisecond)
+	if logHas(log, "initialize") {
+		t.Fatal("the action key granted trust")
+	}
+	found := tm.Screen().FindAll("Trust")
+	action := found[len(found)-1]
+	tm.Click(action.X, action.Y)
 	waitForLog(t, log, "initialize")
 	if logHas(log, "shutdown") {
 		t.Fatal("the trusted server was shut down right after starting")

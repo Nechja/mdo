@@ -12,16 +12,19 @@ import (
 )
 
 func (p *Plugin) registerFileCommands() {
-	p.command("file.new", "New File", "File", func() { p.h.NewDocument("") }, "ctrl+n")
+	p.h.AddCommand(plugin.Command{
+		ID: "file.new", Title: "New File", Category: "File", Keys: []string{"ctrl+n"},
+		Keywords: []string{"blank", "document", "memo", "letter"}, Run: func() { p.h.NewDocument("") },
+	})
 	p.command("file.open", "Open File…", "File", p.openFilePrompt, "ctrl+o")
 	p.command("file.quick-open", "Quick Open…", "File", p.quickOpen, "ctrl+p")
 	p.h.AddCommand(plugin.Command{
 		ID: "file.new-from-template", Title: "New from Template…", Category: "File",
-		Keywords: []string{"template", "invoice", "letter", "boilerplate"}, Run: p.newFromTemplate,
+		Keywords: []string{"template", "invoice", "letter", "memo", "boilerplate"}, Run: p.newFromTemplate,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "file.save-as-template", Title: "Save as Template…", Category: "File",
-		Keywords: []string{"template", "boilerplate"}, Enabled: p.hasDocument,
+		Keywords: []string{"boilerplate"}, Enabled: p.hasDocument,
 		Run: func() { p.saveAsTemplate(p.h.ActiveDocument()) },
 	})
 	p.h.AddCommand(plugin.Command{

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -23,11 +24,11 @@ func (p *Plugin) registerCompare() {
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: compareEarlier, Title: "Compare with Earlier Today…", Category: "Edit",
-		Keywords: []string{"compare", "what changed today", "changes", "diff", "earlier", "this morning"}, Enabled: p.hasSavedDocument, Run: p.compareWithEarlier,
+		Keywords: []string{"compare", "what changed today", "changes", "diff", "earlier", "start of today"}, Enabled: p.hasSavedDocument, Run: p.compareWithEarlier,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: compareNote, Title: "Compare with Another Note…", Category: "Edit",
-		Keywords: []string{"compare", "diff", "other note", "two notes", "difference"}, Enabled: p.hasSavedDocument, Run: p.compareWithNote,
+		Keywords: []string{"compare", "diff", "other note", "two notes", "difference", "merge"}, Enabled: p.hasSavedDocument, Run: p.compareWithNote,
 	})
 	p.h.AddMenuItems(plugin.MenuEdit, 50, plugin.Submenu("Compare", append(items(compareSaved, compareEarlier, comparePrevious, compareNote), gitCompareItem(p.h))...))
 }
@@ -47,7 +48,8 @@ func (p *Plugin) compareWithEarlier() {
 		p.h.Toast(plugin.ToastInfo, "Open a saved note to see what changed in it.")
 		return
 	}
-	v, ok := startOfToday(p.h.LocalVersions(d.Path()), time.Now())
+	now := time.Now()
+	v, ok := startOfToday(p.h.LocalVersions(d.Path()), now)
 	if !ok {
 		p.h.Toast(plugin.ToastInfo, "MDO has no copy of "+d.Name()+" from earlier today: it keeps one each time the note is saved. Compare with Previous Version… lists older days.")
 		return
@@ -57,7 +59,18 @@ func (p *Plugin) compareWithEarlier() {
 		p.fail("Compare", err)
 		return
 	}
-	p.h.OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: gitstate.VersionTime(time.Now(), v.At), AfterLabel: "Now", Before: string(data), Doc: d, Restore: true})
+	if slices.Equal(gitstate.SplitText(data).Lines, gitstate.SplitText(d.Buffer().Bytes()).Lines) {
+		p.h.Toast(plugin.ToastInfo, d.Name()+" has not changed today.")
+		return
+	}
+	p.h.OpenCompare(plugin.CompareRequest{Title: d.Name(), BeforeLabel: startOfTodayLabel(now, v.At), AfterLabel: "Now", Before: string(data), Doc: d, Restore: true})
+}
+
+func startOfTodayLabel(now, at time.Time) string {
+	if sameDay(now, at) {
+		return gitstate.VersionTime(now, at)
+	}
+	return "As of " + gitstate.VersionTime(now, at)
 }
 
 func startOfToday(versions []history.Version, now time.Time) (history.Version, bool) {

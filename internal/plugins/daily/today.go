@@ -40,8 +40,9 @@ func (p *Plugin) openToday() {
 
 func (p *Plugin) offerCarry(day time.Time, file string) {
 	p.offered[file] = true
-	cs := p.openTasksBefore(day)
+	cs, older := p.tasksBefore(day)
 	if len(cs) == 0 {
+		p.mentionOlder(older)
 		return
 	}
 	when := p.h.RelPath(cs[0].file)

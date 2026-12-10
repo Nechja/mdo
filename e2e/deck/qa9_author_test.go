@@ -198,7 +198,7 @@ func TestQA9TransitionPickerReplaysEachHighlightAndTakesTypedTiming(t *testing.T
 
 func TestQA9HoverExplainsADirectiveWithASketch(t *testing.T) {
 	t.Parallel()
-	tm := qa9Start(t, launch{}, "# Talk\n\n---\n<!-- _band: side -->\n<!-- transition: glitch 600ms -->\n\n## Two\n")
+	tm := qa9Start(t, launch{}, "# Talk\n\n---\n<!-- _band: side -->\n<!-- transition: glitch 600ms -->\n\n## Two\n\n---\n\n## Three\n")
 	s := tm.WaitFor("<!-- _band: side -->")
 	x, y := find(t, s, "_band: side")
 	gx, gy := find(t, s, "transition: glitch")
@@ -249,7 +249,7 @@ func TestQA9RightClickSlideMenuSetsBandAndTransitionAndMarksThem(t *testing.T) {
 
 func TestQA9ColonsOfferSlideElementsAndTransitionTimingsComplete(t *testing.T) {
 	t.Parallel()
-	tm := qa9Start(t, launch{}, "# Talk\n\n---\n\n## Two\n\n")
+	tm := qa9Start(t, launch{}, "# Talk\n\n---\n\n## Intro\n\n---\n\n## Two\n\n")
 	tm.Press("ctrl+end")
 	tm.Type(":::")
 	tm.WaitFor("flag stripes along the top and bottom")
@@ -262,7 +262,7 @@ func TestQA9ColonsOfferSlideElementsAndTransitionTimingsComplete(t *testing.T) {
 	tm.Type("Build")
 	tm.Press("tab", "tab")
 	tm.Press("enter", "enter")
-	tm.WaitFor("Ln 10, Col 1")
+	tm.WaitFor("Ln 14, Col 1")
 	tm.Type("<!-- _transition: fade ")
 	s := tm.WaitFor("how long it takes")
 	if !s.Contains("800ms") || !s.Contains("ease-in-out") || s.Contains("cross-fades") {
@@ -271,7 +271,7 @@ func TestQA9ColonsOfferSlideElementsAndTransitionTimingsComplete(t *testing.T) {
 	tm.Type("800")
 	tm.Press("enter")
 	qa8AuthorLine(tm, "<!-- _transition: fade 800ms -->")
-	want := "# Talk\n\n---\n\n## Two\n\n- [x] Plan\n- [ ] Build\n- [ ] Next\n<!-- _transition: fade 800ms -->\n"
+	want := "# Talk\n\n---\n\n## Intro\n\n---\n\n## Two\n\n- [x] Plan\n- [ ] Build\n- [ ] Next\n<!-- _transition: fade 800ms -->\n"
 	if got := qa8ReadAuthor(t, tm); got != want {
 		t.Fatalf("saved %q, want %q", got, want)
 	}

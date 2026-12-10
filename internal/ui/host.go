@@ -468,7 +468,11 @@ func (h *host) ToastWithAction(level plugin.ToastLevel, text string, action plug
 	}
 	owner, run := h.Owner, action.Run
 	guarded := func() { h.m.registry.Guard(owner, run) }
-	if action.Undoes {
+	switch {
+	case action.ClickOnly:
+		h.m.toastClickOnlyFrom(owner, level, text, action.Label, guarded)
+		return
+	case action.Undoes:
 		h.m.toastUndoFrom(owner, level, text, action.Label, guarded)
 		return
 	}
@@ -491,6 +495,10 @@ func (h *host) HoldDiskChecks() (release func()) {
 func (h *host) Vault() *vault.Vault { return h.m.workspace.Vault() }
 
 func (h *host) VaultRoot() string { return h.m.workspace.Root() }
+
+func (h *host) CodeProject() bool { return h.m.folderFacts().code }
+
+func (h *host) SharedRepository() bool { return h.m.workspace.SharedHistory(h.m.workspace.Root()) }
 
 func (h *host) Settings() settings.Settings { return h.m.settings }
 
@@ -548,6 +556,10 @@ func (h *host) ColorDepth() (draw.Depth, bool) { return h.m.renderedDepth() }
 func (h *host) Graphics() plugin.GraphicsCaps { return h.m.gfx.caps }
 
 func (h *host) CheckDerivedWrite(path string) error { return h.m.workspace.CheckDerivedWrite(path) }
+
+func (h *host) RewriteNote(path string, change func(old []byte) []byte) error {
+	return h.m.workspace.RewriteNote(path, change)
+}
 
 func (h *host) SetTheme(id string, persist bool) error { return h.m.setTheme(id, persist) }
 

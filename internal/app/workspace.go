@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"mdoffice/internal/core/buffer"
@@ -37,6 +38,7 @@ var (
 	ErrForeignDoc    = errors.New("document does not belong to this workspace")
 	ErrVirtual       = errors.New("document is a read-only view with no file of its own")
 	ErrStillWriting  = errors.New("an earlier save of this vault is still being written; try again in a moment")
+	ErrNotKept       = errors.New("the file on disk could not be kept in history first")
 )
 
 type EventKind int
@@ -357,7 +359,9 @@ func (w *Workspace) write(d *Document) error {
 		return ErrStillWriting
 	}
 	data := d.diskBytes()
-	w.keepTheirs(d, data)
+	if err := w.keepTarget(d, d.path, data); err != nil {
+		return err
+	}
 	if err := w.fs.MkdirAll(path.Dir(d.path)); err != nil {
 		return err
 	}
@@ -376,13 +380,37 @@ func (w *Workspace) write(d *Document) error {
 	return nil
 }
 
-func (w *Workspace) keepTheirs(d *Document, data []byte) {
-	if d.base == nil {
-		return
+func (w *Workspace) keepTarget(d *Document, p string, data []byte) error {
+	if !w.KeepsVersions() || d.overwriteUnkept {
+		d.overwriteUnkept = false
+		return nil
 	}
-	theirs, _, err := w.readDocumentFile(d.path)
-	if err == nil && !bytes.Equal(theirs, d.base) && !bytes.Equal(theirs, data) {
-		w.KeepVersion(d.path, theirs, history.Theirs)
+	if info, err := w.fs.Stat(p); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || err == nil && info.IsDir() {
+		return nil
+	}
+	theirs, _, err := w.readDocumentFile(p)
+	if err != nil {
+		return &fs.PathError{Op: "save", Path: p, Err: errors.Join(ErrNotKept, err)}
+	}
+	if bytes.Equal(theirs, data) {
+		return nil
+	}
+	reason := history.Theirs
+	if p == d.path && d.base != nil && bytes.Equal(theirs, d.base) {
+		if d.historyStarted {
+			return nil
+		}
+		reason = history.BeforeEditing
+	}
+	if err := w.keepVersion(p, theirs, reason); err != nil {
+		return &fs.PathError{Op: "save", Path: p, Err: errors.Join(ErrNotKept, err)}
+	}
+	return nil
+}
+
+func (w *Workspace) OverwriteUnkept(d *Document) {
+	if w.owns(d) {
+		d.overwriteUnkept = true
 	}
 }
 
@@ -468,6 +496,9 @@ func (w *Workspace) SaveCopy(d *Document, p string) error {
 	data := d.buf.Bytes()
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		data = append(data, d.buf.LineEnding().String()...)
+	}
+	if err := w.keepTarget(d, p, data); err != nil {
+		return err
 	}
 	if err := w.fs.MkdirAll(path.Dir(p)); err != nil {
 		return err

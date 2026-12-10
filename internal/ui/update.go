@@ -106,6 +106,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handlePaste(msg.Content)
 	case tea.FocusMsg:
 		m.focused = true
+		m.retryUnwritable()
 		m.checkExternalChanges()
 		m.refreshVault()
 		m.registry.NotifyFocus(true)
@@ -117,6 +118,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.ticking = false
 		m.advanceAnimations()
 	case pollMsg:
+		m.retryUnwritable()
 		m.checkExternalChanges()
 		m.refreshVaultIfFoldersChanged()
 		m.queue(m.pollCmd())

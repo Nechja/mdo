@@ -32,15 +32,13 @@ const (
 	legacyStart = "Start vault backup"
 )
 
-func (c Commit) ByBackup() bool {
-	return c.Author == BackupName || strings.HasPrefix(c.Subject, legacyHead) || c.Subject == legacyStart
-}
-
 func VersionNote(c Commit) string {
 	switch {
-	case c.Subject == legacyStart || c.Subject == BackupStart && c.ByBackup():
+	case !c.MadeByBackup(true):
+		return c.Subject
+	case c.Subject == legacyStart || c.Subject == BackupStart:
 		return "Backup started"
-	case strings.HasPrefix(c.Subject, legacyHead) || strings.HasPrefix(c.Subject, backupHead) && c.ByBackup():
+	case strings.HasPrefix(c.Subject, legacyHead) || strings.HasPrefix(c.Subject, backupHead):
 		return "Backed up"
 	}
 	return c.Subject

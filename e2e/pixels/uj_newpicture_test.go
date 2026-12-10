@@ -56,3 +56,35 @@ func TestUJNewPictureEscStepsBackKeepingTheAnswers(t *testing.T) {
 	})
 	harness.Quit(t, tm)
 }
+
+func TestUJNewPictureInAHomeFolderAsksWhereToSave(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	harness.WriteFile(t, filepath.Join(home, "Art.md"), artNote)
+	tm := start(t, harness.Launch{Dir: home, Home: home, Args: []string{"Art.md"}, Cols: 120, Rows: 36})
+	tm.WaitFor("```pixels")
+	runFromPalette(tm, "New Picture")
+	tm.WaitFor("Picture name")
+	tm.Press("ctrl+a")
+	tm.Type("Logo")
+	tm.Press("enter")
+	tm.WaitFor("Canvas size in pixels")
+	tm.Press("enter")
+	tm.WaitFor("Palette for the")
+	tm.Press("enter")
+	tm.WaitFor("Save As")
+	if _, err := os.Stat(filepath.Join(home, "Logo.md")); err == nil {
+		t.Fatal("the picture was saved straight into the home folder")
+	}
+	tm.Press("ctrl+a")
+	tm.Type("pictures/Logo.md")
+	tm.Press("enter")
+	tm.WaitForFunc("Logo.md saved where asked", func(*rig.Screen) bool {
+		data, err := os.ReadFile(filepath.Join(home, "pictures", "Logo.md"))
+		return err == nil && strings.Contains(string(data), "```pixels")
+	})
+	if _, err := os.Stat(filepath.Join(home, "Logo.md")); err == nil {
+		t.Fatal("the picture was also saved into the home folder")
+	}
+	harness.Quit(t, tm)
+}

@@ -58,7 +58,7 @@ func (p *Plugin) guessElsewhere() (dailyguess.Guess, bool) {
 			files = append(files, rel)
 		}
 	}
-	g, ok := dailyguess.Find(files)
+	g, ok := dailyguess.Find(files, p.h.Getenv)
 	if !ok || g.Folder == p.folder() && dailyLayout(g.Format, "") == p.format() {
 		return g, false
 	}
@@ -124,20 +124,30 @@ func (p *Plugin) openTodayOrOffer() {
 		p.openToday()
 		return
 	}
-	use, keep := choiceLabels(g, p.folder(), p.formatName(), dailyLayout(g.Format, "") != p.format())
+	use, keep := choiceLabels(g, p.folder(), p.formatName(), g.Other != "" || dailyLayout(g.Format, "") != p.format())
+	message := fmt.Sprintf("Use %s (%d notes, %s)?\nThis folder already has daily notes there; mdo can keep using them.", folderName(g.Folder), g.Count, g.Format)
+	buttons := []plugin.Button{{Label: use, Default: true}}
+	formats := []string{g.Format}
+	if g.Other != "" {
+		message = fmt.Sprintf("Use %s (%d notes, %s)?\nNo day in these names is past the 12th, so they could also be %s.", folderName(g.Folder), g.Count, g.Format, g.Other)
+		other, _ := choiceLabels(dailyguess.Guess{Folder: g.Folder, Format: g.Other, Count: g.Count}, p.folder(), p.formatName(), true)
+		buttons = append(buttons, plugin.Button{Label: other})
+		formats = append(formats, g.Other)
+	}
+	buttons = append(buttons, plugin.Button{Label: keep})
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title:   "Daily Notes",
-		Message: fmt.Sprintf("Use %s (%d notes, %s)?\nThis folder already has daily notes there; mdo can keep using them.", folderName(g.Folder), g.Count, g.Format),
-		Buttons: []plugin.Button{{Label: use, Default: true}, {Label: keep}},
+		Message: message,
+		Buttons: buttons,
 		OnChoice: func(index int) {
 			if index >= 0 {
 				p.markOffered(offerExisting)
 			}
-			switch index {
-			case 0:
-				p.useForThisFolder(map[string]string{optionFolder: g.Folder, optionFormat: g.Format})
+			switch {
+			case index >= 0 && index < len(formats):
+				p.useForThisFolder(map[string]string{optionFolder: g.Folder, optionFormat: formats[index]})
 				p.openToday()
-			case 1:
+			case index == len(formats):
 				p.openToday()
 			}
 		},
@@ -172,7 +182,7 @@ func (p *Plugin) ensureFolderFile() {
 }
 
 func (p *Plugin) useForThisFolder(options map[string]string) {
-	if plugin.CanKeepFolderSettings(p.h) {
+	if plugin.CanKeepFolderSettings(p.h) && !p.h.SharedRepository() {
 		p.ensureFolderFile()
 	}
 	for _, key := range []string{optionFolder, optionFormat, optionTemplate} {

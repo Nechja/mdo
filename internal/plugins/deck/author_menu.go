@@ -46,7 +46,7 @@ func (a *author) slideMenu(ctx plugin.ContextInfo) []plugin.MenuItem {
 		return nil
 	}
 	st := p.state(d)
-	if !st.isDeck() || !st.onSlide(ctx.Pos.Line) || inFence(d, ctx.Pos.Line) {
+	if !st.clearlyDeck() || !st.onSlide(ctx.Pos.Line) || inFence(d, ctx.Pos.Line) {
 		return nil
 	}
 	k := st.slideAt(ctx.Pos.Line)

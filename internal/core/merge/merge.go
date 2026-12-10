@@ -10,6 +10,7 @@ type Result struct {
 	Mine      []string
 	Theirs    []string
 	Conflicts int
+	Shared    int
 }
 
 type change struct {
@@ -40,7 +41,9 @@ func Three(base, mine, theirs []string, prose bool) Result {
 	if prose {
 		mask = ProseLines(base)
 	}
-	return three(base, mine, theirs, mask)
+	r := three(base, mine, theirs, mask)
+	r.Shared = sharedParagraphs(base, mine, theirs)
+	return r
 }
 
 func three(base, mine, theirs []string, prose []bool) Result {

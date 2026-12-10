@@ -16,7 +16,7 @@ func TestUJDocsNamesFollowTheirSiblings(t *testing.T) {
 		{"Bulk Discount", []string{"Architecture", "Overview"}, "Bulk-Discount"},
 	}
 	for _, c := range cases {
-		if got := nameLikeSiblings(c.title, c.siblings); got != c.want {
+		if got := nameLikeSiblings(c.title, c.siblings, saveDay); got != c.want {
 			t.Errorf("%q beside %v: got %q, want %q", c.title, c.siblings, got, c.want)
 		}
 	}

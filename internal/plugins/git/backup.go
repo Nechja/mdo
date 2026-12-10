@@ -73,31 +73,30 @@ func (p *Plugin) backupText() string {
 	return p.h.Icons().Glyph(icons.Clock) + " last backup " + stamp
 }
 
-const historyProbe = 200
-
-type authorship int
+type authorship = gitstate.Authorship
 
 const (
-	historyUnknown authorship = iota
-	historyEmpty
-	historyByMDO
-	historyByPeople
+	historyUnknown  = gitstate.HistoryUnknown
+	historyEmpty    = gitstate.HistoryEmpty
+	historyByMDO    = gitstate.HistoryByMDO
+	historyByPeople = gitstate.HistoryByPeople
 )
+
+const historyUnread = "Couldn't check this folder's history; not backed up."
 
 func (p *Plugin) loadLastBackup(r *repoState) {
 	repo := r.repo
-	type probe struct {
-		recent  []gitstate.Commit
-		history authorship
-	}
-	plugin.Async(p.h, func() (probe, error) {
+	since := p.sinceFor()(repo.Root())
+	plugin.Async(p.h, func() (historyProbe, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		recent, history, err := readHistory(ctx, repo)
-		return probe{recent, history}, err
-	}, func(found probe, err error) {
+		return probeHistory(ctx, repo, since)
+	}, func(found historyProbe, err error) {
 		commits := found.recent
-		r.history = found.history
+		r.history, r.starter = found.history, found.starter
+		if err == nil && since.Legacy && found.history != historyByPeople && len(commits) > 0 {
+			p.recordBackup(repo.Root(), commits[0].Hash)
+		}
 		p.ensureRegistered()
 		if r == p.vault {
 			p.offerMigration(r)
@@ -110,25 +109,72 @@ func (p *Plugin) loadLastBackup(r *repoState) {
 	})
 }
 
-func readHistory(ctx context.Context, repo gitstate.Repo) ([]gitstate.Commit, authorship, error) {
-	recent, err := repo.Log(ctx, "", historyProbe)
-	if err != nil || len(recent) < historyProbe {
-		return recent, historyOf(recent), err
-	}
-	roots, _ := repo.RootCommits(ctx)
-	return recent, historyOf(append(slices.Clone(recent), roots...)), nil
+type historyProbe struct {
+	recent  []gitstate.Commit
+	history authorship
+	starter bool
 }
 
-func historyOf(commits []gitstate.Commit) authorship {
-	if len(commits) == 0 {
-		return historyEmpty
+func probeHistory(ctx context.Context, repo gitstate.Repo, since gitstate.Since) (historyProbe, error) {
+	h, err := gitstate.ReadHistory(ctx, repo, since)
+	if err != nil {
+		return historyProbe{history: historyUnknown}, err
 	}
-	for _, c := range commits {
-		if !c.ByBackup() && !c.BackupSubject() {
-			return historyByPeople
+	_, starter := gitstate.StarterCommit(ctx, repo, h)
+	return historyProbe{recent: h.Recent, history: h.Authorship, starter: starter && h.Authorship == historyByPeople}, nil
+}
+
+func readHistory(ctx context.Context, repo gitstate.Repo, since gitstate.Since) ([]gitstate.Commit, authorship, error) {
+	h, err := gitstate.ReadHistory(ctx, repo, since)
+	if err != nil {
+		return nil, historyUnknown, err
+	}
+	return h.Recent, h.Authorship, nil
+}
+
+func (p *Plugin) ledger() gitstate.Backups {
+	dir := p.h.StateDir()
+	if dir == "" {
+		return gitstate.Backups{}
+	}
+	data, err := p.h.FS().ReadFile(path.Join(dir, gitstate.BackupsFile))
+	if err != nil {
+		return gitstate.Backups{}
+	}
+	return gitstate.ParseBackups(string(data))
+}
+
+func (p *Plugin) recordBackup(root, start string) {
+	dir := p.h.StateDir()
+	if dir == "" || root == "" || start == "" {
+		return
+	}
+	if err := p.h.FS().MkdirAll(dir); err != nil {
+		p.h.Logf("git: record backup start: %v", err)
+		return
+	}
+	if err := p.h.FS().WriteFile(path.Join(dir, gitstate.BackupsFile), []byte(p.ledger().With(root, start).String())); err != nil {
+		p.h.Logf("git: record backup start: %v", err)
+	}
+}
+
+func (p *Plugin) sinceFor() func(root string) gitstate.Since {
+	ledger := p.ledger()
+	var folders []string
+	for _, folder := range p.backupFolders() {
+		folders = append(folders, p.expandHome(folder))
+	}
+	return func(root string) gitstate.Since {
+		if start, ok := ledger.Start(root); ok {
+			return gitstate.Since{Start: start}
 		}
+		for _, folder := range folders {
+			if _, ok := below(root, folder); ok {
+				return gitstate.Since{Legacy: true}
+			}
+		}
+		return gitstate.Since{}
 	}
-	return historyByMDO
 }
 
 func (p *Plugin) backupFolders() []string {
@@ -275,7 +321,7 @@ func (p *Plugin) canSetUpBackup() bool {
 	if root == "" || !p.client.Available() || p.backingUp() || !plugin.FolderWritable(p.h) {
 		return false
 	}
-	if r := p.vault; r != nil && (r.opening || r.repo != nil && (r.repo.Bare() || r.history == historyByPeople)) {
+	if r := p.vault; r != nil && (r.opening || r.repo != nil && (r.repo.Bare() || r.history == historyByPeople && !r.starter)) {
 		return false
 	}
 	return true
@@ -343,6 +389,8 @@ type backupCount struct {
 	notes, pictures int
 	remotes         int
 	history         authorship
+	unread          bool
+	starter         *gitstate.Commit
 	branch          string
 	repoRoot        string
 }
@@ -406,7 +454,11 @@ func (p *Plugin) setUpBackup() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			c.remotes = len(repo.Remotes(ctx))
-			_, c.history, _ = readHistory(ctx, repo)
+			h, err := gitstate.ReadHistory(ctx, repo, gitstate.Since{})
+			c.history, c.unread = h.Authorship, err != nil
+			if starter, ok := gitstate.StarterCommit(ctx, repo, h); ok && h.Authorship == historyByPeople {
+				c.starter = &starter
+			}
 			c.repoRoot = repo.Root()
 			if s, err := repo.Status(ctx); err == nil {
 				c.branch = s.Branch.Name()
@@ -414,11 +466,16 @@ func (p *Plugin) setUpBackup() {
 		}
 		return c, nil
 	}, func(c backupCount, _ error) {
-		if c.history == historyByPeople {
+		switch {
+		case c.unread:
+			p.h.Toast(plugin.ToastWarn, historyUnread)
+		case c.starter != nil:
+			p.confirmBackup(root, true, c)
+		case c.history == historyByPeople:
 			p.refuseCodeRepo(root, c)
-			return
+		default:
+			p.confirmBackup(root, repo != nil, c)
 		}
-		p.confirmBackup(root, repo != nil, c)
 	})
 }
 
@@ -448,7 +505,11 @@ func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
 	if c.notes == 0 && c.pictures == 0 {
 		message = "There are no notes in " + where + " yet. Back up the notes you write here?"
 	}
-	if existing {
+	accepted := ""
+	if c.starter != nil {
+		accepted = c.starter.Hash
+		message = "This repository has 1 commit by you (" + c.starter.Subject + "). Back up into it? " + message
+	} else if existing {
 		message += " This folder already uses git, so MDO will add its backups there."
 		if c.remotes > 0 && p.boolOption(optionPushAfter, false) {
 			message += " Each backup is also copied to the other place set for it."
@@ -459,7 +520,7 @@ func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
 		Buttons: []plugin.Button{{Label: "Back Up", Default: true}, {Label: "Cancel"}},
 		OnChoice: func(i int) {
 			if i == 0 {
-				p.initVault()
+				p.initVault(accepted)
 			}
 		},
 	})
@@ -467,6 +528,7 @@ func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
 
 type backupResult struct {
 	committed bool
+	start     string
 	refused   *backupCount
 	repo      gitstate.Repo
 }
@@ -479,7 +541,7 @@ func (p *Plugin) adopt(dir string, repo gitstate.Repo) *repoState {
 	return p.dirs[dir]
 }
 
-func (p *Plugin) initVault() {
+func (p *Plugin) initVault(accepted string) {
 	root := filepath.Clean(p.h.VaultRoot())
 	if p.refuseHome(root) {
 		return
@@ -503,7 +565,7 @@ func (p *Plugin) initVault() {
 				return backupResult{}, err
 			}
 		}
-		res, err := startBackup(ctx, repo, root, filter, ignoreFile)
+		res, err := startBackup(ctx, repo, root, filter, ignoreFile, gitstate.Since{}, accepted)
 		res.repo = repo
 		return res, err
 	}, func(res backupResult, err error) {
@@ -512,13 +574,23 @@ func (p *Plugin) initVault() {
 			p.refuseCodeRepo(root, *res.refused)
 			return
 		}
+		if errors.Is(err, gitstate.ErrHistoryUnread) {
+			p.h.Toast(plugin.ToastWarn, historyUnread)
+			delete(p.dirs, root)
+			p.vault = p.discover(root)
+			return
+		}
 		if err != nil {
 			p.failSetUp(err)
 			delete(p.dirs, root)
 			p.vault = p.discover(root)
 			return
 		}
+		p.recordBackup(res.repo.Root(), res.start)
 		p.vault = p.adopt(root, res.repo)
+		if p.vault != nil {
+			p.vault.history, p.vault.starter = historyByMDO, false
+		}
 		p.addBackupFolder(root)
 		_ = p.h.SetOption(optionAutoCommit, true)
 		p.auto.on = true
@@ -655,9 +727,13 @@ func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []b
 	return write(name, []byte(text+strings.Join(add, "\n")+"\n"))
 }
 
-func startBackup(ctx context.Context, repo gitstate.Repo, root string, filter backupFilter, ignoreFile func(rel string) error) (backupResult, error) {
+func startBackup(ctx context.Context, repo gitstate.Repo, root string, filter backupFilter, ignoreFile func(rel string) error, since gitstate.Since, accepted string) (backupResult, error) {
 	var res backupResult
-	if _, history, err := readHistory(ctx, repo); err == nil && history == historyByPeople {
+	h, err := gitstate.ReadHistory(ctx, repo, since)
+	if err != nil {
+		return res, err
+	}
+	if starter, ok := gitstate.StarterCommit(ctx, repo, h); h.Authorship == historyByPeople && (!ok || accepted == "" || starter.Hash != accepted) {
 		c := backupCount{history: historyByPeople, repoRoot: repo.Root()}
 		if s, err := repo.Status(ctx); err == nil {
 			c.branch = s.Branch.Name()
@@ -673,6 +749,12 @@ func startBackup(ctx context.Context, repo gitstate.Repo, root string, filter ba
 			return res, err
 		}
 		res.committed = true
+	}
+	res.start = since.Start
+	if res.start == "" {
+		if head, err := repo.Log(ctx, "", 1); err == nil && len(head) > 0 {
+			res.start = head[0].Hash
+		}
 	}
 	return res, nil
 }

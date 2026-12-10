@@ -297,6 +297,38 @@ func (r *Repo) RootCommits(ctx context.Context) ([]gitstate.Commit, error) {
 	return gitstate.ParseLog(out), nil
 }
 
+func (r *Repo) LogSince(ctx context.Context, start string) ([]gitstate.Commit, error) {
+	rev := "HEAD"
+	if start != "" {
+		if strings.HasPrefix(start, "-") {
+			return nil, errors.New("bad start commit " + start)
+		}
+		if _, err := r.read(ctx, "merge-base", "--is-ancestor", start, "HEAD"); err != nil {
+			return nil, err
+		}
+		rev = start + "..HEAD"
+	}
+	out, err := r.read(ctx, "log", "-z", "--format="+gitstate.LogFormat, rev, "--")
+	if err != nil {
+		return nil, err
+	}
+	return gitstate.ParseLog(out), nil
+}
+
+func (r *Repo) CommitFiles(ctx context.Context, rev string) ([]string, error) {
+	out, err := r.read(ctx, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", rev, "--")
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}
+
 func (r *Repo) ShowCommit(ctx context.Context, rev string) ([]byte, error) {
 	return r.read(ctx, "show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "-M", "--format=fuller", rev, "--")
 }
@@ -415,6 +447,20 @@ func (r *Repo) MergeInProgress() bool {
 
 func (r *Repo) AbortMerge(ctx context.Context) error {
 	_, err := r.run(ctx, "merge", "--abort")
+	return err
+}
+
+func (r *Repo) RebaseInProgress() bool {
+	for _, name := range []string{"rebase-merge", "rebase-apply"} {
+		if _, err := os.Stat(filepath.Join(r.GitDir, name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Repo) Rebase(ctx context.Context, step gitstate.RebaseStep) error {
+	_, err := r.run(ctx, "rebase", string(step))
 	return err
 }
 

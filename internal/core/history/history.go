@@ -128,11 +128,20 @@ func Parse(id string, size int64) (Version, bool) {
 	if cut < 0 {
 		return Version{}, false
 	}
+	stamp, sinceStamp, ranged := strings.Cut(stamp, sinceMark)
 	nanos, err := strconv.ParseInt(stamp, 10, 64)
 	if err != nil {
 		return Version{}, false
 	}
-	return Version{ID: id, At: time.Unix(0, nanos), Reason: Reason(rest[:cut]), Hash: rest[cut+1:], Size: size}, true
+	v := Version{ID: id, At: time.Unix(0, nanos), Reason: Reason(rest[:cut]), Hash: rest[cut+1:], Size: size}
+	if ranged {
+		since, err := strconv.ParseInt(sinceStamp, 10, 64)
+		if err != nil {
+			return Version{}, false
+		}
+		v.Since = time.Unix(0, since)
+	}
+	return v, true
 }
 
 func Newest(versions []Version) []Version {
@@ -166,9 +175,15 @@ func Decide(latest *Version, next Version, session time.Time) Decision {
 	return Add
 }
 
+const sinceMark = "."
+
 func (v Version) Retimed(at time.Time) Version {
 	v.At = at
-	v.ID = strconv.FormatInt(at.UnixNano(), 10) + "-" + string(v.Reason) + "-" + v.Hash
+	stamp := strconv.FormatInt(at.UnixNano(), 10)
+	if !v.Since.IsZero() && v.Since.Before(at) {
+		stamp += sinceMark + strconv.FormatInt(v.Since.UnixNano(), 10)
+	}
+	v.ID = stamp + "-" + string(v.Reason) + "-" + v.Hash
 	return v
 }
 

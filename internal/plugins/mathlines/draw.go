@@ -332,7 +332,7 @@ func (g *gridView) cellStyle(ref sheet.Ref, st gridStyles, marks cellMarks, sel 
 		style = st.failure.WithBG(style.BG)
 	case g.sh.IsFormula(ref) && ref.Row > 0:
 		style = st.formula.WithBG(style.BG)
-		if _, short := g.sh.ShortTotalAt(ref); short {
+		if g.flaggedShort(ref) {
 			style = st.warning.WithBG(style.BG)
 		}
 	}

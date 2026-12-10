@@ -24,3 +24,27 @@ func TestUJConfirmKeepsLongMessagesReadable(t *testing.T) {
 		t.Fatalf("confirm grew to %d columns", w)
 	}
 }
+
+func TestUJConfirmWidthIsTheNarrowestWithTheFewestLines(t *testing.T) {
+	messages := []string{
+		"Delete notes.md?",
+		"Use Daily/ (4 notes, MM-DD-YYYY)?\nNo day in these names is past the 12th, so they could also be DD-MM-YYYY.",
+		"Replace the file on disk with your version? The version on disk is kept in history.",
+		"This repository has 1 commit by you (Initial commit). Back up into it?",
+		"Ein ziemlich langer Satz mit Umlauten: Größenänderung übernehmen und die Datei überschreiben?",
+		"short words a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z",
+	}
+	for _, message := range messages {
+		for _, room := range []int{40, 60, 70, 100, 200} {
+			got := confirmTextWidth(message, room)
+			fewest := len(WrapText(message, got))
+			for width := confirmNarrowText; width <= min(confirmWideText, room); width++ {
+				n := len(WrapText(message, width))
+				if n < fewest || n == fewest && width < got {
+					t.Errorf("%q in %d columns: chose %d (%d lines) but %d gives %d lines", message, room, got, fewest, width, n)
+					break
+				}
+			}
+		}
+	}
+}

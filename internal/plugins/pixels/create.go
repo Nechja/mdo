@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/settings"
 
 	px "mdoffice/internal/core/pixels"
 	"mdoffice/internal/plugin"
@@ -137,6 +138,10 @@ func (p *Plugin) nameAfter(d plugin.Document, picture string) {
 		return r
 	}, picture), " .")
 	if root == "" || stem == "" {
+		return
+	}
+	if settings.HomeLike(root, p.h.Getenv) || !plugin.FolderWritable(p.h) {
+		p.h.PromptSaveAs(d)
 		return
 	}
 	for i := 1; i < 100; i++ {

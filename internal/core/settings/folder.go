@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/datefmt"
@@ -18,13 +19,15 @@ const (
 	FolderDaily     = "daily.folder"
 	FolderDailyDate = "daily.format"
 	FolderDailyNote = "daily.template"
+	FolderKind      = "folder.kind"
 )
 
 type folderKey struct {
-	name   string
-	plugin string
-	option string
-	path   bool
+	name    string
+	plugin  string
+	option  string
+	path    bool
+	choices []string
 }
 
 var folderKeys = []folderKey{
@@ -34,6 +37,7 @@ var folderKeys = []folderKey{
 	{name: FolderDaily, plugin: "daily", option: "folder", path: true},
 	{name: FolderDailyDate, plugin: "daily", option: "format"},
 	{name: FolderDailyNote, plugin: "daily", option: "template", path: true},
+	{name: FolderKind, choices: FolderKinds},
 }
 
 func FolderKeys() []string {
@@ -82,6 +86,8 @@ func (k folderKey) get(s Settings) (string, bool) {
 		return s.Notes.TemplatesFolder, true
 	case FolderExports:
 		return s.Notes.ExportsFolder, true
+	case FolderKind:
+		return s.Notes.FolderKind, s.Notes.FolderKind != ""
 	}
 	v, ok := s.Plugins[k.plugin].Options[k.option].(string)
 	return v, ok
@@ -97,6 +103,9 @@ func (k folderKey) set(s *Settings, v string, present bool) {
 		return
 	case FolderExports:
 		s.Notes.ExportsFolder = v
+		return
+	case FolderKind:
+		s.Notes.FolderKind = v
 		return
 	}
 	plugins := maps.Clone(s.Plugins)
@@ -187,7 +196,12 @@ func ParseFolder(tree map[string]any) (Folder, []string) {
 			notes = append(notes, fmt.Sprintf("%s should be text; ignoring it", k.name))
 			continue
 		}
-		if k.path {
+		if k.choices != nil {
+			if v = strings.ToLower(strings.TrimSpace(v)); v != "" && !slices.Contains(k.choices, v) {
+				notes = append(notes, fmt.Sprintf("%s = %q should be one of %s; ignoring it", k.name, v, strings.Join(k.choices, ", ")))
+				continue
+			}
+		} else if k.path {
 			clean, safe := SafeFolderPath(v)
 			if !safe {
 				notes = append(notes, fmt.Sprintf("%s = %q must stay inside this folder; ignoring it", k.name, v))

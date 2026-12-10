@@ -462,6 +462,7 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 	k.drawBranch(c, y, w, r)
 	y++
 	y += k.drawMerge(c, y, w, r)
+	y += k.drawRebase(c, y, w, r)
 	for _, line := range k.output {
 		if y >= h-1 {
 			break

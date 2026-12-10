@@ -138,7 +138,7 @@ func (p *Plugin) registerCommands() {
 	withDocument := func() bool { return h.ActiveDocument() != nil }
 	h.AddCommand(plugin.Command{ID: commandOpen, Title: "Open Sheet", Category: category, Keys: []string{"alt+a"}, Run: p.openSheet})
 	h.AddCommand(plugin.Command{ID: commandNewSheet, Title: "Insert Sheet…", Category: category, Run: p.newSheet})
-	h.AddCommand(plugin.Command{ID: commandNewDocument, Title: "New Spreadsheet…", Category: category, Run: p.pickNewDocument})
+	h.AddCommand(plugin.Command{ID: commandNewDocument, Title: "New Spreadsheet…", Category: category, Keywords: []string{"spreadsheet", "sheet", "budget", "table"}, Run: p.pickNewDocument})
 	h.AddCommand(plugin.Command{ID: commandImportHere, Title: "Import CSV/TSV as a Table Here…", Category: category, Enabled: withDocument, Run: func() { p.promptImport(false) }})
 	h.AddCommand(plugin.Command{ID: commandImportNew, Title: "Import CSV/TSV as a New Document…", Category: category, Run: func() { p.promptImport(true) }})
 	h.AddCommand(plugin.Command{ID: commandExportValue, Title: "Export Sheet to CSV (Values)…", Category: category, Enabled: p.hasCurrentSheet, Run: func() { p.promptExport(sheet.ExportValues) }})

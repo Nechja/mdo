@@ -61,24 +61,27 @@ const grownOverMean = `
 | Total  | =SUM(B2:B5) |
 `
 
-func TestUJATotalThatGrewOverARowNowHoldingAnAverageStopsAboveIt(t *testing.T) {
+func TestUJATotalThatGrewOverARowNowHoldingAnAverageIsOfferedToStopAboveIt(t *testing.T) {
 	s := parsed(t, grownOverMean)
 	mean := Ref{Col: 1, Row: 4}
 	if _, err := s.SetCell(mean, "=AVERAGE(B2:B4)"); err != nil {
 		t.Fatal(err)
 	}
-	kept := s.KeepOutOfTotalsBelow(mean)
-	if len(kept) != 1 || kept[0] != (Ref{Col: 1, Row: 5}) {
-		t.Fatalf("B6 is pulled back above the mean: %+v", kept)
+	offered := s.TotalsCounting(mean)
+	if len(offered) != 1 || offered[0] != (Ref{Col: 1, Row: 5}) {
+		t.Fatalf("B6 counts the mean: %+v", offered)
 	}
-	if got := s.Text(Ref{Col: 1, Row: 5}); got != "=SUM(B2:B4)" {
-		t.Fatalf("the total stops above the mean row: %q", got)
+	if got := s.Text(Ref{Col: 1, Row: 5}); got != "=SUM(B2:B5)" {
+		t.Fatalf("asking changes nothing: %q", got)
+	}
+	if err := s.LeaveOutOfTotal(offered[0], mean.Row); err != nil {
+		t.Fatal(err)
 	}
 	if v := s.Value(Ref{Col: 1, Row: 5}); v.Num != 2050 {
 		t.Fatalf("the total adds up the costs only: %+v", v)
 	}
-	if again := s.KeepOutOfTotalsBelow(mean); len(again) != 0 {
-		t.Fatalf("nothing more to pull back: %+v", again)
+	if again := s.TotalsCounting(mean); len(again) != 0 {
+		t.Fatalf("nothing more to offer: %+v", again)
 	}
 }
 
@@ -88,10 +91,7 @@ func TestUJANumberTypedAboveTheTotalStaysInIt(t *testing.T) {
 	if _, err := s.SetCell(row, "80"); err != nil {
 		t.Fatal(err)
 	}
-	if kept := s.KeepOutOfTotalsBelow(row); len(kept) != 0 {
-		t.Fatalf("a plain number belongs in the total: %+v", kept)
-	}
-	if got := s.Text(Ref{Col: 1, Row: 5}); got != "=SUM(B2:B5)" {
-		t.Fatalf("the total keeps the new row: %q", got)
+	if offered := s.TotalsCounting(row); len(offered) != 0 {
+		t.Fatalf("a plain number belongs in the total: %+v", offered)
 	}
 }

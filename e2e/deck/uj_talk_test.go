@@ -26,3 +26,29 @@ func TestUJTalkLengthIsOnlyOfferedInDecks(t *testing.T) {
 	}
 	quit(t, tm)
 }
+
+func TestUJTalkLengthNeedsAClearDeck(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{
+		"one rule":          "# Notes\n\nIntro.\n\n---\n\n## Later\n\nMore.\n",
+		"two titled slides": "# One\n\nalpha\n\n---\n\n## Two\n\nbeta\n",
+	} {
+		tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"notes.md": text}})
+		tm.WaitFor("## ")
+		tm.Press("f1")
+		tm.WaitFor("Type a command")
+		tm.Type("talk length")
+		tm.WaitFor("⌕ talk length")
+		if s := tm.WaitStable(300e6); s.Contains("Set Talk Length") {
+			t.Errorf("%s offers Set Talk Length:\n%s", name, s.Text())
+		}
+		tm.Press("esc")
+		tm.WaitGone("Type a command")
+		quit(t, tm)
+	}
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"talk.md": "---\ndeck: true\n---\n# One\n\n---\n\n## Two\n"}})
+	tm.WaitFor("# One")
+	runPalette(tm, "talk length", "Set Talk Length…")
+	tm.WaitFor("Talk length in minutes")
+	quit(t, tm)
+}

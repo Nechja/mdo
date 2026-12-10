@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -36,10 +37,18 @@ func (w *Workspace) HistoryDir() string {
 }
 
 func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
+	_ = w.keepVersion(p, data, reason)
+}
+
+func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (err error) {
 	if !w.KeepsVersions() || p == "" {
-		return
+		return nil
 	}
-	defer func() { recover() }()
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("history store failed: %v", r)
+		}
+	}()
 	abs := w.absolute(p)
 	key := history.Key(abs)
 	l := &w.history
@@ -54,13 +63,14 @@ func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
 	v := history.NewVersion(w.now(), reason, data)
 	decision := history.Decide(latest, v, w.started)
 	if decision == history.Skip {
-		return
+		return nil
 	}
 	if decision == history.Replace {
 		v.Since = latest.Start()
+		v = v.Retimed(v.At)
 	}
-	if l.store.Write(key, v.ID, data) != nil {
-		return
+	if err := l.store.Write(key, v.ID, data); err != nil {
+		return err
 	}
 	l.label(key, abs)
 	if decision == history.Replace {
@@ -73,6 +83,7 @@ func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
 	for _, old := range history.Prune(l.list(key), v.At) {
 		l.store.Remove(key, old.ID)
 	}
+	return nil
 }
 
 func (l *versionLog) label(key, origin string) {
@@ -163,11 +174,7 @@ func (w *Workspace) moveHistory(from, to string) {
 }
 
 func (w *Workspace) keepSaved(d *Document, data []byte) {
-	if !d.historyStarted && d.base != nil && !bytes.Equal(d.base, data) {
-		w.KeepVersion(d.path, d.base, history.BeforeEditing)
-	}
-	d.historyStarted = true
-	w.KeepVersion(d.path, data, history.Saved)
+	d.historyStarted = w.keepVersion(d.path, data, history.Saved) == nil
 	d.base = slices.Clone(data)
 }
 
@@ -226,7 +233,7 @@ func (w *Workspace) lacksSavedEdits(d *Document, data []byte) bool {
 func (w *Workspace) mergeOutside(d *Document, data []byte) bool {
 	mine := gitstate.SplitText(d.buf.Bytes())
 	r := merge.Three(gitstate.SplitText(d.outside).Lines, mine.Lines, gitstate.SplitText(data).Lines, d.prose())
-	if r.Conflicts > 0 {
+	if r.Conflicts > 0 || r.Shared > 0 {
 		return false
 	}
 	before := d.buf.Text()

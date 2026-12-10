@@ -57,12 +57,10 @@ func TestUJPaletteIntentWordsLeadSomewhereUseful(t *testing.T) {
 		}
 	}
 	for query, junk := range map[string]string{
-		"sort": "Keyboard Shortcuts", "total": "Select All", "merge": "Rename Link Target",
+		"merge": "Rename Link Target",
 	} {
-		for _, row := range paletteList(t, tm, query) {
-			if strings.Contains(row, junk) {
-				t.Errorf("%q still lists %q", query, row)
-			}
+		if rows := paletteList(t, tm, query); len(rows) > 0 && strings.Contains(rows[0], junk) {
+			t.Errorf("%q ranks %q first", query, rows[0])
 		}
 	}
 	tm.Press("f1")

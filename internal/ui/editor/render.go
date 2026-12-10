@@ -23,6 +23,7 @@ const (
 
 func (e *Editor) Draw(c draw.Canvas, focused bool) {
 	clear(e.decos)
+	e.noteHits = e.noteHits[:0]
 	e.refreshFolds()
 	e.unfoldAround(e.buf.Cursor().Line)
 	e.discoverBlocks(c.Height())
@@ -386,7 +387,11 @@ func (p *painter) drawLineEnd(x, y int, lp *linePaint, notes []plugin.Annotation
 		if note.Style != nil {
 			st = note.Style.Over(lp.ambient)
 		}
-		x += p.text.Text(x, y, virtualText(note.Text), st)
+		w := p.text.Text(x, y, virtualText(note.Text), st)
+		if note.Tag != nil {
+			p.e.noteHits = append(p.e.noteHits, noteHit{y: y, from: x, to: x + w, tag: note.Tag})
+		}
+		x += w
 	}
 }
 

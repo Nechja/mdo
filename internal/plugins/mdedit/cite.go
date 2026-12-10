@@ -57,13 +57,11 @@ func referencesNote(file string) bool {
 
 func referenceEntries(lines []string, whole bool) []string {
 	var out []string
-	inside, level, fenced := whole, 0, false
-	for _, line := range lines {
-		if fenceMarker(line) {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
+	inside, level := whole, 0
+	blocks := markdown.Blocks(lines)
+	for i, line := range lines {
+		switch blocks[i].Block {
+		case markdown.BlockFence, markdown.BlockCode, markdown.BlockFrontMatter:
 			continue
 		}
 		if heading := markdown.LineHeadingLevel(line); heading > 0 {
@@ -79,11 +77,6 @@ func referenceEntries(lines []string, whole bool) []string {
 		}
 	}
 	return out
-}
-
-func fenceMarker(line string) bool {
-	t := strings.TrimSpace(line)
-	return strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~")
 }
 
 func collectReferences(src ports.FS, files []string, open map[string]string) []reference {

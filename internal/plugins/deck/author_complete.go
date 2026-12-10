@@ -153,7 +153,7 @@ func (p *Plugin) authorContextAt(d plugin.Document, pos buffer.Pos) (authorConte
 		return authorContext{}, false
 	}
 	st := p.state(d)
-	if !st.isDeck() {
+	if !st.clearlyDeck() {
 		return authorContext{}, false
 	}
 	var ctx authorContext

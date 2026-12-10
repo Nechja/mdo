@@ -204,6 +204,8 @@ type trackedFS struct {
 
 func (w *Workspace) TrackedFS(fsys ports.FS) ports.FS { return trackedFS{FS: fsys, w: w} }
 
+func (t trackedFS) CanWrite(p string) bool { return ports.CanWrite(t.FS, p) }
+
 func (t trackedFS) WriteFile(p string, data []byte) error {
 	err := t.FS.WriteFile(p, data)
 	if err != nil {

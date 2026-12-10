@@ -51,17 +51,22 @@ func TokenizeLine(line, next string, in State) ([]Span, State, Info) {
 }
 
 func blockState(line, next string, in State) State {
+	out, _ := blockInfo(line, next, in)
+	return out
+}
+
+func blockInfo(line, next string, in State) (State, Info) {
 	p := parserPool.Get().(*parser)
 	p.line = line
 	p.spans = p.spans[:0]
 	p.budget = 8*len(line) + 1024
 	p.commentOpen = false
 	p.blocksOnly = true
-	out, _ := p.run(next, in)
+	out, info := p.run(next, in)
 	p.blocksOnly = false
 	p.line = ""
 	parserPool.Put(p)
-	return out
+	return out, info
 }
 
 func (p *parser) add(start, end int, k Kind, f Flags) {

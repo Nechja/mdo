@@ -18,6 +18,7 @@ import (
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 	"mdoffice/internal/ui/keys"
 )
 
@@ -98,6 +99,10 @@ func (m *Model) saveTab(t *tab, then func()) error {
 			m.promptExternalChange(t.doc)
 			return err
 		}
+		if errors.Is(err, app.ErrNotKept) {
+			m.confirmUnkeptOverwrite(t.doc, t.doc.Name(), func() { _ = m.saveTab(t, then) })
+			return err
+		}
 		if m.folderUnwritable(t.doc, err) {
 			m.toastUnwritable(t.doc)
 			return err
@@ -115,11 +120,29 @@ func (m *Model) saveTab(t *tab, then func()) error {
 
 var errUnresolvedConflict = errors.New("the note has an unresolved conflict")
 
+func (m *Model) confirmUnkeptOverwrite(d *app.Document, name string, retry func()) {
+	m.confirm(shellOwner, plugin.ConfirmOptions{
+		Title:   "Earlier version not kept",
+		Message: "MDO could not keep the copy of " + name + " that is on disk in its history first. Saving now replaces that text for good. Save anyway?",
+		Buttons: []plugin.Button{{Label: "Cancel", Default: true}, {Label: "Save Anyway", Danger: true}},
+		OnChoice: func(i int) {
+			if i == 1 {
+				m.workspace.OverwriteUnkept(d)
+				retry()
+			}
+		},
+	})
+}
+
 func (m *Model) saveTabAs(t *tab, path string) error {
 	if t.doc.Virtual() != "" {
 		return m.saveVirtualCopy(t, path)
 	}
 	if err := m.workspace.SaveAs(t.doc, path); err != nil {
+		if errors.Is(err, app.ErrNotKept) {
+			m.confirmUnkeptOverwrite(t.doc, m.workspace.Rel(path), func() { _ = m.saveTabAs(t, path) })
+			return err
+		}
 		m.toast(plugin.ToastError, "Could not save "+m.workspace.Rel(path)+": "+m.pathProblem(err, m.workspace.Rel(path)))
 		return err
 	}
@@ -131,6 +154,10 @@ func (m *Model) saveTabAs(t *tab, path string) error {
 
 func (m *Model) saveVirtualCopy(t *tab, path string) error {
 	if err := m.workspace.SaveCopy(t.doc, path); err != nil {
+		if errors.Is(err, app.ErrNotKept) {
+			m.confirmUnkeptOverwrite(t.doc, m.workspace.Rel(path), func() { _ = m.saveVirtualCopy(t, path) })
+			return err
+		}
 		m.toast(plugin.ToastError, "Could not save "+m.workspace.Rel(path)+": "+m.pathProblem(err, m.workspace.Rel(path)))
 		return err
 	}
@@ -197,7 +224,7 @@ func (m *Model) promptSaveAs(t *tab, then func()) {
 	}
 	m.prompt(shellOwner, plugin.PromptOptions{
 		Title:    "Save As",
-		Label:    "File name, relative to the " + m.rootNoun(t) + ". Tab completes folders.",
+		Label:    "File name, relative to the " + m.rootNoun() + ". Tab completes folders.",
 		Initial:  initial,
 		Validate: validateFileName,
 		Complete: m.completePath,
@@ -207,19 +234,8 @@ func (m *Model) promptSaveAs(t *tab, then func()) {
 	})
 }
 
-var projectMarkers = settings.CodeMarkers
-
-func (m *Model) rootNoun(t *tab) string {
-	root := m.workspace.Root()
-	if root == "" {
-		return "notes folder"
-	}
-	for _, name := range projectMarkers {
-		if _, err := m.opts.FS.Stat(filepath.Join(root, name)); err == nil {
-			return "project"
-		}
-	}
-	if _, err := m.opts.FS.Stat(filepath.Join(root, ".git")); err == nil && !t.doc.Markdown().IsMarkdown() {
+func (m *Model) rootNoun() string {
+	if m.workspace.Root() != "" && m.folderFacts().code {
 		return "project"
 	}
 	return "notes folder"
@@ -926,6 +942,9 @@ func (m *Model) autosaveAll() {
 		}
 		job, ok := m.workspace.BeginAutosave(d)
 		if !ok {
+			if d.AutosaveWaitsToKeep() {
+				m.warnAutosaveUnkept(d)
+			}
 			continue
 		}
 		ws := m.workspace
@@ -955,8 +974,31 @@ func (m *Model) finishAutosave(r app.AutosaveResult) {
 	}
 }
 
+func (m *Model) warnAutosaveUnkept(d *app.Document) {
+	if m.autosaveErrors[d.ID()] == errUnkept {
+		return
+	}
+	if m.autosaveErrors == nil {
+		m.autosaveErrors = map[int]string{}
+	}
+	m.autosaveErrors[d.ID()] = errUnkept
+	m.toastWithAction(plugin.ToastWarn, "Not saved: couldn't keep the earlier version of "+d.Name(), "Save Anyway…", func() {
+		m.confirmUnkeptOverwrite(d, d.Name(), func() {
+			if t := m.tabOf(d); t != nil {
+				_ = m.saveTab(t, nil)
+			}
+		})
+	})
+}
+
+const errUnkept = "earlier version not kept"
+
 func (m *Model) autosaveFailed(d *app.Document, err error) {
 	m.opts.Logf("autosave %s: %v", d.Path(), err)
+	if errors.Is(err, app.ErrNotKept) {
+		m.warnAutosaveUnkept(d)
+		return
+	}
 	if m.folderUnwritable(d, err) {
 		if !m.unwritable[path.Dir(d.Path())] {
 			m.toastUnwritable(d)
@@ -988,8 +1030,21 @@ func (m *Model) folderUnwritable(d *app.Document, err error) bool {
 	if !errors.Is(err, fs.ErrPermission) {
 		return false
 	}
-	info, serr := m.opts.FS.Stat(path.Dir(d.Path()))
-	return serr == nil && info.Mode().Perm()&0o222 == 0
+	return !ports.CanWrite(m.opts.FS, path.Dir(d.Path()))
+}
+
+func (m *Model) retryUnwritable() {
+	resumed := false
+	for dir := range m.unwritable {
+		if ports.CanWrite(m.opts.FS, dir) {
+			delete(m.unwritable, dir)
+			resumed = true
+		}
+	}
+	if resumed && m.autosavePolicy().Enabled() {
+		m.toast(plugin.ToastInfo, "Autosave is back on: the folder can be written to again")
+		m.autosaveAll()
+	}
 }
 
 func (m *Model) toastUnwritable(d *app.Document) {

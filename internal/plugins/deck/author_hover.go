@@ -267,7 +267,7 @@ func (p *Plugin) directiveHover(d plugin.Document, pos buffer.Pos) (plugin.Hover
 		return plugin.Hover{}, false
 	}
 	st := p.state(d)
-	if !st.isDeck() || inFence(d, pos.Line) {
+	if !st.clearlyDeck() || inFence(d, pos.Line) {
 		return plugin.Hover{}, false
 	}
 	var parts directiveParts

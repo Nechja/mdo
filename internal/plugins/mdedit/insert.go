@@ -320,6 +320,10 @@ var commandKeywords = map[string][]string{
 	"mdedit.insert-citation":     {"cite", "citation", "reference", "references", "bibliography", "source"},
 	"mdedit.insert-equation":     {"equation", "math", "formula", "latex"},
 	"mdedit.insert-front-matter": {"front matter", "properties", "metadata", "yaml"},
+	"mdedit.toggle-task":         {"todo", "checkbox", "done"},
+	"mdedit.task-list":           {"checklist"},
+	"mdedit.table-row-below":     {"new row", "add row", "append row"},
+	"mdedit.table-row-above":     {"add row"},
 }
 
 func (p *Plugin) insertEquation(d plugin.Document) {

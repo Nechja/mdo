@@ -43,9 +43,25 @@ func TestUJEightyColumnConflictHeaderKeepsUseKeepAndBoth(t *testing.T) {
 		Actions: []Action{{Key: "u", Label: "use theirs", Run: noop}, {Key: "ctrl+z", Run: noop}, {Key: "k", Label: "keep yours", Run: noop}, {Key: "a", Label: "keep both", Run: noop}},
 	})
 	got := headerBlock(v, 80)
-	for _, want := range []string{"list.md · Theirs (from disk) → Yours", "change 1 of 3", "n/p next/prev", "u ", "theirs", "k ", "yours", "a ", "both", "Esc close"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("conflict header at 80 columns lacks %q:\n%s", want, got)
+	if !strings.Contains(got, "list.md · Theirs (from disk) → Yours") {
+		t.Errorf("conflict header at 80 columns lacks its title:\n%s", got)
+	}
+	for _, want := range [][]string{{"change 1 of 3"}, {"n/p next/prev"}, {"u use theirs", "u theirs"}, {"k keep yours", "k yours"}, {"a keep both", "a both"}, {"Esc close"}} {
+		if !hasHint(got, want...) {
+			t.Errorf("conflict header at 80 columns lacks the hint %q:\n%s", want[0], got)
 		}
 	}
+}
+
+func hasHint(header string, forms ...string) bool {
+	for _, line := range strings.Split(header, "\n") {
+		for _, part := range strings.Split(line, "·") {
+			for _, form := range forms {
+				if strings.TrimSpace(part) == form {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

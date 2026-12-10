@@ -125,6 +125,7 @@ type Annotation struct {
 	Role   theme.Role
 	Style  *draw.Style
 	Joined bool
+	Tag    any
 }
 
 type GutterMark struct {
@@ -459,9 +460,10 @@ const ConfirmCancelled = -1
 type ToastLevel int
 
 type ToastAction struct {
-	Label  string
-	Run    func()
-	Undoes bool
+	Label     string
+	Run       func()
+	Undoes    bool
+	ClickOnly bool
 }
 
 const (

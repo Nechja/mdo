@@ -12,9 +12,9 @@ type versionsOrder int
 const (
 	notVersions versionsOrder = iota
 	versionsSwitch
-	versionsHistoryButton
 	versionsBackupButton
 	versionsBackupOption
+	versionsHistoryButton
 )
 
 const versionsHeader = "Earlier versions & backup"

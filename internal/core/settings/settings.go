@@ -147,6 +147,8 @@ type Notes struct {
 	TemplatesFolder string `toml:"templates_folder"`
 
 	ExportsFolder string `toml:"exports_folder"`
+
+	FolderKind string `toml:"-"`
 }
 
 const (

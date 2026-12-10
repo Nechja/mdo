@@ -115,9 +115,9 @@ func (p *Plugin) registerCommands() {
 	p.editorCommand("git.conflict-both", "Accept Both Changes", func() { p.acceptAtCursor(2) })
 	p.command("git.mark-resolved", "Mark Resolved", p.markResolved)
 	h.AddCommand(plugin.Command{ID: "git.back-up-now", Title: "Back Up Now", Category: backupCategory, Keywords: []string{"backup", "save a version", "snapshot"}, Enabled: p.backsUpVault, Run: p.autoCommitNow})
-	h.AddCommand(plugin.Command{ID: "git.copy-backup", Title: "Copy Backup to Another Place…", Category: backupCategory, Keywords: []string{"remote", "push", "copy", "sync", "backup"}, Enabled: p.canCopyElsewhere, Run: p.copyElsewhere})
+	h.AddCommand(plugin.Command{ID: "git.copy-backup", Title: "Copy Backup to Another Place…", Category: backupCategory, Keywords: []string{"remote", "push", "copy", "sync"}, Enabled: p.canCopyElsewhere, Run: p.copyElsewhere})
 	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Backup…", Category: backupCategory, Keywords: []string{"back up", "git"}, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
-	h.AddCommand(plugin.Command{ID: "git.turn-off-backup", Title: "Turn Off Backup", Category: backupCategory, Keywords: []string{"backup", "stop", "disable", "auto-commit"}, Enabled: p.backupListed, Run: p.turnOffBackup})
+	h.AddCommand(plugin.Command{ID: "git.turn-off-backup", Title: "Turn Off Backup", Category: backupCategory, Keywords: []string{"stop", "disable", "auto-commit"}, Enabled: p.backupListed, Run: p.turnOffBackup})
 }
 
 func (p *Plugin) vaultIsRepo() bool { return p.vault != nil && p.vault.repo != nil }

@@ -69,7 +69,7 @@ func TestUJDeckPaletteRanksSlideExportsFirst(t *testing.T) {
 		tm.Press("esc")
 		tm.WaitGone("Type a command")
 	}
-	runPalette(tm, "pdf", "File: Export as PDF…")
+	runPalette(tm, "export as pdf", "File: Export as PDF…")
 	s := tm.WaitFor("Enter export · Space style")
 	if !s.Contains("One landscape page per slide.") {
 		t.Fatalf("the PDF chooser did not open on the slides:\n%s", s.Text())

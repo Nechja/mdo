@@ -15,23 +15,11 @@ var (
 
 func ProseLines(lines []string) []bool {
 	out := make([]bool, len(lines))
-	front := len(lines) > 0 && strings.TrimSpace(lines[0]) == "---"
-	fence := ""
-	for i, line := range lines {
-		t := strings.TrimSpace(line)
-		switch {
-		case front:
-			if i > 0 && (t == "---" || t == "...") {
-				front = false
-			}
-		case fence != "":
-			if strings.HasPrefix(t, fence) {
-				fence = ""
-			}
-		case strings.HasPrefix(t, "```"), strings.HasPrefix(t, "~~~"):
-			fence = t[:3]
+	for i, info := range markdown.Blocks(lines) {
+		switch info.Block {
+		case markdown.BlockFence, markdown.BlockCode, markdown.BlockFrontMatter, markdown.BlockTable, markdown.BlockHTML, markdown.BlockMath, markdown.BlockBlank:
 		default:
-			out[i] = Prose(line)
+			out[i] = Prose(lines[i])
 		}
 	}
 	return out

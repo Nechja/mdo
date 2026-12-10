@@ -1,11 +1,11 @@
 package core
 
 import (
-	"path"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
-	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/keys"
@@ -80,13 +80,7 @@ func (p *Plugin) paletteEntries() []paletteEntry {
 }
 
 func (p *Plugin) paletteContext() paletteContext {
-	c := paletteContext{merging: p.h.CommandEnabled("git.abort-merge"), developer: p.h.CommandEnabled("git.log"), noTemplates: len(p.templateFiles()) == 0}
-	for _, name := range settings.CodeMarkers {
-		if _, err := p.h.FS().Stat(path.Join(p.h.VaultRoot(), name)); err == nil {
-			c.developer = true
-		}
-	}
-	return c
+	return paletteContext{merging: p.h.CommandEnabled("git.abort-merge"), developer: plugin.CodeFolder(p.h), now: time.Now()}
 }
 
 func paletteItems(entries []paletteEntry, query string, context paletteContext) []plugin.PickItem {
@@ -98,17 +92,11 @@ func paletteItems(entries []paletteEntry, query string, context paletteContext) 
 	intents := context.intendedCommands(query, titles)
 	items := make([]plugin.PickItem, 0, len(entries))
 	for _, e := range entries {
-		intended := slices.Contains(intents, e.command.ID)
-		named := wordStarts(e.command.Title+" "+strings.Join(e.command.Keywords, " "), terms)
-		switch {
-		case intents != nil && unsuited(e.command):
-			continue
-		case intents != nil && !intended && !named:
-			continue
-		case searchedOnly(e.command) && !intended && (len(query) < intentMinPrefix || !named):
+		item, meant := paletteItem(e, terms, intents, context)
+		if searchedOnly(e.command) && !meant && (len(query) < intentMinPrefix || !wordStarts(e.command.Title+" "+strings.Join(e.command.Keywords, " "), terms)) {
 			continue
 		}
-		items = append(items, paletteItem(e.command, e.hint, e.section, terms, intents))
+		items = append(items, item)
 	}
 	return items
 }
@@ -121,17 +109,44 @@ const (
 	noteLimit        = 3
 )
 
-func paletteItem(c plugin.Command, hint, section string, terms []string, intents []string) plugin.PickItem {
-	item := plugin.PickItem{Label: commandLabel(c), Hint: hint, Section: section, Data: c.ID}
+const tierStep = 64
+
+func synonymBoost(c plugin.Command, terms []string) (int, bool) {
+	if !meansAll(c.Title+" "+strings.Join(c.Keywords, " "), terms) {
+		return 0, false
+	}
+	boost := synonymBonus - tierStep
+	query := strings.Join(terms, " ")
+	if hasWords(c.Title, query) {
+		boost += tierStep
+	}
+	if hasWords(strings.Join(c.Keywords, " "), query) {
+		boost += tierStep
+	}
+	return boost, true
+}
+
+func paletteItem(e paletteEntry, terms []string, intents []string, context paletteContext) (plugin.PickItem, bool) {
+	c := e.command
+	item := plugin.PickItem{Label: commandLabel(c), Hint: e.hint, Section: e.section, Data: c.ID}
 	var matched []string
 	for _, keyword := range c.Keywords {
 		if startsAWord(keyword, terms) {
 			matched = append(matched, keyword)
 		}
 	}
-	if rank := slices.Index(intents, c.ID); rank >= 0 {
+	rank := slices.Index(intents, c.ID)
+	boost, named := synonymBoost(c, terms)
+	meant := rank >= 0 || named
+	if meant {
 		matched = append(matched, terms...)
+	}
+	switch {
+	case unsuited(c) || searchedOnly(c):
+	case rank >= 0:
 		item.Boost += intentBonus - rank*intentStep
+	case named:
+		item.Boost += boost
 	}
 	if len(matched) > 0 {
 		item.FilterText = item.Label + " " + strings.Join(matched, " ")
@@ -139,7 +154,7 @@ func paletteItem(c plugin.Command, hint, section string, terms []string, intents
 	if c.Scope == plugin.ScopeView || c.Preferred != nil && c.Preferred() {
 		item.Boost += viewCommandBoost
 	}
-	return item
+	return item, meant
 }
 
 func startsAWord(phrase string, terms []string) bool {
@@ -157,16 +172,38 @@ type paletteNote string
 
 type paletteTemplate string
 
-var templateWords = map[string]string{"agenda": "meeting", "minutes": "meeting"}
-
-func templateWord(wanted string) string {
-	if word, ok := templateWords[wanted]; ok {
-		return word
-	}
-	return wanted
+type templateText struct {
+	file, name, heading, body string
 }
 
-func (p *Plugin) noteItems(query string) []plugin.PickItem {
+var placeholder = regexp.MustCompile(`\{\{[^}]*\}\}`)
+
+func (p *Plugin) templateTexts() []templateText {
+	var out []templateText
+	for _, file := range p.templateFiles() {
+		data, _ := p.h.FS().ReadFile(file)
+		text := placeholder.ReplaceAllString(string(data), " ")
+		out = append(out, templateText{file: file, name: templateTitle(file), heading: firstHeading(text), body: text})
+	}
+	return out
+}
+
+func (t templateText) fit(terms []string) (int, bool) {
+	terms = words(strings.Join(terms, " "))
+	switch {
+	case len(terms) == 0:
+		return 0, false
+	case wordStarts(t.name, terms) || meansAll(t.name, terms):
+		return noteBonus + intentStep, true
+	case wordStarts(t.heading, terms) || meansAll(t.heading, terms):
+		return noteBonus, true
+	case meansAll(t.body, terms):
+		return synonymBonus - intentStep, true
+	}
+	return 0, false
+}
+
+func (p *Plugin) noteItems(query string, templates []templateText) []plugin.PickItem {
 	query = strings.Join(strings.Fields(strings.ToLower(query)), " ")
 	wanted, opening := strings.CutPrefix(query, "open ")
 	if len(wanted) < intentMinPrefix {
@@ -177,11 +214,11 @@ func (p *Plugin) noteItems(query string) []plugin.PickItem {
 		open[d.Path()] = true
 	}
 	var items []plugin.PickItem
-	for _, file := range p.templateFiles() {
-		if name := strings.ToLower(templateTitle(file)); strings.Contains(name, templateWord(wanted)) {
+	for _, t := range templates {
+		if boost, ok := t.fit(strings.Fields(wanted)); ok && !opening {
 			items = append(items, plugin.PickItem{
-				Label: "New from Template: " + templateTitle(file), Hint: p.h.RelPath(file), Section: "Templates",
-				FilterText: query + " " + name, Boost: noteBonus + intentStep, Data: paletteTemplate(file),
+				Label: "New from Template: " + t.name, Hint: p.h.RelPath(t.file), Section: "Templates",
+				FilterText: query + " " + strings.ToLower(t.name), Boost: boost, Data: paletteTemplate(t.file),
 			})
 		}
 	}
@@ -204,12 +241,15 @@ func (p *Plugin) noteItems(query string) []plugin.PickItem {
 func (p *Plugin) commandPalette() {
 	entries := p.paletteEntries()
 	context := p.paletteContext()
+	templates := p.templateTexts()
+	query := ""
 	p.h.Pick(plugin.PickOptions{
 		Title:       "Command Palette",
 		Placeholder: "Type a command",
 		Items:       paletteItems(entries, "", context),
-		OnQuery: func(query string, picker plugin.Picker) {
-			picker.SetItems(append(p.noteItems(query), paletteItems(entries, query, context)...))
+		OnQuery: func(typed string, picker plugin.Picker) {
+			query = typed
+			picker.SetItems(append(p.noteItems(query, templates), paletteItems(entries, query, context)...))
 		},
 		EmptyText: "No matching commands",
 		OnAccept: func(item plugin.PickItem) {
@@ -221,6 +261,10 @@ func (p *Plugin) commandPalette() {
 				p.createFromTemplate(string(data))
 			case string:
 				p.rememberCommand(data)
+				if data == comparePrevious && context.dated(query) {
+					p.comparePreviousFrom(query)
+					return
+				}
 				p.h.RunChosenCommand(data)
 			}
 		},

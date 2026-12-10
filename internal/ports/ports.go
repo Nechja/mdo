@@ -65,3 +65,15 @@ type Services struct {
 	Printer    Printer
 	VaultFiles VaultFiles
 }
+
+type WriteChecker interface {
+	CanWrite(path string) bool
+}
+
+func CanWrite(fsys FS, path string) bool {
+	if c, ok := fsys.(WriteChecker); ok {
+		return c.CanWrite(path)
+	}
+	info, err := fsys.Stat(path)
+	return err == nil && info.Mode().Perm()&0o222 != 0
+}

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode"
 
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
@@ -348,21 +347,10 @@ func (d *dialog) searchKey(e plugin.KeyEvent) bool {
 			return true
 		}
 		d.zone = zoneList
-		if e.Key == "enter" && r.kind == rowButton && namesButton(d.search.Value(), r.label) {
-			d.activate(r)
-		}
 	default:
 		d.search.HandleKey(e)
 	}
 	return true
-}
-
-func namesButton(query, label string) bool {
-	clean := func(s string) string {
-		s = strings.TrimFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-		return strings.ToLower(strings.Join(strings.Fields(s), " "))
-	}
-	return clean(query) != "" && clean(query) == clean(label)
 }
 
 func (d *dialog) showPage(title string) {

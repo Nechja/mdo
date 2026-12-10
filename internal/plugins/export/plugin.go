@@ -67,7 +67,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.declareOptions()
 	h.AddCommand(plugin.Command{
-		ID: "export.open", Title: "Export…", Category: "File", Keywords: []string{"slides", "save as", "print"},
+		ID: "export.open", Title: "Export…", Category: "File", Keywords: []string{"export", "slides", "save as", "print"},
 		Enabled: p.hasDocument, Run: func() { p.openChooser(-1) },
 	})
 	direct := make([]plugin.MenuItem, 0, len(formats))
@@ -88,7 +88,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	}
 	direct = append(direct, plugin.Separator(), plugin.CommandItem(compileCommand))
 	h.AddCommand(plugin.Command{
-		ID: compileCommand, Title: compileTitle + "…", Category: "File", Keywords: []string{"title page", "book", "chapters", "combine"},
+		ID: compileCommand, Title: compileTitle + "…", Category: "File", Keywords: []string{"title page", "book", "chapters", "combine", "thesis", "manuscript"},
 		Run: p.compileFolder,
 	})
 	h.AddMenuItems(plugin.MenuFile, 30, plugin.CommandItem("export.open"), plugin.Submenu("Export As", direct...))

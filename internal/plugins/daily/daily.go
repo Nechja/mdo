@@ -175,7 +175,7 @@ func (p *Plugin) open(day time.Time) {
 		p.fail("Could not create "+p.shown(file), err)
 		return
 	}
-	content, cursor, carried := p.render(day, file)
+	content, cursor, carried, older := p.render(day, file)
 	if err := p.h.FS().WriteFile(file, []byte(content)); err != nil {
 		p.fail("Could not create "+p.shown(file), err)
 		return
@@ -183,7 +183,8 @@ func (p *Plugin) open(day time.Time) {
 	p.h.Vault().Update(file, content)
 	if len(carried) > 0 {
 		for _, c := range carried {
-			p.fail("Could not mark the carried tasks in "+p.h.RelPath(c.file), p.markMoved(c))
+			_, err := p.markMoved(c)
+			p.fail("Could not mark the carried tasks in "+p.h.RelPath(c.file), err)
 		}
 	} else {
 		p.fresh[file] = freshNote{content: content, newDir: newDir}
@@ -195,6 +196,7 @@ func (p *Plugin) open(day time.Time) {
 	}
 	p.h.RevealPosition(d, caretAt(d.Buffer(), content, cursor))
 	p.h.SetStatusMessage("Created " + p.h.RelPath(file))
+	p.mentionOlder(older)
 }
 
 func caretAt(b *buffer.Buffer, content string, cursor int) buffer.Pos {
@@ -208,7 +210,7 @@ func caretAt(b *buffer.Buffer, content string, cursor int) buffer.Pos {
 	return end
 }
 
-func (p *Plugin) render(day time.Time, file string) (string, int, carried) {
+func (p *Plugin) render(day time.Time, file string) (string, int, carried, carried) {
 	content := defaultContent
 	if template := p.text(optionTemplate, ""); template != "" {
 		inside, safe := settings.SafeFolderPath(template)
@@ -229,10 +231,10 @@ func (p *Plugin) render(day time.Time, file string) (string, int, carried) {
 			content = string(data)
 		}
 	}
-	var cs carried
+	var cs, older carried
 	tasks := ""
 	if notetmpl.Uses(content, "open_tasks") {
-		if cs = p.openTasksBefore(day); len(cs) > 0 {
+		if cs, older = p.tasksBefore(day); len(cs) > 0 {
 			tasks = strings.Join(cs.lines(), "\n") + "\n"
 		}
 	}
@@ -243,7 +245,7 @@ func (p *Plugin) render(day time.Time, file string) (string, int, carried) {
 	if at := strings.Index(filled, tasks); cursor < 0 && tasks != "" && at >= 0 {
 		cursor = at + len(tasks) - 1
 	}
-	return filled, cursor, cs
+	return filled, cursor, cs, older
 }
 
 func (p *Plugin) dropIfUntouched(file string) {

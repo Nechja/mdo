@@ -46,6 +46,7 @@ func TestUJFolderSafetyNoSetUpInACodeRepo(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
 	writeFile(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(t, filepath.Join(repo, "Cargo.toml"), "[package]\nname = \"tool\"\n")
 	writeFile(t, filepath.Join(repo, "README.md"), "# Tool\n")
 	writeFile(t, filepath.Join(repo, "docs", "guide.md"), "# Guide\n")
 	for _, dir := range []string{repo, filepath.Join(repo, "docs")} {

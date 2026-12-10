@@ -12,12 +12,13 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-var versionKeywords = []string{"compare", "changes", "what changed", "diff", "versions", "history", "track changes", "restore", "older", "backup"}
+var versionKeywords = []string{"compare", "changes", "what changed", "diff", "versions", "history", "track changes", "restore", "older", "backup", "older draft", "undo a delete", "undo a merge"}
 
 const (
 	versionTextLimit = 120
 	versionWordLimit = 60
 	sittingGap       = 20 * time.Minute
+	sittingLength    = 2 * time.Hour
 )
 
 type version struct {
@@ -26,6 +27,7 @@ type version struct {
 	reason history.Reason
 	hash   string
 	start  time.Time
+	since  time.Time
 	saves  int
 	others []*version
 	parent *version
@@ -37,11 +39,11 @@ type version struct {
 func (p *Plugin) registerVersions() {
 	p.h.AddCommand(plugin.Command{
 		ID: comparePrevious, Title: "Compare with Previous Version…", Category: "Edit",
-		Keywords: versionKeywords, Enabled: p.hasSavedDocument, Run: p.comparePrevious,
+		Keywords: versionKeywords, Enabled: p.hasSavedDocument, Run: func() { p.comparePreviousFrom("") },
 	})
 }
 
-func (p *Plugin) comparePrevious() {
+func (p *Plugin) comparePreviousFrom(query string) {
 	d := p.h.ActiveDocument()
 	if !p.hasSavedDocument() {
 		p.h.Toast(plugin.ToastInfo, "Open a saved note to see its earlier versions.")
@@ -56,29 +58,29 @@ func (p *Plugin) comparePrevious() {
 		if slices.Contains(same, v.Hash) {
 			continue
 		}
-		versions = append(versions, &version{local: true, reason: v.Reason, hash: v.Hash, EarlierVersion: plugin.EarlierVersion{
+		versions = append(versions, &version{local: true, reason: v.Reason, hash: v.Hash, since: v.Start(), EarlierVersion: plugin.EarlierVersion{
 			At: v.At, When: gitstate.VersionTime(now, v.At), Label: history.Label(now, v),
 			Load: func() ([]byte, error) { return p.h.ReadLocalVersion(path, v) },
 		}})
 	}
-	p.gatherVersions(d, plugin.VersionSources(p.h), versions)
+	p.gatherVersions(d, plugin.VersionSources(p.h), versions, query)
 }
 
-func (p *Plugin) gatherVersions(d plugin.Document, sources []plugin.VersionSource, versions []*version) {
+func (p *Plugin) gatherVersions(d plugin.Document, sources []plugin.VersionSource, versions []*version, query string) {
 	if len(sources) == 0 {
-		p.pickVersion(d, versions)
+		p.pickVersion(d, versions, query)
 		return
 	}
 	source, rest := sources[0], sources[1:]
 	if source.Versions == nil {
-		p.gatherVersions(d, rest, versions)
+		p.gatherVersions(d, rest, versions, query)
 		return
 	}
 	source.Versions(d, func(more []plugin.EarlierVersion) {
 		for _, v := range more {
 			versions = append(versions, &version{EarlierVersion: v})
 		}
-		p.gatherVersions(d, rest, versions)
+		p.gatherVersions(d, rest, versions, query)
 	})
 }
 
@@ -98,10 +100,10 @@ func (p *Plugin) versionOffers() []plugin.VersionOffer {
 func sittings(versions []*version) []*version {
 	var out []*version
 	for _, v := range versions {
-		v.saves, v.start = 1, v.At
+		v.saves, v.start = 1, v.began()
 		if n := len(out); n > 0 && sameSitting(out[n-1], v) {
 			out[n-1].saves++
-			out[n-1].start = v.At
+			out[n-1].start = v.start
 			out[n-1].others = append(out[n-1].others, v)
 			v.parent = out[n-1]
 			continue
@@ -111,8 +113,21 @@ func sittings(versions []*version) []*version {
 	return out
 }
 
+func (v *version) began() time.Time {
+	if v.since.IsZero() || v.since.After(v.At) {
+		return v.At
+	}
+	return v.since
+}
+
 func sameSitting(row, v *version) bool {
-	return row.local && v.local && row.reason == history.Saved && v.reason == history.Saved && row.start.Sub(v.At) < sittingGap
+	return row.local && v.local && row.reason == history.Saved && v.reason == history.Saved &&
+		row.start.Sub(v.At) < sittingGap && row.At.Sub(v.start) <= sittingLength && sameDay(row.At, v.start)
+}
+
+func sameDay(a, b time.Time) bool {
+	b = b.In(a.Location())
+	return a.Year() == b.Year() && a.YearDay() == b.YearDay()
 }
 
 func wordChange(older, newer string) (added, removed int) {
@@ -237,7 +252,7 @@ func wordsHint(older, newer string, saves int) string {
 	return hint
 }
 
-func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
+func (p *Plugin) pickVersion(d plugin.Document, versions []*version, query string) {
 	if len(versions) == 0 {
 		p.explainNoVersions(d)
 		return
@@ -287,7 +302,7 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 	}}
 	picker = p.h.Pick(plugin.PickOptions{
 		Title: "Compare " + d.Name() + " with", Keys: []plugin.PickKey{toggle}, Placeholder: "Pick an earlier version, type words it contained, or a day like yesterday",
-		Items: items(""), Unfiltered: true, Actions: actions, EmptyText: "No version matches that", WrapPreview: true,
+		Query: query, Items: items(query), Unfiltered: true, Actions: actions, EmptyText: "No version matches that", WrapPreview: true,
 		OnQuery: func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
 		Preview: func(item plugin.PickItem) []string {
 			v := item.Data.(*version)
@@ -326,7 +341,7 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 				continue
 			}
 			head := saves[0]
-			head.parent, head.others, head.saves, head.start = nil, saves[1:], len(saves), saves[len(saves)-1].At
+			head.parent, head.others, head.saves, head.start = nil, saves[1:], len(saves), saves[len(saves)-1].began()
 			for _, save := range head.others {
 				save.parent = head
 			}

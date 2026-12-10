@@ -86,13 +86,28 @@ func TestUJOlderSyncedCopyInABackupFolderStillMerges(t *testing.T) {
 	tm := s.open("plan.md", harness.Launch{})
 	tm.WaitFor("Ship on Friday.")
 	saveAnEdit(t, s, tm)
-	s.write("plan.md", strings.Replace(discardPlan, "printer.", "printer today.", 1))
+	s.write("plan.md", strings.Replace(discardPlan, "Friday", "Monday", 1))
 	refocus(tm)
 	tm.WaitFor("Merged a change from outside", 10*time.Second)
 	waitGit(t, "both edits on disk", func() bool {
 		got := s.read("plan.md")
-		return strings.Contains(got, "Book the hall.") && strings.Contains(got, "printer today.")
+		return strings.Contains(got, "Book the hall.") && strings.Contains(got, "Ship on Monday.")
 	}, tm)
+}
+
+func TestUJOlderSyncedCopyEditingTheSameParagraphAsks(t *testing.T) {
+	t.Parallel()
+	s := mdoRepo(t, map[string]string{"plan.md": discardPlan})
+	tm := s.open("plan.md", harness.Launch{})
+	tm.WaitFor("Ship on Friday.")
+	saveAnEdit(t, s, tm)
+	outside := strings.Replace(discardPlan, "printer.", "printer today.", 1)
+	s.write("plan.md", outside)
+	refocus(tm)
+	tm.WaitFor("File changed on disk", 10*time.Second)
+	if got := s.read("plan.md"); got != outside {
+		t.Fatalf("a same-paragraph merge was written without asking:\n%s", got)
+	}
 }
 
 func TestUJOutsideCopyInAFolderWithPeoplesHistoryAsks(t *testing.T) {

@@ -16,6 +16,8 @@ import (
 
 type conflictTag struct{ line int }
 
+type conflictChoice struct{ line, choice int }
+
 var (
 	roleAdded     = theme.GitAdded
 	roleModified  = theme.GitModified
@@ -71,7 +73,13 @@ func (p *Plugin) decorateConflict(ds *docState, line int, out *plugin.LineDecora
 	switch line {
 	case c.Start:
 		out.Spans = append(out.Spans, plugin.SpanDecoration{Start: 0, End: len(text), Role: theme.DiagError, Priority: plugin.LayerError, Tag: conflictTag{line}})
-		out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: "Accept Current · Accept Incoming · Accept Both  (click or " + p.keyHint("git.conflict-resolve") + ")", Role: theme.TextMuted})
+		for i, label := range []string{"Accept Current", "Accept Incoming", "Accept Both"} {
+			if i > 0 {
+				out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: " · ", Role: theme.TextMuted, Joined: true})
+			}
+			out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: label, Role: theme.MDLinkText, Joined: i > 0, Tag: conflictChoice{line: line, choice: i}})
+		}
+		out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: "  (click or " + p.keyHint("git.conflict-resolve") + ")", Role: theme.TextMuted, Joined: true})
 	case c.Separator, c.End, c.Base:
 		out.Spans = append(out.Spans, plugin.SpanDecoration{Start: 0, End: len(text), Role: theme.DiagError, Priority: plugin.LayerError, Tag: conflictTag{line}})
 	}
@@ -86,6 +94,13 @@ func (p *Plugin) keyHint(command string) string {
 
 func (p *Plugin) click(e plugin.ClickEvent) bool {
 	for _, tag := range e.Tags {
+		if c, ok := tag.(conflictChoice); ok {
+			p.later(func() {
+				p.accept(e.Doc, c.line, c.choice)
+				p.h.FocusEditor()
+			})
+			return true
+		}
 		if t, ok := tag.(conflictTag); ok && e.Clicks == 1 && !e.Shift && !e.Ctrl && !e.Alt {
 			p.h.RevealPosition(e.Doc, e.Pos)
 			p.later(func() { p.resolvePicker(e.Doc, t.line) })

@@ -45,7 +45,7 @@ func TestUJNotesPaneKeepsClockTimerAndNotesApart(t *testing.T) {
 
 func TestUJSetTalkLengthWritesDurationFrontMatter(t *testing.T) {
 	t.Parallel()
-	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"talk.md": "# One\n\n---\n\n## Two\n"}})
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"talk.md": "# One\n\n---\n\n## Two\n\n---\n\n## Three\n"}})
 	tm.WaitFor("# One")
 	runPalette(tm, "rehearse", "Set Talk Length…")
 	tm.WaitFor("Talk length in minutes")
@@ -67,7 +67,7 @@ func TestUJSetTalkLengthWritesDurationFrontMatter(t *testing.T) {
 	if got := harness.ReadFile(t, tm.Dir()+"/talk.md"); !strings.HasPrefix(got, "---\nduration: 15m\n---\n# One") {
 		t.Fatalf("the file is %q", got)
 	}
-	present(tm, 2)
+	present(tm, 3)
 	tm.Press("n")
 	tm.WaitFor("left · on pace")
 	quit(t, tm)
@@ -75,7 +75,7 @@ func TestUJSetTalkLengthWritesDurationFrontMatter(t *testing.T) {
 
 func TestUJTalkLengthIsFoundByRehearsalWords(t *testing.T) {
 	t.Parallel()
-	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"talk.md": "# One\n\n---\n\n## Two\n"}})
+	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"talk.md": "# One\n\n---\n\n## Two\n\n---\n\n## Three\n"}})
 	tm.WaitFor("# One")
 	for _, word := range []string{"timer", "duration", "rehearse"} {
 		tm.Press("f1")
@@ -85,7 +85,7 @@ func TestUJTalkLengthIsFoundByRehearsalWords(t *testing.T) {
 		tm.Press("esc")
 		tm.WaitGone("Type a command")
 	}
-	present(tm, 2)
+	present(tm, 3)
 	tm.Type("?")
 	tm.WaitFor("Deck help")
 	tm.Press("pgdown")

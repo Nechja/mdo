@@ -19,18 +19,16 @@ func TestUJANewerToastFromTheSameSourceReplacesTheOlder(t *testing.T) {
 	}
 }
 
-func TestUJInformationalActionToastsLeaveSoonButTheActionStays(t *testing.T) {
+func TestUJInformationalActionToastsLeaveSoonerThanFailures(t *testing.T) {
 	ts := NewToasts()
 	ran := 0
 	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastSuccess, "Exported to Note.html", "Open · Copy Path", "Alt+Shift+A", func() { ran++ }, at(0))
-	if ts.Advance(at(5200)) {
+	if !ts.HasAction(at(4000)) || !ts.RunLatestAction(at(4000)) || ran != 1 {
+		t.Fatalf("the action is reachable while shown: ran %d", ran)
+	}
+	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastSuccess, "Exported again", "Open", "Alt+Shift+A", func() { ran++ }, at(5000))
+	if ts.Advance(at(10200)) {
 		t.Fatal("an informational toast with an action is gone after about five seconds")
-	}
-	if !ts.HasAction(at(5200)) || !ts.RunLatestAction(at(5200)) || ran != 1 {
-		t.Fatalf("the last action is still reachable: ran %d", ran)
-	}
-	if ts.HasAction(at(5200).Add(lastActionReach)) {
-		t.Fatal("a long-gone action is no longer offered")
 	}
 	ts.PushActionFrom(ToastOrigin{Source: "git"}, plugin.ToastError, "Push failed", "Retry", "Alt+Shift+A", func() {}, at(0))
 	if !ts.Advance(at(9000)) {

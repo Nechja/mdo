@@ -375,6 +375,11 @@ func (m *Model) toastUndoFrom(source string, level plugin.ToastLevel, text, labe
 	m.ensureTicking()
 }
 
+func (m *Model) toastClickOnlyFrom(source string, level plugin.ToastLevel, text, label string, run func()) {
+	m.toasts.PushClickOnlyFrom(widget.ToastOrigin{Source: source}, level, text, label, run, m.now())
+	m.ensureTicking()
+}
+
 func (m *Model) runToastAction() bool { return m.toasts.RunLatestAction(m.now()) }
 
 func (m *Model) setStatus(text string) {

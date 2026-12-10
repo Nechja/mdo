@@ -26,6 +26,11 @@ func extendTitle(t sheet.ShortTotal) string {
 	return "Extend " + t.Cell.String() + " to Include " + strings.Replace(leftOutRows(t), "r", "R", 1)
 }
 
+func (g *gridView) flaggedShort(ref sheet.Ref) bool {
+	_, short := g.sh.ShortTotalAt(ref)
+	return short && g.p.shortFlagged[g.doc.ID()][shortKey{g.table, ref.Col, g.sh.Text(ref)}]
+}
+
 func (g *gridView) shortTotalHere() (sheet.ShortTotal, bool) {
 	return g.sh.ShortTotalAt(g.cur)
 }
@@ -51,39 +56,53 @@ func (g *gridView) extendTotalItems() []plugin.MenuItem {
 }
 
 type shortKey struct {
-	table int
-	cell  sheet.Ref
-	rng   string
+	table, col int
+	text       string
 }
 
-func shortTotalsOf(set *tableSet) map[shortKey]sheet.ShortTotal {
-	out := map[shortKey]sheet.ShortTotal{}
+func shortTotalsOf(set *tableSet) (formulas map[shortKey]bool, short map[shortKey]sheet.ShortTotal) {
+	formulas, short = map[shortKey]bool{}, map[shortKey]sheet.ShortTotal{}
 	for _, table := range set.indexes() {
-		for _, t := range set.book.Sheet(table).ShortTotals() {
-			out[shortKey{table, t.Cell, t.Range}] = t
+		sh := set.book.Sheet(table)
+		for row := 1; row < sh.Rows(); row++ {
+			for col := 0; col < sh.Columns(); col++ {
+				ref := sheet.Ref{Col: col, Row: row}
+				if !sh.IsFormula(ref) {
+					continue
+				}
+				key := shortKey{table, col, sh.Text(ref)}
+				t, isShort := sh.ShortTotalAt(ref)
+				formulas[key] = formulas[key] || isShort
+				if isShort {
+					short[key] = t
+				}
+			}
 		}
 	}
-	return out
+	return formulas, short
 }
 
 func (p *Plugin) noticeShortTotals(d plugin.Document, set *tableSet) {
-	current := shortTotalsOf(set)
+	formulas, current := shortTotalsOf(set)
 	seen, known := p.shortSeen[d.ID()]
-	p.shortSeen[d.ID()] = current
-	if !known {
-		return
-	}
+	p.shortSeen[d.ID()] = formulas
+	flagged := map[shortKey]bool{}
 	var fresh []shortKey
 	for key := range current {
-		if _, old := seen[key]; !old {
+		wasShort, existed := seen[key]
+		if known && existed && !wasShort {
 			fresh = append(fresh, key)
 		}
+		if p.shortFlagged[d.ID()][key] || known && existed && !wasShort {
+			flagged[key] = true
+		}
 	}
+	p.shortFlagged[d.ID()] = flagged
 	if len(fresh) == 0 {
 		return
 	}
 	slices.SortFunc(fresh, func(a, b shortKey) int {
-		return cmp.Or(a.table-b.table, a.cell.Row-b.cell.Row, a.cell.Col-b.cell.Col)
+		return cmp.Or(a.table-b.table, current[a].Cell.Row-current[b].Cell.Row, a.col-b.col)
 	})
 	var picked []shortPick
 	for _, key := range fresh {
@@ -113,6 +132,49 @@ func leftOutRowsOf(picked []shortPick) string {
 }
 
 func (p *Plugin) extendTotalsIn(d plugin.Document, picked []shortPick) {
+	var fixes []tableFix
+	for _, pick := range picked {
+		fixes = append(fixes, tableFix{first: pick.first, apply: func(sh *sheet.Sheet) bool {
+			current, ok := sh.ShortTotalAt(pick.total.Cell)
+			return ok && current == pick.total && p.fail("Extend total", sh.ExtendTotal(pick.total))
+		}})
+	}
+	if g := p.fixTables(d, "Extend total", fixes); g != nil && len(picked) == 1 {
+		g.p.h.SetStatusMessage(picked[0].total.Cell.String() + " now adds up " + picked[0].total.Extended())
+	}
+}
+
+func (g *gridView) offerLeavingOut(ref sheet.Ref) {
+	totals := g.sh.TotalsCounting(ref)
+	if len(totals) == 0 {
+		return
+	}
+	row := "row " + strconv.Itoa(ref.Row+1)
+	text := totals[0].String() + " also adds up the summary in " + row
+	if len(totals) > 1 {
+		text = strconv.Itoa(len(totals)) + " totals also add up the summary in " + row
+	}
+	first, mean := g.span().First, ref
+	g.p.h.ToastWithAction(plugin.ToastWarn, text, plugin.ToastAction{
+		Label: "Leave " + strings.ToUpper(row[:1]) + row[1:] + " Out",
+		Run: func() {
+			var fixes []tableFix
+			for _, total := range totals {
+				fixes = append(fixes, tableFix{first: first, apply: func(sh *sheet.Sheet) bool {
+					return slices.Contains(sh.TotalsCounting(mean), total) && g.p.fail("Leave out of total", sh.LeaveOutOfTotal(total, mean.Row))
+				}})
+			}
+			g.p.fixTables(g.doc, "Leave out of total", fixes)
+		},
+	})
+}
+
+type tableFix struct {
+	first int
+	apply func(sh *sheet.Sheet) bool
+}
+
+func (p *Plugin) fixTables(d plugin.Document, action string, fixes []tableFix) *gridView {
 	g := p.grids[d.ID()]
 	inGrid := g != nil && p.h.ActiveViewID(d) == viewID
 	set := p.tables(d)
@@ -121,25 +183,18 @@ func (p *Plugin) extendTotalsIn(d plugin.Document, picked []shortPick) {
 		set = g.set
 	}
 	changed := map[int]bool{}
-	for _, pick := range picked {
-		table := set.addressableAt(pick.first)
-		if table < 0 {
-			continue
-		}
-		sh := set.book.Sheet(table)
-		if current, ok := sh.ShortTotalAt(pick.total.Cell); ok && current == pick.total && p.fail("Extend total", sh.ExtendTotal(pick.total)) {
+	for _, fix := range fixes {
+		table := set.addressableAt(fix.first)
+		if table >= 0 && fix.apply(set.book.Sheet(table)) {
 			changed[table] = true
 		}
 	}
 	if len(changed) == 0 {
-		return
+		return nil
 	}
 	if inGrid {
-		g.write("Extend total")
-		if len(picked) == 1 {
-			g.p.h.SetStatusMessage(picked[0].total.Cell.String() + " now adds up " + picked[0].total.Extended())
-		}
-		return
+		g.write(action)
+		return g
 	}
 	b := d.Buffer()
 	var edits []buffer.Edit
@@ -153,7 +208,8 @@ func (p *Plugin) extendTotalsIn(d plugin.Document, picked []shortPick) {
 			Text:  strings.Join(set.book.Sheet(table).Lines(), "\n"),
 		})
 	}
-	p.fail("Extend total", d.Apply(edits))
+	p.fail(action, d.Apply(edits))
+	return nil
 }
 
 func (g *gridView) numberColumns(last int) []int {

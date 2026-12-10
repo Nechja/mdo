@@ -13,8 +13,6 @@ import (
 
 const gitGuardWait = 3 * time.Second
 
-const peopleLogDepth = 50
-
 type gitVerdict int
 
 const (
@@ -34,7 +32,10 @@ func (w *Workspace) keptByGit(p string, data []byte) gitVerdict {
 	if errors.Is(err, gitstate.ErrNotRepo) {
 		return mergeFreely
 	}
-	if err != nil || repo.Bare() {
+	if err != nil {
+		return askFirst
+	}
+	if repo.Bare() {
 		return w.insideGitFolder(dir)
 	}
 	repo = repo.Untrusted()
@@ -45,16 +46,48 @@ func (w *Workspace) keptByGit(p string, data []byte) gitVerdict {
 			}
 		}
 	}
-	commits, err := repo.Log(ctx, "", peopleLogDepth)
-	if err != nil {
-		return mergeFreely
-	}
-	for _, c := range commits {
-		if !c.ByBackup() {
-			return askFirst
-		}
+	return w.historyVerdict(ctx, repo)
+}
+
+func (w *Workspace) historyVerdict(ctx context.Context, repo gitstate.Repo) gitVerdict {
+	h, err := gitstate.ReadHistory(ctx, repo, gitstate.Since{Start: w.backupStart(repo.Root())})
+	if err != nil || h.Authorship == gitstate.HistoryByPeople || h.Authorship == gitstate.HistoryUnknown {
+		return askFirst
 	}
 	return mergeFreely
+}
+
+func (w *Workspace) SharedHistory(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	if w.git == nil || !w.git.Available() {
+		return w.insideGitFolder(dir) == askFirst
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), gitGuardWait)
+	defer cancel()
+	repo, err := w.git.Open(ctx, dir)
+	switch {
+	case errors.Is(err, gitstate.ErrNotRepo):
+		return false
+	case err != nil:
+		return true
+	case repo.Bare():
+		return w.insideGitFolder(dir) == askFirst
+	}
+	return w.historyVerdict(ctx, repo.Untrusted()) == askFirst
+}
+
+func (w *Workspace) backupStart(root string) string {
+	if w.stateDir == "" {
+		return ""
+	}
+	data, err := w.fs.ReadFile(path.Join(w.stateDir, gitstate.BackupsFile))
+	if err != nil {
+		return ""
+	}
+	start, _ := gitstate.ParseBackups(string(data)).Start(root)
+	return start
 }
 
 func (w *Workspace) insideGitFolder(dir string) gitVerdict {

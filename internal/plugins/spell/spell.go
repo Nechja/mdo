@@ -200,7 +200,7 @@ func (p *Plugin) registerCommands() {
 		Run:     func() { p.setEnabled(!p.enabled) },
 	})
 	h.AddCommand(plugin.Command{
-		ID: CheckCommand, Title: "Check Spelling…", Category: "Tools",
+		ID: CheckCommand, Title: "Check Spelling…", Category: "Tools", Keywords: []string{"spell", "spelling", "spellcheck", "typos"},
 		Enabled: func() bool { return hasDocument() && p.ready() },
 		Run:     p.openWalkthrough,
 	})

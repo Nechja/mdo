@@ -32,6 +32,7 @@ type Editor struct {
 	decorating       bool
 	drawnCursor      screenCell
 	decos            map[int]plugin.LineDecorations
+	noteHits         []noteHit
 	hasBlocks        bool
 	collapsed        map[int]bool
 	expanded         map[int]bool

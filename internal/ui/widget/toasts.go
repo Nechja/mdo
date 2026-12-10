@@ -21,7 +21,7 @@ const (
 	shortToastRunes     = 40
 	actionToastLifetime = 10 * time.Second
 	infoActionLifetime  = 5 * time.Second
-	lastActionReach     = 2 * time.Minute
+	bulkUndoLifetime    = 30 * time.Second
 )
 
 type toast struct {
@@ -35,6 +35,9 @@ type toast struct {
 	source  string
 	place   any
 	undoes  bool
+	byClick bool
+	raised  time.Time
+	hidden  bool
 }
 
 func (t *toast) actionLine(arrow string, keyed bool) string {
@@ -66,7 +69,6 @@ func clampUnit(v float64) float64 { return min(1, max(0, v)) }
 
 type Toasts struct {
 	items []*toast
-	last  *toast
 }
 
 type ToastOrigin struct {
@@ -109,18 +111,37 @@ func (t *Toasts) PushUndoFrom(origin ToastOrigin, level plugin.ToastLevel, text,
 	t.push(&toast{level: level, text: text, action: action, hint: hint, run: run, source: origin.Source, place: origin.Place, undoes: true}, now)
 }
 
-func (t *Toasts) HasAction(now time.Time) bool {
-	return t.last != nil && now.Before(t.last.born.Add(lastActionReach))
+func (t *Toasts) PushClickOnlyFrom(origin ToastOrigin, level plugin.ToastLevel, text, action string, run func(), now time.Time) {
+	t.push(&toast{level: level, text: text, action: action, run: run, source: origin.Source, place: origin.Place, byClick: true}, now)
 }
 
+func (t *Toasts) keyTarget(now time.Time) *toast {
+	var newest, undo *toast
+	for _, item := range t.items {
+		if item.run == nil || item.byClick || item.hidden || item.leaving(now) {
+			continue
+		}
+		if newest == nil || !item.raised.Before(newest.raised) {
+			newest = item
+		}
+		if item.undoes && (undo == nil || !item.raised.Before(undo.raised)) {
+			undo = item
+		}
+	}
+	if undo != nil {
+		return undo
+	}
+	return newest
+}
+
+func (t *Toasts) HasAction(now time.Time) bool { return t.keyTarget(now) != nil }
+
 func (t *Toasts) RunLatestAction(now time.Time) bool {
-	item := t.last
-	if !t.HasAction(now) {
+	item := t.keyTarget(now)
+	if item == nil {
 		return false
 	}
-	if !item.leaving(now) {
-		item.expires = now
-	}
+	item.expires = now
 	item.run()
 	return true
 }
@@ -141,14 +162,12 @@ func (t *Toasts) Dismiss(place any, now time.Time) {
 	}
 }
 
-func (t *Toasts) keyed(item *toast) bool { return item == t.last }
-
 func (t *Toasts) push(next *toast, now time.Time) {
 	lifetime := toastLifetime(next.level, next.text)
 	switch {
 	case next.run == nil:
 	case next.undoes:
-		lifetime = max(lifetime, actionToastLifetime)
+		lifetime = max(lifetime, bulkUndoLifetime)
 	case next.level == plugin.ToastInfo || next.level == plugin.ToastSuccess:
 		lifetime = max(lifetime, infoActionLifetime)
 	default:
@@ -158,9 +177,7 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	for _, item := range t.items {
 		if item.level == next.level && item.text == next.text && item.action == next.action && !item.leaving(now) {
 			item.expires, item.run, item.hint = expires, next.run, next.hint
-			if item.run != nil && !t.warningOwnsKey(item, now) {
-				t.last = item
-			}
+			item.raised, item.byClick = now, item.byClick || next.byClick
 			return
 		}
 	}
@@ -169,10 +186,7 @@ func (t *Toasts) push(next *toast, now time.Time) {
 			return item.source == next.source && item.level == next.level && !item.undoes && !item.leaving(now)
 		})
 	}
-	if next.run != nil && !t.warningOwnsKey(next, now) {
-		t.last = next
-	}
-	next.born, next.expires = now, expires
+	next.born, next.expires, next.raised = now, expires, now
 	t.items = append(t.items, next)
 	t.items = slices.DeleteFunc(t.items, func(item *toast) bool { return item.gone(now) })
 	for len(t.items) > toastCapacity {
@@ -185,11 +199,6 @@ func (t *Toasts) push(next *toast, now time.Time) {
 		}
 		t.items = slices.Delete(t.items, i, i+1)
 	}
-}
-
-func (t *Toasts) warningOwnsKey(next *toast, now time.Time) bool {
-	warning := func(level plugin.ToastLevel) bool { return level == plugin.ToastWarn || level == plugin.ToastError }
-	return t.last != nil && t.last != next && warning(t.last.level) && !warning(next.level) && !next.undoes && !t.last.leaving(now) && slices.Contains(t.items, t.last)
 }
 
 func (t *toast) alarming() bool {
@@ -253,29 +262,46 @@ type toastPlacement struct {
 }
 
 func (t *Toasts) Draw(c draw.Canvas, now time.Time, reducedMotion bool, avoid ...draw.Rect) {
+	placed := t.place(c, now, reducedMotion, avoid)
+	t.markShown(placed)
+	placed = t.place(c, now, reducedMotion, avoid)
+	t.markShown(placed)
+	for _, p := range placed {
+		t.drawToast(c, p.item, p.rect, p.glyph, p.lines, now)
+	}
+}
+
+func (t *Toasts) markShown(placed []toastPlacement) {
+	for _, item := range t.items {
+		item.hidden = true
+	}
+	for _, p := range placed {
+		p.item.hidden = false
+	}
+}
+
+func (t *Toasts) place(c draw.Canvas, now time.Time, reducedMotion bool, avoid []draw.Rect) []toastPlacement {
 	_, h := c.Size()
 	bottom := h
 	if h > 2 {
 		bottom = h - 1
 	}
 	placed := t.layout(c, now, reducedMotion, 0, bottom)
-	if overlapsAny(placed, avoid) {
-		best := placed
-		bestScore := -1
-		for _, band := range freeBands(0, bottom, avoid) {
-			candidate := t.layout(c, now, reducedMotion, band[0], band[1])
-			if overlapsAny(candidate, avoid) {
-				continue
-			}
-			if score := 2*len(candidate) + boolInt(band[1] == bottom); score > bestScore {
-				best, bestScore = candidate, score
-			}
+	if !overlapsAny(placed, avoid) {
+		return placed
+	}
+	best := placed
+	bestScore := -1
+	for _, band := range freeBands(0, bottom, avoid) {
+		candidate := t.layout(c, now, reducedMotion, band[0], band[1])
+		if overlapsAny(candidate, avoid) {
+			continue
 		}
-		placed = best
+		if score := 2*len(candidate) + boolInt(band[1] == bottom); score > bestScore {
+			best, bestScore = candidate, score
+		}
 	}
-	for _, p := range placed {
-		t.drawToast(c, p.item, p.rect, p.glyph, p.lines, now)
-	}
+	return best
 }
 
 func boolInt(b bool) int {
@@ -323,6 +349,7 @@ func overlapsAny(placed []toastPlacement, avoid []draw.Rect) bool {
 func (t *Toasts) layout(c draw.Canvas, now time.Time, reducedMotion bool, top, bottom int) []toastPlacement {
 	w, _ := c.Size()
 	var placed []toastPlacement
+	keyed := t.keyTarget(now)
 	for i := len(t.items) - 1; i >= 0; i-- {
 		item := t.items[i]
 		if item.gone(now) || (reducedMotion && item.leaving(now)) {
@@ -343,7 +370,7 @@ func (t *Toasts) layout(c draw.Canvas, now time.Time, reducedMotion bool, top, b
 			lines = nil
 		}
 		if item.run != nil && len(lines) < room {
-			lines = append(lines, clampLines([]string{item.actionLine(c.Icon(icons.ChevronRight), t.keyed(item))}, 1, textW, c.Icon(icons.Ellipsis))[0])
+			lines = append(lines, clampLines([]string{item.actionLine(c.Icon(icons.ChevronRight), item == keyed)}, 1, textW, c.Icon(icons.Ellipsis))[0])
 		}
 		boxW := 3 + draw.TextWidth(glyph) + widestLine(lines)
 		y := bottom - len(lines)

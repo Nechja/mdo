@@ -3,6 +3,8 @@ package merge
 import (
 	"slices"
 	"testing"
+
+	"mdoffice/internal/core/markdown"
 )
 
 func TestUJCodeLineChangedOnBothSidesIsAConflict(t *testing.T) {
@@ -11,10 +13,18 @@ func TestUJCodeLineChangedOnBothSidesIsAConflict(t *testing.T) {
 		{"  return ok ? `ok ${n}` : `bad ${n}`;", "  return fine ? `ok ${n}` : `bad ${n}`;", "  return ok ? `ok ${n}` : `worse ${n}`;"},
 	} {
 		base := []string{"func f() {", tc.base, "}"}
-		r := Three(base, []string{"func f() {", tc.mine, "}"}, []string{"func f() {", tc.theirs, "}"}, false)
-		if r.Conflicts != 1 || r.Mine[1] != tc.mine || r.Theirs[1] != tc.theirs {
-			t.Fatalf("code line merged: %+v", r)
+		for _, path := range []string{"main.go", "app.js", "Makefile"} {
+			prose := ProseLanguage(markdown.DetectLanguage(path, base[0]), path)
+			r := Three(base, []string{"func f() {", tc.mine, "}"}, []string{"func f() {", tc.theirs, "}"}, prose)
+			if r.Conflicts != 1 || r.Mine[1] != tc.mine || r.Theirs[1] != tc.theirs {
+				t.Fatalf("%s: code line merged: %+v", path, r)
+			}
 		}
+	}
+	base := []string{"# Notes", "", "It rained. We read."}
+	prose := ProseLanguage(markdown.DetectLanguage("notes.md", base[0]), "notes.md")
+	if r := Three(base, []string{"# Notes", "", "It poured. We read."}, []string{"# Notes", "", "It rained. We read books."}, prose); r.Conflicts != 0 || r.Mine[2] != "It poured. We read books." {
+		t.Fatalf("markdown prose not merged by sentence: %+v", r)
 	}
 }
 

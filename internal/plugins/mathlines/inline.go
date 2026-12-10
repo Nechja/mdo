@@ -117,6 +117,7 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 		delete(p.dirty, e.Doc.ID())
 		delete(p.grids, e.Doc.ID())
 		delete(p.shortSeen, e.Doc.ID())
+		delete(p.shortFlagged, e.Doc.ID())
 	}
 }
 

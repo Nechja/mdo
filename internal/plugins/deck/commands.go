@@ -64,7 +64,7 @@ func (p *Plugin) hasDocument() bool {
 	return d != nil && d.Markdown().IsMarkdown()
 }
 
-func (p *Plugin) plainDocument() bool { return p.hasDocument() && !p.writingClearDeck() }
+func (p *Plugin) plainDocument() bool { return p.hasDocument() && !p.writingDeck() }
 
 func (p *Plugin) writing() bool {
 	d := p.h.ActiveDocument()
@@ -79,16 +79,7 @@ func (p *Plugin) writingDeck() bool {
 	if !p.writing() {
 		return false
 	}
-	st := p.state(p.h.ActiveDocument())
-	return st.count() >= 2 || st.meta.Deck
-}
-
-func (p *Plugin) writingClearDeck() bool {
-	if !p.writing() {
-		return false
-	}
-	d := p.h.ActiveDocument()
-	return p.decks[d.ID()] || p.state(d).clearlyDeck()
+	return p.state(p.h.ActiveDocument()).clearlyDeck()
 }
 
 func (p *Plugin) documentCommand(id, title string, run func(d plugin.Document), keys ...string) {
@@ -102,15 +93,16 @@ func (p *Plugin) slideCommand(id, title string, enabled func() bool, run func(d 
 var commandKeywords = map[string][]string{
 	cmdDeckStyle:    {"theme", "look", "colours", "colors"},
 	cmdFromDocument: {"convert", "slides", "deck", "presentation"},
+	cmdPresent:      {"slides", "deck", "slideshow", "presentation"},
 	cmdSlideElement: {"speaker notes", "notes"},
 }
 
-var preferredInDecks = map[string]bool{cmdExportSlides: true, cmdExportHTML: true, cmdExportPDF: true}
+var preferredInDecks = map[string]bool{cmdExportSlides: true, cmdExportHTML: true, cmdExportPDF: true, cmdPresent: true}
 
 func (p *Plugin) categorized(group, id, title string, enabled func() bool, run func(d plugin.Document), keys ...string) {
 	var preferred func() bool
 	if preferredInDecks[id] {
-		preferred = p.writingClearDeck
+		preferred = p.writingDeck
 	}
 	p.h.AddCommand(plugin.Command{
 		ID: id, Title: title, Category: group, Keys: keys, Keywords: commandKeywords[id], Enabled: enabled, Preferred: preferred,
@@ -198,7 +190,7 @@ func (p *Plugin) registerMenus() {
 }
 
 func (p *Plugin) inDecks(item plugin.MenuItem) plugin.MenuItem {
-	item.Visible = p.writingClearDeck
+	item.Visible = p.writingDeck
 	return item
 }
 

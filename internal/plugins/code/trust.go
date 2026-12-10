@@ -97,7 +97,7 @@ func (l *clients) askTrust(root string, again bool) {
 	}
 	l.p.h.ToastWithAction(plugin.ToastWarn,
 		"Language servers can run code from this project. Trust "+l.display(folder)+"?",
-		plugin.ToastAction{Label: "Trust", Run: func() { l.grant(folder) }})
+		plugin.ToastAction{Label: "Trust", Run: func() { l.grant(folder) }, ClickOnly: true})
 }
 
 func (l *clients) display(folder string) string {

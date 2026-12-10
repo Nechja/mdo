@@ -92,7 +92,7 @@ func (e *Editor) pressText(ev draw.MouseEvent) {
 	pos, _ := e.hit(ev.X, ev.Y)
 	switch ev.Button {
 	case draw.ButtonLeft:
-		if e.clickConsumed(pos, ev) {
+		if e.noteClicked(pos, ev) || e.clickConsumed(pos, ev) {
 			return
 		}
 		e.beginDrag(pos, ev)
@@ -112,6 +112,23 @@ func (e *Editor) clickConsumed(pos buffer.Pos, ev draw.MouseEvent) bool {
 	tags := e.tagsAt(pos)
 	special := ev.Ctrl || ev.Alt || ev.Clicks >= 2 || (!ev.Shift && wantsPlainClick(tags))
 	return special && e.hooks.Click(pos, ev, tags)
+}
+
+type noteHit struct {
+	y, from, to int
+	tag         any
+}
+
+func (e *Editor) noteClicked(pos buffer.Pos, ev draw.MouseEvent) bool {
+	if e.hooks.Click == nil || ev.Shift || ev.Clicks != 1 {
+		return false
+	}
+	for _, h := range e.noteHits {
+		if ev.Y == h.y && ev.X >= h.from && ev.X < h.to {
+			return e.hooks.Click(pos, ev, []any{h.tag})
+		}
+	}
+	return false
 }
 
 func wantsPlainClick(tags []any) bool {

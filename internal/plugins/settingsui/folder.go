@@ -68,7 +68,83 @@ func (d *dialog) addFolderRows(add func(title string, r *row)) {
 		unavailable: setUpUnavailable(d.h),
 		enabled:     func() bool { return canSetUp(d.h) },
 		run:         d.setUpFolder})
+	add(pageFolder, &row{kind: rowInfo, label: "Notes or code",
+		help:        "Code projects show the language server, trust and line-ending items and keep their settings out of the folder. MDO decides from build files such as go.mod or package.json and from how much of the folder is source code. Press Enter to say: this is a notes folder, or this is a code project.",
+		text:        func() string { return folderKindText(d.h) },
+		unavailable: "MDO cannot keep a .mdo file here, so it judges this folder from its files.",
+		enabled:     func() bool { return canMarkKind(d.h) },
+		run:         func() { askKind(d.h, d.fail) }})
 	d.addHistoryRows(add)
+}
+
+func folderKindText(h plugin.Host) string {
+	text := "Notes folder"
+	if h.CodeProject() {
+		text = "Code project"
+	}
+	if h.Settings().Notes.FolderKind != "" {
+		return text + " (you chose)"
+	}
+	return text + " (from its files)"
+}
+
+var kindChoices = []struct{ label, kind string }{
+	{"This Is a Notes Folder", settings.FolderKindNotes},
+	{"This Is a Code Project", settings.FolderKindCode},
+	{"Decide From the Files", ""},
+}
+
+func canMarkKind(h plugin.Host) bool { return !homeFolder(h) && plugin.FolderWritable(h) }
+
+func askKind(h plugin.Host, done func(error)) {
+	current := h.Settings().Notes.FolderKind
+	var buttons []plugin.Button
+	var kinds []string
+	for _, c := range kindChoices {
+		if c.kind != current {
+			buttons = append(buttons, plugin.Button{Label: c.label, Default: len(buttons) == 0})
+			kinds = append(kinds, c.kind)
+		}
+	}
+	h.Confirm(plugin.ConfirmOptions{
+		Title:   "Notes or Code",
+		Message: "This folder is a " + strings.ToLower(folderKindText(h)) + ". The choice is kept in its .mdo file." + sharedNote(h),
+		Buttons: append(buttons, plugin.Button{Label: "Cancel"}),
+		OnChoice: func(index int) {
+			if index >= 0 && index < len(kinds) {
+				done(markKind(h, kinds[index]))
+			}
+		},
+	})
+}
+
+func markKind(h plugin.Host, kind string) error {
+	if !canMarkKind(h) {
+		return nil
+	}
+	if !folderKept(h) {
+		if kind == "" {
+			return nil
+		}
+		file := path.Join(h.VaultRoot(), settings.FolderFile)
+		if err := h.FS().WriteFile(file, []byte(settings.Folder{settings.FolderKind: kind}.TOML())); err != nil {
+			return err
+		}
+	}
+	err := h.UpdateSettings(func(s *settings.Settings) { s.Notes.FolderKind = kind })
+	if err == nil {
+		h.SetStatusMessage("This folder: " + folderKindText(h))
+	}
+	return err
+}
+
+const sharedRepository = ".mdo will be added to this shared repository, so everyone who works in it gets these settings."
+
+func sharedNote(h plugin.Host) string {
+	if folderKept(h) || !h.SharedRepository() {
+		return ""
+	}
+	return "\n" + sharedRepository
 }
 
 func (d *dialog) folderSavedIn() string {
@@ -96,7 +172,7 @@ func suggest(h plugin.Host) folderSuggestion {
 			}
 		}
 	}
-	s.daily, s.hasDaily = dailyguess.Find(files)
+	s.daily, s.hasDaily = dailyguess.Find(files, h.Getenv)
 	for _, rel := range files {
 		if s.templates != "" && strings.EqualFold(rel, s.templates+"/Daily.md") {
 			s.dailyTemplate = rel
@@ -108,7 +184,11 @@ func suggest(h plugin.Host) folderSuggestion {
 func (s folderSuggestion) found() []string {
 	var found []string
 	if s.hasDaily {
-		found = append(found, "daily notes in "+folderLabel(s.daily.Folder)+" ("+s.daily.Format+")")
+		format := s.daily.Format
+		if s.daily.Other != "" {
+			format += ", or " + s.daily.Other
+		}
+		found = append(found, "daily notes in "+folderLabel(s.daily.Folder)+" ("+format+")")
 	}
 	if s.templates != "" {
 		found = append(found, "templates in "+s.templates+"/")
@@ -134,8 +214,13 @@ func folderLabel(folder string) string {
 	return folder + "/"
 }
 
-func setUpFolder(h plugin.Host) error {
+func setUpFolder(h plugin.Host) error { return setUpFolderReading(h, "") }
+
+func setUpFolderReading(h plugin.Host, dailyFormat string) error {
 	s := suggest(h)
+	if dailyFormat != "" {
+		s.daily.Format = dailyFormat
+	}
 	folder := settings.FolderOf(h.Settings())
 	if s.hasDaily {
 		folder[settings.FolderDaily], folder[settings.FolderDailyDate] = s.daily.Folder, s.daily.Format
@@ -162,7 +247,21 @@ func (d *dialog) setUpFolder() {
 	if !canSetUp(d.h) {
 		return
 	}
-	d.fail(setUpFolder(d.h))
+	note := sharedNote(d.h)
+	if note == "" {
+		d.fail(setUpFolder(d.h))
+		return
+	}
+	d.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Set Up This Folder",
+		Message: "Keep this folder's settings in a .mdo file here?" + note,
+		Buttons: []plugin.Button{{Label: "Set Up"}, {Label: "Cancel", Default: true}},
+		OnChoice: func(choice int) {
+			if choice == 0 {
+				d.fail(setUpFolder(d.h))
+			}
+		},
+	})
 }
 
 func (p *Plugin) setUpFromWelcome() {
@@ -175,13 +274,20 @@ func (p *Plugin) setUpFromWelcome() {
 		message = strings.Join(found, ", ")
 		message = strings.ToUpper(message[:1]) + message[1:]
 	}
+	message += sharedNote(p.h)
+	formats := []string{""}
+	buttons := []plugin.Button{{Label: "Set Up", Default: true}}
+	if s := suggest(p.h); s.hasDaily && s.daily.Other != "" {
+		formats = []string{s.daily.Format, s.daily.Other}
+		buttons = []plugin.Button{{Label: "Set Up (" + s.daily.Format + ")", Default: true}, {Label: "Set Up (" + s.daily.Other + ")"}}
+	}
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title:   "Set Up This Folder",
 		Message: message,
-		Buttons: []plugin.Button{{Label: "Set Up", Default: true}, {Label: "Cancel"}},
+		Buttons: append(buttons, plugin.Button{Label: "Cancel"}),
 		OnChoice: func(choice int) {
-			if choice == 0 {
-				if err := setUpFolder(p.h); err != nil {
+			if choice >= 0 && choice < len(formats) {
+				if err := setUpFolderReading(p.h, formats[choice]); err != nil {
 					p.h.Toast(plugin.ToastError, "Could not save the settings: "+plugin.ErrorReason(err))
 				}
 			}

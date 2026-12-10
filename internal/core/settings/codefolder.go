@@ -3,19 +3,72 @@ package settings
 import (
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
-var CodeMarkers = []string{"go.mod", "package.json", "Cargo.toml", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "CMakeLists.txt", "Makefile"}
+const (
+	FolderKindNotes = "notes"
+	FolderKindCode  = "code"
+)
 
-var ProjectMarkers = append([]string{".git"}, CodeMarkers...)
+var FolderKinds = []string{FolderKindNotes, FolderKindCode}
 
-func CodeFolder(dir string, getenv func(string) string, exists func(string) bool) bool {
-	for at := filepath.Clean(dir); !HomeLike(at, getenv); at = filepath.Dir(at) {
-		for _, name := range ProjectMarkers {
-			if exists(path.Join(filepath.ToSlash(at), name)) {
-				return true
-			}
+var codeManifests = []string{
+	"go.mod", "package.json", "deno.json", "Cargo.toml", "pyproject.toml", "setup.py",
+	"pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "meson.build", "Gemfile", "composer.json",
+	"mix.exs", "Package.swift", "pubspec.yaml", "stack.yaml", "dune-project", "build.zig",
+}
+
+var codeManifestExtensions = []string{".csproj", ".fsproj", ".vbproj", ".sln", ".cabal", ".gemspec", ".nimble"}
+
+var sourceExtensions = []string{
+	".go", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".rs", ".java", ".kt", ".scala", ".c", ".h",
+	".cc", ".cpp", ".hpp", ".cs", ".fs", ".rb", ".php", ".swift", ".m", ".zig", ".hs", ".ml", ".ex", ".exs",
+	".erl", ".clj", ".lua", ".dart", ".sh", ".bash", ".ps1", ".pl", ".r", ".jl", ".vue", ".svelte",
+}
+
+const minSourceFiles = 3
+
+type Project struct {
+	Root   string
+	Kind   string
+	Getenv func(string) string
+	Names  func(dir string) []string
+	Files  []string
+}
+
+func CodeProject(p Project) bool {
+	switch p.Kind {
+	case FolderKindNotes:
+		return false
+	case FolderKindCode:
+		return true
+	}
+	if p.Root == "" {
+		return false
+	}
+	for at := filepath.Clean(p.Root); !HomeLike(at, p.Getenv); at = filepath.Dir(at) {
+		if slices.ContainsFunc(p.Names(at), codeManifest) {
+			return true
 		}
 	}
-	return false
+	return mostlySource(p.Files)
+}
+
+func codeManifest(name string) bool {
+	return slices.Contains(codeManifests, name) || slices.Contains(codeManifestExtensions, strings.ToLower(path.Ext(name)))
+}
+
+func mostlySource(files []string) bool {
+	source, notes := 0, 0
+	for _, file := range files {
+		switch ext := strings.ToLower(path.Ext(file)); {
+		case slices.Contains(sourceExtensions, ext):
+			source++
+		case ext == ".md" || ext == ".markdown":
+			notes++
+		}
+	}
+	return source >= minSourceFiles && source > notes
 }

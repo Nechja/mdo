@@ -60,6 +60,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.declareOptions()
 	p.registerCommands()
 	p.registerMerge()
+	p.registerRebase()
 	p.registerStatus()
 	p.registerBackup()
 	p.registerPatchDocs()
@@ -132,6 +133,7 @@ func (p *Plugin) discover(dir string) *repoState {
 	}
 	pending := &repoState{p: p, opening: true}
 	p.dirs[dir] = pending
+	sinceOf := p.sinceFor()
 	plugin.Async(p.h, func() (openedRepo, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -139,8 +141,8 @@ func (p *Plugin) discover(dir string) *repoState {
 		if err != nil {
 			return openedRepo{}, err
 		}
-		_, history, _ := readHistory(ctx, repo)
-		return openedRepo{repo: repo, history: history}, nil
+		found, _ := probeHistory(ctx, repo, sinceOf(repo.Root()))
+		return openedRepo{repo: repo, history: found.history, starter: found.starter}, nil
 	}, func(o openedRepo, err error) { p.opened(dir, pending, o, err) })
 	return pending
 }
@@ -148,6 +150,7 @@ func (p *Plugin) discover(dir string) *repoState {
 type openedRepo struct {
 	repo    gitstate.Repo
 	history authorship
+	starter bool
 }
 
 func (p *Plugin) opened(dir string, pending *repoState, o openedRepo, err error) {
@@ -174,7 +177,7 @@ func (p *Plugin) opened(dir string, pending *repoState, o openedRepo, err error)
 		existing.scheduleRefresh()
 		return
 	}
-	pending.repo, pending.history = repo, o.history
+	pending.repo, pending.history, pending.starter = repo, o.history, o.starter
 	p.repos[repo.Root()] = pending
 	pending.refresh = p.h.Debounce(refreshDelay, pending.load)
 	p.ensureRegistered()

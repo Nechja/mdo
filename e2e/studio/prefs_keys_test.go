@@ -354,6 +354,7 @@ func TestPrefsGrammarPageRunsTheSetupCommand(t *testing.T) {
 	prefsWaitConfig(tm, `api_key = "sk-secret-token"`)
 
 	prefsSearch(tm, "run grammar setup", "Run grammar setup…")
+	tm.Press("enter")
 	tm.WaitGone(prefsFooterHint)
 	s := tm.WaitFor("Where should grammar checks run?")
 	for _, want := range []string{"Grammar: Set Up AI", "Built-in rules", "Custom server…"} {
