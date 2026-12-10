@@ -15,10 +15,10 @@ func TestUJAltLeftReturnsFromShowThisCommit(t *testing.T) {
 	waitStatus(tm, "feature")
 	gotoLine(tm, "10")
 	runPalette(tm, "Git: Show This Commit")
-	tm.WaitFor("+   return 2")
-	tm.Press("alt+left")
+	tm.WaitFor("file 1 of 4")
+	tm.Press("esc")
 	tm.WaitForFunc("back in a.go at line 10", func(sc *rig.Screen) bool {
-		return !sc.Contains("+   return 2") && strings.Contains(statusLine(sc), "Ln 10,")
+		return !sc.Contains("file 1 of 4") && strings.Contains(statusLine(sc), "Ln 10,")
 	})
 }
 

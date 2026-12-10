@@ -45,6 +45,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerVaultReplace()
 	p.registerGraph()
 	p.registerPickers()
+	p.registerEmbed()
 	p.registerMenus()
 	p.registerStatus()
 }

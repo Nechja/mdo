@@ -281,5 +281,5 @@ func TestUJAltSemicolonInsertsTodayInASheetOnALegacyTerminal(t *testing.T) {
 	tm.Press("enter")
 	tm.Press("esc")
 	tm.WaitFor("| " + today)
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }

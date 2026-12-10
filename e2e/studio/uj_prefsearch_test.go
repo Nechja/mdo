@@ -11,7 +11,9 @@ import (
 
 func TestUJPrefsSearchEnterOnlyFocusesAnActionButton(t *testing.T) {
 	t.Parallel()
-	tm, dir := enterFromSearch(t, "This Folder")
+	tm, dir := enterFromSearch(t, "Set Up This")
+	tm.Press("enter")
+	tm.WaitFor("Keep this folder's settings in a .mdo file here?")
 	tm.Press("enter")
 	tm.WaitForFunc("the folder set up after a second Enter on the focused button", func(*rig.Screen) bool {
 		_, err := os.Stat(filepath.Join(dir, ".mdo"))

@@ -12,7 +12,7 @@ func TestTheSpellingLanguageFollowsTheMostSpecificLocaleVariable(t *testing.T) {
 		{map[string]string{"LANG": "en_AU.utf8"}, EnGB},
 		{map[string]string{"LANG": "en-gb"}, EnGB},
 		{map[string]string{"LANG": "en_CA.UTF-8"}, En},
-		{map[string]string{"LANG": "de_DE.UTF-8"}, En},
+		{map[string]string{"LANG": "de_DE.UTF-8"}, Language("de_DE")},
 		{map[string]string{"LANG": "C.UTF-8"}, En},
 		{map[string]string{"LANG": "POSIX"}, En},
 		{map[string]string{}, En},

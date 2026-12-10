@@ -383,6 +383,7 @@ func (p *Plugin) folderSource(folder string, notes []string) source {
 				if date := fm.Fields["date"]; len(date) > 0 {
 					src.date = date[0]
 				}
+				src.lang = frontMatterLanguage(fm)
 			}
 			src.author = author
 		} else {

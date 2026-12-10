@@ -98,7 +98,7 @@ type Pattern struct {
 
 func Compile(pattern string) *Pattern {
 	p := &Pattern{}
-	for _, f := range strings.Fields(pattern) {
+	for _, f := range strings.Fields(Fold(pattern)) {
 		t := term{ascii: true}
 		for _, r := range f {
 			if unicode.IsUpper(r) {
@@ -219,6 +219,9 @@ func matchRange(s *scratch, t *term, cand string, lo int, withPos bool) (int, bo
 		cl := classOf(r)
 		bonus = append(bonus, bonusFor(prev, cl))
 		prev = cl
+		if r >= utf8.RuneSelf {
+			r = FoldRune(r)
+		}
 		if !t.caseSens {
 			if r < utf8.RuneSelf {
 				if cl == classUpper {

@@ -62,7 +62,7 @@ func (p *Plugin) gridCommands() []gridCommand {
 		{id: gridID("fill-right"), title: "Fill Right", keys: []string{"ctrl+r"}, run: (*gridView).fillRight},
 		{id: gridID("insert-row-above"), title: "Insert Row Above", keys: []string{"insert"}, keywords: []string{"add row", "new row"}, run: func(g *gridView) { g.insertRow(false) }},
 		{id: gridID("insert-row-below"), title: "Insert Row Below", keys: []string{"alt+r"}, keywords: []string{"add row", "new row", "append row"}, run: func(g *gridView) { g.insertRow(true) }},
-		{id: gridID("insert-total-row"), title: "Insert Total Row", keywords: []string{"sum", "total", "autosum", "add up", "subtotal"}, run: (*gridView).insertTotalRow},
+		{id: gridID("insert-total-row"), title: "Insert Total Row", keywords: []string{"sum", "total", "autosum", "add up", "subtotal", "sum column", "column total"}, run: (*gridView).insertTotalRow},
 		{id: gridID("extend-total"), title: "Extend Total to Include Missing Rows", keywords: []string{"sum", "total", "range", "missing row"}, run: (*gridView).extendTotal,
 			enabled: func(g *gridView) bool { _, ok := g.shortTotalHere(); return ok }, refusal: "This cell's total already covers the rows above"},
 		{id: gridID("insert-column-left"), title: "Insert Column Left", keys: []string{"alt+insert"}, run: func(g *gridView) { g.insertColumn(false) }},
@@ -138,9 +138,9 @@ func (p *Plugin) registerCommands() {
 	withDocument := func() bool { return h.ActiveDocument() != nil }
 	h.AddCommand(plugin.Command{ID: commandOpen, Title: "Open Sheet", Category: category, Keys: []string{"alt+a"}, Run: p.openSheet})
 	h.AddCommand(plugin.Command{ID: commandNewSheet, Title: "Insert Sheet…", Category: category, Run: p.newSheet})
-	h.AddCommand(plugin.Command{ID: commandNewDocument, Title: "New Spreadsheet…", Category: category, Keywords: []string{"spreadsheet", "sheet", "budget", "table"}, Run: p.pickNewDocument})
-	h.AddCommand(plugin.Command{ID: commandImportHere, Title: "Import CSV/TSV as a Table Here…", Category: category, Enabled: withDocument, Run: func() { p.promptImport(false) }})
-	h.AddCommand(plugin.Command{ID: commandImportNew, Title: "Import CSV/TSV as a New Document…", Category: category, Run: func() { p.promptImport(true) }})
+	h.AddCommand(plugin.Command{ID: commandNewDocument, Title: "New Spreadsheet…", Category: category, Keywords: []string{"spreadsheet", "sheet", "budget", "table", "timesheet", "log hours", "hours", "expenses"}, Run: p.pickNewDocument})
+	h.AddCommand(plugin.Command{ID: commandImportHere, Title: "Import CSV/TSV as a Table Here…", Category: category, Keywords: []string{"import data", "csv", "tsv", "excel", "data file"}, Enabled: withDocument, Run: func() { p.promptImport(false) }})
+	h.AddCommand(plugin.Command{ID: commandImportNew, Title: "Import CSV/TSV as a New Document…", Category: category, Keywords: []string{"import data", "csv", "tsv", "excel", "data file"}, Run: func() { p.promptImport(true) }})
 	h.AddCommand(plugin.Command{ID: commandExportValue, Title: "Export Sheet to CSV (Values)…", Category: category, Enabled: p.hasCurrentSheet, Run: func() { p.promptExport(sheet.ExportValues) }})
 	h.AddCommand(plugin.Command{ID: commandExportRaw, Title: "Export Sheet to CSV (Formulas)…", Category: category, Enabled: p.hasCurrentSheet, Run: func() { p.promptExport(sheet.ExportFormulas) }})
 	p.commands = p.gridCommands()

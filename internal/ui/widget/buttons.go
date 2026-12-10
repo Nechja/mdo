@@ -76,7 +76,7 @@ func (b *Buttons) cycle(step int) {
 func (b *Buttons) mnemonicTarget(letter rune) (int, bool) {
 	target, matches := -1, 0
 	for i, item := range b.Items {
-		if hasMnemonic(item.Label, letter) {
+		if !item.Danger && hasMnemonic(item.Label, letter) {
 			target = i
 			matches++
 		}

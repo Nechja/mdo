@@ -359,8 +359,9 @@ func TestConfirmDefaultButtonMnemonicsAndCancel(t *testing.T) {
 	}
 	events = nil
 	confirmWith(buttons, &events).HandleKey(typed("d"))
+	confirmWith(buttons, &events).HandleKey(typed("s"))
 	confirmWith(buttons, &events).HandleKey(key("esc"))
-	if got := strings.Join(events, ","); got != "close,choice:1,close,choice:-1" {
+	if got := strings.Join(events, ","); got != "close,choice:0,close,choice:-1" {
 		t.Fatalf("mnemonic then esc: %s", got)
 	}
 	events = nil

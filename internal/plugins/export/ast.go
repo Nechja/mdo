@@ -103,6 +103,7 @@ type tocEntry struct {
 }
 
 type document struct {
+	lang      string
 	title     string
 	subtitle  string
 	author    string
@@ -137,5 +138,6 @@ type Options struct {
 	Author      string
 	Date        string
 	Subtitle    string
+	Language    string
 	NoteTitles  map[string]string
 }

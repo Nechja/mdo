@@ -43,7 +43,28 @@ func (r Reason) Note() string {
 	if find, with, ok := replacing(r); ok {
 		return "before replacing “" + find + "” with “" + with + "”"
 	}
+	if author, ok := pulled(r); ok {
+		return "before " + author + "’s changes (pulled)"
+	}
 	return "saved"
+}
+
+const pulledPrefix = "before-pulled."
+
+func BeforePulled(author string) Reason {
+	return Reason(pulledPrefix + hex.EncodeToString([]byte(clip(author))))
+}
+
+func pulled(r Reason) (string, bool) {
+	rest, found := strings.CutPrefix(string(r), pulledPrefix)
+	if !found {
+		return "", false
+	}
+	author, err := hex.DecodeString(rest)
+	if err != nil || len(author) == 0 {
+		return "", false
+	}
+	return string(author), true
 }
 
 const (
@@ -173,6 +194,36 @@ func Decide(latest *Version, next Version, session time.Time) Decision {
 		return Replace
 	}
 	return Add
+}
+
+const (
+	LargeRemoval      = 200
+	smallestShareCut  = 16
+	largeSharePercent = 30
+)
+
+func Removed(before, after []byte) int {
+	prefix := 0
+	for prefix < len(before) && prefix < len(after) && before[prefix] == after[prefix] {
+		prefix++
+	}
+	suffix := 0
+	for suffix < len(before)-prefix && suffix < len(after)-prefix && before[len(before)-1-suffix] == after[len(after)-1-suffix] {
+		suffix++
+	}
+	return len(before) - prefix - suffix
+}
+
+func RemovesMuch(before, after []byte) bool {
+	removed := Removed(before, after)
+	return removed > LargeRemoval || removed >= smallestShareCut && removed*100 > len(before)*largeSharePercent
+}
+
+func Coalesce(decision Decision, sealed bool, removesMuch func() bool) Decision {
+	if decision == Replace && (sealed || removesMuch()) {
+		return Add
+	}
+	return decision
 }
 
 const sinceMark = "."

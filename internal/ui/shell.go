@@ -108,12 +108,14 @@ type Model struct {
 	lastEdit        time.Time
 	lastInput       time.Time
 	unprompted      bool
+	waitingDialogs  []func()
 	lastKey         time.Time
 	autosaveSet     bool
 	autosaveErrors  map[int]string
 	unwritable      map[string]bool
 	hotExitArmed    bool
 	recoveryWarned  bool
+	historyWarned   bool
 	outsideHinted   bool
 	shared          map[string]any
 	vaultRefresh    vaultRefresh

@@ -14,17 +14,27 @@ import (
 )
 
 type diskSnapshot struct {
-	exists  bool
-	modTime time.Time
-	size    int64
-	hash    [sha256.Size]byte
+	exists     bool
+	modTime    time.Time
+	size       int64
+	hash       [sha256.Size]byte
+	identified bool
+	inode      uint64
+	ctime      int64
 }
 
 func snapshotOf(data []byte, info fs.FileInfo) diskSnapshot {
 	s := diskSnapshot{exists: true, size: int64(len(data)), hash: sha256.Sum256(data)}
 	if info != nil {
 		s.modTime = info.ModTime()
+		s.inode, s.ctime, s.identified = fileIdentity(info)
 	}
+	return s
+}
+
+func statSnapshot(info fs.FileInfo) diskSnapshot {
+	s := diskSnapshot{exists: true, size: info.Size(), modTime: info.ModTime()}
+	s.inode, s.ctime, s.identified = fileIdentity(info)
 	return s
 }
 
@@ -33,7 +43,17 @@ func (s diskSnapshot) same(o diskSnapshot) bool {
 }
 
 func (s diskSnapshot) sameStat(info fs.FileInfo) bool {
-	return s.exists && s.size == info.Size() && s.modTime.Equal(info.ModTime())
+	if !s.exists || s.size != info.Size() || !s.modTime.Equal(info.ModTime()) {
+		return false
+	}
+	inode, ctime, ok := fileIdentity(info)
+	return !ok || !s.identified || inode == s.inode && ctime == s.ctime
+}
+
+const verifyContentBelow = 8 << 20
+
+func (s diskSnapshot) trustStat(info fs.FileInfo, verify bool) bool {
+	return s.sameStat(info) && (!verify || info.Size() > verifyContentBelow)
 }
 
 type bufferLines struct{ b *buffer.Buffer }
@@ -70,6 +90,11 @@ type Document struct {
 	mergedOutside     *string
 	savedEditsAtRisk  bool
 	putBackByGit      bool
+	diskIncomplete    bool
+	target            string
+	draft             bool
+	retargetedTo      string
+	binary            bool
 
 	unsubscribe func()
 }
@@ -111,8 +136,10 @@ func (d *Document) Modified() bool {
 	if d.buf.Modified() || d.divergedFromDisk {
 		return true
 	}
-	return d.Untitled() && !d.empty()
+	return d.Untitled() && !d.empty() && !d.draft
 }
+
+func (d *Document) MarkDraft() { d.draft = true }
 
 func (d *Document) empty() bool {
 	return d.buf.LineCount() == 1 && d.buf.Line(0) == ""
@@ -238,6 +265,12 @@ func (d *Document) TakeReloadedFrom() (string, bool) {
 
 func (d *Document) Base() string { return string(d.base) }
 
+func (d *Document) DiskIncomplete() bool { return d.diskIncomplete }
+
+func (d *Document) LooksBinary() bool { return d.binary }
+
+func (d *Document) Retargeted() (string, bool) { return d.retargetedTo, d.retargetedTo != "" }
+
 func (d *Document) SavedEditsAtRisk() bool { return d.savedEditsAtRisk }
 
 func (d *Document) PutBackByGit() bool { return d.savedEditsAtRisk && d.putBackByGit }
@@ -250,6 +283,7 @@ func (d *Document) markInSyncWithDisk() {
 	d.externallyChanged = false
 	d.divergedFromDisk = false
 	d.deletedOnDisk = false
+	d.diskIncomplete = false
 }
 
 func (d *Document) diskBytes() []byte {

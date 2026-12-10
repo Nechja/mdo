@@ -36,6 +36,7 @@ func (m *Model) statusSegments(c draw.Canvas) []shownSegment {
 	owned := append(m.registry.StatusSegments(plugin.SideLeft), m.registry.StatusSegments(plugin.SideRight)...)
 	owned = append(owned, m.activeViewStatus()...)
 	owned = append(owned, m.conflictStatus()...)
+	owned = append(owned, m.historyStatus()...)
 	var out []shownSegment
 	for _, o := range owned {
 		seg := o.Segment

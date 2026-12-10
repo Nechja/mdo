@@ -318,6 +318,10 @@ func (w *Workbook) InsertColumn(table, at int) error {
 	return w.restructure(table, func(s *Sheet) error { return s.InsertColumn(at) }, insertion{at, 1}, nil)
 }
 
+func (w *Workbook) ExtendColumns(table, at int) error {
+	return w.restructure(table, func(s *Sheet) error { return s.ExtendColumns(at) }, extension{at}, nil)
+}
+
 func (w *Workbook) DeleteColumn(table, at int) error {
 	return w.restructure(table, func(s *Sheet) error { return s.DeleteColumn(at) }, deletion{at}, nil)
 }
@@ -359,4 +363,15 @@ func (w *Workbook) MoveRange(table int, first, last, to Ref) error {
 	}
 	w.Recalculate()
 	return nil
+}
+
+func (w *Workbook) SortWithin(table, column int, descending bool, blocks []RowBlock) (map[int]int, error) {
+	if table < 0 || table >= len(w.sheets) {
+		return nil, ErrOutOfRange
+	}
+	p, err := w.sheets[table].sortPermutation(column, descending, blocks)
+	if err != nil || len(p.moved) == 0 {
+		return nil, err
+	}
+	return p.moved, w.restructure(table, func(s *Sheet) error { return s.permuteRows(p) }, nil, p)
 }

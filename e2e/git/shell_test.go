@@ -179,7 +179,7 @@ func TestQuitWithDontSaveNeverSavesOrCommitsTheEdit(t *testing.T) {
 	tm.Type("unsaved words")
 	tm.Press("ctrl+q")
 	tm.WaitFor("Unsaved changes")
-	tm.Type("d")
+	tm.ClickText("Don't Save")
 	if code := tm.WaitExit(); code != 0 {
 		t.Fatalf("exit %d", code)
 	}

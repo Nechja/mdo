@@ -23,21 +23,24 @@ func init() {
 	builtin(1, Variadic, aggregate(dressed(maximum)), "MAX")
 	builtin(1, Variadic, aggregate(product), "PRODUCT")
 	builtin(1, Variadic, aggregate(dressed(median)), "MEDIAN")
-	builtin(1, Variadic, aggregate(sampleDeviation), "STDEV")
-	builtin(1, Variadic, count, "COUNT")
-	builtin(1, Variadic, countNonEmpty, "COUNTA")
-	builtin(2, 2, countIf, "COUNTIF")
+	builtin(1, Variadic, aggregate(deviation(1, math.Sqrt)), "STDEV", "STDEV.S")
+	builtin(1, Variadic, aggregate(deviation(0, math.Sqrt)), "STDEVP", "STDEV.P")
+	builtin(1, Variadic, aggregate(deviation(1, nil)), "VAR", "VAR.S")
+	builtin(1, Variadic, aggregate(deviation(0, nil)), "VARP", "VAR.P")
+	builtin(1, Variadic, whole(count), "COUNT")
+	builtin(1, Variadic, whole(countNonEmpty), "COUNTA")
+	builtin(2, 2, whole(countIf), "COUNTIF")
 	builtin(2, 3, sumIf, "SUMIF")
 	builtin(3, Variadic, sumIfs, "SUMIFS")
-	builtin(2, Variadic, countIfs, "COUNTIFS")
+	builtin(2, Variadic, whole(countIfs), "COUNTIFS")
 	builtin(2, 3, averageIf, "AVERAGEIF")
 	builtin(1, 2, rounding(math.Round), "ROUND")
 	builtin(1, 2, rounding(awayFromZero), "ROUNDUP")
 	builtin(1, 2, rounding(math.Trunc), "ROUNDDOWN")
-	builtin(1, 2, toMultiple(math.Floor, true), "FLOOR")
-	builtin(1, 2, toMultiple(math.Ceil, false), "CEILING")
-	builtin(1, 1, numeric(func(x float64) Value { return Number(math.Floor(x)) }), "INT")
-	builtin(1, 1, numeric(func(x float64) Value { return Number(math.Abs(x)) }), "ABS")
+	builtin(1, 2, keepingFormat(toMultiple(math.Floor, true)), "FLOOR")
+	builtin(1, 2, keepingFormat(toMultiple(math.Ceil, false)), "CEILING")
+	builtin(1, 1, keepingFormat(numeric(func(x float64) Value { return Number(math.Floor(x)) })), "INT")
+	builtin(1, 1, keepingFormat(numeric(func(x float64) Value { return Number(math.Abs(x)) })), "ABS")
 	builtin(1, 1, numeric(squareRoot), "SQRT")
 	builtin(2, 2, power, "POWER")
 	builtin(2, 2, modulo, "MOD")
@@ -137,20 +140,26 @@ func median(series numberSeries) Value {
 	return Number(roundSignificant((sorted[count/2-1] + sorted[count/2]) / 2))
 }
 
-func sampleDeviation(series numberSeries) Value {
-	count := float64(len(series.numbers))
-	if count < 2 {
-		return Failure(ErrorDivisionByZero)
+func deviation(lost int, finish func(float64) float64) func(series numberSeries) Value {
+	return func(series numberSeries) Value {
+		count := float64(len(series.numbers))
+		if count <= float64(lost) || count == 0 {
+			return Failure(ErrorDivisionByZero)
+		}
+		mean := 0.0
+		for _, n := range series.numbers {
+			mean += n / count
+		}
+		squares := 0.0
+		for _, n := range series.numbers {
+			squares += (n - mean) * (n - mean)
+		}
+		result := squares / (count - float64(lost))
+		if finish != nil {
+			result = finish(result)
+		}
+		return Number(roundSignificant(result))
 	}
-	mean := 0.0
-	for _, n := range series.numbers {
-		mean += n / count
-	}
-	squares := 0.0
-	for _, n := range series.numbers {
-		squares += (n - mean) * (n - mean)
-	}
-	return Number(roundSignificant(math.Sqrt(squares / (count - 1))))
 }
 
 func count(_ Environment, args []Argument) Value {
@@ -398,6 +407,43 @@ func rounding(round func(float64) float64) Function {
 		if result.Kind == KindNumber {
 			result.Layout = LayoutPlaces
 			result.Places = min(max(places, 0), significantDigits)
+		}
+		return formatOf(reader.scalar(0), result)
+	}
+}
+
+func formatOf(source, result Value) Value {
+	if result.Kind != KindNumber || source.Kind != KindNumber {
+		return result
+	}
+	places := source.Places
+	if result.Layout == LayoutPlaces {
+		places = result.Places
+	}
+	switch source.Layout {
+	case LayoutCurrency:
+		return Currency(result.Num, source.Unit, places)
+	case LayoutGrouped:
+		return Grouped(result.Num, places)
+	}
+	return result
+}
+
+func keepingFormat(function Function) Function {
+	return func(env Environment, args []Argument) Value {
+		result := function(env, args)
+		if len(args) == 0 || result.Layout != LayoutGeneral {
+			return result
+		}
+		return formatOf(args[0].Scalar(), result)
+	}
+}
+
+func whole(function Function) Function {
+	return func(env Environment, args []Argument) Value {
+		result := function(env, args)
+		if result.Kind == KindNumber && result.Layout == LayoutGeneral {
+			result.Layout, result.Places = LayoutPlaces, 0
 		}
 		return result
 	}

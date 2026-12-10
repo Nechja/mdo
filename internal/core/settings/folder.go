@@ -20,6 +20,8 @@ const (
 	FolderDailyDate = "daily.format"
 	FolderDailyNote = "daily.template"
 	FolderKind      = "folder.kind"
+	FolderSpell     = "spell.check"
+	FolderLanguage  = "export.language"
 )
 
 type folderKey struct {
@@ -27,6 +29,7 @@ type folderKey struct {
 	plugin  string
 	option  string
 	path    bool
+	text    bool
 	choices []string
 }
 
@@ -38,6 +41,8 @@ var folderKeys = []folderKey{
 	{name: FolderDailyDate, plugin: "daily", option: "format"},
 	{name: FolderDailyNote, plugin: "daily", option: "template", path: true},
 	{name: FolderKind, choices: FolderKinds},
+	{name: FolderSpell, plugin: "spell", option: "check", choices: []string{"on", "off"}},
+	{name: FolderLanguage, plugin: "export", option: "language", text: true},
 }
 
 func FolderKeys() []string {
@@ -208,10 +213,10 @@ func ParseFolder(tree map[string]any) (Folder, []string) {
 				continue
 			}
 			v = clean
-		} else if v = strings.TrimSpace(v); strings.ContainsAny(v, `/\`) || strings.Contains(v, "..") {
+		} else if v = strings.TrimSpace(v); !k.text && (strings.ContainsAny(v, `/\`) || strings.Contains(v, "..")) {
 			notes = append(notes, fmt.Sprintf("%s = %q is a path, not a date format; ignoring it", k.name, v))
 			continue
-		} else if v != "" && !datefmt.Valid(v) {
+		} else if !k.text && v != "" && !datefmt.Valid(v) {
 			notes = append(notes, fmt.Sprintf("%s = %q is not a date format; ignoring it", k.name, v))
 			continue
 		}

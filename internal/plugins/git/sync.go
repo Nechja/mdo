@@ -34,35 +34,6 @@ func (p *Plugin) pull() {
 	p.pullRepo(r, false)
 }
 
-func (p *Plugin) pullRepo(r *repoState, quiet bool) {
-	repo := r.repo
-	if quiet {
-		repo = p.automatic(r)
-	} else {
-		p.saveRepoDocs(r)
-	}
-	r.run("Pulling…", remoteTimeout, func(ctx context.Context) error { return repo.Pull(ctx) }, func(err error) {
-		if errors.Is(err, gitstate.ErrRepoRemoteCommands) {
-			p.h.Toast(plugin.ToastInfo, "Pull on open skipped: "+err.Error()+". Use Git: Pull to pull it yourself.")
-			return
-		}
-		if gitstate.KindOf(err) == gitstate.FailNoUpstream {
-			if !quiet {
-				p.h.Toast(plugin.ToastInfo, "This branch has no upstream to pull from. Push it first to publish it.")
-			}
-			return
-		}
-		if err != nil {
-			p.fail(r, "pull", err)
-			return
-		}
-		p.reloadAll(r)
-		if !quiet {
-			p.h.Toast(plugin.ToastSuccess, "Pulled.")
-		}
-	})
-}
-
 func (p *Plugin) push() {
 	r, ok := p.requireRepo()
 	if !ok {
@@ -73,6 +44,12 @@ func (p *Plugin) push() {
 
 func (p *Plugin) pushRepo(r *repoState, quiet bool) {
 	b := r.status.Branch
+	if r.operation.Active() {
+		if !quiet {
+			p.h.Toast(plugin.ToastWarn, "Finish the "+r.operation.Noun()+" first: Continue or Abort it, then push.")
+		}
+		return
+	}
 	if b.Detached {
 		p.h.Toast(plugin.ToastWarn, "You are not on a branch (detached HEAD). Create a branch to push.")
 		return
@@ -93,10 +70,15 @@ func (p *Plugin) pushRepo(r *repoState, quiet bool) {
 			p.publish(r, b.Head)
 			return
 		}
+		if gitstate.KindOf(err) == gitstate.FailRejected && !quiet {
+			p.h.ToastWithAction(plugin.ToastError, gitstate.Friendly(gitstate.FailRejected, "push"), plugin.ToastAction{Label: "Sync", Run: p.sync})
+			return
+		}
 		if err != nil {
 			p.fail(r, "push", err)
 			return
 		}
+		p.dismissFailures(r)
 		if !quiet {
 			p.h.Toast(plugin.ToastSuccess, "Pushed.")
 		}

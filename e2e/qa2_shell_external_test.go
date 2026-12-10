@@ -45,7 +45,7 @@ func TestQA2ExternalChangeSaveAsRefusesTheChangedFileAndEscReturnsToTheQuestion(
 	tm.Type("k")
 	tm.WaitGone("File changed on disk")
 	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestQA2ExternalChangeDialogReplacesAnOlderReloadedStatus(t *testing.T) {
@@ -70,14 +70,18 @@ func TestQA2ExternalChangeDialogReplacesAnOlderReloadedStatus(t *testing.T) {
 				t.Fatalf("the status bar still reports the earlier reload under the conflict dialog:\n%s", s.Text())
 			}
 			tm.WaitGone("waiting until you stop typing")
-			tm.Type(choice.key)
+			if choice.key == "r" {
+				tm.ClickText("Reload from disk")
+			} else {
+				tm.Type(choice.key)
+			}
 			tm.WaitGone("File changed on disk")
 			rowContains(tm, statusRow(tm), choice.status)
 			if choice.key == "r" {
 				quit(t, tm)
 				return
 			}
-			quit2(t, tm, "d")
+			quit2(t, tm, dontSave)
 		})
 	}
 }

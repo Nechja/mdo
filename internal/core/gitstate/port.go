@@ -3,6 +3,7 @@ package gitstate
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -77,9 +78,40 @@ type Repo interface {
 	RebaseInProgress() bool
 	Rebase(ctx context.Context, step RebaseStep) error
 	OperationInProgress() bool
+	Operation(ctx context.Context) Operation
+	Sequence(ctx context.Context, kind OpKind, step RebaseStep) error
+	Upstream(ctx context.Context) (Upstream, error)
+	RebaseOnto(ctx context.Context, onto, from string) error
+	FastForward(ctx context.Context) error
+	LogRange(ctx context.Context, from, to string, limit int) ([]Commit, error)
+	RemoteURL(ctx context.Context, name string) string
+	RemoveRemote(ctx context.Context, name string) error
+	FetchRemote(ctx context.Context, remote string) error
+	TreeFiles(ctx context.Context, rev string) ([]string, error)
+	MergeUnrelated(ctx context.Context, rev, message, name, email string) error
 	WatchPaths() []string
 	StaleLock(maxAge time.Duration) (string, bool)
 	RemoveStaleLock(maxAge time.Duration) error
+}
+
+type Upstream struct {
+	Name      string
+	Tip       string
+	Head      string
+	Fork      string
+	Author    string
+	Ahead     int
+	Behind    int
+	Rewritten bool
+	Lost      int
+	Mine      int
+}
+
+func (u Upstream) Branch() string {
+	if _, b, ok := strings.Cut(u.Name, "/"); ok {
+		return b
+	}
+	return u.Name
 }
 
 type RebaseStep string

@@ -28,6 +28,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.loadRecentCommands()
 	p.registerFileCommands()
+	p.registerMoveCommands()
 	p.registerEditCommands()
 	p.registerViewCommands()
 	p.registerGoCommands()

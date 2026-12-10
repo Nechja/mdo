@@ -52,5 +52,5 @@ func TestQA2ToastsStayOffADialogInATinyWindow(t *testing.T) {
 	tm.Click(cx+len("Cancel")-1, cy)
 	tm.WaitGone("Unsaved changes")
 	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }

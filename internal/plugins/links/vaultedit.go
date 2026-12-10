@@ -205,6 +205,7 @@ type replacePlan struct {
 	files               []string
 	whole, anywhere     int
 	wholeIn, anywhereIn int
+	cased, casedIn      int
 }
 
 const replaceInNotesCommand = ID + ".replace-in-notes"
@@ -261,7 +262,7 @@ func (p *Plugin) noteText(file string) string {
 
 func (p *Plugin) planVaultReplace(query, find, with string) {
 	var plan replacePlan
-	whole, anywhere := replaceLiteral(find, with, true), replaceLiteral(find, with, false)
+	whole, anywhere, cased := replaceLiteral(find, with, true), replaceLiteral(find, with, false), replaceKeepingCase(find, with, true)
 	var files []string
 	for _, res := range p.h.Vault().Search(query, vaultSearchAll) {
 		files = append(files, res.Path)
@@ -275,40 +276,54 @@ func (p *Plugin) planVaultReplace(query, find, with string) {
 	}
 	for _, file := range files {
 		text := p.noteText(file)
-		n := countIn(text, anywhere)
-		if n == 0 {
+		n, c := countIn(text, anywhere), countIn(text, cased)
+		if n == 0 && c == 0 {
 			continue
 		}
 		plan.files = append(plan.files, file)
-		plan.anywhere += n
-		plan.anywhereIn++
+		if n > 0 {
+			plan.anywhere += n
+			plan.anywhereIn++
+		}
 		if w := countIn(text, whole); w > 0 {
 			plan.whole += w
 			plan.wholeIn++
 		}
+		if c > 0 {
+			plan.cased += c
+			plan.casedIn++
+		}
 	}
-	if plan.anywhere == 0 {
-		p.h.Toast(plugin.ToastInfo, "No notes contain “"+find+"” with that exact case")
+	if len(plan.files) == 0 {
+		p.h.Toast(plugin.ToastInfo, "No notes contain “"+find+"”")
 		return
 	}
 	message := "Replace “" + find + "” with “" + with + "” (exact case).\n" +
 		"Whole words: " + matches(plan.whole) + " in " + plural(plan.wholeIn, "note") + "\n" +
 		"Anywhere, also inside longer words: " + matches(plan.anywhere) + " in " + plural(plan.anywhereIn, "note")
 	buttons := []plugin.Button{
-		{Label: "Whole Words (" + itoa(plan.whole) + ")", Default: true},
+		{Label: "Whole Words (" + itoa(plan.whole) + ")", Default: plan.whole > 0 || plan.cased == plan.whole},
 		{Label: "Anywhere (" + itoa(plan.anywhere) + ")"},
-		{Label: "Cancel"},
 	}
+	if plan.cased > plan.whole {
+		message += "\nWhole words in any case, each keeping its case (" + strings.ToUpper(find) + " → " + strings.ToUpper(with) + "): " + matches(plan.cased) + " in " + plural(plan.casedIn, "note")
+		buttons = append(buttons, plugin.Button{Label: "Match Case of Each (" + itoa(plan.cased) + ")", Default: plan.whole == 0})
+	}
+	buttons = append(buttons, plugin.Button{Label: "Cancel"})
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title: "Replace in All Notes", Message: message, Buttons: buttons,
 		OnChoice: func(choice int) {
 			switch {
 			case choice == 0 && plan.whole > 0:
-				p.chooseNotes(find, with, plan.files, replaceLiteral(find, with, true), map[string]bool{}, "")
-			case choice == 1:
-				p.chooseNotes(find, with, plan.files, replaceLiteral(find, with, false), map[string]bool{}, "")
+				p.chooseNotes(find, with, plan.files, whole, map[string]bool{}, "")
+			case choice == 1 && plan.anywhere > 0:
+				p.chooseNotes(find, with, plan.files, anywhere, map[string]bool{}, "")
+			case choice == 2 && len(buttons) == 4:
+				p.chooseNotes(find, with, plan.files, cased, map[string]bool{}, "")
 			case choice == 0:
 				p.h.SetStatusMessage("No whole-word matches for “" + find + "”")
+			case choice == 1:
+				p.h.SetStatusMessage("No matches for “" + find + "” with that exact case")
 			}
 		},
 	})

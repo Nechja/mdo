@@ -18,7 +18,7 @@ const sidebarPanel = "core.files"
 
 func (p *Plugin) registerEditCommands() {
 	p.documentCommand("edit.insert-date", "Insert Date", "Insert", func(d plugin.Document) {
-		d.Buffer().InsertText(datefmt.Format(time.Now(), p.h.Settings().DateFormat))
+		d.Buffer().InsertText(datefmt.FormatIn(time.Now(), p.h.Settings().DateFormat, datefmt.Language(p.h.Getenv)))
 	}, "alt+d")
 	p.documentCommand("edit.insert-rule", "Insert Horizontal Rule", "Insert", func(d plugin.Document) {
 		insertBlock(d, "---")

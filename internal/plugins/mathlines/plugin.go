@@ -41,6 +41,7 @@ type Plugin struct {
 	remembered   map[string]int
 	considered   map[int]bool
 	quitting     bool
+	own          int
 }
 
 type tableHint struct {

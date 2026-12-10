@@ -17,7 +17,7 @@ func TestUJTemplateAsksForTitleAndPlacesTheCaret(t *testing.T) {
 	qa2RunCommand(tm, "New from Template…")
 	tm.WaitFor("Lesson Plan")
 	tm.Press("enter")
-	tm.WaitFor("Title for the new Lesson Plan note")
+	tm.WaitFor("New from Template · Lesson Plan")
 	tm.Type("Fractions")
 	tm.Press("enter")
 	now := time.Now()
@@ -27,7 +27,7 @@ func TestUJTemplateAsksForTitleAndPlacesTheCaret(t *testing.T) {
 	tm.WaitFor("Goal: halves")
 	tm.WaitFor("Fractions Lesson Plan.md ")
 	expectFile(t, filepath.Join(dir, "Fractions Lesson Plan.md"), "# Fractions Lesson Plan\n\nWritten "+now.Format("02.01.2006")+" on "+now.Format("Monday")+"\n\nGoal: \n")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestUJSaveAsTemplateAddsItToTheTemplatesFolder(t *testing.T) {

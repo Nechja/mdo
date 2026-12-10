@@ -9,8 +9,10 @@ import (
 	"unicode"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/filename"
 	"mdoffice/internal/core/notetmpl"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 )
@@ -50,6 +52,10 @@ func (p *Plugin) templateFiles() []string {
 func (p *Plugin) newFromTemplate() {
 	files := p.templateFiles()
 	if len(files) == 0 {
+		if folder, ok := p.templatesCandidate(); ok {
+			p.h.ToastWithAction(plugin.ToastInfo, "No templates yet. Use "+folder+"/ as templates?", plugin.ToastAction{Label: "Use " + folder + "/", Run: func() { p.useTemplatesFolder(folder) }})
+			return
+		}
 		p.h.Toast(plugin.ToastInfo, "No templates yet. Notes in the "+p.h.RelPath(p.templatesFolder())+"/ folder show up here; Save as Template… adds one.")
 		return
 	}
@@ -68,6 +74,32 @@ func (p *Plugin) newFromTemplate() {
 		Preview:     p.previewFile,
 		OnAccept:    func(item plugin.PickItem) { p.createFromTemplate(item.Data.(string)) },
 	})
+}
+
+func (p *Plugin) templatesCandidate() (string, bool) {
+	var notes []string
+	for _, file := range p.h.Files() {
+		if rel := p.h.RelPath(file); vault.IsNote(file) && !strings.HasPrefix(rel, "/") {
+			notes = append(notes, rel)
+		}
+	}
+	return notetmpl.TemplateFolder(notes, p.h.Settings().Notes.TemplatesDir(), func(rel string) (string, bool) {
+		data, err := p.h.FS().ReadFile(path.Join(p.h.VaultRoot(), rel))
+		return string(data), err == nil
+	})
+}
+
+func (p *Plugin) useTemplatesFolder(folder string) {
+	if file := path.Join(p.h.VaultRoot(), settings.FolderFile); plugin.CanKeepFolderSettings(p.h) && !p.h.SharedRepository() && !p.exists(file) {
+		if err := p.h.FS().WriteFile(file, []byte(settings.Folder{}.TOML())); err != nil {
+			p.fail("Settings", err)
+		}
+	}
+	if err := p.h.UpdateSettings(func(s *settings.Settings) { s.Notes.TemplatesFolder = folder }); err != nil {
+		p.fail("Settings", err)
+		return
+	}
+	p.newFromTemplate()
 }
 
 func templateTitle(file string) string { return strings.TrimSuffix(path.Base(file), path.Ext(file)) }
@@ -90,12 +122,12 @@ func (p *Plugin) askFields(file string, fields []string, values map[string]strin
 		return
 	}
 	field, memory := fields[0], p.templateMemory()
-	label := fieldLabel(field) + " for the new " + templateTitle(file) + " note."
+	label := fieldLabel(field)
 	if recent := memory.Answers[field]; len(recent) > 0 {
-		label += " Recent: " + strings.Join(recent, ", ") + " (Tab)."
+		label += "  (Tab: " + strings.Join(recent, ", ") + ")"
 	}
 	p.h.Prompt(plugin.PromptOptions{
-		Title:       "New from Template",
+		Title:       "New from Template · " + templateTitle(file),
 		Label:       label,
 		Placeholder: fieldLabel(field),
 		Complete:    func(typed string) []string { return memory.suggestions(field, typed) },
@@ -123,12 +155,14 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 			memory.remember(field, value)
 		}
 	}
-	content, cursor := notetmpl.Fill(text, notetmpl.Values{Title: values["title"], Now: time.Now(), DateFormat: p.h.Settings().DateFormat, Extra: extra})
+	content, cursor := notetmpl.Fill(text, notetmpl.Values{Title: values["title"], Now: time.Now(), DateFormat: notetmpl.DateFormat(p.h.Settings()), Language: datefmt.Language(p.h.Getenv), Extra: extra})
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
 	key := p.h.RelPath(file)
-	if folder == "" {
+	if dir := p.placeForNewNote(); folder == "" && dir != "" {
+		folder = strings.TrimPrefix(strings.TrimPrefix(dir, p.h.VaultRoot()), "/")
+	} else if folder == "" {
 		folder = memory.Folders[key]
 	}
 	name := noteFileName(firstHeading(content))
@@ -152,6 +186,23 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 	p.saveTemplateMemory()
 	p.h.RevealPosition(d, templateCaret(content, cursor))
 	p.h.SetStatusMessage("Created " + p.h.RelPath(target))
+	p.h.ToastWithAction(plugin.ToastInfo, "New "+templateTitle(file)+" note in "+p.folderLabel(path.Dir(target)),
+		plugin.ToastAction{Label: "Move…", Run: func() { p.h.RunChosenCommand("file.move") }})
+}
+
+func (p *Plugin) placeForNewNote() string {
+	if p.tree != nil && p.tree.focused {
+		return p.tree.targetDir()
+	}
+	d := p.h.ActiveDocument()
+	if d == nil || d.Untitled() || !p.inVault(d.Path()) {
+		return ""
+	}
+	notes := p.h.Settings().Notes
+	if rel := p.h.RelPath(d.Path()); notes.InTemplates(rel) || strings.HasPrefix(d.Path(), plugin.ExportsDir(p.h)+"/") {
+		return ""
+	}
+	return path.Dir(d.Path())
 }
 
 func (p *Plugin) writeNewNote(target, content string) (plugin.Document, error) {

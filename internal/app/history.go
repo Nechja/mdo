@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +20,8 @@ type versionLog struct {
 	store    ports.History
 	latest   map[string]*history.Version
 	labelled map[string]bool
+	sealed   map[string]bool
+	failure  error
 }
 
 func (w *Workspace) SessionStarted() time.Time { return w.started }
@@ -44,16 +47,19 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 	if !w.KeepsVersions() || p == "" {
 		return nil
 	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("history store failed: %v", r)
-		}
-	}()
 	abs := w.absolute(p)
 	key := history.Key(abs)
 	l := &w.history
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("history store failed: %v", r)
+		}
+		if err != nil {
+			l.failure = err
+		}
+	}()
 	latest, ok := l.latest[key]
 	if !ok {
 		if all := l.list(key); len(all) > 0 {
@@ -62,6 +68,13 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 	}
 	v := history.NewVersion(w.now(), reason, data)
 	decision := history.Decide(latest, v, w.started)
+	decision = history.Coalesce(decision, l.sealed[key], func() bool {
+		previous, err := l.store.Read(key, latest.ID)
+		return err != nil || history.RemovesMuch(previous, data)
+	})
+	if reason != history.Saved {
+		l.seal(key)
+	}
 	if decision == history.Skip {
 		return nil
 	}
@@ -71,6 +84,10 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 	}
 	if err := l.store.Write(key, v.ID, data); err != nil {
 		return err
+	}
+	l.failure = nil
+	if reason == history.Saved {
+		delete(l.sealed, key)
 	}
 	l.label(key, abs)
 	if decision == history.Replace {
@@ -98,9 +115,27 @@ func (l *versionLog) label(key, origin string) {
 	}
 }
 
+func (l *versionLog) seal(key string) {
+	if l.sealed == nil {
+		l.sealed = map[string]bool{}
+	}
+	l.sealed[key] = true
+}
+
 func (l *versionLog) forget(key string) {
 	delete(l.latest, key)
 	delete(l.labelled, key)
+	delete(l.sealed, key)
+}
+
+func (w *Workspace) HistoryError() error {
+	if !w.KeepsVersions() {
+		return nil
+	}
+	l := &w.history
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.failure
 }
 
 func (w *Workspace) ClearVersions(folder string) int {
@@ -187,6 +222,9 @@ func (w *Workspace) MergeWithDisk(d *Document) (MergeResult, error) {
 	if !w.owns(d) {
 		return MergeResult{}, ErrForeignDoc
 	}
+	if target, moved := d.Retargeted(); moved {
+		return MergeResult{}, &fs.PathError{Op: "merge", Path: d.path, Err: fmt.Errorf("%w: the name now points to %s", ErrRetargeted, target)}
+	}
 	data, info, err := w.readDocumentFile(d.path)
 	if err != nil {
 		return MergeResult{}, err
@@ -237,8 +275,9 @@ func (w *Workspace) mergeOutside(d *Document, data []byte) bool {
 		return false
 	}
 	before := d.buf.Text()
-	w.KeepVersion(d.path, d.diskBytes(), history.BeforeMerge)
-	w.KeepVersion(d.path, data, history.Theirs)
+	if w.keepVersion(d.path, d.diskBytes(), history.BeforeMerge) != nil || w.keepVersion(d.path, data, history.Theirs) != nil {
+		return false
+	}
 	if err := d.replaceAll(joinLines(r.Mine, mine.FinalNewline)); err != nil {
 		return false
 	}

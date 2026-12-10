@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"mdoffice/internal/core/buffer"
-	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/vault"
 )
@@ -196,6 +195,7 @@ func (w *Workspace) rebindDocuments(oldPath, newPath string) {
 			continue
 		}
 		d.path = newPath + d.path[len(oldPath):]
+		w.pinTarget(d)
 		if stale := d.recoveryFile; stale != "" {
 			if file, ok := w.writeRecoveryFor(d); ok && file != stale {
 				w.discardRecoveryFile(stale)
@@ -255,22 +255,22 @@ func (w *Workspace) diskUnchangedSinceSnapshot(d *Document) bool {
 }
 
 func (w *Workspace) rewriteLinksOnDisk(p string, changes []lineChange) (int, error) {
-	data, err := w.fs.ReadFile(p)
+	applied := 0
+	rewrite := func(old []byte) []byte {
+		rewritten, n := rewriteLines(string(old), changes)
+		applied = n
+		return []byte(rewritten)
+	}
+	err := w.RewriteNote(p, rewrite)
+	if errors.Is(err, ErrChangedOnDisk) {
+		err = w.RewriteNote(p, rewrite)
+	}
 	if err != nil {
-		w.vault.Remove(p)
-		return 0, err
+		applied = 0
 	}
-	rewritten, applied := rewriteLines(string(data), changes)
-	if applied > 0 {
-		if err = w.keepVersion(p, data, history.BeforeBulk); err != nil {
-			rewritten, applied = string(data), 0
-			err = &fs.PathError{Op: "rewrite links", Path: p, Err: errors.Join(ErrNotKept, err)}
-		} else if err = w.fs.WriteFile(p, []byte(rewritten)); err != nil {
-			rewritten, applied = string(data), 0
-		}
+	if applied == 0 {
+		w.indexFromDisk(p)
 	}
-	info, _ := w.fs.Stat(p)
-	w.indexNote(p, []byte(rewritten), info)
 	return applied, err
 }
 

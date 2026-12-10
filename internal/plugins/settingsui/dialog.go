@@ -491,6 +491,8 @@ func (d *dialog) activate(r *row) {
 	case rowField:
 		f := r.field
 		switch {
+		case f.key == historyEnabledKey && d.fieldValue(f).(bool):
+			d.confirmHistoryOff(func() { d.applyField(f, false) })
 		case f.kind == fieldBool:
 			d.applyField(f, !d.fieldValue(f).(bool))
 		case f.key == themeKey && d.sessionTheme():

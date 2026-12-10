@@ -26,10 +26,10 @@ func TestQA2CSVEdgeCasesSurviveImportAndExport(t *testing.T) {
 	tm.WaitFor("# Notes")
 
 	palette(tm, "import csv/tsv as a new document")
-	tm.WaitFor("File")
+	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("odd.csv")
 	tm.Press("enter")
-	s := tm.WaitFor("Imported 5 rows × 4 columns from odd.csv")
+	s := tm.WaitFor("Imported 4 rows × 4 columns from odd.csv")
 	for _, row := range []string{"│ 1  Name │ Note         │ Qty │       │", "│ 2  Ann  │ two<br>lines │   3 │       │", "│ 3  Bob  │ short        │     │       │", "│ 4  Cy   │ a \"q\" | pipe │   4 │ extra │"} {
 		if !s.Contains(row) {
 			t.Fatalf("BOM, CRLF, quoted newline or ragged row imported wrongly (%q):\n%s", row, s.Text())
@@ -47,10 +47,10 @@ func TestQA2CSVEdgeCasesSurviveImportAndExport(t *testing.T) {
 	}
 
 	palette(tm, "import csv/tsv as a new document")
-	tm.WaitFor("File")
+	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("big.csv")
 	tm.Press("enter")
-	tm.WaitFor("Imported 10001 rows × 2 columns from big.csv")
+	tm.WaitFor("Imported 10000 rows × 2 columns from big.csv")
 	tm.Press("ctrl+end")
 	tm.WaitFor("Cell B10001")
 	tm.WaitFor("10001  10000 │ 20000 │")

@@ -142,7 +142,7 @@ func TestScoreAndPositionsConsistentOnRandomInput(t *testing.T) {
 			t.Fatalf("%q in %q: %d positions for %d runes", pat, cand, len(pos), len(term.runes))
 		}
 		for i, off := range pos {
-			r := []rune(cand[off:])[0]
+			r := FoldRune([]rune(cand[off:])[0])
 			want := term.runes[i]
 			if r != want && (term.caseSens || []rune(strings.ToLower(string(r)))[0] != want) {
 				t.Fatalf("%q in %q: position %d (byte %d) is %q, want %q", pat, cand, i, off, r, want)

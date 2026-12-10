@@ -25,5 +25,5 @@ func TestQA2MixedLineEndingsShowMixedAndAClickNormalisesThem(t *testing.T) {
 	expectFile(t, filepath.Join(dir, "m.md"), "one\ntwo\nthree\nfour\n")
 	qa2RunCommand(tm, "Change Line Ending (LF/CRLF)")
 	rowContains(tm, statusRow(tm), "CRLF")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }

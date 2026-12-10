@@ -13,6 +13,7 @@ import (
 	"mdoffice/internal/app"
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/filename"
+	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
@@ -449,6 +450,9 @@ func (m *Model) confirmUnsaved(t *tab, proceed, cancelled, answered func()) {
 	if warning := m.conflictWarning(t.doc); warning != "" {
 		message += " " + warning
 	}
+	if t.doc.DiskIncomplete() {
+		message += " The last save ran out of room, so the file on disk is incomplete."
+	}
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "Unsaved changes",
 		Message: message,
@@ -729,16 +733,27 @@ func (m *Model) checkExternalChanges() {
 	}
 	versions := map[int]uint64{}
 	deleted := map[int]bool{}
+	edited := map[int]bool{}
 	for _, d := range m.workspace.Documents() {
 		versions[d.ID()] = d.Buffer().Version()
 		deleted[d.ID()] = d.DeletedOnDisk()
+		edited[d.ID()] = d.Buffer().CanUndo()
 	}
 	flagged := m.workspace.CheckExternalChangesHolding(m.viewHoldsAnEdit)
+	unmerged := gitstate.UnmergedFrom(m.hostFor(shellOwner))
+	var untouched []*app.Document
 	for _, d := range m.workspace.Documents() {
 		if before, ok := versions[d.ID()]; ok && before != d.Buffer().Version() {
-			if mine, merged := d.TakeMergedOutside(); merged {
+			mine, merged := d.TakeMergedOutside()
+			switch {
+			case merged:
 				m.noteMergedOutside(d, mine)
-			} else {
+			case unmerged.Has(d.Path()):
+				d.TakeReloadedFrom()
+				m.setStatus("Reloaded " + d.Name() + ": it has merge conflicts to resolve")
+			case !edited[d.ID()]:
+				untouched = append(untouched, d)
+			default:
 				m.noteReloaded(d)
 			}
 		}
@@ -746,12 +761,26 @@ func (m *Model) checkExternalChanges() {
 			m.toast(plugin.ToastWarn, d.Name()+" was deleted on disk. Save to write it again.")
 		}
 	}
+	m.noteUntouchedReloads(untouched)
 	for _, d := range flagged {
 		if m.viewHoldsAnEdit(d) {
 			m.holdExternalPrompt(d)
 			continue
 		}
 		m.promptExternalChange(d)
+	}
+}
+
+func (m *Model) noteUntouchedReloads(docs []*app.Document) {
+	if len(docs) == 1 {
+		m.noteReloaded(docs[0])
+		return
+	}
+	for _, d := range docs {
+		d.TakeReloadedFrom()
+	}
+	if len(docs) > 1 {
+		m.toast(plugin.ToastInfo, "Reloaded "+strconv.Itoa(len(docs))+" files that changed outside MDO")
 	}
 }
 
@@ -795,7 +824,8 @@ func (m *Model) promptExternalChange(d *app.Document) {
 	}
 	m.externalPrompts[d.ID()] = true
 	m.status = statusMessage{}
-	merge := (d.Buffer().Modified() || d.SavedEditsAtRisk()) && !m.viewHoldsAnEdit(d)
+	_, retargeted := d.Retargeted()
+	merge := (d.Buffer().Modified() || d.SavedEditsAtRisk()) && !m.viewHoldsAnEdit(d) && !retargeted && !gitstate.UnmergedFrom(m.hostFor(shellOwner)).Has(d.Path())
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "File changed on disk",
 		Message: m.externalChangeMessage(d),
@@ -817,11 +847,7 @@ func (m *Model) promptExternalChange(d *app.Document) {
 					m.promptExternalChange(d)
 				})
 			case 1:
-				if err := m.workspace.Reload(d); err != nil {
-					m.toast(plugin.ToastError, "Could not reload "+d.Name()+": "+m.pathProblem(err, d.Name()))
-					return
-				}
-				m.setStatus("Reloaded " + d.Name() + " from disk" + m.undoHint())
+				m.reloadFromDisk(d)
 			case 2:
 				m.promptSaveMineAs(d)
 			case 3:
@@ -830,6 +856,29 @@ func (m *Model) promptExternalChange(d *app.Document) {
 			}
 		},
 	})
+}
+
+func (m *Model) reloadFromDisk(d *app.Document) {
+	err := m.workspace.Reload(d)
+	if errors.Is(err, app.ErrMineNotKept) {
+		m.confirm(shellOwner, plugin.ConfirmOptions{
+			Title:   "Your version not kept",
+			Message: "MDO could not keep your version of " + d.Name() + " in its history first. Reloading replaces it for good. Reload anyway?",
+			Buttons: []plugin.Button{{Label: "Cancel", Default: true}, {Label: "Reload Anyway", Danger: true}},
+			OnChoice: func(i int) {
+				if i == 1 {
+					m.workspace.OverwriteUnkept(d)
+					m.reloadFromDisk(d)
+				}
+			},
+		})
+		return
+	}
+	if err != nil {
+		m.toast(plugin.ToastError, "Could not reload "+d.Name()+": "+m.pathProblem(err, d.Name()))
+		return
+	}
+	m.setStatus("Reloaded " + d.Name() + " from disk" + m.undoHint())
 }
 
 func externalChangeButtons(merge, putBack bool) []plugin.Button {
@@ -841,6 +890,12 @@ func externalChangeButtons(merge, putBack bool) []plugin.Button {
 }
 
 func (m *Model) externalChangeMessage(d *app.Document) string {
+	if target, moved := d.Retargeted(); moved {
+		return d.Name() + " is a link, and it now points to " + m.workspace.Rel(target) + ", a different file. Reload opens that file here; Keep This Version saves your text into it."
+	}
+	if !d.Buffer().Modified() && m.workspace.HistoryError() != nil {
+		return d.Name() + " was changed outside MDO. MDO cannot keep earlier versions right now, so it did not reload by itself."
+	}
 	if d.PutBackByGit() {
 		return d.Name() + " was put back to its git version outside MDO, so it no longer has text you saved here."
 	}

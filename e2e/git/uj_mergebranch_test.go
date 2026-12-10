@@ -62,11 +62,11 @@ func TestUJMergeBranchStopsAtConflictsAndCanBeAborted(t *testing.T) {
 	tm.WaitFor("Merge topic into main?")
 	tm.Press("enter")
 	waitStatus(tm, "1 conflict")
-	tm.WaitFor("Accept Current · Accept Incoming · Accept Both")
+	tm.WaitFor("Keep Yours · Use Theirs · Keep Both")
 	tm.WaitFor("conflict")
 	runPalette(tm, "Git: Abort Merge")
 	tm.WaitFor("put every file back")
-	tm.Press("enter")
+	pressButton(tm, "Abort Merge", "put every file back")
 	waitGit(t, "the merge aborted", func() bool { return !mergeHead(s) && s.read("a.md") == "top\nmine\nend\n" }, tm)
 	tm.WaitForFunc("the merge over", func(sc *rig.Screen) bool { return !strings.Contains(statusLine(sc), "conflict") })
 }

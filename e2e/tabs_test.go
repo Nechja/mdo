@@ -114,14 +114,20 @@ func TestTabSwitchWithMouseClick(t *testing.T) {
 	expectActive(tm, "b.md", "bravo")
 	tm.Type("B")
 	tm.ExpectText("Bbravo")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
+
+const dontSave = "Don't Save"
 
 func quit2(t testing.TB, tm *rig.Term, answers ...string) {
 	t.Helper()
 	tm.Press("ctrl+q")
 	for _, a := range answers {
 		tm.WaitFor("Unsaved changes")
+		if a == dontSave {
+			tm.ClickText(a)
+			continue
+		}
 		tm.Type(a)
 	}
 	if code := tm.WaitExit(); code != 0 {
@@ -197,7 +203,7 @@ func TestTabCloseModifiedCancel(t *testing.T) {
 	expectTabs(tm, "a.md", "b.md", "c.md")
 	expectActive(tm, "b.md", "edit bravo")
 	expectFile(t, file, "bravo\n")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestTabCloseModifiedEsc(t *testing.T) {
@@ -365,7 +371,7 @@ func TestTabCloseOtherTabsAsksForEachModifiedTab(t *testing.T) {
 	expectActive(tm, "c.md", "Ccharlie")
 	tm.SnapshotPNG("close-others")
 	dim := tm.Screen().Cell(tabX(t, tm, "b.md"), tabRow).Fg
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	tm.WaitFor("Save changes to a.md?")
 	expectActive(tm, "a.md", "Aalpha")
 	tm.WaitGone("Save changes to c.md?")
@@ -446,12 +452,12 @@ func TestTabCloseOtherTabsCancelStopsClosing(t *testing.T) {
 	expectActive(tm, "c.md", "Ccharlie")
 	tm.Press("ctrl+w")
 	tm.WaitFor("Save changes to c.md?")
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	expectTabs(tm, "a.md", "b.md")
 	expectActive(tm, "b.md", "bravo")
 	tm.ExpectNoText("Unsaved changes")
 	expectFile(t, filepath.Join(dir, "a.md"), "alpha\n")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestTabsWithTheSameFileNameShowTheirFolder(t *testing.T) {

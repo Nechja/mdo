@@ -68,7 +68,17 @@ type walkthrough struct {
 
 func (p *Plugin) openWalkthrough() {
 	d := p.h.ActiveDocument()
-	if d == nil || !p.ready() {
+	switch {
+	case d == nil:
+		return
+	case p.enabled && p.missing != "":
+		p.explainMissing()
+		return
+	case !p.ready():
+		return
+	}
+	if p.skipReason(d) != "" {
+		p.h.Toast(plugin.ToastInfo, p.skipMessage(d))
 		return
 	}
 	w := &walkthrough{p: p, d: d, replacement: widget.NewInput(), list: widget.NewList()}

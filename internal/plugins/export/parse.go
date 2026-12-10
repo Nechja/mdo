@@ -77,6 +77,7 @@ func Parse(lines []string, opts Options) *document {
 		if date := fm.Fields["date"]; len(date) > 0 {
 			doc.date = date[0]
 		}
+		doc.lang = frontMatterLanguage(fm)
 		lines = lines[min(len(lines), fm.EndLine+1):]
 	}
 	if doc.author == "" {
@@ -87,6 +88,9 @@ func Parse(lines []string, opts Options) *document {
 	}
 	if doc.subtitle == "" {
 		doc.subtitle = opts.Subtitle
+	}
+	if doc.lang == "" {
+		doc.lang = opts.Language
 	}
 	lines = p.extractFootnotes(markPageBreaks(lines))
 	p.source = ""

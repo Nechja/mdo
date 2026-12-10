@@ -143,6 +143,6 @@ func TestQA2UnsavedListIsCappedWithACount(t *testing.T) {
 	if !s.Contains("9 files have unsaved changes") || !s.Contains("and 1 more") || s.Contains("  n9.md") {
 		t.Fatalf("want 8 names and a count of the rest:\n%s", s.Text())
 	}
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	expectExit(t, tm, 0)
 }

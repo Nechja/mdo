@@ -138,6 +138,15 @@ func StarterCommit(ctx context.Context, repo Repo, h History) (Commit, bool) {
 	return c, true
 }
 
+func OnlyStarterFiles(files []string) bool {
+	for _, f := range files {
+		if !starterFile(f) {
+			return false
+		}
+	}
+	return len(files) > 0
+}
+
 func starterFile(name string) bool {
 	if strings.Contains(name, "/") {
 		return false

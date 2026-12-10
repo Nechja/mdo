@@ -157,7 +157,7 @@ func TestStudioCustomFlagLifecycle(t *testing.T) {
 	}
 	tm.Press("delete")
 	tm.WaitFor("It is the active theme")
-	tm.Press("d")
+	tm.Press("left", "enter")
 	tm.WaitFor("Deleted the theme Sunset Flag")
 	tm.WaitFor("Deleted the theme Sunset Flag")
 	tm.WaitFor("None yet")

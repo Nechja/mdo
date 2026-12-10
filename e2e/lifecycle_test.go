@@ -73,7 +73,7 @@ func TestLifecycleQuitAsksPerModifiedFileWithMnemonics(t *testing.T) {
 	tm.Type("s")
 	tm.WaitFor("Save changes to b.md?")
 	expectActive(tm, "b.md", "Bbravo")
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	expectExit(t, tm, 0)
 	expectFile(t, filepath.Join(dir, "a.md"), "Aalpha\n")
 	expectFile(t, filepath.Join(dir, "b.md"), "bravo\n")
@@ -153,7 +153,7 @@ func TestLifecycleQuitCancelKeepsRunningWithBothTabs(t *testing.T) {
 	tm.WaitFor("Save them before quitting?")
 	tm.Type("r")
 	tm.WaitFor("Save changes to a.md?")
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	tm.WaitFor("Save changes to b.md?")
 	tm.Press("esc")
 	tm.WaitGone("Unsaved changes")
@@ -275,7 +275,7 @@ func TestLifecycleCrashRecoveryOfferedWhenSessionRestoresTheFile(t *testing.T) {
 	tm.Type("r")
 	tm.WaitFor("unsaved alpha")
 	tm.ExpectText("Restored unsaved changes to a.md")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestLifecycleCrashOfUntitledDocumentIsRestored(t *testing.T) {
@@ -300,7 +300,7 @@ func TestLifecycleCrashOfUntitledDocumentIsRestored(t *testing.T) {
 	tm.WaitFor("never saved")
 	tm.ExpectText("Restored unsaved documents")
 	rowContains(tm, tabRow, dirtyGlyph)
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestLifecycleWelcomeTabKeyboardAndLogo(t *testing.T) {
@@ -335,7 +335,7 @@ func TestLifecycleWelcomeTabKeyboardAndLogo(t *testing.T) {
 	tm.ClickText("Open File…")
 	tm.WaitFor("Path inside this folder")
 	tm.Press("esc")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestLifecycleWelcomeShowsNoStaleRecents(t *testing.T) {
@@ -391,7 +391,7 @@ func TestLifecycleQuitKeyIsIgnoredWhileADialogIsOpen(t *testing.T) {
 	expectTabs(tm, "a.md", "b.md")
 	tm.ExpectNoText("xAalpha")
 	expectFile(t, filepath.Join(dir, "a.md"), "alpha\n")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestLifecycleResizeBelowMinimumAndBackKeepsDocument(t *testing.T) {
@@ -405,7 +405,7 @@ func TestLifecycleResizeBelowMinimumAndBackKeepsDocument(t *testing.T) {
 	tm.Resize(120, 36)
 	tm.WaitFor("kept # Roadmap")
 	rowContains(tm, tabRow, "Roadmap.md "+dirtyGlyph)
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestLifecycleWelcomeListsTheFourAppsAndCreatesWithKeyboardAndMouse(t *testing.T) {

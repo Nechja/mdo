@@ -22,10 +22,15 @@ func TestUJSentencesSplitOnlyAtRealSentenceEnds(t *testing.T) {
 		{"Stop! Who goes there? Nobody.", []string{"Stop!", " Who goes there?", " Nobody."}},
 		{"he said no. then left. Fine.", []string{"he said no. then left.", " Fine."}},
 		{`She said "Go home." Then she left.`, []string{`She said "Go home."`, " Then she left."}},
+		{"She ran. He sat. They came. We went home. Nobody stayed in. All of us got up. Done.", []string{"She ran.", " He sat.", " They came.", " We went home.", " Nobody stayed in.", " All of us got up.", " Done."}},
+		{"Pens, paper etc. Then we left. See fig. Four below.", []string{"Pens, paper etc. Then we left.", " See fig. Four below."}},
 		{"It ended (finally.) Next day came.", []string{"It ended (finally.)", " Next day came."}},
-		{"Chapter 4. The end.", []string{"Chapter 4.", " The end."}},
+		{"Chapter 4. The end.", []string{"Chapter 4. The end."}},
+		{"It opened in 1998. Nobody came.", []string{"It opened in 1998.", " Nobody came."}},
 		{"Ends with a dot.", []string{"Ends with a dot."}},
 		{"Résumé sent. Él respondió. Ça va.", []string{"Résumé sent.", " Él respondió.", " Ça va."}},
+		{"Résumé envoyé. Il vint. Elle lut. Ça va.", []string{"Résumé envoyé.", " Il vint.", " Elle lut.", " Ça va."}},
+		{"Er kam. Sie ging. Wir aßen. Gut.", []string{"Er kam.", " Sie ging.", " Wir aßen.", " Gut."}},
 	} {
 		got := Sentences(tc.line)
 		if strings.Join(got, "") != tc.line || !slices.Equal(got, tc.want) {

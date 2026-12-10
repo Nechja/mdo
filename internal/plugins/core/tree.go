@@ -35,7 +35,10 @@ type fileTree struct {
 	state     atomic.Pointer[treeState]
 	typed     string
 	typedStop func()
+	focused   bool
 }
+
+func (t *fileTree) FocusChanged(focused bool) { t.focused = focused }
 
 func (p *Plugin) registerFileTree() {
 	p.tree = &fileTree{p: p, expanded: map[string]bool{}}

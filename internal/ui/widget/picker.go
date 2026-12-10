@@ -201,12 +201,19 @@ func (p *Picker) notifyHighlight() {
 }
 
 func (p *Picker) filtering() bool {
-	return !p.opts.Unfiltered && strings.TrimSpace(p.input.Value()) != ""
+	return !p.opts.Unfiltered && strings.TrimSpace(p.query()) != ""
+}
+
+func (p *Picker) query() string {
+	if p.opts.Normalize != nil {
+		return p.opts.Normalize(p.input.Value())
+	}
+	return p.input.Value()
 }
 
 func (p *Picker) buildRows() []Row {
 	if p.filtering() {
-		return append(p.rankedRows(p.input.Value()), p.actionRows(strings.TrimSpace(p.input.Value()))...)
+		return append(p.rankedRows(p.query()), p.actionRows(strings.TrimSpace(p.query()))...)
 	}
 	return append(p.sectionedRows(), p.actionRows("")...)
 }
@@ -220,7 +227,7 @@ func filterTextOf(item plugin.PickItem) string {
 
 func (p *Picker) rankedRows(query string) []Row {
 	results := fuzzy.RankFunc(query, len(p.items), func(i int) string { return filterTextOf(p.items[i]) }, 0)
-	terms := strings.Fields(strings.ToLower(query))
+	terms := strings.Fields(fuzzy.Fold(strings.ToLower(query)))
 	for i := range results {
 		item := p.items[results[i].Index]
 		results[i].Score += item.Boost + wordBonus(terms, results[i].Text)
@@ -519,7 +526,7 @@ const (
 )
 
 func wordBonus(terms []string, text string) int {
-	lower := strings.ToLower(text)
+	lower := fuzzy.Fold(strings.ToLower(text))
 	split := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 	words := strings.FieldsFunc(lower, split)
 	titleStart := 0

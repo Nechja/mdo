@@ -1,8 +1,10 @@
 package mathlines
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/buffer"
@@ -88,10 +90,10 @@ func (p *Plugin) newSheet() {
 
 func (p *Plugin) promptNewSheet(d plugin.Document) {
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "Insert Sheet", Label: "Size (columns x rows)", Initial: defaultSheetSize, Placeholder: defaultSheetSize,
+		Title: "Insert Sheet", Label: "Size (columns x rows) · rows include the heading", Initial: defaultSheetSize, Placeholder: defaultSheetSize,
 		Validate: func(value string) string {
 			if _, _, ok := parseSheetSize(value); !ok {
-				return fmt.Sprintf("Type columns x rows, up to %dx%d", maxNewColumns, maxNewRows)
+				return fmt.Sprintf("Type columns x rows, from 1x2 up to %dx%d", maxNewColumns, maxNewRows)
 			}
 			return ""
 		},
@@ -199,8 +201,64 @@ func (p *Plugin) promptImport(newDocument bool) {
 	if newDocument || p.h.ActiveDocument() == nil {
 		title, newDocument = "Import CSV/TSV as a New Document", true
 	}
+	files := p.dataFiles("")
+	if len(files) == 0 {
+		p.typeImportPath(title, newDocument, "")
+		return
+	}
+	near := ""
+	if d := p.h.ActiveDocument(); d != nil && !d.Untitled() {
+		near = filepath.Dir(p.h.RelPath(d.Path()))
+	}
+	slices.SortStableFunc(files, func(a, b string) int {
+		return cmp.Or(-cmp.Compare(boolRank(filepath.Dir(a) == near), boolRank(filepath.Dir(b) == near)), strings.Compare(a, b))
+	})
+	listed := make([]plugin.PickItem, 0, len(files))
+	for _, file := range files {
+		listed = append(listed, plugin.PickItem{Label: filepath.Base(file), Detail: filepath.Dir(file), FilterText: file, Icon: icons.Sheet, HasIcon: true, Data: file})
+	}
+	items := func(query string) []plugin.PickItem {
+		typed := strings.TrimSpace(query)
+		if !isDataFile(typed) || slices.ContainsFunc(files, func(file string) bool { return strings.EqualFold(file, typed) }) {
+			return listed
+		}
+		return append([]plugin.PickItem{{Label: "Import " + typed, Detail: "the file at this path", FilterText: query, Data: typedPath(typed)}}, listed...)
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: title, Placeholder: "Pick a .csv or .tsv file, or type its path", Items: listed,
+		Actions: []plugin.PickAction{{Label: "Type a Path…", Detail: "a file that is not in this list", Run: func() { p.typeImportPath(title, newDocument, "") }}},
+		OnQuery: func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
+		OnAccept: func(item plugin.PickItem) {
+			switch data := item.Data.(type) {
+			case string:
+				p.importFile(data, newDocument)
+			case typedPath:
+				p.importTyped(title, newDocument, string(data))
+			}
+		},
+	})
+}
+
+type typedPath string
+
+func (p *Plugin) importTyped(title string, newDocument bool, path string) {
+	if info, err := p.h.FS().Stat(p.absolute(path)); err == nil && !info.IsDir() {
+		p.importFile(path, newDocument)
+		return
+	}
+	p.typeImportPath(title, newDocument, path)
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (p *Plugin) typeImportPath(title string, newDocument bool, initial string) {
 	p.h.Prompt(plugin.PromptOptions{
-		Title: title, Label: "File", Placeholder: "data.csv",
+		Title: title, Label: "File", Placeholder: "data.csv", Initial: initial,
 		Complete: p.dataFiles,
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {
@@ -233,7 +291,7 @@ func (p *Plugin) importFile(path string, newDocument bool) {
 	} else {
 		p.insertSheet(d, imported.Lines())
 	}
-	p.h.Toast(plugin.ToastSuccess, fmt.Sprintf("Imported %d rows %s %d columns from %s", imported.Rows(), p.times(), imported.Columns(), filepath.Base(path)))
+	p.h.Toast(plugin.ToastSuccess, fmt.Sprintf("Imported %d rows %s %d columns from %s", imported.Rows()-1, p.times(), imported.Columns(), filepath.Base(path)))
 }
 
 func alignNumericColumns(sh *sheet.Sheet) {

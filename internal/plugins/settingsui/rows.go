@@ -89,7 +89,7 @@ func (d *dialog) buildPages() {
 	d.addFolderRows(add)
 	for _, f := range discoverFields() {
 		if f.key == "date_format" {
-			f.option.Preview = previewDate
+			f.option.Preview = d.previewDate
 		}
 		add(f.page, &row{kind: rowField, label: f.label, help: f.help, field: f, versions: fieldVersions[f.key]})
 	}
@@ -148,7 +148,7 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 		for _, spec := range declared.Options {
 			page, own := pluginPage, pluginOwn
 			var versions versionsOrder
-			if declared.Plugin+"."+spec.Key == "git."+backupSwitch {
+			if declared.Plugin+"."+spec.Key == "git."+backupSwitch || spec.Hidden != nil && spec.Hidden() {
 				continue
 			}
 			if backupOptions[declared.Plugin+"."+spec.Key] {
@@ -255,7 +255,7 @@ func (d *dialog) optionsFor(f *field) []option {
 		for i, l := range settings.Languages {
 			label := corespell.LanguageName(corespell.Language(l))
 			if l == settings.LanguageAuto {
-				label = "Automatic · " + corespell.LanguageName(corespell.LocaleLanguage(d.h.Getenv))
+				label = corespell.AutomaticLabel(d.h.Getenv)
 			}
 			out[i] = option{Value: l, Label: label}
 		}
@@ -286,11 +286,11 @@ const sessionThemeRemark = "(this session — Keep?)"
 
 func (d *dialog) sessionTheme() bool { return d.h.Theme().ID != d.h.Settings().Theme }
 
-func previewDate(value string) (string, bool) {
+func (d *dialog) previewDate(value string) (string, bool) {
 	if !datefmt.Valid(value) {
 		return "Not a date format. Try YYYY-MM-DD, DD/MM/YYYY or dddd D MMMM YYYY.", false
 	}
-	return "Insert Date gives " + datefmt.Format(time.Now(), value), true
+	return "Insert Date gives " + datefmt.FormatIn(time.Now(), value, datefmt.Language(d.h.Getenv)), true
 }
 
 func (d *dialog) fieldIsDefault(f *field) bool {

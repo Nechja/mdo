@@ -133,7 +133,7 @@ func TestStudioInLightThemeWithASCIIIcons(t *testing.T) {
 	tm.SnapshotPNG("light-ascii-details")
 	tm.Press("esc")
 	tm.WaitFor("unsaved changes")
-	tm.Press("d")
+	tm.Press("left", "enter")
 	tm.WaitFor("D duplicate to edit")
 	tm.Press("esc")
 	harness.Quit(t, tm)

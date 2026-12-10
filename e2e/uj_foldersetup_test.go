@@ -73,6 +73,8 @@ func TestUJFolderSetupPreferencesSearchFocusesTheButton(t *testing.T) {
 		t.Fatal("Enter in the search box set up the folder")
 	}
 	tm.Press("enter")
+	tm.WaitFor("emplates in")
+	tm.Press("enter")
 	tm.WaitForFunc(".mdo written", func(*rig.Screen) bool {
 		return strings.Contains(readFileQuiet(filepath.Join(dir, ".mdo")), `templates_folder = "Templates"`)
 	})

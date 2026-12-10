@@ -16,11 +16,11 @@ const sharedRepository = ".mdo will be added to this shared repository"
 func teamNotesRepo(t *testing.T) *sandbox {
 	t.Helper()
 	s := newRepo(t, map[string]string{
-		"Home.md":               "# Home\n",
-		"Journal/2026-11-01.md": "# a\n",
-		"Journal/2026-11-02.md": "# b\n",
-		"Journal/2026-11-03.md": "# c\n",
-		"Templates/Meeting.md":  "# Meeting\n",
+		"Home.md":              "# Home\n",
+		"Diary/2026-11-01.md":  "# a\n",
+		"Diary/2026-11-02.md":  "# b\n",
+		"Diary/2026-11-03.md":  "# c\n",
+		"Templates/Meeting.md": "# Meeting\n",
 	})
 	s.write("Home.md", "# Home\n\nTeam notes.\n")
 	s.git("-c", "user.name=Ben Writer", "-c", "user.email=ben@example.com", "commit", "-qam", "Say what this is")
@@ -41,13 +41,13 @@ func TestUJSharedRepoDailyOfferKeepsTheChoiceInUserSettings(t *testing.T) {
 	tm := s.open("Home.md", harness.Launch{Home: home, Cols: 140})
 	tm.WaitFor("Team notes.")
 	tm.Press("alt+shift+d")
-	tm.WaitFor("Use Journal/ (3 notes, YYYY-MM-DD)")
+	tm.WaitFor("Use Diary/ (3 notes, YYYY-MM-DD)")
 	tm.Press("enter")
 	tm.WaitFor(time.Now().Format("2006-01-02") + ".md ×")
 	config := filepath.Join(home, ".config", "mdo", "config.toml")
 	tm.WaitForFunc("the choice in user settings", func(*rig.Screen) bool {
 		data, _ := os.ReadFile(config)
-		return strings.Contains(string(data), `folder = "Journal"`)
+		return strings.Contains(string(data), `folder = "Diary"`)
 	})
 	noMdo(t, s, "the daily offer")
 	harness.Quit(t, tm)
@@ -66,6 +66,11 @@ func TestUJSharedRepoSetUpSaysMdoJoinsTheRepository(t *testing.T) {
 	tm.ClickText("Set Up This Folder…")
 	tm.WaitFor(sharedRepository)
 	tm.Press("enter")
+	tm.WaitGone(sharedRepository)
+	noMdo(t, s, "Enter on the shared-repository set up")
+	tm.ClickText("Set Up This Folder…")
+	tm.WaitFor(sharedRepository)
+	tm.Press("left", "enter")
 	tm.WaitForFunc(".mdo written after the confirm", func(*rig.Screen) bool {
 		data, err := os.ReadFile(filepath.Join(s.dir, ".mdo"))
 		return err == nil && strings.Contains(string(data), `templates_folder = "Templates"`)

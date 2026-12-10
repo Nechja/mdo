@@ -141,7 +141,7 @@ func TestUJSortKeepsDerivedFooterLinesButSortsDerivedDataRows(t *testing.T) {
 		{"share of total", [][]string{{"Pear", "3", "=B2/SUM($B$2:$B$4)"}, {"Kiwi", "2", "=B3/SUM($B$2:$B$4)"}, {"Fig", "4", "=B4/SUM($B$2:$B$4)"}}, 4},
 	}
 	for _, c := range cases {
-		if _, last := ledger(c.rows...).SortableRows(); last+1 != c.last {
+		if last := lastSortable(ledger(c.rows...)); last+1 != c.last {
 			t.Errorf("%s: sortable rows end at row %d, want %d", c.name, last+1, c.last)
 		}
 	}

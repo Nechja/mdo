@@ -457,6 +457,8 @@ func (h *host) Toast(level plugin.ToastLevel, text string) {
 	h.m.toastFrom(widget.ToastOrigin{Source: h.Owner}, level, text)
 }
 
+func (h *host) DismissProblems() { h.m.toasts.DismissProblemsFrom(h.Owner, h.m.now()) }
+
 func (h *host) ToastHere(level plugin.ToastLevel, text string) {
 	h.m.toastFrom(widget.ToastOrigin{Source: h.Owner, Place: h.m.activated}, level, text)
 }

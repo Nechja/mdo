@@ -108,7 +108,7 @@ func TestUJExportExpandsEmbeddedNotes(t *testing.T) {
 	runFromPalette(tm, "Export as HTML")
 	tm.WaitFor("Exported Book.html")
 	page := exportRead(t, tm, "exports/Book.html")
-	exportExpect(t, page, `<h2 id="one">One</h2>`, "<p>First chapter text.</p>", `<h2 id="two">Two</h2>`,
+	exportExpect(t, page, `<h2 id="one">One</h2>`, "<p>First chapter text.</p>", `<h3 id="two">Two</h3>`,
 		"<p>Second chapter text.</p>", "![[Chapter Two]]", "<p>Loop text.</p>", `class="wikilink"`)
 	if strings.Contains(page, "Ignored") {
 		t.Errorf("the embedded note's front matter leaked into the page")

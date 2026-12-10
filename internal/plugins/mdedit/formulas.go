@@ -90,25 +90,23 @@ func sortSheetRows(t *markdown.Table, row, col int, descending bool) (int, bool)
 	if !hasFormula(sh) {
 		return row, false
 	}
-	first, last := sh.SortableRows()
-	if last <= first {
+	moved, err := sh.SortWithin(col, descending, sh.SortBlocks())
+	if err != nil || len(moved) == 0 {
 		return row, true
 	}
-	sorted := make([][]string, 0, last-first+1)
-	moved := row
-	for _, source := range sh.SortOrder(col, descending, first, last) {
-		destination := first + len(sorted)
-		cells := slices.Clone(t.Rows[source])
-		for c := range cells {
-			if destination != source && sh.IsFormula(sheet.Ref{Col: c, Row: source}) {
-				cells[c] = sheet.ShiftFormula(cells[c], 0, destination-source)
+	rows := slices.Clone(t.Rows)
+	for from, to := range moved {
+		t.Rows[to] = rows[from]
+	}
+	for r, cells := range t.Rows {
+		for c := range cells[:min(len(cells), sh.Columns())] {
+			if ref := (sheet.Ref{Col: c, Row: r}); sh.IsFormula(ref) {
+				cells[c] = sh.Text(ref)
 			}
 		}
-		sorted = append(sorted, cells)
-		if source == row {
-			moved = destination
-		}
 	}
-	copy(t.Rows[first:], sorted)
-	return moved, true
+	if to, ok := moved[row]; ok {
+		return to, true
+	}
+	return row, true
 }

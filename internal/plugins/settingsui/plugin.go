@@ -40,7 +40,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		ID: folderCommand, Title: "Set Up This Folder…", Category: "File",
 		Keywords: []string{"vault", "daily notes", "templates", "folder settings", ".mdo"},
 		Enabled:  func() bool { return canSetUp(h) },
-		Run:      p.openFolder,
+		Run:      p.setUpFromWelcome,
 	})
 	h.AddCommand(plugin.Command{
 		ID: folderSettingsCommand, Title: "Folder Settings…", Category: "File",
@@ -49,13 +49,23 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Run:      p.openFolder,
 	})
 	h.AddCommand(plugin.Command{ID: folderQuickCommand, Title: "Set Up This Folder", Category: "File", Hidden: true, Run: p.setUpFromWelcome})
+	h.AddCommand(plugin.Command{ID: folderPageCommand, Title: "This Folder", Category: "File", Hidden: true, Run: p.openFolder})
+	for id, kind := range map[string]string{keepNotesCommand: settings.FolderKindNotes, keepCodeCommand: settings.FolderKindCode} {
+		h.AddCommand(plugin.Command{ID: id, Title: "Keep This Folder's Kind", Category: "File", Hidden: true,
+			Enabled: func() bool { return canMarkKind(h) },
+			Run: func() {
+				if err := markKind(h, kind); err != nil {
+					h.Toast(plugin.ToastError, "Could not save the choice: "+plugin.ErrorReason(err))
+				}
+			}})
+	}
 	for _, f := range discoverFields() {
-		p.addSettingCommand(f.key, f.label)
+		p.addSettingCommand(f.key, f.label, pageOwners[f.page])
 	}
 	for _, declared := range h.DeclaredOptions() {
 		for _, spec := range declared.Options {
 			if key := "plugins." + declared.Plugin + "." + spec.Key; settings.FolderKeyFor(key) != "" {
-				p.addSettingCommand(key, spec.Label)
+				p.addSettingCommand(key, spec.Label, declared.Plugin)
 			}
 		}
 	}
@@ -64,9 +74,19 @@ func (p *Plugin) Activate(h plugin.Host) {
 
 const settingCommandPrefix = "settingsui.setting."
 
-func (p *Plugin) addSettingCommand(key, label string) {
+func (p *Plugin) addSettingCommand(key, label, owner string) {
 	p.h.AddCommand(plugin.Command{ID: settingCommandPrefix + key, Title: label + "…", Category: "Preferences", Keywords: []string{"setting", key},
-		Run: func() { p.openSetting(key) }})
+		Enabled: func() bool { return owner == "" || pluginActive(p.h, owner) },
+		Run:     func() { p.openSetting(key) }})
+}
+
+func pluginActive(h plugin.Host, id string) bool {
+	for _, status := range h.PluginStatuses() {
+		if status.Manifest.ID == id {
+			return status.Active
+		}
+	}
+	return false
 }
 
 func (p *Plugin) openSetting(key string) {

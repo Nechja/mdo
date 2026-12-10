@@ -39,18 +39,37 @@ func (m *Model) welcomeActions() []welcomeAction {
 		}, true
 	}
 	var actions []welcomeAction
-	for _, entry := range []struct {
-		icon icons.Name
-		id   string
-	}{
-		{icons.FolderOpen, "file.open"}, {icons.Search, "file.quick-open"}, {icons.Clock, "daily.today"}, {icons.File, "file.new-from-template"},
-		{icons.Keyboard, "view.command-palette"}, {icons.Palette, "view.theme-picker"},
-	} {
-		if a, ok := command(entry.icon, entry.id); ok {
+	for _, entry := range m.welcomeEntries() {
+		if a, ok := command(entry.icon, entry.id); ok && (entry.label == "" || m.commandActive(entry.id)) {
+			if entry.label != "" {
+				a.label, a.hint = entry.label, m.keymap.Shown(entry.keys, m.enhancedKeys)
+			}
 			actions = append(actions, a)
 		}
 	}
 	return append(m.welcomeFolder(), actions...)
+}
+
+type welcomeEntry struct {
+	icon        icons.Name
+	id          string
+	label, keys string
+}
+
+func (m *Model) welcomeEntries() []welcomeEntry {
+	if m.folderFacts().code {
+		return []welcomeEntry{
+			{icon: icons.Search, id: "file.quick-open"},
+			{icon: icons.Search, id: "code.search-project", label: "Find in Project…", keys: "code.find-in-project"},
+			{icon: icons.GitBranch, id: "git.show-scm", label: "Changes", keys: "git.show-scm"},
+			{icon: icons.Clock, id: "git.log", label: "Repository History…", keys: "git.log"},
+			{icon: icons.FolderOpen, id: "file.open"}, {icon: icons.Keyboard, id: "view.command-palette"},
+		}
+	}
+	return []welcomeEntry{
+		{icon: icons.FolderOpen, id: "file.open"}, {icon: icons.Search, id: "file.quick-open"}, {icon: icons.Clock, id: "daily.today"}, {icon: icons.File, id: "file.new-from-template"},
+		{icon: icons.Keyboard, id: "view.command-palette"}, {icon: icons.Palette, id: "view.theme-picker"},
+	}
 }
 
 func (m *Model) welcomeRecents() []welcomeAction {
@@ -88,6 +107,9 @@ func (m *Model) welcomeApps() []welcomeAction {
 		}
 		a.run = func() { m.runCommand(create) }
 		return a
+	}
+	if m.folderFacts().code {
+		return nil
 	}
 	apps := []welcomeAction{app(icons.Write, "Write", "Notes, letters and reports", "file.new", 0)}
 	for _, v := range m.registry.Views() {

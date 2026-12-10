@@ -94,7 +94,7 @@ func TestQA3HotExitRecoversTypingAndTabsAfterSIGKILL(t *testing.T) {
 	again.Press("alt+3")
 	expectActive(again, "Untitled-1", "scratch idea")
 	qa3Eventually(t, "the saved file's snapshot to be removed", func() bool { return !qa3RecoveryHolding(home, "XYbravo\n") })
-	quit2(t, again, "d")
+	quit2(t, again, dontSave)
 	if kept := recoveryFiles(t, home); len(kept) != 0 {
 		t.Fatalf("a clean quit left recovery copies behind: %v", kept)
 	}
@@ -308,7 +308,7 @@ func TestQA3SecondInstanceOnTheSameVaultWarnsAndKeepsItsOwnState(t *testing.T) {
 	if !qa3RecoveryHolding(home, "mine alpha\n") {
 		t.Fatal("the second window deleted the first window's recovery copy")
 	}
-	quit2(t, first, "d")
+	quit2(t, first, dontSave)
 
 	third := start(t, launch{home: home, dir: dir, config: autosaveOff})
 	expectTabs(third, "a.md")

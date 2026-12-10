@@ -28,14 +28,22 @@ func NewConfirm(o plugin.ConfirmOptions, close func()) *Confirm {
 	if len(c.buttons.Items) == 0 {
 		c.buttons.Items = []plugin.Button{{Label: "OK", Default: true}}
 	}
-	for i, button := range c.buttons.Items {
-		if button.Default {
-			c.buttons.SetFocused(i)
-			break
-		}
-	}
+	c.buttons.SetFocused(safeDefault(c.buttons.Items))
 	c.buttons.OnPress = c.choose
 	return c
+}
+
+func safeDefault(items []plugin.Button) int {
+	safe := -1
+	for i, button := range items {
+		if button.Default && !button.Danger {
+			return i
+		}
+		if safe < 0 && !button.Danger {
+			safe = i
+		}
+	}
+	return max(safe, 0)
 }
 
 func (c *Confirm) Buttons() *Buttons { return &c.buttons }

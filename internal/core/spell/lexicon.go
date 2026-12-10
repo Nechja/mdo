@@ -87,10 +87,14 @@ type wordList struct {
 type dictionary struct {
 	lists    []*wordList
 	prefixes map[string]struct{}
+	affixed  *affixed
 	err      error
 }
 
 func (d *dictionary) has(low []byte, word string, pat int) bool {
+	if d.affixed != nil && d.affixed.accepts(string(low), pat) {
+		return true
+	}
 	for _, l := range d.lists {
 		v, ok := l.index[string(low)]
 		if !ok {
@@ -304,12 +308,15 @@ type handle struct {
 }
 
 func handleFor(lang Language) (*handle, error) {
-	spec, ok := registry[lang]
-	if !ok {
-		return nil, fmt.Errorf("spell: unknown language %q", lang)
-	}
 	cacheMu.Lock()
 	defer cacheMu.Unlock()
+	spec, ok := registry[lang]
+	if !ok {
+		if h := handles[lang]; h != nil {
+			return h, nil
+		}
+		return nil, fmt.Errorf("spell: no %s dictionary: %w", LanguageName(lang), ErrNoDictionary)
+	}
 	h := handles[lang]
 	if h == nil {
 		h = &handle{lang: lang, spec: spec}

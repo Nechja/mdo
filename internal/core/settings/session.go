@@ -10,7 +10,32 @@ type Session struct {
 	RecentVaults []string       `toml:"recent_vaults"`
 	Vaults       []VaultSession `toml:"vault"`
 
-	FolderSetupHidden []string `toml:"folder_setup_hidden,omitempty"`
+	FolderSetupHidden []string         `toml:"folder_setup_hidden,omitempty"`
+	FolderKindsSeen   []FolderKindSeen `toml:"folder_kind_seen,omitempty"`
+}
+
+type FolderKindSeen struct {
+	Root string `toml:"root"`
+	Kind string `toml:"kind"`
+}
+
+func (s *Session) FolderKindSeen(root string) (string, bool) {
+	for _, seen := range s.FolderKindsSeen {
+		if seen.Root == root {
+			return seen.Kind, true
+		}
+	}
+	return "", false
+}
+
+func (s *Session) SetFolderKindSeen(root, kind string) {
+	for i := range s.FolderKindsSeen {
+		if s.FolderKindsSeen[i].Root == root {
+			s.FolderKindsSeen[i].Kind = kind
+			return
+		}
+	}
+	s.FolderKindsSeen = append(s.FolderKindsSeen, FolderKindSeen{Root: root, Kind: kind})
 }
 
 type VaultSession struct {

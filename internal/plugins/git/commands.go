@@ -18,6 +18,7 @@ const (
 	optionBackupFolders  = "backup_folders"
 	optionBackupMigrated = "backup_folders_migrated"
 	optionShowTools      = "show_git_tools"
+	optionFetchMinutes   = "fetch_every_minutes"
 	commitAllAsk         = "ask"
 	commitAllAlways      = "commit all"
 	commitAllNever       = "never"
@@ -38,8 +39,10 @@ func (p *Plugin) declareOptions() {
 			Description: "How long after the first save a backup is made. 0 backs up a few seconds after each save."},
 		plugin.OptionSpec{Key: optionAutoSkip, Label: "Leave these new files out", Kind: plugin.OptionList, Default: defaultAutoSkip,
 			Description: "New files matching these patterns are not backed up, e.g. *.pdf or drafts/. The exports folder, hidden folders and files that are not notes or pictures always stay out."},
-		plugin.OptionSpec{Key: optionShowTools, Label: "Show Git tools", Kind: plugin.OptionBool, Default: false,
+		plugin.OptionSpec{Key: optionShowTools, Label: "Show Git tools", Kind: plugin.OptionBool, Default: false, Hidden: p.toolsShownAnyway,
 			Description: "Show branches, staging, the Git status and file badges in a notes folder MDO backs up too. Without it, such a folder only shows the Backup menu."},
+		plugin.OptionSpec{Key: optionFetchMinutes, Label: "Check for teammates' changes every (minutes)", Kind: plugin.OptionInt, Default: 0, Min: 0, Max: 1440,
+			Description: "In a repository with a remote, fetch in the background this often and show how many new commits wait with ↓ in the status bar. Nothing in your files changes until you pull. 0 never checks."},
 		plugin.OptionSpec{Key: optionPullOnOpen, Label: "Pull when the folder opens", Kind: plugin.OptionBool, Default: false,
 			Description: "Run a fast-forward-only pull when mdo opens a folder that is a git repository."},
 		plugin.OptionSpec{Key: optionCommitAll, Label: "Commit with nothing staged", Kind: plugin.OptionChoice, Default: commitAllAsk,
@@ -63,8 +66,8 @@ func (p *Plugin) textOption(key, fallback string) string {
 	return fallback
 }
 
-func (p *Plugin) command(id, title string, run func(), keys ...string) {
-	p.h.AddCommand(plugin.Command{ID: id, Title: title, Category: category, Keys: keys, Enabled: p.gitTools, Run: run})
+func (p *Plugin) command(id, title string, keywords []string, run func(), keys ...string) {
+	p.h.AddCommand(plugin.Command{ID: id, Title: title, Category: category, Keys: keys, Keywords: keywords, Enabled: p.gitTools, Run: run})
 }
 
 func (p *Plugin) editorCommand(id, title string, run func(), keys ...string) {
@@ -75,18 +78,19 @@ func (p *Plugin) registerCommands() {
 	h := p.h
 	h.AddCommand(plugin.Command{
 		ID: "git.show-scm", Title: "Show Source Control", Category: category, Keys: []string{"ctrl+shift+g", "ctrl+alt+g"},
-		Checked: func() bool { return p.registered && h.PanelVisible(panelID) },
-		Enabled: p.gitTools, Run: p.showPanel,
+		Keywords: []string{"status", "source control", "changes"},
+		Checked:  func() bool { return p.registered && h.PanelVisible(panelID) },
+		Enabled:  p.gitTools, Run: p.showPanel,
 	})
-	p.command("git.refresh", "Refresh", p.refreshCommand)
-	p.command("git.commit", "Commit…", func() { p.commitCommand(false) })
-	p.command("git.commit-amend", "Commit (Amend)…", func() { p.commitCommand(true) })
-	p.command("git.stage-file", "Stage File", p.stageActive)
-	p.command("git.unstage-file", "Unstage File", p.unstageActive)
-	p.command("git.discard-file", "Discard Changes in File…", p.discardActive)
-	p.command("git.stage-all", "Stage All Changes", p.stageAll)
-	p.command("git.unstage-all", "Unstage All Changes", p.unstageAll)
-	p.command("git.discard-all", "Discard All Changes…", p.discardAll)
+	p.command("git.refresh", "Refresh", nil, p.refreshCommand)
+	p.command("git.commit", "Commit…", []string{"check in", "save changes"}, func() { p.commitCommand(false) })
+	p.command("git.commit-amend", "Commit (Amend)…", []string{"amend", "squash", "fix last commit", "reword"}, func() { p.commitCommand(true) })
+	p.command("git.stage-file", "Stage File", []string{"add", "stage"}, p.stageActive)
+	p.command("git.unstage-file", "Unstage File", nil, p.unstageActive)
+	p.command("git.discard-file", "Discard Changes in File…", nil, p.discardActive)
+	p.command("git.stage-all", "Stage All Changes", []string{"add all", "stage"}, p.stageAll)
+	p.command("git.unstage-all", "Unstage All Changes", nil, p.unstageAll)
+	p.command("git.discard-all", "Discard All Changes…", nil, p.discardAll)
 	p.editorCommand("git.next-change", "Next Change", func() { p.jumpChange(true) }, "alt+f5")
 	p.editorCommand("git.prev-change", "Previous Change", func() { p.jumpChange(false) }, "alt+shift+f5")
 	h.AddCommand(plugin.Command{ID: "git.peek-change", Title: "Peek Change", Category: category, Keys: []string{"alt+f3"}, Keywords: []string{"diff", "changes", "compare"}, Scope: plugin.ScopeEditor, Enabled: p.gitTools, Run: p.peekChange})
@@ -96,27 +100,29 @@ func (p *Plugin) registerCommands() {
 	h.AddCommand(plugin.Command{ID: "git.compare-branch", Title: "Compare with Branch…", Category: category, Keywords: []string{"review", "compare", "diff", "branch", "pr", "changes"}, Enabled: p.gitTools, Run: p.compareCommand})
 	h.AddCommand(plugin.Command{ID: "git.close-compare", Title: "Close Branch Comparison", Category: category, Keywords: []string{"compare", "review"}, Enabled: p.comparing, Run: p.closeCompare})
 	h.AddCommand(plugin.Command{ID: "git.open-changes-tab", Title: "Open Changes in Tab", Category: category, Enabled: p.gitTools, Run: p.openActiveDiffTab})
-	p.command("git.open-staged", "Open Staged Changes", func() { p.openActiveDiff(true) })
-	p.command("git.open-head", "Open File at HEAD", p.openActiveAtHead)
-	p.command("git.branches", "Switch Branch…", p.branchPicker)
-	p.command("git.create-branch", "Create Branch…", p.createBranch)
-	p.command("git.delete-branch", "Delete Branch…", p.deleteBranchPicker)
-	p.command("git.file-history", "File History…", p.fileHistory)
-	p.command("git.log", "Repository History…", p.repoHistory)
+	p.command("git.open-staged", "Open Staged Changes", nil, func() { p.openActiveDiff(true) })
+	p.command("git.open-head", "Open File at HEAD", nil, p.openActiveAtHead)
+	p.command("git.branches", "Switch Branch…", []string{"branch", "checkout", "switch"}, p.branchPicker)
+	p.command("git.create-branch", "Create Branch…", nil, p.createBranch)
+	p.command("git.delete-branch", "Delete Branch…", nil, p.deleteBranchPicker)
+	p.command("git.file-history", "File History…", []string{"log", "commits", "history"}, p.fileHistory)
+	p.command("git.log", "Repository History…", []string{"log", "commits", "history"}, p.repoHistory)
 	p.h.AddCommand(plugin.Command{ID: "git.toggle-blame", Title: "Toggle Blame", Category: category, Checked: func() bool { return p.blameOn }, Enabled: p.gitTools, Run: p.toggleBlame})
 	h.AddCommand(plugin.Command{ID: "git.blame-show-commit", Title: "Show This Commit", Category: category, Keywords: []string{"blame", "commit", "who changed", "patch"}, Scope: plugin.ScopeEditor, Enabled: p.gitTools, Run: p.showBlameCommit})
-	p.command("git.fetch", "Fetch", p.fetch)
-	p.command("git.pull", "Pull", p.pull)
-	p.command("git.push", "Push", p.push)
-	p.command("git.cancel", "Cancel Running Operation", p.cancel)
+	p.command("git.fetch", "Fetch", []string{"check for updates", "check remote"}, p.fetch)
+	p.command("git.pull", "Pull", []string{"sync", "get latest", "latest", "update", "download", "pull changes"}, p.pull)
+	p.command("git.push", "Push", []string{"sync", "publish", "upload", "share", "send"}, p.push)
+	h.AddCommand(plugin.Command{ID: "git.sync", Title: "Sync", Category: category, Keywords: []string{"pull", "push", "get latest", "update", "upload", "download", "share", "publish", "send"}, Enabled: p.gitTools, Run: p.sync})
+	p.command("git.cancel", "Cancel Running Operation", nil, p.cancel)
 	p.editorCommand("git.conflict-resolve", "Resolve Conflict…", p.resolveAtCursor)
-	p.editorCommand("git.conflict-current", "Accept Current Change", func() { p.acceptAtCursor(0) })
-	p.editorCommand("git.conflict-incoming", "Accept Incoming Change", func() { p.acceptAtCursor(1) })
-	p.editorCommand("git.conflict-both", "Accept Both Changes", func() { p.acceptAtCursor(2) })
-	p.command("git.mark-resolved", "Mark Resolved", p.markResolved)
+	p.conflictCommand("git.conflict-current", "Keep Yours", sideYours, "accept current change", "ours", "mine")
+	p.conflictCommand("git.conflict-incoming", "Use Theirs", sideTheirs, "accept incoming change", "theirs")
+	p.conflictCommand("git.conflict-both", "Keep Both", sideBoth, "accept both changes")
+	h.AddCommand(plugin.Command{ID: "git.conflict-compare", Title: "Compare Yours and Theirs", Category: category, Keywords: []string{"conflict", "diff", "merge", "side by side"}, Scope: plugin.ScopeEditor, Enabled: p.gitTools, Run: p.compareConflictAtCursor})
+	p.command("git.mark-resolved", "Mark Resolved", nil, p.markResolved)
 	h.AddCommand(plugin.Command{ID: "git.back-up-now", Title: "Back Up Now", Category: backupCategory, Keywords: []string{"backup", "save a version", "snapshot"}, Enabled: p.backsUpVault, Run: p.autoCommitNow})
-	h.AddCommand(plugin.Command{ID: "git.copy-backup", Title: "Copy Backup to Another Place…", Category: backupCategory, Keywords: []string{"remote", "push", "copy", "sync"}, Enabled: p.canCopyElsewhere, Run: p.copyElsewhere})
-	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Backup…", Category: backupCategory, Keywords: []string{"back up", "git"}, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
+	h.AddCommand(plugin.Command{ID: "git.copy-backup", Title: "Copy Backup to Another Place…", Category: backupCategory, Keywords: []string{"remote", "push", "copy", "sync", "github", "gitlab", "upload", "publish", "off-site"}, Enabled: p.canCopyElsewhere, Run: p.copyElsewhere})
+	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Backup…", Category: backupCategory, Keywords: []string{"back up", "backup", "git", "github", "version control"}, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
 	h.AddCommand(plugin.Command{ID: "git.turn-off-backup", Title: "Turn Off Backup", Category: backupCategory, Keywords: []string{"stop", "disable", "auto-commit"}, Enabled: p.backupListed, Run: p.turnOffBackup})
 }
 
@@ -127,9 +133,14 @@ func (p *Plugin) backsUpVault() bool { return p.vaultIsRepo() && p.backingUp() }
 func (p *Plugin) inRepo() bool { r := p.current(); return r != nil && r.repo != nil }
 
 func (p *Plugin) notesOnly() bool {
-	if p.boolOption(optionShowTools, false) {
-		return false
-	}
+	return !p.boolOption(optionShowTools, false) && p.backupOnly()
+}
+
+func (p *Plugin) toolsShownAnyway() bool {
+	return !p.vaultIsRepo() || !p.backupOnly()
+}
+
+func (p *Plugin) backupOnly() bool {
 	if p.backingUp() {
 		return p.vault == nil || p.vault.history != historyByPeople
 	}
@@ -172,7 +183,7 @@ func (p *Plugin) registerMenu() {
 	p.h.AddMenuItems(menuGit, 30, plugin.MenuItem{Command: "git.close-compare", Visible: func() bool { return p.comparing() && p.gitTools() }})
 	p.h.AddMenuItems(menuGit, 40, items("git.branches", "git.create-branch", "git.delete-branch")...)
 	p.h.AddMenuItems(menuGit, 50, items("git.file-history", "git.log", "git.toggle-blame", "git.blame-show-commit")...)
-	p.h.AddMenuItems(menuGit, 60, items("git.fetch", "git.pull", "git.push", "git.cancel")...)
+	p.h.AddMenuItems(menuGit, 60, items("git.sync", "git.fetch", "git.pull", "git.push", "git.cancel")...)
 	p.h.AddMenuItems(menuGit, 70, backup...)
 }
 
@@ -197,12 +208,21 @@ func (p *Plugin) statusText() string {
 	b := r.status.Branch
 	ic := p.h.Icons()
 	text := b.Name()
-	if b.Detached {
+	switch {
+	case r.operation.Active():
+		text = p.progress(r)
+	case b.Detached:
 		text = "(detached " + text + ")"
 	}
 	text = ic.Glyph(icons.GitBranch) + " " + text
 	if r.op != "" {
 		text += " " + ic.Glyph(icons.Clock) + " " + r.op
+	}
+	if r.operation.Active() {
+		if c := conflictsLeft(r); c > 0 {
+			text += " · " + plural(c, "conflict")
+		}
+		return text
 	}
 	if b.Ahead > 0 {
 		text += " " + ic.Glyph(icons.ArrowUp) + strconv.Itoa(b.Ahead)
@@ -263,9 +283,10 @@ func (p *Plugin) editorContextMenu(ctx plugin.ContextInfo) []plugin.MenuItem {
 		line := ctx.Pos.Line
 		doc := ctx.Doc
 		out = append(out,
-			plugin.ActionItem("Accept Current Change", func() { p.accept(doc, line, 0) }),
-			plugin.ActionItem("Accept Incoming Change", func() { p.accept(doc, line, 1) }),
-			plugin.ActionItem("Accept Both Changes", func() { p.accept(doc, line, 2) }),
+			plugin.ActionItem("Keep Yours", func() { p.acceptSide(doc, line, sideYours) }),
+			plugin.ActionItem("Use Theirs", func() { p.acceptSide(doc, line, sideTheirs) }),
+			plugin.ActionItem("Keep Both", func() { p.acceptSide(doc, line, sideBoth) }),
+			plugin.ActionItem("Compare Yours and Theirs", func() { p.compareConflict(doc, line) }),
 		)
 	}
 	if hunks := p.freshHunks(ds); len(hunks) > 0 && p.gitTools() {

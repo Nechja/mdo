@@ -213,7 +213,7 @@ func TestQAStudioExportedTomlRoundTripsByteForByte(t *testing.T) {
 	tm.Type("copy.toml")
 	tm.Press("enter")
 	tm.WaitFor("Replace Theme")
-	tm.Press("r")
+	tm.Press("left", "enter")
 	tm.WaitFor("Imported the theme Ember")
 	if file := harness.ReadFile(t, themeFile(tm, "ember")); file != original {
 		t.Fatalf("the import rewrote the file:\n%q", file)

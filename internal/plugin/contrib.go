@@ -415,6 +415,7 @@ type PickOptions struct {
 	Keys        []PickKey
 	OnQuery     func(query string, p Picker)
 	Bonus       func(query string, item PickItem) int
+	Normalize   func(query string) string
 	Unfiltered  bool
 	Preview     func(item PickItem) []string
 	WrapPreview bool

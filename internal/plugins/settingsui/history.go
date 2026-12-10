@@ -19,7 +19,23 @@ const (
 
 const versionsHeader = "Earlier versions & backup"
 
-var fieldVersions = map[string]versionsOrder{"history.enabled": versionsSwitch}
+const historyEnabledKey = "history.enabled"
+
+var fieldVersions = map[string]versionsOrder{historyEnabledKey: versionsSwitch}
+
+const historyOffLoses = "With it off, text replaced by a reload, a merge, git or another program cannot be brought back, and Undo only works until the note is closed."
+
+func (d *dialog) confirmHistoryOff(turnOff func()) {
+	d.h.Confirm(plugin.ConfirmOptions{
+		Title: "Turn Off Version History", Message: "Stop keeping earlier versions of your notes? " + historyOffLoses,
+		Buttons: []plugin.Button{{Label: "Turn Off", Danger: true}, {Label: "Keep History", Default: true}},
+		OnChoice: func(i int) {
+			if i == 0 {
+				turnOff()
+			}
+		},
+	})
+}
 
 const backupUnavailable = "Not available here: this folder is already backed up, git is missing, or the folder is part of a code repository with its own history."
 

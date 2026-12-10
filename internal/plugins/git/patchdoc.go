@@ -366,7 +366,7 @@ func (p *Plugin) blameCommitAt(r *repoState, ds *docState, line int) {
 			p.h.Toast(plugin.ToastInfo, "This line is not committed yet.")
 			return
 		}
-		p.openCommitAt(r, *c, ds.rel)
+		p.showCommitFiles(r, *c, ds.rel, lines[line].Line-1)
 	}
 	if ds.blameV == b.Version() && ds.blame != nil {
 		show(ds.blame)
@@ -395,4 +395,46 @@ func (p *Plugin) revealPatchFile(d plugin.Document, rel string) {
 			return
 		}
 	}
+}
+
+func (p *Plugin) showCommitFiles(r *repoState, c gitstate.Commit, rel string, line int) {
+	repo := r.repo
+	done := p.h.Busy("Loading commit…")
+	plugin.Async(p.h, func() ([]gitstate.ChangedFile, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		files, err := repo.DiffNames(ctx, c.Hash+"^", c.Hash)
+		if err == nil {
+			return files, nil
+		}
+		names, err := repo.CommitFiles(ctx, c.Hash)
+		for _, n := range names {
+			files = append(files, gitstate.ChangedFile{Status: 'A', Path: n})
+		}
+		return files, err
+	}, func(files []gitstate.ChangedFile, err error) {
+		done()
+		if err != nil {
+			p.fail(r, "show", err)
+			return
+		}
+		list, at := &fileList{repo: r}, 0
+		for i, f := range files {
+			old := nonEmpty(f.Orig, f.Path)
+			req := diffRequest{
+				title: f.Path, detail: renamedFrom(f.Orig), before: "Before " + c.Short, after: c.Short + " " + c.Subject + " · " + c.Author,
+				oldRev: c.Hash + "^", oldPath: old, newRev: c.Hash, newPath: f.Path,
+				line: -1, hasOld: f.Status != 'A', hasNew: f.Status != 'D',
+			}
+			if f.Path == rel {
+				at, req.line = i, max(line, 0)
+			}
+			list.reqs = append(list.reqs, req)
+		}
+		if len(list.reqs) == 0 {
+			p.openCommitAt(r, c, rel)
+			return
+		}
+		p.openFromList(list, at)
+	})
 }

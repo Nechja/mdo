@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/core/vault"
@@ -272,7 +273,8 @@ func (p *Plugin) templateFor(file string) string {
 		return ""
 	}
 	content, _ := notetmpl.Fill(string(data), notetmpl.Values{
-		Title: strings.TrimSuffix(path.Base(file), path.Ext(file)), Now: time.Now(), DateFormat: s.DateFormat,
+		Title: strings.TrimSuffix(path.Base(file), path.Ext(file)), Now: time.Now(), Language: datefmt.Language(p.h.Getenv),
+		DateFormat: notetmpl.DateFormat(s),
 	})
 	return content
 }

@@ -25,7 +25,7 @@ func insertSheet(t testing.TB, size string) *rig.Term {
 
 func TestUJEnterOnTheLastRowAfterATabRunAlwaysStartsANewRow(t *testing.T) {
 	t.Parallel()
-	tm := insertSheet(t, "4x5")
+	tm := insertSheet(t, "4x6")
 	jump(tm, "A6")
 	tm.Type("Mean")
 	tm.Press("tab")

@@ -28,6 +28,7 @@ type docState struct {
 	cells    int
 	stale    bool
 	widths   map[int][]int
+	places   map[*sheet.Sheet][]int
 }
 
 func newDocState(set *tableSet, version uint64) *docState {
@@ -127,10 +128,16 @@ func (p *Plugin) documentChanged(d plugin.Document, change buffer.Change) {
 		return
 	}
 	if d.Buffer().LineCount() <= instantDocLines && (st == nil || st.cells <= instantCells) {
+		var before *tableSet
+		if _, waiting := p.dirty[d.ID()]; st != nil && !st.stale && !waiting {
+			before = st.set
+		}
 		delete(p.dirty, d.ID())
-		p.states[d.ID()] = newDocState(p.tables(d), d.Buffer().Version())
+		now := newDocState(p.tables(d), d.Buffer().Version())
+		p.states[d.ID()] = now
 		p.hintSheet(d)
-		p.noticeShortTotals(d, p.states[d.ID()].set)
+		p.noticeShortTotals(d, now.set)
+		p.reconcileOutside(d, before, now.set, change)
 		return
 	}
 	if st != nil {
@@ -244,7 +251,22 @@ func (p *Plugin) formulaCells(d plugin.Document, line int) []inlineCell {
 	return read.cells
 }
 
-func (p *Plugin) inlineResult(cell inlineCell) (plugin.InlineText, bool) {
+func (st *docState) placesOf(sh *sheet.Sheet) []int {
+	if places, ok := st.places[sh]; ok {
+		return places
+	}
+	places := make([]int, sh.Columns())
+	for col := range places {
+		places[col] = sh.ColumnPlaces(col)
+	}
+	if st.places == nil {
+		st.places = map[*sheet.Sheet][]int{}
+	}
+	st.places[sh] = places
+	return places
+}
+
+func (p *Plugin) inlineResult(st *docState, cell inlineCell) (plugin.InlineText, bool) {
 	role := theme.TextMuted
 	if cell.sheet.Value(cell.ref).IsError() {
 		if awaitsInput(cell.sheet, cell.ref, map[sheet.Ref]bool{}) {
@@ -252,7 +274,8 @@ func (p *Plugin) inlineResult(cell inlineCell) (plugin.InlineText, bool) {
 		}
 		role = theme.DiagError
 	}
-	return plugin.InlineText{Col: cell.span.end, Text: " " + p.arrow() + " " + displayText(cell.sheet, cell.ref), Role: role}, true
+	shown := cell.sheet.ShownWith(cell.ref, st.placesOf(cell.sheet)[cell.ref.Col])
+	return plugin.InlineText{Col: cell.span.end, Text: " " + p.arrow() + " " + strings.ReplaceAll(shown, `\|`, "|"), Role: role}, true
 }
 
 func (p *Plugin) inlineWidths(d plugin.Document, st *docState, table int) []int {
@@ -272,7 +295,7 @@ func (p *Plugin) inlineWidths(d plugin.Document, st *docState, table int) []int 
 	for line := span.First; line < span.End && line < b.LineCount(); line++ {
 		read, _ := readTableLine(st, table, b.Line(line), line)
 		for _, cell := range read.cells {
-			if result, ok := p.inlineResult(cell); ok && cell.ref.Col < len(widths) {
+			if result, ok := p.inlineResult(st, cell); ok && cell.ref.Col < len(widths) {
 				widths[cell.ref.Col] = max(widths[cell.ref.Col], draw.TextWidth(result.Text))
 			}
 		}
@@ -314,7 +337,7 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	widths := p.inlineWidths(d, st, table)
 	results := map[int]plugin.InlineText{}
 	for _, cell := range read.cells {
-		if result, ok := p.inlineResult(cell); ok {
+		if result, ok := p.inlineResult(st, cell); ok {
 			results[cell.ref.Col] = result
 		}
 	}

@@ -64,7 +64,7 @@ func TestCSVExportOfComputedValues(t *testing.T) {
 | Sum         |     |       | =SUM(D2:D3) |
 | Bad         |     |       | =1/0        |
 `)
-	want := "Item,Qty,Price,Total\n\"Apples, red\",3,1.20,3.6\nPears,5,0.80,4\nSum,,,7.6\nBad,,,#DIV/0!\n"
+	want := "Item,Qty,Price,Total\n\"Apples, red\",3,1.20,3.60\nPears,5,0.80,4.00\nSum,,,7.60\nBad,,,#DIV/0!\n"
 	if got := s.CSV(',', ExportValues); got != want {
 		t.Errorf("got:\n%s", got)
 	}

@@ -91,7 +91,10 @@ func (m *Model) openConflict(d *app.Document, theirs string) {
 	m.hostFor(shellOwner).openCompare(plugin.CompareRequest{
 		Title: d.Name(), BeforeLabel: theirsLabel, AfterLabel: yoursLabel,
 		Before: theirs, Doc: d, UseLabel: "use theirs", KeepLabel: "keep yours",
-	}, compareExtra{settle: func(theirs string, open int) { m.noteConflicts(d, theirs, open) }})
+	}, compareExtra{
+		settle:   func(theirs string, open int) { m.noteConflicts(d, theirs, open) },
+		resolved: func() { m.toasts.Dismiss(conflictToast{d}, m.now()) },
+	})
 }
 
 func (m *Model) noteConflicts(d *app.Document, theirs string, open int) {
@@ -148,6 +151,38 @@ func (m *Model) conflictStatus() []plugin.OwnedSegment {
 		Text:    func() string { return conflictCount(m.unresolved(d)) + " · Resolve" },
 		OnClick: func() { m.resolveConflicts(d) },
 	}}}
+}
+
+const historyBrokenStatus = "History not saving"
+
+func (m *Model) historyStatus() []plugin.OwnedSegment {
+	if m.workspace.HistoryError() == nil {
+		return nil
+	}
+	return []plugin.OwnedSegment{{Owner: shellOwner, Segment: plugin.StatusSegment{
+		ID: "shell.history", Side: plugin.SideLeft, Priority: 96, Role: theme.GutterWarning, HasRole: true,
+		Text:    func() string { return historyBrokenStatus },
+		OnClick: m.explainHistoryBroken,
+	}}}
+}
+
+func (m *Model) warnHistoryBroken() {
+	if m.workspace.HistoryError() == nil {
+		m.historyWarned = false
+		return
+	}
+	if !m.historyWarned {
+		m.historyWarned = true
+		m.explainHistoryBroken()
+	}
+}
+
+func (m *Model) explainHistoryBroken() {
+	err := m.workspace.HistoryError()
+	if err == nil {
+		return
+	}
+	m.toast(plugin.ToastWarn, "MDO cannot keep earlier versions right now ("+plugin.ErrorReason(err)+"). Saves still reach your notes, but text that a save, reload or outside change replaces cannot be brought back.")
 }
 
 func (m *Model) resolveConflicts(d *app.Document) {

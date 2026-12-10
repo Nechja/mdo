@@ -33,10 +33,10 @@ func rebaseDone(s *sandbox) bool {
 
 func openRebase(t *testing.T, s *sandbox) *rig.Term {
 	tm := s.open("a.md", harness.Launch{Cols: 140, Rows: 32})
-	tm.WaitFor("Accept Current · Accept Incoming · Accept Both")
+	tm.WaitFor("Keep Yours · Use Theirs · Keep Both")
 	tm.Press("ctrl+alt+g")
-	sc := tm.WaitFor("Rebase in progress")
-	if !sc.Contains("Continue · Skip · Abort") {
+	sc := tm.WaitFor("Continue · Skip · Abort")
+	if !sc.Contains("Rebase in progress") || !strings.Contains(statusLine(sc), "Rebasing topic 1/1 · 1 conflict") {
 		t.Fatalf("no rebase row:\n%s", sc.Text())
 	}
 	return tm
@@ -47,7 +47,7 @@ func TestUJRebaseInProgressContinuesOnceResolved(t *testing.T) {
 	s := rebasing(t)
 	tm := openRebase(t, s)
 	sc := tm.Screen()
-	x, y, _ := sc.Find("Accept Incoming")
+	x, y, _ := sc.Find("Keep Yours")
 	tm.Click(x+2, y)
 	tm.WaitGone("<<<<<<<")
 	tm.Press("ctrl+s")
@@ -70,7 +70,7 @@ func TestUJRebaseInProgressCanBeAborted(t *testing.T) {
 	x, y, _ := sc.Find("Continue · Skip · Abort")
 	tm.Click(x+len("Continue · Skip · ")+1, y)
 	tm.WaitFor("Stop the rebase")
-	tm.Press("enter")
+	pressButton(tm, "Abort Rebase", "Stop the rebase")
 	waitGit(t, "the rebase aborted", func() bool {
 		return rebaseDone(s) && strings.TrimSpace(s.git("log", "--format=%s", "-1")) == "theirs"
 	}, tm)

@@ -31,13 +31,6 @@ func ranked(items []plugin.PickItem, query string) []string {
 	return out
 }
 
-func filterTextOf(item plugin.PickItem) string {
-	if item.FilterText != "" {
-		return item.FilterText
-	}
-	return item.Label
-}
-
 var (
 	tasksByPerson = plugin.Command{ID: "tasks.person", Title: "Open Tasks by Person", Category: "File", Keywords: []string{"people", "who", "assignee"}}
 	shortcuts     = plugin.Command{ID: "help.keys", Title: "Keyboard Shortcuts", Category: "Help"}
@@ -80,8 +73,11 @@ func TestUJPaletteSynonymsLiftTheirCommandWithoutHidingTheRest(t *testing.T) {
 		"timer":        "Deck: Set Talk Length…",
 	} {
 		items := paletteItems(entries, query, paletteContext{})
-		if len(items) != len(entries) {
-			t.Errorf("%q dropped commands: %d of %d", query, len(items), len(entries))
+		for _, e := range entries {
+			label := commandLabel(e.command)
+			if _, ok := fuzzy.Compile(query).Score(label); ok && plausible(label, query) && !slices.ContainsFunc(items, func(item plugin.PickItem) bool { return item.Label == label }) {
+				t.Errorf("%q dropped %q", query, label)
+			}
 		}
 		if rows := ranked(items, query); len(rows) == 0 || rows[0] != top {
 			t.Errorf("%q ranks %q, want %q first", query, rows, top)

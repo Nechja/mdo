@@ -203,7 +203,7 @@ func TestStudioImportsThemes(t *testing.T) {
 	tm.Type("second.toml")
 	tm.Press("enter")
 	tm.WaitFor("A theme with the id harbor already exists")
-	tm.Press("r")
+	tm.Press("left", "enter")
 	tm.WaitFor("Imported the theme Harbor Two")
 	tm.Press("esc")
 	tm.WaitGone("Preview: ")
@@ -261,7 +261,7 @@ func TestStudioDeleteIsBlockedWhileOthersDependOnIt(t *testing.T) {
 	tm.WaitGone("Delete Theme")
 	clickLeft(t, tm, "Delete")
 	tm.WaitFor("Delete Theme")
-	tm.Press("d")
+	tm.Press("left", "enter")
 	tm.WaitFor("Deleted the theme Spark")
 	tm.WaitFor("Preview: Ember")
 	if _, err := os.Stat(themeFile(tm, "spark")); !os.IsNotExist(err) {
@@ -269,7 +269,7 @@ func TestStudioDeleteIsBlockedWhileOthersDependOnIt(t *testing.T) {
 	}
 	tm.Press("delete")
 	tm.WaitFor("Delete Theme")
-	tm.Press("d")
+	tm.Press("left", "enter")
 	tm.WaitFor("Deleted the theme Ember")
 	tm.WaitFor("None yet")
 	tm.Press("esc")

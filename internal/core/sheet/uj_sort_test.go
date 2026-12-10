@@ -24,8 +24,16 @@ func TestUJSortKeepsOnlyRealTotalsInPlace(t *testing.T) {
 			{"Kiwi", "2", ""},
 			c.last,
 		})
-		if _, last := sh.SortableRows(); last != c.want-1 {
+		if last := lastSortable(sh); last != c.want-1 {
 			t.Errorf("%s: sortable rows end at row %d, want %d", c.name, last+1, c.want)
 		}
 	}
+}
+
+func lastSortable(sh *Sheet) int {
+	blocks := sh.SortBlocks()
+	if len(blocks) == 0 {
+		return 0
+	}
+	return blocks[len(blocks)-1].Last
 }

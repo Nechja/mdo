@@ -44,6 +44,7 @@ type Plugin struct {
 	ignoreSpace bool
 	now         func() time.Time
 	auto        autoCommit
+	stopFetch   func()
 }
 
 func New(c gitstate.Git) *Plugin {
@@ -60,7 +61,6 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.declareOptions()
 	p.registerCommands()
 	p.registerMerge()
-	p.registerRebase()
 	p.registerStatus()
 	p.registerBackup()
 	p.registerPatchDocs()
@@ -76,6 +76,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddVaultListener(p.refreshAll)
 	h.AddFocusListener(p.focusChanged)
 	h.AddGutterClickHandler(p.gutterClick)
+	h.AddKeyInterceptor(lensKeyOrder, p.editorKey)
 	h.AddTreeDecorator(p.treeBadges)
 	h.AddQuitHook(p.quitting)
 	h.AddDeactivateHook(p.deactivate)
@@ -85,6 +86,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	if root := h.VaultRoot(); root != "" {
 		p.vault = p.discover(root)
 	}
+	p.startFetching()
 }
 
 func dotGitAbove(dir, ceilingEnv string) bool {
@@ -242,6 +244,9 @@ func (p *Plugin) deactivate() {
 	}
 	if p.auto.timer != nil {
 		p.auto.timer()
+	}
+	if p.stopFetch != nil {
+		p.stopFetch()
 	}
 	p.repos, p.dirs, p.vault = map[string]*repoState{}, map[string]*repoState{}, nil
 	p.docs, p.diffTabs, p.revTabs, p.patches = map[int]*docState{}, map[int]*diffTab{}, map[int]*revTab{}, map[int]*patchDoc{}

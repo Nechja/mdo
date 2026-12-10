@@ -15,7 +15,7 @@ func answerTemplate(tm *rig.Term, template string, answers ...string) {
 	tm.WaitFor("Templates/" + template + ".md")
 	tm.Press("enter")
 	for _, answer := range answers {
-		tm.WaitFor("for the new " + template + " note")
+		tm.WaitFor("New from Template · " + template)
 		tm.Type(answer)
 		tm.Press("enter")
 	}
@@ -34,10 +34,10 @@ func TestUJTemplateAsksForEveryFieldAndSavesInItsFolder(t *testing.T) {
 	waitFileContains(t, filepath.Join(dir, "clients", "Kickoff.md"), "notes")
 
 	answerTemplate(tm, "Meeting", "Follow-up")
-	tm.WaitFor("Client for the new Meeting note. Recent: Acme (Tab).")
+	tm.WaitFor("Client  (Tab: Acme)")
 	tm.Press("tab")
 	tm.Press("enter")
-	tm.WaitFor("Project for the new Meeting note")
+	tm.WaitFor("Project")
 	tm.Press("enter")
 	tm.WaitFor("Created clients/Follow-up.md")
 	expectFile(t, filepath.Join(dir, "clients", "Follow-up.md"), "# Follow-up\n\nClient: Acme\nProject: \n\n\n")

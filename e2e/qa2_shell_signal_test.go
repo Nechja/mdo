@@ -91,7 +91,7 @@ func TestQA2SignalsKeepUnsavedChangesAndRestoreTheTerminal(t *testing.T) {
 			expectActive(again, "a.md", "Aalpha")
 			again.Press("alt+2")
 			expectActive(again, "b.md", "Bbravo")
-			quit2(t, again, "d")
+			quit2(t, again, dontSave)
 		})
 	}
 }

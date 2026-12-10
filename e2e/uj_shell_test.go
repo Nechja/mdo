@@ -49,7 +49,7 @@ func TestUJPaletteFindsCommandsByTheirOtherNames(t *testing.T) {
 	tm.WaitFor("parts of a whole")
 	tm.Press("enter")
 	tm.WaitFor("pie title Budget")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestUJNewFromTemplateFillsTokens(t *testing.T) {
@@ -65,7 +65,7 @@ func TestUJNewFromTemplateFillsTokens(t *testing.T) {
 	tm.WaitFor("Letter")
 	tm.Type("invo")
 	tm.Press("enter")
-	tm.WaitFor("Title for the new Invoice note")
+	tm.WaitFor("New from Template · Invoice")
 	tm.Type("ACME")
 	tm.Press("enter")
 	today := datefmt.Format(time.Now(), settings.DefaultDateFormat)
@@ -228,7 +228,7 @@ func TestUJCtrlQFromAModalStillAsksAboutUnsavedWork(t *testing.T) {
 	tm.Press("ctrl+q")
 	tm.WaitFor("Unsaved changes")
 	tm.ExpectNoText("Export a.md")
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	if code := tm.WaitExit(); code != 0 {
 		t.Fatalf("exit code %d", code)
 	}

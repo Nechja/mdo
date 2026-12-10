@@ -72,7 +72,7 @@ func Friendly(kind FailureKind, op string) string {
 	case FailNetwork:
 		return "Could not reach the remote. Check your network connection and try " + op + " again."
 	case FailRejected:
-		return "The remote has commits you don't have yet. Pull first, then push again."
+		return "The remote has commits you don't have yet. Sync to bring them in and push again."
 	case FailNoUpstream:
 		return "This branch has no upstream yet."
 	case FailNoRemote:
@@ -90,7 +90,7 @@ func Friendly(kind FailureKind, op string) string {
 	case FailNotFullyMerged:
 		return "That branch has commits that are not merged anywhere else."
 	case FailDiverged:
-		return "Your branch and its upstream have diverged, so a fast-forward pull is not possible. Merge or rebase in a terminal."
+		return "Your branch and its upstream both have new commits. Use Git: Sync to merge their changes and push."
 	case FailConflict:
 		return "The merge stopped with conflicts. Resolve them, then stage the files."
 	case FailUnmerged:

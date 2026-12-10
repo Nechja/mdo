@@ -288,7 +288,7 @@ func TestHeaderContextMenusSortAlignAndEdit(t *testing.T) {
 	tm.WaitGone("Sort Rows by Column, Descending")
 	tm.RightClick(bx+1, by)
 	tm.ClickText("Sort Rows by Column, Descending")
-	tm.WaitFor("Sorted rows 2-4 by column B, descending (totals kept in place)")
+	tm.WaitFor("Sorted rows 2-4 by column B, descending · row 5 kept in place")
 	s = tm.WaitFor("4  Apple │   1 │     5 │     5 │")
 	_, pear := find(t, s, "Pear  │")
 	_, fig := find(t, s, "Fig   │")
@@ -306,7 +306,7 @@ func TestHeaderContextMenusSortAlignAndEdit(t *testing.T) {
 		"| Sum   |     |       | =SUM(D2:D4) |",
 	))
 	tm.Press("alt+shift+up")
-	tm.WaitFor("Sorted rows 2-4 by column B, ascending (totals kept in place)")
+	tm.WaitFor("Sorted rows 2-4 by column B, ascending · row 5 kept in place")
 	tm.Press("ctrl+z", "ctrl+z")
 	tm.WaitFor("3  Apple │   1 │     5 │     5 │")
 

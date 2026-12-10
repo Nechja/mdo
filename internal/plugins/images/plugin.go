@@ -39,8 +39,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 	}
 	h.AddCommand(plugin.Command{
 		ID: insertCommand, Title: "Insert Image from File…", Category: category, Scope: plugin.ScopeEditor,
-		Enabled: func() bool { return p.writable() != nil },
-		Run:     p.insertImage,
+		Keywords: []string{"picture", "photo", "embed image", "screenshot"},
+		Enabled:  func() bool { return p.writable() != nil },
+		Run:      p.insertImage,
 	})
 	h.AddCommand(plugin.Command{
 		ID: viewCommand, Title: "View Image", Category: category, Scope: plugin.ScopeEditor,

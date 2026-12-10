@@ -115,7 +115,7 @@ func (g *gridView) columnPlaces(col int) int {
 	if g.decimals == nil {
 		g.decimals = make([]int, g.sh.Columns())
 		for c := range g.decimals {
-			g.decimals[c] = min(columnDecimals(g.sh, c), g.p.maxDecimals)
+			g.decimals[c] = min(g.sh.ColumnPlaces(c), g.p.maxDecimals)
 		}
 	}
 	if col < len(g.decimals) {
@@ -125,11 +125,7 @@ func (g *gridView) columnPlaces(col int) int {
 }
 
 func (g *gridView) cellDisplay(ref sheet.Ref) string {
-	text := displayText(g.sh, ref)
-	if places := g.columnPlaces(ref.Col); places > 0 && generalResult(g.sh, ref) {
-		return padDecimals(text, places, g.sh.DecimalComma())
-	}
-	return text
+	return strings.ReplaceAll(g.sh.ShownWith(ref, g.columnPlaces(ref.Col)), `\|`, "|")
 }
 
 func (g *gridView) shown(ref sheet.Ref) string {

@@ -235,7 +235,9 @@ func (st *docState) splice(change buffer.Change) {
 	st.pending = pending
 }
 
-func (p *Plugin) ready() bool { return p.enabled && p.loaded && p.checker.Ready() }
+func (p *Plugin) ready() bool {
+	return p.enabled && p.missing == "" && p.loaded && p.checker.Ready()
+}
 
 func (p *Plugin) checkLine(d plugin.Document, st *docState, line int) {
 	md := d.Markdown()
@@ -309,7 +311,7 @@ func (p *Plugin) hiddenWhileTyping(d plugin.Document, line int, m corespell.Miss
 
 func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	var out plugin.LineDecorations
-	if !p.ready() {
+	if !p.checks(d) {
 		return out
 	}
 	st := p.state(d)
@@ -395,7 +397,7 @@ type sweepResult struct {
 }
 
 func (p *Plugin) sweep(d plugin.Document) {
-	if !p.ready() {
+	if !p.checks(d) {
 		return
 	}
 	st := p.state(d)

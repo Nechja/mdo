@@ -36,7 +36,7 @@ func TestUJBackupPausedWhenTheHistoryHasPeople(t *testing.T) {
 			time.Sleep(4 * time.Second)
 			expectAbsent(t, "back up", paletteRows(t, tm, "back up now"), "Back Up Now")
 			tm.Press("esc")
-			runPalette(tm, "File: Folder Settings")
+			runPalette(tm, "Preferences: Folders and files to skip")
 			tm.WaitFor("Paused · Turn Off…")
 			tm.Press("esc", "esc")
 			tm.WaitGone("Paused · Turn Off…")

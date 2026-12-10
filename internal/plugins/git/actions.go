@@ -2,12 +2,14 @@ package git
 
 import (
 	"context"
+	"path"
 	"strconv"
 	"strings"
 	"time"
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 )
 
@@ -232,30 +234,26 @@ func (p *Plugin) commit(r *repoState, message string, amend bool) {
 	}
 	p.saveRepoDocs(r)
 	staged := len(r.status.Staged()) > 0
-	changes := false
-	for _, e := range r.status.Entries {
-		if e.Unstaged() || e.Untracked() {
-			changes = true
-		}
-	}
+	paths, held := commitAllPaths(r.status.Entries)
+	changes := len(paths) > 0
 	switch {
-	case staged || amend || r.merging:
+	case staged || amend || r.inMerge():
 		p.runCommit(r, gitstate.CommitOptions{Message: message, Amend: amend})
 	case !changes:
 		p.h.Toast(plugin.ToastInfo, "Nothing to commit: the working tree is clean.")
 	default:
 		switch p.textOption(optionCommitAll, commitAllAsk) {
 		case commitAllAlways:
-			p.commitEverything(r, message)
+			p.commitEverything(r, message, paths, held)
 		case commitAllNever:
 			p.h.Toast(plugin.ToastInfo, "Nothing is staged. Stage the changes you want to commit first.")
 		default:
 			p.h.Confirm(plugin.ConfirmOptions{
-				Title: "Nothing Staged", Message: "There are no staged changes. Stage all your changes and commit them?",
+				Title: "Nothing Staged", Message: "There are no staged changes. Commit " + listPaths(paths) + "?" + heldNote(held),
 				Buttons: []plugin.Button{{Label: "Commit All", Default: true}, {Label: "Cancel"}},
 				OnChoice: func(i int) {
 					if i == 0 {
-						p.commitEverything(r, message)
+						p.commitEverything(r, message, paths, held)
 					}
 				},
 			})
@@ -263,15 +261,63 @@ func (p *Plugin) commit(r *repoState, message string, amend bool) {
 	}
 }
 
-func (p *Plugin) commitEverything(r *repoState, message string) {
+func commitAllPaths(entries []gitstate.Entry) (paths, held []string) {
+	for _, e := range entries {
+		if !e.Unstaged() && !e.Untracked() || strings.HasSuffix(e.Path, "/") {
+			continue
+		}
+		if path.Base(e.Path) == settings.FolderFile {
+			held = append(held, e.Path)
+			continue
+		}
+		paths = append(paths, e.Path)
+		if e.Orig != "" {
+			paths = append(paths, e.Orig)
+		}
+	}
+	if len(paths) == 0 {
+		return held, nil
+	}
+	return paths, held
+}
+
+func listPaths(paths []string) string {
+	const shown = 8
+	if len(paths) == 1 {
+		return paths[0]
+	}
+	list := paths
+	if len(list) > shown {
+		list = list[:shown]
+	}
+	text := plural(len(paths), "file") + ": " + strings.Join(list, ", ")
+	if len(paths) > shown {
+		text += " and " + itoa(len(paths)-shown) + " more"
+	}
+	return text
+}
+
+func heldNote(held []string) string {
+	if len(held) == 0 {
+		return ""
+	}
+	return " " + strings.Join(held, ", ") + " (folder settings) is left out: stage it to commit it on its own."
+}
+
+func (p *Plugin) commitEverything(r *repoState, message string, paths, held []string) {
 	repo := r.repo
 	r.run("Committing…", localTimeout, func(ctx context.Context) error {
-		if err := repo.StageAll(ctx); err != nil {
+		if err := stageLiteral(ctx, repo, paths); err != nil {
 			return err
 		}
 		_, err := repo.Commit(ctx, gitstate.CommitOptions{Message: message})
 		return err
-	}, func(err error) { p.committed(r, err) })
+	}, func(err error) {
+		p.committed(r, err)
+		if err == nil && len(held) > 0 {
+			p.h.SetStatusMessage(strings.Join(held, ", ") + " is not committed: stage it to commit it on its own")
+		}
+	})
 }
 
 func (p *Plugin) runCommit(r *repoState, o gitstate.CommitOptions) {
@@ -290,6 +336,7 @@ func (p *Plugin) committed(r *repoState, err error) {
 		return
 	}
 	r.output = ""
+	p.dismissFailures(r)
 	p.panel.committed()
 	p.h.Toast(plugin.ToastSuccess, "Committed.")
 }
@@ -466,38 +513,6 @@ func (p *Plugin) resolveAtCursor() {
 	if d := p.h.ActiveDocument(); d != nil {
 		p.resolvePicker(d, p.conflictLineFrom(d))
 	}
-}
-
-func (p *Plugin) acceptAtCursor(choice int) {
-	if d := p.h.ActiveDocument(); d != nil {
-		p.accept(d, p.conflictLineFrom(d), choice)
-	}
-}
-
-func (p *Plugin) resolvePicker(d plugin.Document, line int) {
-	ds, ok := p.docState(d)
-	if !ok {
-		p.h.SetStatusMessage("No merge conflict here")
-		return
-	}
-	c, ok := conflictAt(ds, line)
-	if !ok {
-		p.h.SetStatusMessage("No merge conflict at the cursor")
-		return
-	}
-	current, incoming := c.Current, c.Incoming
-	items := []plugin.PickItem{
-		{Label: "Accept Current Change", Detail: current, Data: 0},
-		{Label: "Accept Incoming Change", Detail: incoming, Data: 1},
-		{Label: "Accept Both Changes", Detail: "current first, then incoming", Data: 2},
-	}
-	p.h.Pick(plugin.PickOptions{
-		Title: "Resolve Conflict", Placeholder: "Choose which side to keep", Items: items,
-		OnAccept: func(item plugin.PickItem) {
-			p.accept(d, line, item.Data.(int))
-			p.h.FocusEditor()
-		},
-	})
 }
 
 func (p *Plugin) accept(d plugin.Document, line, choice int) {

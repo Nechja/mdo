@@ -337,7 +337,7 @@ func TestInsertPixelsDrawingAndMathlinesSheetSkeletons(t *testing.T) {
 	e.menu("Insert", "Insert Sheet…")
 	e.WaitFor("Size (columns x rows)")
 	e.Press("ctrl+a")
-	e.Type("2x2")
+	e.Type("2x3")
 	e.Press("enter")
 	e.WaitFor("3 rows × 2 columns")
 	e.WaitFor("Cell A1")

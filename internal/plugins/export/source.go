@@ -33,6 +33,7 @@ type source struct {
 	subtitle  string
 	date      string
 	titles    map[string]string
+	lang      string
 }
 
 func (p *Plugin) documentSource(doc plugin.Document) source {
@@ -103,8 +104,12 @@ func (e *expansion) expand(from, self string, lines []string, depth int) []strin
 		}
 	}
 	out := make([]string, 0, len(lines))
+	level := 0
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
+		if n := atxLevel(line); n > 0 {
+			level = n
+		}
 		if f, ok := openFence(line); ok {
 			end, _ := fenceEnd(lines, i, f)
 			end = min(end, len(lines)-1)
@@ -129,11 +134,53 @@ func (e *expansion) expand(from, self string, lines []string, depth int) []strin
 		}
 		e.chain[key] = true
 		out = append(out, "", sourceLine(note), "")
-		out = append(out, e.expand(note, note, body, depth+1)...)
+		out = append(out, demoteUnder(level, e.expand(note, note, body, depth+1))...)
 		out = append(out, "", sourceLine(self), "")
 		delete(e.chain, key)
 	}
 	return out
+}
+
+func atxLevel(line string) int {
+	if indentOf(line) > 3 {
+		return 0
+	}
+	trimmed := strings.TrimLeft(line, " ")
+	n := len(trimmed) - len(strings.TrimLeft(trimmed, "#"))
+	if n < 1 || n > 6 || len(trimmed) > n && trimmed[n] != ' ' && trimmed[n] != '\t' {
+		return 0
+	}
+	return n
+}
+
+func demoteUnder(level int, lines []string) []string {
+	top := 0
+	eachHeading(lines, func(_, n int) {
+		if top == 0 || n < top {
+			top = n
+		}
+	})
+	shift := level + 1 - top
+	if top == 0 || shift <= 0 {
+		return lines
+	}
+	eachHeading(lines, func(i, n int) {
+		trimmed := strings.TrimLeft(lines[i], " ")
+		lines[i] = strings.Repeat("#", min(6, n+shift)) + trimmed[n:]
+	})
+	return lines
+}
+
+func eachHeading(lines []string, visit func(i, level int)) {
+	for i := 0; i < len(lines); i++ {
+		if f, ok := openFence(lines[i]); ok {
+			i, _ = fenceEnd(lines, i, f)
+			continue
+		}
+		if n := atxLevel(lines[i]); n > 0 {
+			visit(i, n)
+		}
+	}
 }
 
 func rebaseDestinations(line, prefix string) string {

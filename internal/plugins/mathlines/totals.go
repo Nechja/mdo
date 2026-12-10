@@ -12,6 +12,12 @@ import (
 )
 
 func leftOutRows(t sheet.ShortTotal) string {
+	if t.Across {
+		if t.From == t.Through {
+			return "column " + sheet.ColumnName(t.Through)
+		}
+		return "columns " + sheet.ColumnName(t.From) + "-" + sheet.ColumnName(t.Through)
+	}
 	if t.From == t.Through {
 		return "row " + strconv.Itoa(t.Through+1)
 	}
@@ -23,12 +29,13 @@ func shortTotalText(t sheet.ShortTotal) string {
 }
 
 func extendTitle(t sheet.ShortTotal) string {
-	return "Extend " + t.Cell.String() + " to Include " + strings.Replace(leftOutRows(t), "r", "R", 1)
+	words := leftOutRows(t)
+	return "Extend " + t.Cell.String() + " to Include " + strings.ToUpper(words[:1]) + words[1:]
 }
 
 func (g *gridView) flaggedShort(ref sheet.Ref) bool {
 	_, short := g.sh.ShortTotalAt(ref)
-	return short && g.p.shortFlagged[g.doc.ID()][shortKey{g.table, ref.Col, g.sh.Text(ref)}]
+	return short && g.p.shortFlagged[g.doc.ID()][shortKeyOf(g.sh, g.table, ref)]
 }
 
 func (g *gridView) shortTotalHere() (sheet.ShortTotal, bool) {
@@ -56,8 +63,15 @@ func (g *gridView) extendTotalItems() []plugin.MenuItem {
 }
 
 type shortKey struct {
-	table, col int
-	text       string
+	table, line int
+	text        string
+}
+
+func shortKeyOf(sh *sheet.Sheet, table int, ref sheet.Ref) shortKey {
+	if sh.SumsAcross(ref) {
+		return shortKey{table, -1 - ref.Row, sh.Text(ref)}
+	}
+	return shortKey{table, ref.Col, sh.Text(ref)}
 }
 
 func shortTotalsOf(set *tableSet) (formulas map[shortKey]bool, short map[shortKey]sheet.ShortTotal) {
@@ -70,7 +84,7 @@ func shortTotalsOf(set *tableSet) (formulas map[shortKey]bool, short map[shortKe
 				if !sh.IsFormula(ref) {
 					continue
 				}
-				key := shortKey{table, col, sh.Text(ref)}
+				key := shortKeyOf(sh, table, ref)
 				t, isShort := sh.ShortTotalAt(ref)
 				formulas[key] = formulas[key] || isShort
 				if isShort {
@@ -102,7 +116,7 @@ func (p *Plugin) noticeShortTotals(d plugin.Document, set *tableSet) {
 		return
 	}
 	slices.SortFunc(fresh, func(a, b shortKey) int {
-		return cmp.Or(a.table-b.table, current[a].Cell.Row-current[b].Cell.Row, a.col-b.col)
+		return cmp.Or(a.table-b.table, current[a].Cell.Row-current[b].Cell.Row, current[a].Cell.Col-current[b].Cell.Col)
 	})
 	var picked []shortPick
 	for _, key := range fresh {
@@ -126,6 +140,9 @@ type shortPick struct {
 func leftOutRowsOf(picked []shortPick) string {
 	span := picked[0].total
 	for _, pick := range picked[1:] {
+		if pick.total.Across != span.Across {
+			return "rows and columns"
+		}
 		span.From, span.Through = min(span.From, pick.total.From), max(span.Through, pick.total.Through)
 	}
 	return leftOutRows(span)
@@ -208,7 +225,7 @@ func (p *Plugin) fixTables(d plugin.Document, action string, fixes []tableFix) *
 			Text:  strings.Join(set.book.Sheet(table).Lines(), "\n"),
 		})
 	}
-	p.fail(action, d.Apply(edits))
+	p.fail(action, p.applyOwn(d, edits))
 	return nil
 }
 

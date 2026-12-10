@@ -22,14 +22,14 @@ func parseSheetSize(text string) (columns, rows int, ok bool) {
 	}
 	columns, errColumns := strconv.Atoi(fields[0])
 	rows, errRows := strconv.Atoi(fields[1])
-	if errColumns != nil || errRows != nil || columns < 1 || rows < 1 || columns > maxNewColumns || rows > maxNewRows {
+	if errColumns != nil || errRows != nil || columns < 1 || rows < 2 || columns > maxNewColumns || rows > maxNewRows {
 		return 0, 0, false
 	}
 	return columns, rows, true
 }
 
 func blankSheetLines(columns, rows int) []string {
-	grid := make([][]string, rows+1)
+	grid := make([][]string, rows)
 	for r := range grid {
 		grid[r] = make([]string, columns)
 	}
@@ -90,7 +90,7 @@ func (s starter) firstCell() sheet.Ref {
 
 func (s starter) lines() []string {
 	if s.rows == nil {
-		return blankSheetLines(4, 4)
+		return blankSheetLines(4, 5)
 	}
 	sh := sheet.FromRows(s.rows)
 	for _, column := range s.right {

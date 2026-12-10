@@ -79,7 +79,7 @@ func (p *Plugin) declareOptions() {
 		plugin.OptionSpec{Key: optionFolder, Label: "Daily notes folder", Kind: plugin.OptionText, Default: defaultFolder,
 			Description: "Where daily notes live inside this folder. Empty means its top level."},
 		plugin.OptionSpec{Key: optionFormat, Label: "Daily note file name", Kind: plugin.OptionText, Default: "",
-			Description: "A date format such as YYYY-MM-DD or DD-MM-YYYY dddd, used for the file name and the note's heading. Empty follows Date format on the Editor page.",
+			Description: "A date format such as YYYY-MM-DD or DD-MM-YYYY dddd for the file name; empty follows Date format on the Editor page. New headings copy the last daily note's heading style, else use this format, else your language's long date.",
 			Preview:     p.previewFormat},
 		plugin.OptionSpec{Key: optionTemplate, Label: "Daily note template", Kind: plugin.OptionText, Default: "",
 			Description: "A note in the notes folder used for new daily notes; {{date}}, {{date:FORMAT}}, {{time}}, {{title}}, {{cursor}} and {{open_tasks}} are filled in."},
@@ -92,11 +92,8 @@ func (p *Plugin) previewFormat(value string) (string, bool) {
 		return "Not a usable date format. Try YYYY-MM-DD or DD-MM-YYYY dddd.", false
 	}
 	layout := dailyLayout(value, p.h.Settings().DateFormat)
-	heading := value
-	if heading == "" {
-		heading = p.h.Settings().DateFormat
-	}
-	return "Today's note: " + path.Join(p.folder(), p.today().Format(layout)+".md") + ", headed " + datefmt.Format(p.today(), heading), true
+	heading := p.headingStyle(p.today(), value).Render(p.today(), p.locale().Language)
+	return "Today's note: " + path.Join(p.folder(), p.today().Format(layout)+".md") + ", headed " + heading, true
 }
 
 func (p *Plugin) text(key, fallback string) string {
@@ -115,19 +112,49 @@ func (p *Plugin) folder() string {
 			return ""
 		}
 	}
-	return folder
+	return p.onDisk(folder)
+}
+
+func (p *Plugin) onDisk(folder string) string {
+	return caseOnDisk(folder, func(dir string) []string {
+		entries, _ := p.h.FS().ReadDir(path.Join(p.h.VaultRoot(), dir))
+		var names []string
+		for _, e := range entries {
+			if e.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+		return names
+	})
+}
+
+func caseOnDisk(folder string, folders func(dir string) []string) string {
+	if folder == "" {
+		return ""
+	}
+	parts := strings.Split(folder, "/")
+	for i, part := range parts {
+		var same []string
+		for _, name := range folders(strings.Join(parts[:i], "/")) {
+			if name == part {
+				same = []string{part}
+				break
+			}
+			if strings.EqualFold(name, part) {
+				same = append(same, name)
+			}
+		}
+		if len(same) != 1 {
+			return folder
+		}
+		parts[i] = same[0]
+	}
+	return strings.Join(parts, "/")
 }
 
 const isoLayout = "2006-01-02"
 
 var sampleDay = time.Date(2001, 2, 3, 4, 5, 6, 0, time.Local)
-
-func (p *Plugin) headingFormat() string {
-	if custom := p.text(optionFormat, ""); custom != "" && usableLayout(datefmt.Layout(custom)) {
-		return custom
-	}
-	return p.h.Settings().DateFormat
-}
 
 func (p *Plugin) format() string {
 	return dailyLayout(p.text(optionFormat, ""), p.h.Settings().DateFormat)
@@ -153,17 +180,21 @@ func (p *Plugin) today() time.Time {
 }
 
 func (p *Plugin) fileFor(day time.Time) string {
-	return path.Join(p.h.VaultRoot(), p.folder(), day.Format(p.format())+".md")
+	return path.Join(p.notesRoot(), p.folder(), day.Format(p.format())+".md")
 }
 
 func (p *Plugin) open(day time.Time) {
+	if p.notesRoot() == "" {
+		p.openUnsavedToday()
+		return
+	}
 	file := p.fileFor(day)
 	if _, err := p.h.FS().Stat(file); err == nil {
 		_, err := p.h.OpenDocument(file)
 		p.fail("Could not open "+p.h.RelPath(file), err)
 		return
 	}
-	if err := p.h.CheckDerivedWrite(file); err != nil {
+	if err := p.checkWrite(file); err != nil {
 		p.fail("Could not create "+p.shown(file), err)
 		return
 	}
@@ -238,9 +269,10 @@ func (p *Plugin) render(day time.Time, file string) (string, int, carried, carri
 			tasks = strings.Join(cs.lines(), "\n") + "\n"
 		}
 	}
+	style := p.headingStyle(day, p.text(optionFormat, ""))
 	filled, cursor := notetmpl.Fill(content, notetmpl.Values{
 		Title: strings.TrimSuffix(path.Base(file), ".md"), Now: day, Clock: time.Now(),
-		DateFormat: p.headingFormat(), Extra: map[string]string{"open_tasks": tasks},
+		DateFormat: style.Format, Capital: style.Capital, Language: p.locale().Language, Extra: map[string]string{"open_tasks": tasks},
 	})
 	if at := strings.Index(filled, tasks); cursor < 0 && tasks != "" && at >= 0 {
 		cursor = at + len(tasks) - 1
@@ -276,11 +308,14 @@ func (p *Plugin) dropUntouched() {
 }
 
 func (p *Plugin) dayOf(file string) (time.Time, bool) {
-	prefix := path.Join(p.h.VaultRoot(), p.folder()) + "/"
+	return dayIn(path.Join(p.h.VaultRoot(), p.folder())+"/", p.format(), file)
+}
+
+func dayIn(prefix, layout, file string) (time.Time, bool) {
 	if !strings.HasPrefix(file, prefix) || !strings.HasSuffix(file, ".md") {
 		return time.Time{}, false
 	}
-	day, err := time.ParseInLocation(p.format(), strings.TrimSuffix(strings.TrimPrefix(file, prefix), ".md"), time.Local)
+	day, err := time.ParseInLocation(layout, strings.TrimSuffix(strings.TrimPrefix(file, prefix), ".md"), time.Local)
 	return day, err == nil
 }
 
@@ -318,8 +353,9 @@ func (p *Plugin) openEarlier(day time.Time) {
 func (p *Plugin) notes() ([]time.Time, map[time.Time]string) {
 	var days []time.Time
 	files := map[time.Time]string{}
+	prefix, layout := path.Join(p.h.VaultRoot(), p.folder())+"/", p.format()
 	for _, file := range p.h.Files() {
-		if day, ok := p.dayOf(file); ok {
+		if day, ok := dayIn(prefix, layout, file); ok {
 			days = append(days, day)
 			files[day] = file
 		}

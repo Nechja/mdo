@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	mergeTitle    = "Merge in progress"
 	finishLabel   = "Commit to finish"
 	abortLabel    = "Abort"
 	allResolved   = "All conflicts resolved · Commit to finish the merge"
@@ -21,12 +20,7 @@ const (
 )
 
 func (p *Plugin) registerMerge() {
-	merging := func() bool { r := p.current(); return r != nil && r.merging }
-	keywords := []string{"merge", "conflict"}
-	p.h.AddCommand(plugin.Command{ID: "git.commit-merge", Title: "Commit Merge", Category: category, Keywords: keywords, Enabled: merging, Run: p.finishMerge})
-	p.h.AddCommand(plugin.Command{ID: "git.abort-merge", Title: "Abort Merge", Category: category, Keywords: keywords, Enabled: merging, Run: p.abortMerge})
-	visible := func() bool { return merging() && p.gitTools() }
-	p.h.AddMenuItems(menuGit, 15, plugin.MenuItem{Command: "git.commit-merge", Visible: visible}, plugin.MenuItem{Command: "git.abort-merge", Visible: visible}, plugin.MenuItem{Command: "git.conflict-resolve", Visible: visible})
+	p.registerOperations()
 	p.h.AddCommand(plugin.Command{ID: "git.merge-branch", Title: "Merge Branch Into Current…", Category: category, Keywords: []string{"merge", "branch", "combine", "bring in", "integrate"}, Enabled: p.gitTools, Run: p.mergeBranchPicker})
 	p.h.AddMenuItems(menuGit, 40, plugin.MenuItem{Command: "git.merge-branch", Visible: p.gitTools})
 }
@@ -37,8 +31,8 @@ func (p *Plugin) mergeBranchPicker() {
 		return
 	}
 	switch {
-	case r.merging || r.repo.OperationInProgress():
-		p.h.Toast(plugin.ToastInfo, "Finish or abort the merge in progress first.")
+	case r.operation.Active() || r.repo.OperationInProgress():
+		p.h.Toast(plugin.ToastInfo, "Finish or abort the "+nonEmpty(r.operation.Noun(), "operation")+" in progress first.")
 		return
 	case r.status.Branch.Detached:
 		p.h.Toast(plugin.ToastInfo, "Switch to a branch first: there is no current branch to merge into.")
@@ -111,9 +105,10 @@ func (p *Plugin) conflictLineFrom(d plugin.Document) int {
 	return line
 }
 
-func (p *Plugin) mergeState(r *repoState, merging bool) {
-	started := merging && !r.merging
-	r.merging = merging
+func (p *Plugin) operationState(r *repoState, op gitstate.Operation) {
+	merging := op.Kind == gitstate.OpMerge
+	started := merging && !r.inMerge()
+	r.operation = op
 	if started {
 		p.prefillMergeMessage(r)
 	}
@@ -153,7 +148,7 @@ func (p *Plugin) prefillMergeMessage(r *repoState) {
 
 func (p *Plugin) finishMerge() {
 	r := p.current()
-	if r == nil || !r.merging {
+	if r == nil || !r.inMerge() {
 		return
 	}
 	if len(r.status.Conflicts()) > 0 {
@@ -224,7 +219,7 @@ func conflictsLeft(r *repoState) int {
 
 func (p *Plugin) resolveOnSave(ds *docState) {
 	r := ds.repo
-	if r == nil || r.repo == nil || ds.rel == "" || !r.merging && !r.rebasing || r.busy() {
+	if r == nil || r.repo == nil || ds.rel == "" || !r.operation.Active() || r.busy() {
 		return
 	}
 	if e, ok := r.status.Lookup(ds.rel); !ok || !e.Conflict() || !ds.hadMarkers {
@@ -235,33 +230,6 @@ func (p *Plugin) resolveOnSave(ds *docState) {
 	}
 	p.stageResolved(r, ds.rel)
 	p.h.SetStatusMessage("Marked " + ds.doc.Name() + " as resolved")
-}
-
-func (p *Plugin) abortMerge() {
-	r := p.current()
-	if r == nil || !r.merging {
-		return
-	}
-	p.h.Confirm(plugin.ConfirmOptions{
-		Title:   "Abort Merge",
-		Message: "Stop the merge and put every file back the way it was before it started?",
-		Buttons: []plugin.Button{{Label: "Abort Merge", Default: true}, {Label: "Cancel"}},
-		OnChoice: func(i int) {
-			if i != 0 {
-				return
-			}
-			repo := r.repo
-			r.run("Aborting merge…", localTimeout, func(ctx context.Context) error { return repo.AbortMerge(ctx) }, func(err error) {
-				if err != nil {
-					p.fail(r, "merge", err)
-					return
-				}
-				p.reloadAll(r)
-				p.panel.message.Clear()
-				p.h.SetStatusMessage("Merge aborted")
-			})
-		},
-	})
 }
 
 func (p *Plugin) stageResolved(r *repoState, paths ...string) {
@@ -295,14 +263,7 @@ type panelLink struct {
 	run   func()
 }
 
-func (k *panel) drawMerge(c draw.Canvas, y, w int, r *repoState) int {
-	if r == nil || !r.merging {
-		return 0
-	}
-	return drawOperation(c, y, w, mergeTitle, []panelLink{{finishLabel, k.p.finishMerge}, {abortLabel, k.p.abortMerge}})
-}
-
-func drawOperation(c draw.Canvas, y, w int, title string, links []panelLink) int {
+func drawOperationRow(c draw.Canvas, y, w int, title string, links []panelLink) int {
 	c.TextTruncated(1, y, w-2, title, c.StyleOn(theme.DiagWarning, theme.Sidebar).With(draw.Bold))
 	link := c.StyleOn(theme.MDLinkText, theme.Sidebar)
 	x := 1

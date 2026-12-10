@@ -143,8 +143,8 @@ func TestUJBackupOnlyMenuIsCalledBackup(t *testing.T) {
 		}
 	}
 	tm.Press("esc")
-	runPalette(tm, "File: Set Up This Folder")
-	sc := tm.WaitFor("This Folder")
+	runPalette(tm, "Preferences: Folder for new notes")
+	sc := tm.WaitFor("Saved in")
 	for _, gone := range []string{"Vault", "vault", "remote", "Keep earlier versions of my notes"} {
 		if sc.Contains(gone) {
 			t.Errorf("Preferences says %q to a backup-only user:\n%s", gone, sc.Text())

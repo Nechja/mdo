@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/dailyguess"
+	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 )
@@ -14,6 +15,9 @@ const (
 	folderCommand         = "settingsui.folder"
 	folderSettingsCommand = "settingsui.folder-settings"
 	folderQuickCommand    = "settingsui.folder-quick"
+	folderPageCommand     = "settingsui.folder-page"
+	keepNotesCommand      = "settingsui.folder-keep-notes"
+	keepCodeCommand       = "settingsui.folder-keep-code"
 	backupCommand         = "git.setup-backup"
 	turnOffBackupCommand  = "git.turn-off-backup"
 	backUpNowCommand      = "git.back-up-now"
@@ -151,6 +155,9 @@ func (d *dialog) folderSavedIn() string {
 	if folderKept(d.h) {
 		return ".mdo in this folder"
 	}
+	if canSetUp(d.h) {
+		return "your settings file, until this folder is set up"
+	}
 	return "your settings file, for every folder"
 }
 
@@ -167,11 +174,12 @@ func suggest(h plugin.Host) folderSuggestion {
 	for _, file := range h.Files() {
 		if rel := h.RelPath(file); !strings.HasPrefix(rel, "/") {
 			files = append(files, rel)
-			if top, _, nested := strings.Cut(rel, "/"); nested && s.templates == "" && strings.EqualFold(top, settings.DefaultTemplatesFolder) {
-				s.templates = top
-			}
 		}
 	}
+	s.templates, _ = notetmpl.TemplateFolder(files, settings.DefaultTemplatesFolder, func(rel string) (string, bool) {
+		data, err := h.FS().ReadFile(path.Join(h.VaultRoot(), rel))
+		return string(data), err == nil
+	})
 	s.daily, s.hasDaily = dailyguess.Find(files, h.Getenv)
 	for _, rel := range files {
 		if s.templates != "" && strings.EqualFold(rel, s.templates+"/Daily.md") {
@@ -214,8 +222,6 @@ func folderLabel(folder string) string {
 	return folder + "/"
 }
 
-func setUpFolder(h plugin.Host) error { return setUpFolderReading(h, "") }
-
 func setUpFolderReading(h plugin.Host, dailyFormat string) error {
 	s := suggest(h)
 	if dailyFormat != "" {
@@ -244,24 +250,9 @@ func setUpFolderReading(h plugin.Host, dailyFormat string) error {
 }
 
 func (d *dialog) setUpFolder() {
-	if !canSetUp(d.h) {
-		return
+	if canSetUp(d.h) {
+		confirmSetUp(d.h)
 	}
-	note := sharedNote(d.h)
-	if note == "" {
-		d.fail(setUpFolder(d.h))
-		return
-	}
-	d.h.Confirm(plugin.ConfirmOptions{
-		Title:   "Set Up This Folder",
-		Message: "Keep this folder's settings in a .mdo file here?" + note,
-		Buttons: []plugin.Button{{Label: "Set Up"}, {Label: "Cancel", Default: true}},
-		OnChoice: func(choice int) {
-			if choice == 0 {
-				d.fail(setUpFolder(d.h))
-			}
-		},
-	})
 }
 
 func (p *Plugin) setUpFromWelcome() {
@@ -269,26 +260,31 @@ func (p *Plugin) setUpFromWelcome() {
 		p.openFolder()
 		return
 	}
+	confirmSetUp(p.h)
+}
+
+func confirmSetUp(h plugin.Host) {
 	message := "Keep this folder's settings in a .mdo file here?"
-	if found := suggest(p.h).found(); len(found) > 0 {
+	if found := suggest(h).found(); len(found) > 0 {
 		message = strings.Join(found, ", ")
 		message = strings.ToUpper(message[:1]) + message[1:]
 	}
-	message += sharedNote(p.h)
+	message += sharedNote(h)
+	shared := h.SharedRepository()
 	formats := []string{""}
-	buttons := []plugin.Button{{Label: "Set Up", Default: true}}
-	if s := suggest(p.h); s.hasDaily && s.daily.Other != "" {
+	buttons := []plugin.Button{{Label: "Set Up", Default: !shared}}
+	if s := suggest(h); s.hasDaily && s.daily.Other != "" {
 		formats = []string{s.daily.Format, s.daily.Other}
-		buttons = []plugin.Button{{Label: "Set Up (" + s.daily.Format + ")", Default: true}, {Label: "Set Up (" + s.daily.Other + ")"}}
+		buttons = []plugin.Button{{Label: "Set Up (" + s.daily.Format + ")", Default: !shared}, {Label: "Set Up (" + s.daily.Other + ")"}}
 	}
-	p.h.Confirm(plugin.ConfirmOptions{
+	h.Confirm(plugin.ConfirmOptions{
 		Title:   "Set Up This Folder",
 		Message: message,
-		Buttons: append(buttons, plugin.Button{Label: "Cancel"}),
+		Buttons: append(buttons, plugin.Button{Label: "Cancel", Default: shared}),
 		OnChoice: func(choice int) {
 			if choice >= 0 && choice < len(formats) {
-				if err := setUpFolderReading(p.h, formats[choice]); err != nil {
-					p.h.Toast(plugin.ToastError, "Could not save the settings: "+plugin.ErrorReason(err))
+				if err := setUpFolderReading(h, formats[choice]); err != nil {
+					h.Toast(plugin.ToastError, "Could not save the settings: "+plugin.ErrorReason(err))
 				}
 			}
 		},

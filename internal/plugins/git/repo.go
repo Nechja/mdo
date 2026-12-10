@@ -33,8 +33,10 @@ type repoState struct {
 	output           string
 	closed           bool
 	compare          *comparison
-	merging          bool
-	rebasing         bool
+	operation        gitstate.Operation
+	fetching         bool
+	fetchedAt        time.Time
+	rewriteSeen      string
 	announceResolved bool
 	finishResolved   bool
 	unmarked         map[string]bool
@@ -66,9 +68,14 @@ func (r *repoState) load() {
 	ctx, cancel := context.WithTimeout(context.Background(), statusTimeout)
 	r.cancel, r.loading = cancel, true
 	repo := r.repo
+	var op gitstate.Operation
 	plugin.Async(r.p.h, func() (gitstate.Status, error) {
 		defer cancel()
-		return repo.Status(ctx)
+		s, err := repo.Status(ctx)
+		if err == nil {
+			op = repo.Operation(ctx)
+		}
+		return s, err
 	}, func(s gitstate.Status, err error) {
 		if gen != r.gen {
 			return
@@ -83,8 +90,7 @@ func (r *repoState) load() {
 		}
 		r.failed = ""
 		r.status, r.loaded = s, true
-		r.rebasing = repo.RebaseInProgress()
-		r.p.mergeState(r, repo.MergeInProgress())
+		r.p.operationState(r, op)
 		r.statusSeq++
 		stamp := r.indexStamp()
 		if stamp != r.stamp {

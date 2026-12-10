@@ -39,7 +39,7 @@ type version struct {
 func (p *Plugin) registerVersions() {
 	p.h.AddCommand(plugin.Command{
 		ID: comparePrevious, Title: "Compare with Previous Version…", Category: "Edit",
-		Keywords: versionKeywords, Enabled: p.hasSavedDocument, Run: func() { p.comparePreviousFrom("") },
+		Keywords: versionKeywords, Enabled: p.canPickNote, Run: p.inANote("Earlier versions of which note?", func() { p.comparePreviousFrom("") }),
 	})
 }
 
@@ -224,7 +224,9 @@ func (v *version) sitting() *version {
 	return v
 }
 
-func countWords(rows []*version) {
+func countWords(rows []*version) { countChanges(rows, false) }
+
+func countChanges(rows []*version, code bool) {
 	for i, v := range rows {
 		if i >= versionWordLimit || !v.loaded {
 			return
@@ -232,9 +234,25 @@ func countWords(rows []*version) {
 		if i+1 >= len(rows) || !rows[i+1].loaded {
 			return
 		}
-		added, removed := wordChange(rows[i+1].text, v.text)
-		v.words = "+" + strconv.Itoa(added) + " / −" + strconv.Itoa(removed) + " words"
+		v.words = changeSize(rows[i+1].text, v.text, code)
 	}
+}
+
+func changeSize(older, newer string, code bool) string {
+	if code {
+		added, removed := lineChange(older, newer)
+		return "+" + strconv.Itoa(added) + " / −" + strconv.Itoa(removed) + " lines"
+	}
+	added, removed := wordChange(older, newer)
+	return "+" + strconv.Itoa(added) + " / −" + strconv.Itoa(removed) + " words"
+}
+
+func lineChange(older, newer string) (added, removed int) {
+	for _, h := range gitstate.DiffLines(gitstate.SplitText([]byte(older)).Lines, gitstate.SplitText([]byte(newer)).Lines) {
+		added += h.NewCount
+		removed += h.OldCount
+	}
+	return added, removed
 }
 
 func wordsHint(older, newer string, saves int) string {
@@ -348,7 +366,7 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version, query strin
 			kept = append(kept, head)
 		}
 		rows = kept
-		countWords(rows)
+		countChanges(rows, !d.Markdown().IsMarkdown())
 		picker.SetItems(items(picker.Query()))
 		picker.SetBusy(false)
 	})

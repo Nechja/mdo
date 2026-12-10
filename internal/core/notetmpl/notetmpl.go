@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/datefmt"
+	"mdoffice/internal/core/settings"
 )
 
 type Values struct {
@@ -12,6 +13,8 @@ type Values struct {
 	Now        time.Time
 	Clock      time.Time
 	DateFormat string
+	Capital    bool
+	Language   string
 	Extra      map[string]string
 }
 
@@ -50,13 +53,13 @@ func (v Values) value(key string) (string, bool) {
 	case key == "title":
 		return v.Title, true
 	case key == "date":
-		return datefmt.Format(v.Now, v.DateFormat), true
+		return datefmt.Style{Format: v.DateFormat, Capital: v.Capital}.Render(v.Now, v.Language), true
 	case key == "time":
 		return v.clock().Format("15:04"), true
 	case custom && name == "date" && strings.TrimSpace(format) != "":
-		return datefmt.Format(v.Now, strings.TrimSpace(format)), true
+		return datefmt.FormatIn(v.Now, strings.TrimSpace(format), v.Language), true
 	case custom && name == "time" && strings.TrimSpace(format) != "":
-		return datefmt.Format(v.clock(), strings.TrimSpace(format)), true
+		return datefmt.FormatIn(v.clock(), strings.TrimSpace(format), v.Language), true
 	}
 	value, ok := v.Extra[key]
 	return value, ok
@@ -114,4 +117,12 @@ func Fields(text string) []string {
 		}
 	}
 	return fields
+}
+
+func DateFormat(s settings.Settings) string {
+	daily, _ := s.Plugins["daily"].Options["format"].(string)
+	if daily = strings.TrimSpace(daily); daily != "" && datefmt.Valid(daily) {
+		return daily
+	}
+	return s.DateFormat
 }

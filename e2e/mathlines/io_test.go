@@ -89,8 +89,13 @@ func TestImportCreatesATableHereOrANewDocument(t *testing.T) {
 	clickMenu(t, tm, "File")
 	tm.ClickText("Import and Export Sheets")
 	tm.ClickText("Import CSV/TSV as a Table Here…")
-	tm.WaitFor("File")
+	tm.WaitFor("Pick a .csv or .tsv file")
+	tm.WaitFor("fruit.csv")
+	tm.WaitFor("tabs.tsv")
 	tm.Type("nope.csv")
+	tm.WaitFor("Import nope.csv")
+	tm.Press("enter")
+	tm.WaitGone("Pick a .csv or .tsv file")
 	tm.Press("enter")
 	tm.WaitFor("No such file")
 	tm.Press("esc")
@@ -98,10 +103,10 @@ func TestImportCreatesATableHereOrANewDocument(t *testing.T) {
 	tm.ExpectNoText("Notes.md ●")
 
 	palette(tm, "import csv/tsv as a table here")
-	tm.WaitFor("File")
+	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("data/fruit.csv")
 	tm.Press("enter")
-	tm.WaitFor("Imported 3 rows × 3 columns from fruit.csv")
+	tm.WaitFor("Imported 2 rows × 3 columns from fruit.csv")
 	s := tm.WaitFor("Cell A2")
 	if !s.Contains("2  Pear  │     3 │ sweet, soft │") || !s.Contains("3  Fig   │    12 │ a|b         │") {
 		t.Fatalf("the imported sheet is wrong:\n%s", s.Text())
@@ -123,10 +128,10 @@ func TestImportCreatesATableHereOrANewDocument(t *testing.T) {
 	}
 
 	palette(tm, "import csv/tsv as a new document")
-	tm.WaitFor("File")
+	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("tabs.tsv")
 	tm.Press("enter")
-	tm.WaitFor("Imported 3 rows × 2 columns from tabs.tsv")
+	tm.WaitFor("Imported 2 rows × 2 columns from tabs.tsv")
 	s = tm.WaitFor("3  y   │   2 │")
 	if !s.Contains("Untitled") {
 		t.Fatalf("the import did not open a new document:\n%s", s.Text())

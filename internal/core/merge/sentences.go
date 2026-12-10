@@ -9,19 +9,26 @@ import (
 	"mdoffice/internal/core/gitstate"
 )
 
+const (
+	marks   = ".!?…"
+	closers = `"')]}”’»«›`
+	openers = `"'([{“‘«»‹¿¡`
+	spaced  = "»›"
+)
+
 func Sentences(line string) []string {
 	var out []string
 	start := 0
 	for i := 0; i < len(line); {
 		r, size := utf8.DecodeRuneInString(line[i:])
-		if !strings.ContainsRune(".!?", r) {
+		if !strings.ContainsRune(marks, r) {
 			i += size
 			continue
 		}
-		end := skipWhile(line, i, func(r rune) bool { return strings.ContainsRune(".!?", r) })
-		marks := line[i:end]
-		end = skipWhile(line, end, func(r rune) bool { return strings.ContainsRune(closers, r) })
-		if endsSentence(line, i, marks, end) {
+		end := skipWhile(line, i, isMark)
+		run := line[i:end]
+		end = afterClosers(line, end)
+		if endsSentence(line, i, run, end) {
 			out = append(out, line[start:end])
 			start = end
 		}
@@ -30,10 +37,26 @@ func Sentences(line string) []string {
 	return append(out, line[start:])
 }
 
-const (
-	closers = `"')]}”’»`
-	openers = `"'([{“‘«`
-)
+func isMark(r rune) bool { return strings.ContainsRune(marks, r) }
+
+func afterClosers(line string, at int) int {
+	for {
+		next := skipWhile(line, at, func(r rune) bool { return strings.ContainsRune(closers, r) })
+		spaces := skipWhile(line, next, unicode.IsSpace)
+		if r, size := utf8.DecodeRuneInString(line[spaces:]); spaces > next && strings.ContainsRune(spaced, r) && !wordStart(line[spaces+size:]) {
+			next = spaces + size
+		}
+		if next == at {
+			return at
+		}
+		at = next
+	}
+}
+
+func wordStart(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
 
 func skipWhile(s string, i int, keep func(rune) bool) int {
 	for i < len(s) {
@@ -46,40 +69,57 @@ func skipWhile(s string, i int, keep func(rune) bool) int {
 	return i
 }
 
-func endsSentence(line string, at int, marks string, end int) bool {
-	if strings.Contains(marks, "..") {
+func endsSentence(line string, at int, run string, end int) bool {
+	if strings.Contains(run, "..") {
 		return false
 	}
 	next := skipWhile(line, end, unicode.IsSpace)
 	if next == end || next == len(line) {
 		return false
 	}
-	next = skipWhile(line, next, func(r rune) bool { return strings.ContainsRune(openers, r) })
+	next = skipWhile(line, next, func(r rune) bool { return strings.ContainsRune(openers, r) || unicode.IsSpace(r) })
 	if r, _ := utf8.DecodeRuneInString(line[next:]); !unicode.IsUpper(r) {
 		return false
 	}
-	return marks != "." || !abbreviation(wordBefore(line, at))
+	return run != "." || !abbreviation(line[:at])
 }
 
-func wordBefore(line string, at int) string {
-	start := at
+func abbreviation(before string) bool {
+	word := trailing(before, unicode.IsLetter)
+	if word == "" {
+		digits := trailing(before, unicode.IsDigit)
+		return digits != "" && utf8.RuneCountInString(digits) <= 3
+	}
+	n := utf8.RuneCountInString(word)
+	first, _ := utf8.DecodeRuneInString(word)
+	switch {
+	case n == 1, n <= 4 && unicode.IsUpper(first):
+		return true
+	case n <= 2 && initialBefore(strings.TrimSuffix(before, word)):
+		return true
+	}
+	return slices.Contains(abbreviations, strings.ToLower(word))
+}
+
+func initialBefore(s string) bool {
+	s = strings.TrimRightFunc(s, unicode.IsSpace)
+	if !strings.HasSuffix(s, ".") {
+		return false
+	}
+	word := trailing(strings.TrimSuffix(s, "."), unicode.IsLetter)
+	return utf8.RuneCountInString(word) == 1
+}
+
+func trailing(s string, keep func(rune) bool) string {
+	start := len(s)
 	for start > 0 {
-		r, size := utf8.DecodeLastRuneInString(line[:start])
-		if !unicode.IsLetter(r) {
+		r, size := utf8.DecodeLastRuneInString(s[:start])
+		if !keep(r) {
 			break
 		}
 		start -= size
 	}
-	return line[start:at]
-}
-
-func abbreviation(word string) bool {
-	n := utf8.RuneCountInString(word)
-	if n == 1 {
-		return true
-	}
-	first, _ := utf8.DecodeRuneInString(word)
-	return n > 0 && n <= 4 && unicode.IsUpper(first)
+	return s[start:]
 }
 
 func refine(base, mine, theirs []string) ([]string, bool) {
@@ -98,11 +138,24 @@ func refine(base, mine, theirs []string) ([]string, bool) {
 }
 
 func Both(old, cur []string, prose bool) []string {
-	if prose && len(old) == 1 && len(cur) == 1 && Prose(old[0]) && Prose(cur[0]) && (len(Sentences(old[0])) > 1 || len(Sentences(cur[0])) > 1) {
-		return []string{bothLine(old[0], cur[0])}
+	if !prose || len(old) != len(cur) || !allProse(old) || !allProse(cur) || !slices.ContainsFunc(slices.Concat(old, cur), manySentences) {
+		return slices.Concat(cur, old)
 	}
-	return slices.Concat(cur, old)
+	var out []string
+	for i := range old {
+		switch {
+		case old[i] == cur[i]:
+			out = append(out, cur[i])
+		case manySentences(old[i]) || manySentences(cur[i]):
+			out = append(out, bothLine(old[i], cur[i]))
+		default:
+			out = append(out, cur[i], old[i])
+		}
+	}
+	return out
 }
+
+func manySentences(line string) bool { return len(Sentences(line)) > 1 }
 
 func bothLine(old, cur string) string {
 	a, b := Sentences(old), Sentences(cur)

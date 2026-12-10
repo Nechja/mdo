@@ -150,6 +150,10 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 		if e.Text == "" || strings.TrimSpace(e.Text) == "" {
 			return false
 		}
+		if g.autoFilled(g.cur) && g.anchor == g.cur {
+			g.typeOverFilled(e.Text)
+			return true
+		}
 		g.beginEdit(e.Text, true)
 	}
 	return true

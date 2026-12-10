@@ -66,7 +66,7 @@ func TestMathlinesMenuAndPaletteReachEveryStructuralCommand(t *testing.T) {
 	tm.WaitFor("2  Apple │     5 │   1 │     5 │")
 	tm.WaitFor("C2     │ fx 1")
 	menuPick(t, tm, "Sort", "Sort Rows by Column, Descending")
-	tm.WaitFor("Sorted rows 2-4 by column C, descending (totals kept in place)")
+	tm.WaitFor("Sorted rows 2-4 by column C, descending · row 5 kept in place")
 	tm.WaitFor("2  Pear  │     2 │   3 │     6 │")
 	menuPick(t, tm, "Column", "Align Column: Left")
 	tm.WaitFor("2  Pear  │     2 │ 3   │     6 │")

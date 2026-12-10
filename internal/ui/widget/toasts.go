@@ -162,6 +162,14 @@ func (t *Toasts) Dismiss(place any, now time.Time) {
 	}
 }
 
+func (t *Toasts) DismissProblemsFrom(source string, now time.Time) {
+	for _, item := range t.items {
+		if item.source == source && (item.level == plugin.ToastError || item.level == plugin.ToastWarn) && !item.leaving(now) {
+			item.expires = now
+		}
+	}
+}
+
 func (t *Toasts) push(next *toast, now time.Time) {
 	lifetime := toastLifetime(next.level, next.text)
 	switch {

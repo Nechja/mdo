@@ -17,9 +17,10 @@ import (
 )
 
 type compareExtra struct {
-	base   []string
-	settle func(before string, open int)
-	undo   *[]compareStep
+	base     []string
+	settle   func(before string, open int)
+	resolved func()
+	undo     *[]compareStep
 }
 
 type compareStep struct {
@@ -170,6 +171,9 @@ func (h *host) openCompare(r plugin.CompareRequest, extra compareExtra) plugin.O
 		}
 	}
 	view = diffview.New(o)
+	if extra.resolved != nil && !o.Binary && len(gitstate.DiffLines(before.Lines, after.Lines)) == 0 {
+		extra.resolved()
+	}
 	handle = h.OpenOverlay(plugin.Overlay{
 		Component: view, Modal: true,
 		Measure: func(maxW, maxH int) (int, int) { return maxW, maxH },
@@ -272,6 +276,9 @@ func (h *host) openCompareTab(r plugin.CompareRequest, o diffview.Options) {
 }
 
 func (m *Model) undoHint() string {
+	if m.workspace.HistoryError() != nil {
+		return ""
+	}
 	if keys := m.shownKeys("editor.undo"); keys != "" {
 		return " · " + keys + " undoes it"
 	}

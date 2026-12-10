@@ -130,6 +130,9 @@ func (m *Model) addDocTab(doc *app.Document) *tab {
 	t.ed.SetConfig(m.editorConfigFor(doc))
 	m.closeWelcome()
 	m.tabs = append(m.tabs, t)
+	if doc.LooksBinary() {
+		m.toast(plugin.ToastWarn, doc.Name()+" does not look like text, so it opened read-only.")
+	}
 	return t
 }
 

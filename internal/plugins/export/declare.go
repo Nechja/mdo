@@ -28,6 +28,8 @@ func (p *Plugin) declareOptions() {
 			Description: "Start a compiled folder with a page showing its title."},
 		plugin.OptionSpec{Key: optionCompileTOC, Label: "Compile: table of contents", Kind: plugin.OptionBool, Default: false,
 			Description: "Start a compiled folder with a linked list of its headings."},
+		plugin.OptionSpec{Key: optionLanguage, Label: "Document language", Kind: plugin.OptionText, Default: "",
+			Description: "Language exported pages are marked with, like fr or de-CH; it names the contents list too. A note's lang: line comes first; empty follows your system language."},
 		plugin.OptionSpec{Key: optionOutsideLinks, Label: "Compile: links to other notes", Kind: plugin.OptionChoice, Default: outsideText, Choices: []string{outsideText, outsideLink},
 			Description: "In a compiled folder, links to notes left out become plain text or stay links."},
 	)

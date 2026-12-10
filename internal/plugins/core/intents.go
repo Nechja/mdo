@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"mdoffice/internal/core/fuzzy"
 )
 
 const (
@@ -30,6 +32,7 @@ var developerIntents = map[string][]string{
 type paletteContext struct {
 	developer bool
 	merging   bool
+	git       bool
 	now       time.Time
 }
 
@@ -46,13 +49,19 @@ func (c paletteContext) intendedCommands(query string, titles []string) []string
 	return nil
 }
 
+var versionWords = []string{"compare", "with", "previous", "earlier", "version", "versions", "show", "since", "from"}
+
+func datePart(query string) string {
+	return strings.Join(slices.DeleteFunc(strings.Fields(query), func(w string) bool { return slices.Contains(versionWords, w) }), " ")
+}
+
 func (c paletteContext) dated(query string) bool {
-	_, ok := dateCutoff(query, c.now)
+	_, ok := dateCutoff(datePart(query), c.now)
 	return ok
 }
 
 func words(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return strings.FieldsFunc(fuzzy.Fold(strings.ToLower(text)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 func hasWords(title, query string) bool {

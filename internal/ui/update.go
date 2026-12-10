@@ -120,7 +120,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case pollMsg:
 		m.retryUnwritable()
 		m.checkExternalChanges()
+		m.warnHistoryBroken()
 		m.refreshVaultIfFoldersChanged()
+		m.noticeFolderKind()
 		m.queue(m.pollCmd())
 	case vaultReadyMsg:
 		if msg.err != nil {

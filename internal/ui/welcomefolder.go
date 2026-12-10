@@ -12,11 +12,11 @@ import (
 )
 
 const (
-	folderSetupCommand    = "settingsui.folder"
-	folderSettingsCommand = "settingsui.folder-settings"
-	folderQuickCommand    = "settingsui.folder-quick"
-	backUpNowCommand      = "git.back-up-now"
-	welcomeFolderWidth    = 24
+	folderSetupCommand = "settingsui.folder"
+	folderQuickCommand = "settingsui.folder-quick"
+	folderPageCommand  = "settingsui.folder-page"
+	backUpNowCommand   = "git.back-up-now"
+	welcomeFolderWidth = 24
 )
 
 func (m *Model) shortHome(dir string) string {
@@ -28,10 +28,8 @@ func (m *Model) shortHome(dir string) string {
 
 func (m *Model) welcomeFolder() []welcomeAction {
 	var run func()
-	for _, id := range []string{folderSetupCommand, folderSettingsCommand} {
-		if m.commandActive(id) {
-			run = func() { m.runCommand(id) }
-		}
+	if m.commandActive(folderPageCommand) {
+		run = func() { m.runCommand(folderPageCommand) }
 	}
 	where := m.shortHome(m.workspace.Root())
 	if len(where) > welcomeFolderWidth {
@@ -97,6 +95,35 @@ func (m *Model) hideFolderSetUp() {
 	m.session.FolderSetupHidden = append(m.session.FolderSetupHidden, m.folderKey())
 	m.saveSessionSoon()
 	m.toast(plugin.ToastInfo, "Folder set-up hidden here · it stays in the Command Palette")
+}
+
+const (
+	keepNotesCommand = "settingsui.folder-keep-notes"
+	keepCodeCommand  = "settingsui.folder-keep-code"
+)
+
+func (m *Model) noticeFolderKind() {
+	if m.settings.Notes.FolderKind != "" || m.workspace.Root() == "" {
+		return
+	}
+	kind, message, keep, label := settings.FolderKindNotes, "This folder now looks like a notes folder: it has more notes and sheets than source files", keepCodeCommand, "Keep as Code"
+	if m.folderFacts().code {
+		kind, message, keep, label = settings.FolderKindCode, "This folder now looks like a code project: it has more source files than notes", keepNotesCommand, "Keep as Notes"
+	}
+	seen, known := m.session.FolderKindSeen(m.folderKey())
+	if known && seen == kind {
+		return
+	}
+	m.session.SetFolderKindSeen(m.folderKey(), kind)
+	m.saveSessionSoon()
+	if !known {
+		return
+	}
+	if !m.commandActive(keep) {
+		m.toast(plugin.ToastInfo, message)
+		return
+	}
+	m.toastWithAction(plugin.ToastInfo, message, label, func() { m.runCommand(keep) })
 }
 
 func (m *Model) showFolderNotice() {

@@ -640,31 +640,6 @@ func (p *Plugin) copyElsewhere() {
 	})
 }
 
-func (p *Plugin) startCopying(url string) {
-	repo := p.vault.repo
-	done := p.h.Busy("Copying your notes…")
-	plugin.Async(p.h, func() (struct{}, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), remoteTimeout)
-		defer cancel()
-		if err := repo.AddRemote(ctx, backupRemote, url); err != nil {
-			return struct{}{}, err
-		}
-		s, err := repo.Status(ctx)
-		if err != nil || s.Branch.Detached || s.Branch.Head == "" {
-			return struct{}{}, err
-		}
-		return struct{}{}, repo.Publish(ctx, backupRemote, s.Branch.Head)
-	}, func(_ struct{}, err error) {
-		done()
-		if err != nil {
-			p.h.Toast(plugin.ToastWarn, "Could not copy your notes there: "+lastLine(gitstate.Output(err)))
-			return
-		}
-		_ = p.h.SetOption(optionPushAfter, true)
-		p.h.Toast(plugin.ToastSuccess, "Your notes are copied there, and each new version will be too.")
-	})
-}
-
 const cannotWrite = "Backup cannot be set up here: MDO cannot write to this folder."
 
 func (p *Plugin) failSetUp(err error) {

@@ -114,7 +114,7 @@ func TestSidebarClickOpensFile(t *testing.T) {
 	expectTabs(tm, "Budget.md", "Roadmap.md")
 	tm.Type("typed in the editor ")
 	tm.ExpectText("typed in the editor # Budget")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestSidebarKeyboardNavigation(t *testing.T) {
@@ -152,7 +152,7 @@ func TestSidebarKeyboardNavigation(t *testing.T) {
 	})
 	tm.Type("F")
 	tm.ExpectText("EF# 2026-12-01")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestSidebarContextMenuNewFileAndFolder(t *testing.T) {
@@ -349,7 +349,7 @@ func TestSidebarDeleteFolderWithKeyboard(t *testing.T) {
 	tm.WaitFor("# Budget")
 	tm.Press("ctrl+e", "left", "delete")
 	tm.WaitFor("Move the folder projects and everything in it")
-	tm.Type("d")
+	tm.ClickText("  Delete  ")
 	expectTree(tm, " ▸ assets", " ▸ journal", " ▪ Long.md", " ▪ README.md", " ▪ Roadmap.md")
 	expectTabs(tm, "README.md")
 	expectNoFile(t, filepath.Join(tm.Dir(), "projects"))

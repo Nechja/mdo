@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -213,24 +214,57 @@ func writeAtomically(target string, data []byte, original fs.FileInfo) (err erro
 	return nil
 }
 
+var writeAt = func(file *os.File, data []byte, offset int64) (int, error) { return file.WriteAt(data, offset) }
+
 func writeInPlace(target string, data []byte) error {
+	original, err := os.ReadFile(target)
+	if err != nil {
+		return err
+	}
+	if len(data) > len(original) {
+		if err := reserveSpace(target, data); err != nil {
+			return err
+		}
+	}
 	file, err := os.OpenFile(target, os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
-	if _, err = file.WriteAt(data, 0); err != nil {
-		file.Close()
+	if err = overwrite(file, data); err != nil {
+		overwrite(file, original)
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+func overwrite(file *os.File, data []byte) error {
+	if _, err := writeAt(file, data, 0); err != nil {
 		return err
 	}
-	if err = file.Truncate(int64(len(data))); err != nil {
-		file.Close()
+	if err := file.Truncate(int64(len(data))); err != nil {
 		return err
 	}
-	if err = file.Sync(); err != nil {
-		file.Close()
-		return err
+	return file.Sync()
+}
+
+func reserveSpace(target string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*.tmp")
+	if err != nil {
+		if errors.Is(err, syscall.ENOSPC) {
+			return err
+		}
+		return nil
 	}
-	return file.Close()
+	defer os.Remove(tmp.Name())
+	if _, err = writeAt(tmp, data, 0); err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 func syncDir(dir string) {

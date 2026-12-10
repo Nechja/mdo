@@ -32,6 +32,8 @@ type docState struct {
 	blame      []gitstate.BlameLine
 	blameV     uint64
 	blaming    bool
+	pulledFrom string
+	pulledV    uint64
 }
 
 func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
@@ -51,8 +53,12 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 			if ds.tracked && ds.rediff != nil {
 				ds.rediff()
 			}
-			if len(ds.conflicts) > 0 {
+			if ds.conflicted() {
+				had := len(ds.conflicts) > 0
 				p.scanConflicts(ds)
+				if had != (len(ds.conflicts) > 0) {
+					p.noteUnmarked(ds.repo)
+				}
 			}
 		}
 	case plugin.DocumentSaved:
@@ -109,6 +115,11 @@ func (p *Plugin) attach(d plugin.Document) {
 
 func (p *Plugin) statusChanged(r *repoState) {
 	p.noteUnmarked(r)
+	var unmerged []string
+	for _, e := range r.status.Conflicts() {
+		unmerged = append(unmerged, r.repo.Abs(e.Path))
+	}
+	gitstate.UnmergedFrom(p.h).Set(r.repo.Root(), unmerged)
 	for _, ds := range p.docs {
 		if ds.repo != r || ds.rel == "" {
 			continue

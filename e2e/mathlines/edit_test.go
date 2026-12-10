@@ -206,7 +206,7 @@ func TestFormulaErrorsAreExplainedAndNeverCrash(t *testing.T) {
 	tm.WaitFor("│ 960 │")
 	tm.ExpectNoText("#ERR!")
 
-	for formula, shown := range map[string]string{"=1/0": "Division by zero", "=D4": "Circular reference", "=NOPE(1)": "Unknown function name", "=ZZ9": "Refers to a cell or sheet that does not exist"} {
+	for formula, shown := range map[string]string{"=1/0": "Division by zero", "=D4": "Circular reference", "=NOPE(1)": "There is no function called NOPE", "=ZZ9": "Refers to a cell or sheet that does not exist"} {
 		tm.Press("ctrl+end")
 		tm.Type(formula)
 		tm.Press("enter")

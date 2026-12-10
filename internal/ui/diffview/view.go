@@ -80,6 +80,7 @@ type View struct {
 	oldCode  [][]markdown.Span
 	curCode  [][]markdown.Span
 	notice   string
+	flash    string
 	queued   []plugin.KeyEvent
 	atEnd    bool
 }
@@ -316,6 +317,10 @@ func (v *View) toggleLayout() {
 	if v.o.Plain {
 		return
 	}
+	if !v.sideActive() && v.width > 0 && v.width < minSideWidth {
+		v.flash = "too narrow for side by side (needs " + strconv.Itoa(minSideWidth) + " columns)"
+		return
+	}
 	v.o.SideBySide = !v.o.SideBySide
 	if v.o.OnLayout != nil {
 		v.o.OnLayout(v.o.SideBySide)
@@ -416,6 +421,7 @@ func (v *View) HandleKey(e plugin.KeyEvent) bool {
 	if v.notice != "" {
 		return v.holdKey(e)
 	}
+	v.flash = ""
 	for _, a := range v.o.Actions {
 		if a.Key == e.Key && a.Run != nil {
 			v.rebuild()
@@ -618,6 +624,9 @@ func (v *View) hints(style hintStyle) []hint {
 		return []hint{{v.stepHint(), 0}, {"Esc close", 1}}
 	}
 	var out []hint
+	if v.flash != "" {
+		out = append(out, hint{v.flash, 0})
+	}
 	if v.atEnd {
 		out = append(out, hint{endOfReview, 0})
 	}
@@ -675,9 +684,9 @@ func (v *View) hints(style hintStyle) []hint {
 		case spaceOnly:
 			out = append(out, hint{"w ignore whitespace", 1})
 		case v.o.IgnoreSpace:
-			out = append(out, hint{"w show whitespace", 7})
+			out = append(out, hint{"w show whitespace", 3})
 		case !v.o.Prose:
-			out = append(out, hint{"w ignore whitespace", 7})
+			out = append(out, hint{"w ignore whitespace", 3})
 		}
 	}
 	if style == compactHints {

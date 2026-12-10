@@ -57,7 +57,11 @@ func (p *Plugin) gitVersions(d plugin.Document, done func([]plugin.EarlierVersio
 			}
 			when := gitstate.VersionTime(now, c.When)
 			hash := c.Hash
-			versions = append(versions, plugin.EarlierVersion{At: c.When, When: when, Label: when + " · " + note, Load: func() ([]byte, error) {
+			label := when + " · " + note
+			if !c.ByMDO() && c.Author != "" {
+				label += " · " + c.Author
+			}
+			versions = append(versions, plugin.EarlierVersion{At: c.When, When: when, Label: label, Load: func() ([]byte, error) {
 				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 				defer cancel()
 				data, err := repo.Show(ctx, hash, rel)

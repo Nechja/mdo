@@ -43,10 +43,10 @@ func TestUJPaletteEverydayWordsFindTheRightCommand(t *testing.T) {
 	tm.Type("agenda")
 	tm.WaitFor("New from Template: Agenda")
 	tm.Press("enter")
-	tm.WaitFor("for the new Agenda note")
+	tm.WaitFor("New from Template · Agenda")
 	tm.Press("esc")
 
-	tm.WaitGone("for the new Agenda note")
+	tm.WaitGone("New from Template · Agenda")
 	tm.Type("Tea is cheap.")
 	tm.Press("ctrl+s")
 	tm.WaitFor("Saved notes.md")

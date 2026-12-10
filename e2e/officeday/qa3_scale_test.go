@@ -71,7 +71,7 @@ func TestQA3ATwoThousandRowLedgerStaysResponsiveForEverydayEdits(t *testing.T) {
 	tm.WaitFor(dollars(ledgerCents(2000, false) + 100000 - (20%300*100 + 20)))
 	goToCell(tm, "B2")
 	tm.Press("alt+shift+down")
-	tm.WaitFor("Sorted rows 2-2001 by column B, descending (totals kept in place)")
+	tm.WaitFor("Sorted rows 2-2001 by column B, descending · row 2002 kept in place")
 	tm.WaitFor("fx $1000")
 	tm.Press("ctrl+z")
 	tm.WaitFor("2  2026-01-01 │       $0.00")

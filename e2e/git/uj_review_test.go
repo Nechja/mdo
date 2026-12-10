@@ -137,9 +137,14 @@ func TestUJBlameShowsThisCommit(t *testing.T) {
 	gotoLine(tm, "10")
 	runPalette(tm, "Git: Show This Commit")
 	tm.WaitFor("Review me")
-	tm.WaitForFunc("the patch opened at a.go", func(sc *rig.Screen) bool {
-		return sc.Contains("+   return 2") && strings.Contains(statusLine(sc), "Ln ")
+	sc := tm.WaitForFunc("the shared diff view opened at a.go", func(sc *rig.Screen) bool {
+		return sc.Contains("return 2") && sc.Contains("file 1 of 4") && sc.Contains("Ada Tester")
 	})
+	if sc.Contains("diff --git") {
+		t.Fatalf("raw git show text:\n%s", sc.Text())
+	}
+	tm.Press("]")
+	tm.WaitFor("file 2 of 4")
 }
 
 func TestUJCopyPathLineAndCodeContextMenu(t *testing.T) {

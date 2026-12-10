@@ -306,7 +306,7 @@ func TestQAFoldersCreatedOutsideTheAppShowInTheTree(t *testing.T) {
 	tm.WaitFor("▸ nested")
 	tm.Press("delete")
 	tm.WaitFor("everything in it")
-	tm.Type("d")
+	tm.ClickText("  Delete  ")
 	scr = tm.ExpectNoText("empty")
 	if !scr.Contains("▸ assets") || !scr.Contains("▪ a.md") {
 		t.Fatalf("only the chosen folder goes:\n%s", scr.Text())

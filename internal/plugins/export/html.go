@@ -25,7 +25,7 @@ func safeHref(href string) string { return safeurl.Link(href) }
 
 func RenderHTML(doc *document, look Look) string {
 	w := &htmlWriter{noteRefs: map[int]bool{}}
-	w.b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
+	fmt.Fprintf(&w.b, "<!DOCTYPE html>\n<html lang=\"%s\">\n<head>\n<meta charset=\"utf-8\">\n", esc(doc.language()))
 	w.b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	w.b.WriteString("<meta name=\"generator\" content=\"MDO\">\n")
 	fmt.Fprintf(&w.b, "<meta name=\"mdo-theme\" content=\"%s\">\n", esc(look.id()))
@@ -102,7 +102,8 @@ func (w *htmlWriter) contents(doc *document) {
 	for _, h := range doc.headings {
 		top = min(top, h.level)
 	}
-	w.b.WriteString("<nav class=\"toc\" aria-label=\"Contents\">\n<p class=\"toc-title\">Contents</p>\n<ul>\n")
+	title := esc(contentsTitle(doc.language()))
+	fmt.Fprintf(&w.b, "<nav class=\"toc\" aria-label=\"%s\">\n<p class=\"toc-title\">%s</p>\n<ul>\n", title, title)
 	for _, h := range doc.headings {
 		fmt.Fprintf(&w.b, "<li class=\"toc-%d\"><a href=\"#%s\">%s</a></li>\n", h.level-top+1, esc(h.id), esc(h.text))
 	}

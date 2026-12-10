@@ -207,7 +207,7 @@ func TestStudioColourPickerWithKeys(t *testing.T) {
 	tm.ExpectText("Stripes")
 	tm.Press("esc")
 	tm.WaitFor("unsaved changes")
-	tm.Press("d")
+	tm.Press("left", "enter")
 	tm.WaitFor("Preview: Rainbow Dark")
 	if _, err := os.Stat(themeFile(tm, "keys")); !os.IsNotExist(err) {
 		t.Fatalf("a discarded theme was written: %v", err)

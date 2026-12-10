@@ -48,8 +48,9 @@ type gridView struct {
 	widthUndo   []widthStep
 	widthRedo   []widthStep
 
-	grown grownRow
-	intro bool
+	grown  grownRow
+	filled filledCells
+	intro  bool
 
 	edit    *cellEditor
 	nameBox *widget.Input
@@ -276,7 +277,7 @@ func (g *gridView) write(action string) {
 		return
 	}
 	g.expectLine = g.span().First
-	err := g.doc.Apply(edits)
+	err := g.p.applyOwn(g.doc, edits)
 	g.expectLine = -1
 	g.report(action, err)
 }

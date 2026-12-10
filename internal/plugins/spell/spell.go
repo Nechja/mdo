@@ -39,9 +39,14 @@ type Plugin struct {
 	suggested   suggestionCache
 	recheckSoon func()
 	sweepSoon   func()
+	missing     corespell.Language
+	missingWhy  string
+	lookingUp   bool
+	folderOff   bool
+	notes       map[int]noteSkip
 }
 
-func New() *Plugin { return &Plugin{docs: map[int]*docState{}} }
+func New() *Plugin { return &Plugin{docs: map[int]*docState{}, notes: map[int]noteSkip{}} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{ID: ID, Name: "Spelling", Description: "Spellcheck as you type, quick fixes and a personal dictionary"}
@@ -61,7 +66,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 	cfg := h.Settings().Spell
 	p.enabled = cfg.Enabled
 	p.setting = cfg.Language
-	checker, err := corespell.New(resolveLanguage(cfg.Language, h.Getenv))
+	p.folderOff = folderOff(h.Settings())
+	lang := resolveLanguage(cfg.Language, h.Getenv)
+	checker, err := corespell.New(lang)
 	if err != nil {
 		checker, err = corespell.New(corespell.EnUS)
 	}
@@ -70,9 +77,13 @@ func (p *Plugin) Activate(h plugin.Host) {
 		return
 	}
 	p.checker = checker
+	p.declareOptions()
 	p.recheckSoon = h.Debounce(recheckDelay, p.recheckPending)
 	p.sweepSoon = h.Debounce(sweepDelay, p.sweepActive)
 	p.loadDictionaries()
+	if !corespell.HasDictionary(lang) {
+		p.findDictionary(lang)
+	}
 	p.learnTitles()
 	h.AddVaultListener(p.learnTitles)
 
@@ -132,6 +143,7 @@ func (p *Plugin) onDocument(e plugin.DocumentEvent) {
 		p.sweep(e.Doc)
 	case plugin.DocumentClosed:
 		delete(p.docs, e.Doc.ID())
+		delete(p.notes, e.Doc.ID())
 		p.revision++
 	}
 }
@@ -141,9 +153,13 @@ func (p *Plugin) settingsChanged(s settings.Settings) {
 		p.enabled = s.Spell.Enabled
 		p.invalidateAll()
 	}
+	if off := folderOff(s); off != p.folderOff {
+		p.folderOff = off
+		p.invalidateAll()
+	}
 	p.setting = s.Spell.Language
-	if lang := resolveLanguage(s.Spell.Language, p.h.Getenv); lang != p.checker.Language() {
-		p.applyLanguage(lang)
+	if lang := resolveLanguage(s.Spell.Language, p.h.Getenv); lang != p.checker.Language() || p.missing != "" {
+		p.useLanguage(lang)
 	}
 }
 
@@ -180,7 +196,7 @@ func (p *Plugin) setLanguage(setting string) {
 
 func settingLabel(setting string, getenv func(string) string) string {
 	if setting == "" || setting == settings.LanguageAuto {
-		return "Automatic · " + languageName(resolveLanguage(setting, getenv))
+		return corespell.AutomaticLabel(getenv)
 	}
 	return languageName(corespell.Language(setting))
 }
@@ -196,18 +212,41 @@ func (p *Plugin) registerCommands() {
 	hasDocument := func() bool { return h.ActiveDocument() != nil }
 	h.AddCommand(plugin.Command{
 		ID: ToggleCommand, Title: "Check Spelling as You Type", Category: "Tools",
-		Checked: func() bool { return p.enabled },
-		Run:     func() { p.setEnabled(!p.enabled) },
+		Checked: func() bool { return p.enabled && p.missing == "" },
+		Run: func() {
+			if p.missing != "" {
+				p.explainMissing()
+				return
+			}
+			p.setEnabled(!p.enabled)
+		},
 	})
 	h.AddCommand(plugin.Command{
 		ID: CheckCommand, Title: "Check Spelling…", Category: "Tools", Keywords: []string{"spell", "spelling", "spellcheck", "typos"},
-		Enabled: func() bool { return hasDocument() && p.ready() },
+		Enabled: func() bool { return hasDocument() && (p.ready() || p.enabled && p.missing != "") },
 		Run:     p.openWalkthrough,
+	})
+	h.AddCommand(plugin.Command{
+		ID: FolderCommand, Title: "Check Spelling in This Folder", Category: "Tools", Keywords: []string{"spell", "spelling", "spellcheck", "folder"},
+		Enabled: func() bool { return h.VaultRoot() != "" },
+		Checked: func() bool { return !p.folderOff },
+		Run:     func() { p.setFolderCheck(p.folderOff) },
+	})
+	h.AddCommand(plugin.Command{
+		ID: NoteCommand, Title: "Check Spelling in This Note", Category: "Tools", Keywords: []string{"spell", "spelling", "spellcheck", "note"},
+		Enabled: func() bool { return markdownNote(h.ActiveDocument()) && !h.ActiveDocument().Buffer().ReadOnly() },
+		Checked: func() bool { d := h.ActiveDocument(); return markdownNote(d) && !p.noteSettings(d).off },
+		Run: func() {
+			if d := h.ActiveDocument(); markdownNote(d) {
+				p.setNoteCheck(d, p.noteSettings(d).off)
+			}
+		},
 	})
 	h.AddCommand(plugin.Command{ID: LanguageCommand, Title: "Spelling Language…", Category: "Tools", Run: p.pickLanguage})
 	h.AddCommand(plugin.Command{ID: DictionaryCommand, Title: "Manage Dictionary…", Category: "Tools", Run: p.manageDictionary})
 	h.AddMenuItems(plugin.MenuTools, 10,
 		plugin.CommandItem(CheckCommand), plugin.CommandItem(ToggleCommand),
+		plugin.CommandItem(FolderCommand), plugin.CommandItem(NoteCommand),
 		plugin.CommandItem(LanguageCommand), plugin.CommandItem(DictionaryCommand))
 }
 
@@ -224,6 +263,9 @@ func (p *Plugin) registerStatus() {
 			if d := h.ActiveDocument(); !p.enabled || d == nil || h.ActiveViewID(d) != "" || codeFile(d) {
 				return ""
 			}
+			if p.missing != "" {
+				return string(p.missing)
+			}
 			return string(p.checker.Language())
 		},
 		OnClick: p.pickLanguage,
@@ -237,10 +279,17 @@ func (p *Plugin) countText() string {
 		return ""
 	}
 	switch {
+	case p.missing != "" && p.lookingUp:
+		return "Spelling: …"
+	case p.missing != "":
+		return "Spelling: no " + languageName(p.missing) + " dictionary"
 	case p.loadError != "":
 		return "Spelling: unavailable"
 	case !p.ready():
 		return "Spelling: …"
+	}
+	if why := p.skipReason(d); why != "" {
+		return "Spelling: " + why
 	}
 	if n := p.problemCount(d); n == 0 && !p.checked(d) {
 		return "Spelling: …"
@@ -260,7 +309,7 @@ func (p *Plugin) pickLanguage() {
 	for _, setting := range settings.Languages {
 		detail := setting
 		if setting == settings.LanguageAuto {
-			detail = "from the system locale"
+			detail = "from the system language, " + string(corespell.LocaleLanguage(p.h.Getenv))
 		}
 		items = append(items, plugin.PickItem{Label: settingLabel(setting, p.h.Getenv), Detail: detail, Current: setting == current, Data: setting})
 	}
@@ -280,7 +329,7 @@ func (m misspelling) textRange() buffer.Range {
 }
 
 func (p *Plugin) misspellingAt(d plugin.Document, pos buffer.Pos) (misspelling, bool) {
-	if !p.ready() {
+	if !p.checks(d) {
 		return misspelling{}, false
 	}
 	st := p.state(d)

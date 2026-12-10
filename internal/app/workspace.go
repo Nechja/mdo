@@ -39,6 +39,9 @@ var (
 	ErrVirtual       = errors.New("document is a read-only view with no file of its own")
 	ErrStillWriting  = errors.New("an earlier save of this vault is still being written; try again in a moment")
 	ErrNotKept       = errors.New("the file on disk could not be kept in history first")
+	ErrMineNotKept   = errors.New("your version could not be kept in history first")
+	ErrRetargeted    = errors.New("the link now points to a different file")
+	ErrLooksBinary   = errors.New("it does not look like text, so it opened read-only")
 )
 
 type EventKind int
@@ -97,6 +100,7 @@ type Workspace struct {
 	recoveryErr error
 	session     string
 	history     versionLog
+	verified    time.Time
 }
 
 func NewWorkspace(o Options) *Workspace {
@@ -252,6 +256,11 @@ func (w *Workspace) Open(p string) (*Document, error) {
 		d.disk = snapshotOf(data, info)
 		d.base = data
 		d.outside = data
+		w.pinTarget(d)
+		if looksBinary(data) {
+			d.binary = true
+			d.buf.SetReadOnly(true)
+		}
 	}
 	w.emitDoc(DocOpened, d)
 	return d, nil
@@ -341,10 +350,13 @@ func (w *Workspace) save(d *Document, automatic bool) error {
 	if d.Untitled() {
 		return ErrUntitled
 	}
+	if d.binary {
+		return &fs.PathError{Op: "save", Path: d.path, Err: ErrLooksBinary}
+	}
 	if !w.WaitAutosaves() {
 		return ErrStillWriting
 	}
-	if d.externallyChanged || w.changedSince(d.path, d.disk) && w.absorbDiskState(d, false) {
+	if d.externallyChanged || (w.retargeted(d) || w.changedSince(d.path, d.disk)) && w.absorbDiskState(d, false, true) {
 		return &fs.PathError{Op: "save", Path: d.path, Err: ErrChangedOnDisk}
 	}
 	if err := w.write(d); err != nil {
@@ -366,11 +378,13 @@ func (w *Workspace) write(d *Document) error {
 		return err
 	}
 	if err := w.fs.WriteFile(d.path, data); err != nil {
+		w.adoptFailedWrite(d, d.disk)
 		return err
 	}
 	info, _ := w.fs.Stat(d.path)
 	d.buf.MarkSaved()
 	d.disk = snapshotOf(data, info)
+	w.pinTarget(d)
 	d.finalNewline = endsWithNewline(data)
 	d.markInSyncWithDisk()
 	w.indexNote(d.path, data, info)
@@ -378,6 +392,19 @@ func (w *Workspace) write(d *Document) error {
 	w.forgetRecovery(d)
 	w.keepSaved(d, data)
 	return nil
+}
+
+func (w *Workspace) adoptFailedWrite(d *Document, before diskSnapshot) {
+	if !w.changedSince(d.path, before) {
+		return
+	}
+	data, info, err := w.readDocumentFile(d.path)
+	if err != nil {
+		return
+	}
+	d.disk = snapshotOf(data, info)
+	d.diskIncomplete = true
+	d.divergedFromDisk = true
 }
 
 func (w *Workspace) keepTarget(d *Document, p string, data []byte) error {
@@ -529,22 +556,32 @@ func (w *Workspace) CheckExternalChanges() []*Document {
 
 func (w *Workspace) CheckExternalChangesHolding(held func(*Document) bool) []*Document {
 	w.settleAutosaves()
+	verify := w.now().Sub(w.verified) >= verifyEvery
+	if verify {
+		w.verified = w.now()
+	}
 	var conflicted []*Document
 	for _, d := range slices.Clone(w.docs) {
-		if !d.Untitled() && !d.autosaving && w.owns(d) && w.absorbDiskState(d, held != nil && held(d)) {
+		if !d.Untitled() && !d.autosaving && w.owns(d) && w.absorbDiskState(d, held != nil && held(d), verify) {
 			conflicted = append(conflicted, d)
 		}
 	}
 	return conflicted
 }
 
-func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
+const verifyEvery = 15 * time.Second
+
+func (w *Workspace) absorbDiskState(d *Document, held, verify bool) (conflict bool) {
 	info, err := w.fs.Stat(d.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		w.noteDeletedOnDisk(d)
 		return false
 	}
-	if err != nil || info.IsDir() || d.disk.sameStat(info) {
+	if err != nil || info.IsDir() {
+		return false
+	}
+	retargeted := w.retargeted(d)
+	if !retargeted && d.disk.trustStat(info, verify) {
 		return false
 	}
 	data, read, err := w.readDocumentFile(d.path)
@@ -552,8 +589,11 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 		w.noteDeletedOnDisk(d)
 		return false
 	}
-	if err != nil {
-		d.disk = diskSnapshot{exists: true, size: info.Size(), modTime: info.ModTime()}
+	if err != nil || retargeted {
+		d.disk = statSnapshot(info)
+		if err == nil {
+			d.disk = snapshotOf(data, read)
+		}
 		d.externallyChanged, d.autosaveHeld, d.divergedFromDisk = true, true, true
 		d.heldForConflicts = false
 		return true
@@ -576,9 +616,8 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 		}
 		d.savedEditsAtRisk = true
 		d.putBackByGit = verdict == gitCopy
-	} else if !d.Modified() && !held {
+	} else if !d.Modified() && !held && w.keepVersion(d.path, d.diskBytes(), history.BeforeReload) == nil {
 		before := d.buf.Text()
-		w.KeepVersion(d.path, d.diskBytes(), history.BeforeReload)
 		d.loadUndoably(data)
 		d.reloadedFrom = &before
 		w.KeepVersion(d.path, data, history.Reloaded)
@@ -621,9 +660,14 @@ func (w *Workspace) Reload(d *Document) error {
 	if err != nil {
 		return err
 	}
-	w.KeepVersion(d.path, d.diskBytes(), history.BeforeReload)
+	if err := w.keepVersion(d.path, d.diskBytes(), history.BeforeReload); err != nil && !d.overwriteUnkept {
+		return &fs.PathError{Op: "reload", Path: d.path, Err: errors.Join(ErrMineNotKept, err)}
+	}
+	d.overwriteUnkept = false
+	w.KeepVersion(d.path, data, history.Reloaded)
 	d.loadUndoably(data)
 	d.disk = snapshotOf(data, info)
+	w.pinTarget(d)
 	w.indexNote(d.path, data, info)
 	return nil
 }
@@ -633,7 +677,42 @@ func (w *Workspace) KeepLocal(d *Document) {
 		d.externallyChanged = false
 		d.savedEditsAtRisk = false
 		d.putBackByGit = false
+		if d.retargetedTo != "" {
+			w.pinTarget(d)
+		}
 	}
+}
+
+func (w *Workspace) resolvedTarget(p string) string {
+	resolver, ok := w.fs.(pathResolver)
+	if !ok {
+		return ""
+	}
+	real, err := resolver.Resolve(p)
+	if err != nil {
+		return ""
+	}
+	return real
+}
+
+func (w *Workspace) pinTarget(d *Document) {
+	d.target = w.resolvedTarget(d.path)
+	d.retargetedTo = ""
+}
+
+func (w *Workspace) retargeted(d *Document) bool {
+	if d.retargetedTo != "" {
+		return true
+	}
+	if d.target == "" {
+		return false
+	}
+	now := w.resolvedTarget(d.path)
+	if now == "" || now == d.target {
+		return false
+	}
+	d.retargetedTo = now
+	return true
 }
 
 func (w *Workspace) AutosaveCandidates() []*Document {

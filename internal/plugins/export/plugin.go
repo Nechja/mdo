@@ -36,12 +36,13 @@ const (
 )
 
 type format struct {
-	kind    formatKind
-	command string
-	title   string
-	label   string
-	ext     string
-	icon    icons.Name
+	kind     formatKind
+	command  string
+	title    string
+	label    string
+	ext      string
+	icon     icons.Name
+	keywords []string
 }
 
 func (f format) commandTitle() string {
@@ -52,13 +53,13 @@ func (f format) commandTitle() string {
 }
 
 var formats = []format{
-	{formatHTML, "export.html", "Export as HTML", "HTML, print-friendly light", ".html", icons.Write},
-	{formatThemeHTML, "export.html-theme", "Export as HTML in App Theme", "HTML in app theme", ".html", icons.Code},
-	{formatNeutralHTML, "export.html-neutral", "Export as Neutral HTML", "HTML, neutral black on white", ".html", icons.Text},
-	{formatText, "export.text", "Export as Plain Text", "Plain text", ".txt", icons.Text},
-	{formatPDF, "export.pdf", "Export as PDF", "PDF", ".pdf", icons.File},
-	{formatCopyHTML, "export.copy-html", "Copy as HTML", "Copy as HTML", "", icons.Code},
-	{formatCopyText, "export.copy-text", "Copy as Plain Text", "Copy as plain text", "", icons.Text},
+	{formatHTML, "export.html", "Export as HTML", "HTML, print-friendly light", ".html", icons.Write, nil},
+	{formatThemeHTML, "export.html-theme", "Export as HTML in App Theme", "HTML in app theme", ".html", icons.Code, nil},
+	{formatNeutralHTML, "export.html-neutral", "Export as Neutral HTML", "HTML, neutral black on white", ".html", icons.Text, nil},
+	{formatText, "export.text", "Export as Plain Text", "Plain text", ".txt", icons.Text, nil},
+	{formatPDF, "export.pdf", "Export as PDF", "PDF", ".pdf", icons.File, []string{"print", "paper", "page size", "a4", "letter"}},
+	{formatCopyHTML, "export.copy-html", "Copy as HTML", "Copy as HTML", "", icons.Code, nil},
+	{formatCopyText, "export.copy-text", "Copy as Plain Text", "Copy as plain text", "", icons.Text, nil},
 }
 
 func (f format) copies() bool { return f.kind == formatCopyHTML || f.kind == formatCopyText }
@@ -77,7 +78,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 			run = func() { p.openChooser(formatPDF) }
 		}
 		h.AddCommand(plugin.Command{
-			ID: f.command, Title: f.commandTitle(), Category: "File",
+			ID: f.command, Title: f.commandTitle(), Category: "File", Keywords: f.keywords,
 			Enabled: func() bool { return p.available(f) },
 			Run:     run,
 		})
@@ -88,7 +89,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	}
 	direct = append(direct, plugin.Separator(), plugin.CommandItem(compileCommand))
 	h.AddCommand(plugin.Command{
-		ID: compileCommand, Title: compileTitle + "…", Category: "File", Keywords: []string{"title page", "book", "chapters", "combine", "thesis", "manuscript"},
+		ID: compileCommand, Title: compileTitle + "…", Category: "File", Keywords: []string{"title page", "book", "chapters", "combine", "thesis", "manuscript", "pdf", "combine notes"},
 		Run: p.compileFolder,
 	})
 	h.AddMenuItems(plugin.MenuFile, 30, plugin.CommandItem("export.open"), plugin.Submenu("Export As", direct...))

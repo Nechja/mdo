@@ -115,6 +115,9 @@ func (p *Plugin) formatName() string {
 }
 
 func (p *Plugin) openTodayOrOffer() {
+	if p.todayInCodeProject() {
+		return
+	}
 	if p.offeredHere(offerExisting) {
 		p.openToday()
 		return

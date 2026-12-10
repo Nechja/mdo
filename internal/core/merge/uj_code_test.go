@@ -74,7 +74,7 @@ func TestUJKeepBothOnCodeIsBlockOrderYoursThenTheirs(t *testing.T) {
 	if got := Both([]string{"We go. Pack light."}, []string{"We go. Pack heavy."}, true); !slices.Equal(got, []string{"We go. Pack light. Pack heavy."}) {
 		t.Fatalf("prose got %q", got)
 	}
-	if got := Both([]string{"It rained. A.", "Two. B."}, []string{"It rained. C.", "Two. D."}, true); !slices.Equal(got, []string{"It rained. C.", "Two. D.", "It rained. A.", "Two. B."}) {
+	if got := Both([]string{"It rained again. Ana stayed.", "Twice daily. Ben walked."}, []string{"It rained again. Cleo stayed.", "Twice daily. Ben walked."}, true); !slices.Equal(got, []string{"It rained again. Ana stayed. Cleo stayed.", "Twice daily. Ben walked."}) {
 		t.Fatalf("multi-line prose got %q", got)
 	}
 }

@@ -108,7 +108,20 @@ func mapSpan(edit axisEdit, a, b int) (int, int, bool) {
 	return high, low, ok
 }
 
+func growingOnlyIf(edit axisEdit, grows bool) axisEdit {
+	if e, ok := edit.(extension); ok && !grows {
+		return insertion{e.at, 1}
+	}
+	return edit
+}
+
+var nowhere = Ref{Col: -1, Row: -1}
+
 func structuralTransform(columns, rows axisEdit) refTransform {
+	return placedTransform(columns, rows, nowhere)
+}
+
+func placedTransform(columns, rows axisEdit, home Ref) refTransform {
 	return func(ref refNode) (refNode, bool) {
 		okCol, okRow := true, true
 		switch ref.kind {
@@ -117,12 +130,15 @@ func structuralTransform(columns, rows axisEdit) refTransform {
 			ref.from.row, okRow = mapPoint(rows, ref.from.row)
 			ref.to = ref.from
 		case areaCells:
-			ref.from.col, ref.to.col, okCol = mapSpan(columns, ref.from.col, ref.to.col)
-			ref.from.row, ref.to.row, okRow = mapSpan(rows, ref.from.row, ref.to.row)
+			wide, tall := ref.from.col != ref.to.col, ref.from.row != ref.to.row
+			single := !wide && !tall
+			beside := home.Row == ref.from.row
+			ref.from.col, ref.to.col, okCol = mapSpan(growingOnlyIf(columns, wide || single && beside), ref.from.col, ref.to.col)
+			ref.from.row, ref.to.row, okRow = mapSpan(growingOnlyIf(rows, tall || single && !beside), ref.from.row, ref.to.row)
 		case areaColumns:
-			ref.from.col, ref.to.col, okCol = mapSpan(columns, ref.from.col, ref.to.col)
+			ref.from.col, ref.to.col, okCol = mapSpan(growingOnlyIf(columns, ref.from.col != ref.to.col), ref.from.col, ref.to.col)
 		case areaRows:
-			ref.from.row, ref.to.row, okRow = mapSpan(rows, ref.from.row, ref.to.row)
+			ref.from.row, ref.to.row, okRow = mapSpan(growingOnlyIf(rows, ref.from.row != ref.to.row), ref.from.row, ref.to.row)
 		}
 		return ref, okCol && okRow
 	}
@@ -246,11 +262,19 @@ func (s *Sheet) renameRefs(old, name string, own bool) {
 }
 
 func (s *Sheet) rewriteAll(transform refTransform) {
+	s.rewriteAllAt(func(Ref) refTransform { return transform })
+}
+
+func (s *Sheet) rewriteAllAt(transform func(home Ref) refTransform) {
 	for row, texts := range s.cells {
 		for col, text := range texts {
-			texts[col] = s.rewrite(text, s.formulas[row*s.columns+col], transform)
+			texts[col] = s.rewrite(text, s.formulas[row*s.columns+col], transform(Ref{Col: col, Row: row}))
 		}
 	}
+}
+
+func (s *Sheet) restructure(columns, rows axisEdit) {
+	s.rewriteAllAt(func(home Ref) refTransform { return placedTransform(columns, rows, home) })
 }
 
 func ShiftFormula(text string, deltaCol, deltaRow int) string {
@@ -267,10 +291,12 @@ func (s *Sheet) insertRow(at int, edit axisEdit) error {
 		return ErrOutOfRange
 	}
 	template := s.rowTemplate(at)
-	s.rewriteAll(structuralTransform(nil, edit))
+	runs := s.formulaRuns()
+	s.restructure(nil, edit)
 	s.cells = append(s.cells, nil)
 	copy(s.cells[at+1:], s.cells[at:])
 	s.cells[at] = make([]string, s.columns)
+	s.relinkAfterInsert(runs, at)
 	s.insertSourceRow(at, template)
 	s.Recalculate()
 	return nil
@@ -280,8 +306,10 @@ func (s *Sheet) DeleteRow(at int) error {
 	if at < 1 || at >= len(s.cells) {
 		return ErrOutOfRange
 	}
+	runs := s.formulaRuns()
 	s.rewriteAll(structuralTransform(nil, deletion{at}))
 	s.cells = append(s.cells[:at], s.cells[at+1:]...)
+	s.relinkAfterDelete(runs, at)
 	s.deleteSourceRow(at)
 	s.Recalculate()
 	return nil
@@ -318,11 +346,15 @@ func relocate[T any](items []T, from, to int) []T {
 	return append(out, rest[to:]...)
 }
 
-func (s *Sheet) InsertColumn(at int) error {
+func (s *Sheet) InsertColumn(at int) error { return s.insertColumn(at, insertion{at, 1}) }
+
+func (s *Sheet) ExtendColumns(at int) error { return s.insertColumn(at, extension{at}) }
+
+func (s *Sheet) insertColumn(at int, edit axisEdit) error {
 	if at < 0 || at > s.columns || s.columns > maxColumnIndex {
 		return ErrOutOfRange
 	}
-	s.rewriteAll(structuralTransform(insertion{at, 1}, nil))
+	s.restructure(edit, nil)
 	for row, texts := range s.cells {
 		widened := make([]string, 0, s.columns+1)
 		widened = append(widened, texts[:at]...)
@@ -391,6 +423,11 @@ func (s *Sheet) SortRows(column int, descending bool) error {
 	return s.SortRowRange(column, descending, 1, len(s.cells)-1)
 }
 
+func (s *Sheet) SortRowRange(column int, descending bool, first, last int) error {
+	_, err := s.SortWithin(column, descending, []RowBlock{{first, last}})
+	return err
+}
+
 func (s *Sheet) SortOrder(column int, descending bool, first, last int) []int {
 	order := make([]int, 0, last-first+1)
 	for row := first; row <= last; row++ {
@@ -408,6 +445,9 @@ func (s *Sheet) AggregatesRowsAbove(row int) bool {
 		if !s.IsFormula(ref) {
 			continue
 		}
+		if _, ok := s.columnSummaryAt(ref); ok {
+			return true
+		}
 		rows := map[int]struct{}{}
 		for _, precedent := range s.Precedents(ref) {
 			if precedent.Row != row && precedent.Row > 0 {
@@ -419,6 +459,36 @@ func (s *Sheet) AggregatesRowsAbove(row int) bool {
 		}
 	}
 	return false
+}
+
+func (s *Sheet) AggregatesColumnsLeft(col int) bool {
+	for row := 1; row < len(s.cells); row++ {
+		if s.summarisesColumnsLeft(Ref{Col: col, Row: row}) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Sheet) summarisesColumnsLeft(ref Ref) bool {
+	if !s.Contains(ref) || !s.IsFormula(ref) {
+		return false
+	}
+	columns := map[int]struct{}{}
+	for _, precedent := range s.Precedents(ref) {
+		if precedent.Row != ref.Row || precedent.Col >= ref.Col {
+			return false
+		}
+		columns[precedent.Col] = struct{}{}
+	}
+	return len(columns) >= 2
+}
+
+func (s *Sheet) InsertColumnLeftOf(at int) error {
+	if at > 0 && s.AggregatesColumnsLeft(at) && !s.AggregatesColumnsLeft(at-1) {
+		return s.ExtendColumns(at)
+	}
+	return s.InsertColumn(at)
 }
 
 func (s *Sheet) InsertRowAbove(at int) error {
@@ -441,23 +511,6 @@ func (s *Sheet) FillFormulasFromAbove(row int) {
 	}
 }
 
-func (s *Sheet) SortableRows() (first, last int) {
-	last = len(s.cells) - 1
-	for last > 1 && s.totalRow(last) {
-		last--
-	}
-	return 1, last
-}
-
-func (s *Sheet) totalRow(row int) bool {
-	for col := 0; col < s.columns; col++ {
-		if s.summarisesRowsAbove(Ref{Col: col, Row: row}) {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *Sheet) summarisesRowsAbove(ref Ref) bool {
 	if !s.IsFormula(ref) {
 		return false
@@ -475,33 +528,6 @@ func (s *Sheet) summarisesRowsAbove(ref Ref) bool {
 		}
 	}
 	return len(rows) >= 2
-}
-
-func (s *Sheet) SortRowRange(column int, descending bool, first, last int) error {
-	if column < 0 || column >= s.columns || first < 1 || last >= len(s.cells) || first > last {
-		return ErrOutOfRange
-	}
-	order := s.SortOrder(column, descending, first, last)
-	if sort.IntsAreSorted(order) {
-		return nil
-	}
-	sorted := make([][]string, len(order))
-	for i, source := range order {
-		destination := first + i
-		row := s.cells[source]
-		if destination != source {
-			transform := shiftTransform(0, destination-source)
-			row = make([]string, s.columns)
-			for col, text := range s.cells[source] {
-				row[col] = s.rewrite(text, s.formulas[source*s.columns+col], transform)
-			}
-		}
-		sorted[i] = row
-	}
-	copy(s.cells[first:last+1], sorted)
-	s.reorderSourceRows(first, order)
-	s.Recalculate()
-	return nil
 }
 
 func (s *Sheet) CopyFormula(from, to Ref) ([]Ref, error) {

@@ -63,28 +63,6 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	return out
 }
 
-func (p *Plugin) decorateConflict(ds *docState, line int, out *plugin.LineDecorations) {
-	c, ok := gitstate.ConflictAt(ds.conflicts, line)
-	if !ok {
-		return
-	}
-	text := ds.doc.Buffer().Line(line)
-	out.Gutter = append(out.Gutter, plugin.GutterMark{Glyph: p.h.Icons().Glyph(icons.Stripe), Role: roleConflict})
-	switch line {
-	case c.Start:
-		out.Spans = append(out.Spans, plugin.SpanDecoration{Start: 0, End: len(text), Role: theme.DiagError, Priority: plugin.LayerError, Tag: conflictTag{line}})
-		for i, label := range []string{"Accept Current", "Accept Incoming", "Accept Both"} {
-			if i > 0 {
-				out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: " · ", Role: theme.TextMuted, Joined: true})
-			}
-			out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: label, Role: theme.MDLinkText, Joined: i > 0, Tag: conflictChoice{line: line, choice: i}})
-		}
-		out.EndOfLine = append(out.EndOfLine, plugin.Annotation{Text: "  (click or " + p.keyHint("git.conflict-resolve") + ")", Role: theme.TextMuted, Joined: true})
-	case c.Separator, c.End, c.Base:
-		out.Spans = append(out.Spans, plugin.SpanDecoration{Start: 0, End: len(text), Role: theme.DiagError, Priority: plugin.LayerError, Tag: conflictTag{line}})
-	}
-}
-
 func (p *Plugin) keyHint(command string) string {
 	if k := p.h.CommandKeys(command); k != "" {
 		return k
@@ -112,7 +90,7 @@ func (p *Plugin) click(e plugin.ClickEvent) bool {
 
 func (p *Plugin) scanConflicts(ds *docState) {
 	b := ds.doc.Buffer()
-	if ds.conflictV == b.Version() && ds.conflictV != 0 {
+	if ds.conflictV == b.Version() && ds.conflictV != 0 || ds.repo == nil {
 		return
 	}
 	ds.conflictV = b.Version()
@@ -146,7 +124,26 @@ func (p *Plugin) blameNote(ds *docState, line int) string {
 	if c.Uncommitted() {
 		return "You · uncommitted change"
 	}
-	return c.Author + ", " + gitstate.Ago(p.now(), c.When) + " · " + c.Subject
+	return blameText(c.Author, gitstate.Ago(p.now(), c.When), c.Subject)
+}
+
+const blameWidth = 56
+
+func blameText(author, ago, subject string) string {
+	head := clipRunes(author, 20) + ", " + ago
+	room := blameWidth - len([]rune(head)) - 3
+	if room < 8 {
+		return head
+	}
+	return head + " · " + clipRunes(subject, room)
+}
+
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }
 
 func (p *Plugin) ensureBlame(ds *docState) {

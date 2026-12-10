@@ -48,7 +48,7 @@ func TestQA2RapidResizesKeepEveryOverlayUsable(t *testing.T) {
 			tm.ExpectText("the quick brown fox")
 			tm.Type("x")
 			rowContains(tm, tabRow, "Long.md "+dirtyGlyph)
-			quit2(t, tm, "d")
+			quit2(t, tm, dontSave)
 		})
 	}
 }

@@ -116,7 +116,7 @@ func TestUJSortFromTheCellMenu(t *testing.T) {
 	tm.ClickText("Sort")
 	tm.WaitFor("Sort Rows by Column, Ascending")
 	tm.ClickText("Sort Rows by Column, Ascending")
-	tm.WaitFor("Sorted rows 2-4 by column A, ascending (totals kept in place)")
+	tm.WaitFor("Sorted rows 2-4 by column A, ascending · row 5 kept in place")
 	got := save(t, tm, "Ledger.md")
 	if !strings.Contains(got, "| Apple |   1 |     5 |      =B2*C2 |\n| Fig   |") {
 		t.Fatalf("the cell menu sorts the rows:\n%s", got)

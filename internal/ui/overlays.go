@@ -43,6 +43,36 @@ func (o *overlay) Close() {
 	if o.spec.OnClose != nil {
 		o.spec.OnClose()
 	}
+	if len(m.waitingDialogs) > 0 {
+		m.post(m.openWaitingDialog)
+	}
+}
+
+func (m *Model) dialogOpen() bool {
+	for _, o := range m.overlays {
+		switch o.spec.Component.(type) {
+		case *widget.Confirm, promptBody:
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) waitForDialog(open func()) bool {
+	if !m.unprompted || !m.dialogOpen() {
+		return false
+	}
+	m.waitingDialogs = append(m.waitingDialogs, open)
+	return true
+}
+
+func (m *Model) openWaitingDialog() {
+	if len(m.waitingDialogs) == 0 || m.dialogOpen() {
+		return
+	}
+	next := m.waitingDialogs[0]
+	m.waitingDialogs = m.waitingDialogs[1:]
+	next()
 }
 
 func (o *overlay) Resize(width, height int) { o.spec.Width, o.spec.Height = width, height }
@@ -390,6 +420,9 @@ func (m *Model) pick(owner string, o plugin.PickOptions) plugin.Picker {
 }
 
 func (m *Model) prompt(owner string, o plugin.PromptOptions) {
+	if m.waitForDialog(func() { m.prompt(owner, o) }) {
+		return
+	}
 	var handle *overlay
 	o.Label = m.icons.Label(o.Label)
 	prompt := widget.NewPrompt(o, func() {
@@ -403,6 +436,9 @@ func (m *Model) prompt(owner string, o plugin.PromptOptions) {
 }
 
 func (m *Model) confirm(owner string, o plugin.ConfirmOptions) {
+	if m.waitForDialog(func() { m.confirm(owner, o) }) {
+		return
+	}
 	var handle *overlay
 	o.Message = m.icons.Label(o.Message)
 	o.Buttons = slices.Clone(o.Buttons)

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,7 +48,7 @@ func (g *gridView) copyValues() {
 	g.copySelection(false)
 	for r, row := range g.clip.raw {
 		for c := range row {
-			row[c] = displayText(g.sh, sheet.Ref{Col: g.clip.source.col0 + c, Row: g.clip.source.row0 + r})
+			row[c] = g.cellDisplay(sheet.Ref{Col: g.clip.source.col0 + c, Row: g.clip.source.row0 + r})
 		}
 	}
 	g.clip.values = true
@@ -63,7 +64,7 @@ func (g *gridView) copySelection(cut bool) {
 		raw[r] = make([]string, sel.columns())
 		for c := range shown[r] {
 			ref := sheet.Ref{Col: sel.col0 + c, Row: sel.row0 + r}
-			shown[r][c] = displayText(g.sh, ref)
+			shown[r][c] = g.cellDisplay(ref)
 			raw[r][c] = editableText(g.sh, ref)
 		}
 	}
@@ -330,6 +331,7 @@ func (g *gridView) fillToNeighbour(sel area) {
 }
 
 func (g *gridView) structural(action string, err error) bool {
+	g.filled = filledCells{}
 	if !g.report(action, err) {
 		g.adopt(g.p.tables(g.doc), g.table)
 		return false
@@ -365,9 +367,62 @@ func (g *gridView) insertRow(below bool) {
 	for row := at; row < at+count && err == nil; row++ {
 		g.sh.FillFormulasFromAbove(row)
 	}
-	if g.structural("Insert row", err) {
-		g.selectArea(area{sel.col0, at, sel.col1, at + count - 1})
+	if !g.structural("Insert row", err) {
+		return
 	}
+	g.rememberFilled(at, at+count-1)
+	if col, ok := g.firstEmptyColumn(at); ok && count == 1 && sel.single() {
+		g.moveTo(sheet.Ref{Col: col, Row: at}, false)
+		return
+	}
+	g.selectArea(area{sel.col0, at, sel.col1, at + count - 1})
+}
+
+type filledCells struct {
+	table int
+	cells map[sheet.Ref]string
+}
+
+func (g *gridView) rememberFilled(first, last int) {
+	cells := map[sheet.Ref]string{}
+	for row := first; row <= last; row++ {
+		for col := 0; col < g.sh.Columns(); col++ {
+			if ref := (sheet.Ref{Col: col, Row: row}); g.sh.IsFormula(ref) {
+				cells[ref] = g.sh.Text(ref)
+			}
+		}
+	}
+	g.filled = filledCells{table: g.table, cells: cells}
+}
+
+func (g *gridView) autoFilled(ref sheet.Ref) bool {
+	text, ok := g.filled.cells[ref]
+	return ok && g.filled.table == g.table && g.sh.Text(ref) == text
+}
+
+func (g *gridView) firstEmptyColumn(row int) (int, bool) {
+	for col := 0; col < g.sh.Columns(); col++ {
+		if g.empty(sheet.Ref{Col: col, Row: row}) {
+			return col, true
+		}
+	}
+	return 0, false
+}
+
+func (g *gridView) typeOverFilled(text string) {
+	ref := g.cur
+	g.p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Replace the Formula?",
+		Message: ref.String() + " was filled in from the row above with " + g.sh.Text(ref) + ".",
+		Buttons: []plugin.Button{{Label: "Replace"}, {Label: "Keep Formula", Default: true}},
+		OnChoice: func(index int) {
+			if index != 0 || g.cur != ref || !g.autoFilled(ref) {
+				return
+			}
+			delete(g.filled.cells, ref)
+			g.beginEdit(text, true)
+		},
+	})
 }
 
 func (g *gridView) keepGrownRow(count int) bool {
@@ -434,9 +489,13 @@ func (g *gridView) insertColumn(right bool) {
 		return
 	}
 	step := g.widthsBefore()
+	insert := g.set.book.InsertColumn
+	if at > 0 && g.sh.AggregatesColumnsLeft(at) && !g.sh.AggregatesColumnsLeft(at-1) {
+		insert = g.set.book.ExtendColumns
+	}
 	var err error
 	for i := 0; i < count && err == nil; i++ {
-		err = g.set.book.InsertColumn(g.table, at)
+		err = insert(g.table, at)
 	}
 	if g.structural("Insert column", err) {
 		for i := 0; i < count; i++ {
@@ -488,31 +547,81 @@ func (g *gridView) moveColumn(delta int) {
 	}
 }
 
+func (g *gridView) sortBlocks() []sheet.RowBlock {
+	sel := g.selection()
+	if sel.rows() > 1 && !g.wholeColumnsSelected() {
+		return []sheet.RowBlock{{First: max(1, sel.row0), Last: sel.row1}}
+	}
+	return g.sh.SortBlocks()
+}
+
+func rowsText(blocks []sheet.RowBlock) string {
+	var parts []string
+	rows := 0
+	for _, b := range blocks {
+		rows += b.Last - b.First + 1
+		if b.First == b.Last {
+			parts = append(parts, strconv.Itoa(b.First+1))
+			continue
+		}
+		parts = append(parts, strconv.Itoa(b.First+1)+"-"+strconv.Itoa(b.Last+1))
+	}
+	noun := "rows "
+	if rows == 1 {
+		noun = "row "
+	}
+	if len(parts) == 1 {
+		return noun + parts[0]
+	}
+	return noun + strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}
+
+func (g *gridView) keptRows(blocks []sheet.RowBlock) []sheet.RowBlock {
+	if len(blocks) == 0 {
+		return nil
+	}
+	var kept []sheet.RowBlock
+	for row := blocks[0].First; row <= blocks[len(blocks)-1].Last || row < g.sh.Rows() && g.sh.FixedRow(row); row++ {
+		inside := slices.ContainsFunc(blocks, func(b sheet.RowBlock) bool { return row >= b.First && row <= b.Last })
+		if inside || g.rowBlank(row) {
+			continue
+		}
+		if n := len(kept); n > 0 && kept[n-1].Last == row-1 {
+			kept[n-1].Last = row
+			continue
+		}
+		kept = append(kept, sheet.RowBlock{First: row, Last: row})
+	}
+	return kept
+}
+
 func (g *gridView) sortBy(descending bool) {
-	first, last := g.sh.SortableRows()
-	if last <= first {
+	blocks := slices.DeleteFunc(g.sortBlocks(), func(b sheet.RowBlock) bool { return b.Last <= b.First })
+	if len(blocks) == 0 {
 		g.p.h.SetStatusMessage("Nothing to sort")
 		return
 	}
 	column := g.cur.Col
-	before := g.sheetKey()
-	if !g.structural("Sort", g.sh.SortRowRange(column, descending, first, last)) {
-		return
-	}
 	order := "ascending"
 	if descending {
 		order = "descending"
 	}
-	if g.sheetKey() == before {
-		g.p.h.SetStatusMessage(fmt.Sprintf("Rows %d-%d are already in %s order by column %s", first+1, last+1, order, sheet.ColumnName(column)))
+	moved, err := g.set.book.SortWithin(g.table, column, descending, blocks)
+	if !g.structural("Sort", err) {
 		return
 	}
-	message := fmt.Sprintf("Sorted rows %d-%d by column %s, %s", first+1, last+1, sheet.ColumnName(column), order)
-	if last < g.sh.Rows()-1 {
-		message += " (totals kept in place)"
+	if len(moved) == 0 {
+		g.p.h.SetStatusMessage(fmt.Sprintf("%s are already in %s order by column %s", capitalised(rowsText(blocks)), order, sheet.ColumnName(column)))
+		return
+	}
+	message := fmt.Sprintf("Sorted %s by column %s, %s", rowsText(blocks), sheet.ColumnName(column), order)
+	if kept := g.keptRows(blocks); len(kept) > 0 {
+		message += " · " + rowsText(kept) + " kept in place"
 	}
 	g.p.h.SetStatusMessage(message)
 }
+
+func capitalised(text string) string { return strings.ToUpper(text[:1]) + text[1:] }
 
 func (g *gridView) setAlignment(alignment sheet.Alignment) {
 	sel := g.selection()
@@ -646,6 +755,7 @@ func (g *gridView) replayWidths(from *[]widthStep, to *[]widthStep, was string, 
 }
 
 func (g *gridView) timeTravel(step func() bool, undoing bool, nothing, outside string) {
+	g.filled = filledCells{}
 	before, table := g.sh, g.table
 	was := g.sheetKey()
 	if !step() {
@@ -807,7 +917,7 @@ func (g *gridView) rename(name string) {
 		g.expectLine = -1
 		return
 	}
-	err := g.doc.Apply(append([]buffer.Edit{naming}, g.tableEdits()...))
+	err := g.p.applyOwn(g.doc, append([]buffer.Edit{naming}, g.tableEdits()...))
 	g.expectLine = -1
 	if g.report("Name sheet", err) {
 		g.revealTab = true

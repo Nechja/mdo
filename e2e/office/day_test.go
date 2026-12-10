@@ -56,7 +56,7 @@ func TestADayAtTheOfficeByKeyboard(t *testing.T) {
 	palette(tm, "insert sheet", "Mathlines: Insert Sheet…")
 	tm.WaitFor("Size (columns x rows)")
 	tm.Press("ctrl+a")
-	tm.Type("3x3")
+	tm.Type("3x4")
 	tm.Press("enter")
 	tm.WaitFor("4 rows × 3 columns")
 	cell(tm, "a1", "Item", "Cost", "Count")

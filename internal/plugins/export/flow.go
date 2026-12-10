@@ -88,7 +88,7 @@ func (p *Plugin) snapshot(src source, f format) job {
 	linkExt := p.linkExtension()
 	j.opts = Options{
 		Name: j.name, Title: src.title, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64), KeepBreaks: p.keepBreaks(),
-		Resolve: p.resolver(src, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(src), Picture: p.pictureCheck(src, j.notes), Locate: p.locator(src), WebPicture: func() { j.notes.web = true },
+		Language: p.defaultLanguage(), Resolve: p.resolver(src, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(src), Picture: p.pictureCheck(src, j.notes), Locate: p.locator(src), WebPicture: func() { j.notes.web = true },
 	}
 	if src.members != nil {
 		j.opts.Within = p.within(src.members)
@@ -96,6 +96,9 @@ func (p *Plugin) snapshot(src source, f format) job {
 		j.opts.PlainLinks = p.stringOption(optionOutsideLinks, outsideText) == outsideText
 		j.opts.TOC, j.opts.TitlePage = src.toc, src.titlePage
 		j.opts.Author, j.opts.Date, j.opts.NoteTitles = src.author, src.date, src.titles
+		if src.lang != "" {
+			j.opts.Language = src.lang
+		}
 		if !src.titlePage {
 			j.opts.Subtitle = src.subtitle
 		}

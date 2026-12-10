@@ -243,6 +243,13 @@ func cellError(sh *sheet.Sheet, ref sheet.Ref) (code, message string, ok bool) {
 	if failure, failed := sh.FormulaError(ref); failed {
 		return code, capitalize(failure.Message), true
 	}
+	if name, close, unknown := sh.UnknownFunction(ref); unknown && value.ErrorCode() == sheet.ErrorName {
+		message = "There is no function called " + name
+		if len(close) > 0 {
+			message += " · did you mean " + strings.Join(close, ", ") + "?"
+		}
+		return code, message, true
+	}
 	return code, errorExplanations[value.ErrorCode()], true
 }
 
@@ -284,53 +291,4 @@ func displayText(sh *sheet.Sheet, ref sheet.Ref) string {
 func editableText(sh *sheet.Sheet, ref sheet.Ref) string {
 	text := strings.ReplaceAll(sh.Text(ref), `\|`, "|")
 	return strings.ReplaceAll(text, "\\`", "`")
-}
-
-func generalResult(sh *sheet.Sheet, ref sheet.Ref) bool {
-	value := sh.Value(ref)
-	return ref.Row > 0 && sh.IsFormula(ref) && value.Kind == sheet.KindNumber && value.Layout == sheet.LayoutGeneral
-}
-
-func fractionDigits(text string, comma bool) (int, bool) {
-	separator := "."
-	if comma {
-		separator = ","
-	}
-	if strings.ContainsAny(text, "eE") {
-		return 0, false
-	}
-	_, fraction, found := strings.Cut(text, separator)
-	if !found {
-		return 0, true
-	}
-	return len(fraction), true
-}
-
-func columnDecimals(sh *sheet.Sheet, col int) int {
-	places := 0
-	for row := 1; row < sh.Rows(); row++ {
-		ref := sheet.Ref{Col: col, Row: row}
-		if !generalResult(sh, ref) {
-			continue
-		}
-		if digits, ok := fractionDigits(sh.Display(ref), sh.DecimalComma()); ok {
-			places = max(places, digits)
-		}
-	}
-	return places
-}
-
-func padDecimals(text string, places int, comma bool) string {
-	digits, ok := fractionDigits(text, comma)
-	if !ok || digits >= places {
-		return text
-	}
-	if digits == 0 {
-		if comma {
-			text += ","
-		} else {
-			text += "."
-		}
-	}
-	return text + strings.Repeat("0", places-digits)
 }

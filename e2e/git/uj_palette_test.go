@@ -62,7 +62,7 @@ var everydayIntents = []intent{
 	{"export", "File: Export…"},
 	{"today", "File: Open Today's Note"},
 	{"journal", "File: Open Today's Note"},
-	{"rename", "Files: Rename…"},
+	{"rename", "File: Rename File…"},
 	{"search", "Links: Search Notes…"},
 	{"carry", "File: Carry Over Open Tasks"},
 }

@@ -17,3 +17,12 @@ func TestUJReplaceVersionsSayWhatWasReplaced(t *testing.T) {
 		t.Fatalf("long reason %q %q", long, long.Note())
 	}
 }
+
+func TestUJBeforePulledNamesTheTeammate(t *testing.T) {
+	if got := BeforePulled("Tomás").Note(); got != "before Tomás’s changes (pulled)" {
+		t.Fatalf("note %q", got)
+	}
+	if got := Reason("before-pulled.zz").Note(); got != "saved" {
+		t.Fatalf("broken reason %q", got)
+	}
+}

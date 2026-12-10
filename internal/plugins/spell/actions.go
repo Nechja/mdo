@@ -14,7 +14,7 @@ func (s source) Revision() uint64 { return s.p.revision + s.p.checker.Revision()
 
 func (s source) Problems(d plugin.Document) []proofing.Problem {
 	p := s.p
-	if !p.ready() {
+	if !p.checks(d) {
 		return nil
 	}
 	st := p.state(d)

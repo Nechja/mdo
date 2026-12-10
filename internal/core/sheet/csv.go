@@ -96,11 +96,15 @@ func plainCellText(text string) string {
 
 func (s *Sheet) Records(content CellContent) [][]string {
 	records := make([][]string, len(s.cells))
+	places := make([]int, s.columns)
+	for col := range places {
+		places[col] = s.ColumnPlaces(col)
+	}
 	for row, texts := range s.cells {
 		records[row] = make([]string, s.columns)
 		for col, text := range texts {
 			if content == ExportValues {
-				text = s.Display(Ref{Col: col, Row: row})
+				text = s.ShownWith(Ref{Col: col, Row: row}, places[col])
 			}
 			records[row][col] = plainCellText(text)
 		}

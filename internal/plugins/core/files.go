@@ -14,7 +14,7 @@ import (
 func (p *Plugin) registerFileCommands() {
 	p.h.AddCommand(plugin.Command{
 		ID: "file.new", Title: "New File", Category: "File", Keys: []string{"ctrl+n"},
-		Keywords: []string{"blank", "document", "memo", "letter"}, Run: func() { p.h.NewDocument("") },
+		Keywords: []string{"blank", "document", "memo", "letter", "note", "new note", "page"}, Run: func() { p.h.NewDocument("") },
 	})
 	p.command("file.open", "Open File…", "File", p.openFilePrompt, "ctrl+o")
 	p.command("file.quick-open", "Quick Open…", "File", p.quickOpen, "ctrl+p")

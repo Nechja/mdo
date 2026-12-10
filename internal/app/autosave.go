@@ -54,7 +54,7 @@ func (r AutosaveResult) Err() error { return r.err }
 func (r AutosaveResult) Conflict() bool { return r.conflict }
 
 func (w *Workspace) BeginAutosave(d *Document) (AutosaveJob, bool) {
-	if !w.owns(d) || d.autosaving || d.autosaveHeld || d.Untitled() || !d.Modified() || d.externallyChanged || d.deletedOnDisk {
+	if !w.owns(d) || d.autosaving || d.autosaveHeld || d.Untitled() || !d.Modified() || d.externallyChanged || d.deletedOnDisk || d.binary || w.retargeted(d) {
 		return AutosaveJob{}, false
 	}
 	data := d.diskBytes()
@@ -98,7 +98,7 @@ func (w *Workspace) changedSince(p string, expected diskSnapshot) bool {
 	if !expected.exists {
 		return true
 	}
-	if expected.sameStat(info) {
+	if expected.trustStat(info, true) {
 		return false
 	}
 	data, info, err := w.readDocumentFile(p)
@@ -144,6 +144,9 @@ func (w *Workspace) FinishAutosave(r AutosaveResult) (saved bool) {
 func (w *Workspace) applyAutosave(r AutosaveResult) (saved bool) {
 	d := r.job.doc
 	d.autosaving = false
+	if r.err != nil && w.owns(d) && d.path == r.job.path && d.disk.same(r.job.expected) {
+		w.adoptFailedWrite(d, r.job.expected)
+	}
 	if r.err != nil || r.conflict || !w.owns(d) || d.path != r.job.path || !d.disk.same(r.job.expected) {
 		return false
 	}

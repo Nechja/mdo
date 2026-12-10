@@ -42,7 +42,7 @@ func TestQA3BudgetTypedRowByRowGrowsTheSheetInsteadOfOverwritingTheLastRow(t *te
 	palette(tm, "insert sheet", "Mathlines: Insert Sheet…")
 	tm.WaitFor("Size (columns x rows)")
 	tm.Press("ctrl+a")
-	tm.Type("3x1")
+	tm.Type("3x2")
 	tm.Press("enter")
 	rowsTall(tm, 2, 3)
 	tm.Press("up")
@@ -147,7 +147,7 @@ func TestQA3BudgetTotalsReadAsMoneyAndCategoriesAddUpWithSumifs(t *testing.T) {
 
 	goToCell(tm, "B3")
 	tm.Press("alt+shift+down")
-	s = tm.WaitFor("Sorted rows 2-5 by column B, descending (totals kept in place)")
+	s = tm.WaitFor("Sorted rows 2-5 by column B, descending · row 6 kept in place")
 	if !strings.Contains(s.Line(find2(t, s, "Rent")), "$1,200.00") || find2(t, s, "Rent") > find2(t, s, "Fuel") {
 		t.Fatalf("sorting by amount did not put the rent first:\n%s", s.Text())
 	}

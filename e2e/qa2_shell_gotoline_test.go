@@ -18,5 +18,5 @@ func TestQA2GoToLineFromTheOutlineReturnsToTheEditor(t *testing.T) {
 	chromeStatusHas(tm, "Ln 5, Col 1")
 	tm.Type("Z")
 	tm.WaitFor("ZLine 3: the quick")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }

@@ -402,7 +402,12 @@ func (r *Repo) EnsureIdentity(ctx context.Context, name, email string) error {
 }
 
 func (r *Repo) Fetch(ctx context.Context) error {
-	_, err := r.c.run(ctx, call{dir: r.Root, args: []string{"fetch", "--prune", "--quiet"}, retry: true})
+	if r.untrusted {
+		if err := r.refuseRemoteCommands(ctx); err != nil {
+			return err
+		}
+	}
+	_, err := r.write(ctx, call{dir: r.Root, args: []string{"fetch", "--prune", "--quiet"}, retry: true})
 	return err
 }
 

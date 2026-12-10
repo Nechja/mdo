@@ -60,7 +60,8 @@ func (p *Plugin) registerSearch() {
 	p.h.AddCommand(plugin.Command{
 		ID: "code.find-in-project", Title: "Find in Project…", Category: "Search",
 		Keys: []string{"alt+shift+f", "ctrl+shift+f"}, Scope: plugin.ScopeEditor,
-		Enabled: p.projectSearchWanted, Run: p.openSearch,
+		Keywords: []string{"grep", "ripgrep", "find in files", "search in files", "search everywhere"},
+		Enabled:  p.projectSearchWanted, Run: p.openSearch,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "code.search-project", Title: "Project Files…", Category: "Search", Run: p.openSearch,

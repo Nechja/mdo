@@ -72,7 +72,7 @@ func TestSessionRestoresTabsActiveTabAndCursor(t *testing.T) {
 	s := rowContains(tm, statusRow(tm), "Ln 200, Col 7")
 	x, y, _ := s.Find("Line 177: the quick")
 	tm.ExpectCursorAt(x+6, y)
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestSessionSkipsFilesDeletedBetweenRuns(t *testing.T) {

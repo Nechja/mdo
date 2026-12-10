@@ -272,7 +272,7 @@ func (g *gridView) dropUnusedGrowth(leaving bool) {
 	}
 	same := grown.table == g.table
 	g.expectLine = first
-	err := g.doc.Apply(edits)
+	err := g.p.applyOwn(g.doc, edits)
 	g.expectLine = -1
 	if !g.report("Remove unused row", err) || !same {
 		return

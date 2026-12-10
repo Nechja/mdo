@@ -2,6 +2,7 @@ package mathlines
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -165,7 +166,7 @@ func TestParseArea(t *testing.T) {
 
 func TestParseSheetSize(t *testing.T) {
 	cases := map[string][2]int{
-		"4x5": {4, 5}, " 3 X 2 ": {3, 2}, "2×9": {2, 9}, "1x1": {1, 1}, "52x2000": {52, 2000},
+		"4x5": {4, 5}, " 3 X 2 ": {3, 2}, "2×9": {2, 9}, "1x2": {1, 2}, "1x1": {}, "52x2000": {52, 2000},
 		"0x5": {}, "53x2": {}, "2x2001": {}, "4": {}, "axb": {}, "4x": {}, "": {}, "-1x3": {},
 	}
 	for text, want := range cases {
@@ -174,9 +175,9 @@ func TestParseSheetSize(t *testing.T) {
 			t.Errorf("parseSheetSize(%q) = %d, %d, %v; want %v", text, columns, rows, ok, want)
 		}
 	}
-	lines := blankSheetLines(3, 2)
+	lines := blankSheetLines(3, 3)
 	if len(lines) != 4 || rowCellSpans(lines[0], 0)[2] == (cellSpan{}) || len(rowCellSpans(lines[3], 0)) != 3 {
-		t.Errorf("blankSheetLines(3, 2) = %q", lines)
+		t.Errorf("blankSheetLines(3, 3) = %q", lines)
 	}
 	for _, s := range starters {
 		if book := parseBook(s.lines(), 2); book.Tables() != 1 || book.Sheet(0).Rows() < 4 {
@@ -223,22 +224,22 @@ func sheetOf(t *testing.T, lines ...string) *sheet.Sheet {
 	return book.Sheet(0)
 }
 
-func TestSortableRowsKeepTotalsInPlace(t *testing.T) {
+func TestSortBlocksKeepDerivedRowsInPlace(t *testing.T) {
 	head := []string{"| k | v |", "| - | - |"}
 	cases := []struct {
-		rows        []string
-		first, last int
+		rows   []string
+		blocks []sheet.RowBlock
 	}{
-		{[]string{"| a | 1 |", "| b | 2 |", "| sum | =SUM(B2:B3) |"}, 1, 2},
-		{[]string{"| a | 1 |", "| b | =B2*2 |", "| c | =B2*3 |"}, 1, 3},
-		{[]string{"| a | 1 |", "| b | 2 |", "| sum | =SUM(B2:B3) |", "| avg | =AVERAGE(B2:B3) |"}, 1, 2},
-		{[]string{"| a | 1 |", "| b | 2 |"}, 1, 2},
-		{[]string{"| a | =B2 |"}, 1, 1},
+		{[]string{"| a | 1 |", "| b | 2 |", "| sum | =SUM(B2:B3) |"}, []sheet.RowBlock{{First: 1, Last: 2}}},
+		{[]string{"| a | 1 |", "| b | =B2*2 |", "| c | =B2*3 |"}, []sheet.RowBlock{{First: 1, Last: 1}}},
+		{[]string{"| a | 1 |", "| b | 2 |", "| sum | =SUM(B2:B3) |", "| avg | =AVERAGE(B2:B3) |"}, []sheet.RowBlock{{First: 1, Last: 2}}},
+		{[]string{"| a | 1 |", "| b | 2 |"}, []sheet.RowBlock{{First: 1, Last: 2}}},
+		{[]string{"| a | 1 |", "| s | =B2 |", "| c | 3 |", "| d | 4 |"}, []sheet.RowBlock{{First: 1, Last: 1}, {First: 3, Last: 4}}},
 	}
 	for _, c := range cases {
-		first, last := sheetOf(t, append(append([]string{}, head...), c.rows...)...).SortableRows()
-		if first != c.first || last != c.last {
-			t.Errorf("SortableRows(%q) = %d, %d; want %d, %d", c.rows, first, last, c.first, c.last)
+		got := sheetOf(t, append(append([]string{}, head...), c.rows...)...).SortBlocks()
+		if !slices.Equal(got, c.blocks) {
+			t.Errorf("SortBlocks(%q) = %v; want %v", c.rows, got, c.blocks)
 		}
 	}
 }

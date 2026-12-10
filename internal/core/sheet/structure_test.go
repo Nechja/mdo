@@ -301,7 +301,7 @@ func TestSortUsesComputedValuesNotFormulaText(t *testing.T) {
 	}
 }
 
-func TestSortAdjustsFormulasLikeACopyToTheNewRow(t *testing.T) {
+func TestSortMovesReferencesWithTheRowsTheyPointTo(t *testing.T) {
 	s := mustParse(t, `
 | Name | Qty | Total   | Running | Fixed  |
 |------|-----|---------|---------|--------|
@@ -309,13 +309,17 @@ func TestSortAdjustsFormulasLikeACopyToTheNewRow(t *testing.T) {
 | a    | 3   | =B3*10  | =D2+C3  | =B$2   |
 | c    | 1   | =B4*10  | =D3+C4  | =SUM(C$2:C4) |
 `)
+	values := map[string]string{}
+	for _, row := range []int{1, 2, 3} {
+		values[s.Text(Ref{Row: row})] = s.Display(Ref{Col: 3, Row: row}) + "/" + s.Display(Ref{Col: 4, Row: row})
+	}
 	if err := s.SortRows(1, false); err != nil {
 		t.Fatal(err)
 	}
 	want := [][]string{
-		{"c", "1", "=B2*10", "=D1+C2", "=SUM(C$2:C2)"},
-		{"b", "2", "=B3*10", "=C3", "=$B$2"},
-		{"a", "3", "=B4*10", "=D3+C4", "=B$2"},
+		{"c", "1", "=B2*10", "=D4+C2", "=SUM(C$2:C4)"},
+		{"b", "2", "=B3*10", "=C3", "=$B$3"},
+		{"a", "3", "=B4*10", "=D3+C4", "=B$3"},
 	}
 	for i, row := range want {
 		for col, text := range row {
@@ -323,9 +327,10 @@ func TestSortAdjustsFormulasLikeACopyToTheNewRow(t *testing.T) {
 				t.Errorf("%v: got %q, want %q", Ref{Col: col, Row: i + 1}, got, text)
 			}
 		}
-	}
-	if got := s.Display(at(t, "E2")); got != "10" {
-		t.Errorf("cumulative sum in first row: %q", got)
+		name := row[0]
+		if got := s.Display(Ref{Col: 3, Row: i + 1}) + "/" + s.Display(Ref{Col: 4, Row: i + 1}); got != values[name] {
+			t.Errorf("row %s now shows %s, had %s", name, got, values[name])
+		}
 	}
 }
 

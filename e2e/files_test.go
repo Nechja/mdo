@@ -244,7 +244,7 @@ func TestFileSaveAsEscCancels(t *testing.T) {
 	expectNoFile(t, filepath.Join(tm.Dir(), "Untitled-1.md"))
 	tm.Press("ctrl+q")
 	tm.WaitFor("Unsaved changes")
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	if code := tm.WaitExit(); code != 0 {
 		t.Fatalf("exit code %d", code)
 	}
@@ -276,7 +276,7 @@ func TestFileSaveAsOverExistingAsksToReplace(t *testing.T) {
 	tm.Type("Roadmap.md")
 	tm.Press("enter")
 	tm.WaitFor("Replace file?")
-	tm.Type("r")
+	tm.ClickText("Replace  ")
 	tm.ExpectText("Saved Roadmap.md")
 	rowContains(tm, tabRow, "Roadmap.md "+closeGlyph)
 	expectFile(t, roadmap, "fresh\n")
@@ -553,7 +553,7 @@ func TestFileAutosaveOffNeverSaves(t *testing.T) {
 	expectFile(t, filepath.Join(dir, "b.md"), "bee\n")
 	tm.Press("ctrl+q")
 	tm.WaitFor("Unsaved changes")
-	tm.Type("d")
+	tm.ClickText(dontSave)
 	tm.WaitExit()
 	expectFile(t, filepath.Join(dir, "b.md"), "bee\n")
 }
@@ -581,7 +581,7 @@ func TestFileSaveAllWritesEveryModifiedFile(t *testing.T) {
 	expectFile(t, filepath.Join(dir, "a.md"), "Aalpha\n")
 	expectFile(t, filepath.Join(dir, "b.md"), "bravo\n")
 	expectFile(t, filepath.Join(dir, "c.md"), "Ccharlie\n")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }
 
 func TestFileSaveFailureKeepsBufferModifiedAndBlocksQuit(t *testing.T) {
@@ -650,7 +650,7 @@ func TestFileExternalChangeDialogDoesNotStack(t *testing.T) {
 	if n := len(tm.Screen().FindAll("File changed on disk")); n != 1 {
 		t.Fatalf("%d external-change dialogs are open", n)
 	}
-	tm.Type("r")
+	tm.ClickText("Reload from disk")
 	tm.WaitFor("theirs again")
 	tm.ExpectNoText("File changed on disk")
 	rowContains(tm, tabRow, "a.md "+closeGlyph)
@@ -715,5 +715,5 @@ func TestFileQuickOpenEscAndEmptyResult(t *testing.T) {
 	expectTabs(tm, "Roadmap.md")
 	tm.Type("still here ")
 	tm.ExpectText("still here # Roadmap")
-	quit2(t, tm, "d")
+	quit2(t, tm, dontSave)
 }

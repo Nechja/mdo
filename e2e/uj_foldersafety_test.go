@@ -133,7 +133,7 @@ func TestUJFolderSafetyDownMovesThroughThisFolderRows(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "Templates", "Meeting.md"), "# Meeting\n")
 	tm := start(t, launch{dir: dir, cols: 140, rows: 44})
 	tm.WaitFor("Start")
-	paletteQuery(tm, "Set Up This Folder")
+	paletteQuery(tm, "Folder for new notes")
 	tm.Press("enter")
 	tm.WaitFor("Saved in")
 	tm.Press("down", "down", "down")
