@@ -185,9 +185,13 @@ func (w *Workspace) MergeWithDisk(d *Document) (MergeResult, error) {
 		return MergeResult{}, err
 	}
 	mine := gitstate.SplitText(d.buf.Bytes())
-	r := merge.Three(gitstate.SplitText(d.base).Lines, mine.Lines, gitstate.SplitText(data).Lines)
+	base := d.base
+	if w.lacksSavedEdits(d, data) {
+		base = d.outside
+	}
+	r := merge.Three(gitstate.SplitText(base).Lines, mine.Lines, gitstate.SplitText(data).Lines, d.prose())
 	w.KeepVersion(d.path, d.diskBytes(), history.BeforeMerge)
-	w.KeepVersion(d.path, data, history.Reloaded)
+	w.KeepVersion(d.path, data, history.Theirs)
 	merged := joinLines(r.Mine, mine.FinalNewline)
 	if merged != d.buf.Text() {
 		if err := d.replaceAll(merged); err != nil {
@@ -195,12 +199,47 @@ func (w *Workspace) MergeWithDisk(d *Document) (MergeResult, error) {
 		}
 	}
 	d.base = data
+	d.outside = data
 	d.disk = snapshotOf(data, info)
 	d.externallyChanged = false
+	d.savedEditsAtRisk = false
 	d.autosaveHeld = r.Conflicts > 0
 	d.heldForConflicts = d.autosaveHeld
 	w.indexNote(d.path, []byte(merged), info)
 	return MergeResult{Theirs: joinLines(r.Theirs, mine.FinalNewline), Conflicts: r.Conflicts}, nil
+}
+
+func (d *Document) prose() bool {
+	return merge.ProseLanguage(d.md.Language(), d.path)
+}
+
+func (w *Workspace) lacksSavedEdits(d *Document, data []byte) bool {
+	if d.outside == nil || bytes.Equal(d.outside, d.base) {
+		return false
+	}
+	theirs := gitstate.SplitText(data).Lines
+	r := merge.Three(gitstate.SplitText(d.outside).Lines, gitstate.SplitText(d.base).Lines, theirs, d.prose())
+	return r.Conflicts > 0 || !slices.Equal(r.Mine, theirs)
+}
+
+func (w *Workspace) mergeOutside(d *Document, data []byte) bool {
+	mine := gitstate.SplitText(d.buf.Bytes())
+	r := merge.Three(gitstate.SplitText(d.outside).Lines, mine.Lines, gitstate.SplitText(data).Lines, d.prose())
+	if r.Conflicts > 0 {
+		return false
+	}
+	before := d.buf.Text()
+	w.KeepVersion(d.path, d.diskBytes(), history.BeforeMerge)
+	w.KeepVersion(d.path, data, history.Theirs)
+	if err := d.replaceAll(joinLines(r.Mine, mine.FinalNewline)); err != nil {
+		return false
+	}
+	if err := w.write(d); err != nil {
+		return false
+	}
+	d.outside = slices.Clone(data)
+	d.mergedOutside = &before
+	return true
 }
 
 func (w *Workspace) ConflictsResolved(d *Document) {

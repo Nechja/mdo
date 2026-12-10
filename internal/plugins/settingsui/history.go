@@ -36,12 +36,41 @@ func (d *dialog) addHistoryRows(add func(title string, r *row)) {
 		unavailable: "Version history has no folder here.",
 		enabled:     func() bool { return d.h.LocalHistoryDir() != "" },
 		run:         d.clearHistory, versions: versionsHistoryButton})
-	if title := d.commandTitleOf(backupCommand); title != "" {
-		add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label(title), help: "Also back up the notes in this folder with git. MDO keeps earlier versions either way.",
+	if d.commandTitleOf(backupCommand) != "" {
+		add(pageFolder, &row{kind: rowInfo, label: "Backup", help: "Also back up the notes in this folder with git. MDO keeps earlier versions either way.",
 			unavailable: backupUnavailable,
-			enabled:     func() bool { return d.h.CommandEnabled(backupCommand) },
-			run:         func() { d.leaveAndRun(backupCommand) }, versions: versionsBackupButton})
+			enabled:     func() bool { return d.h.CommandEnabled(turnOffBackupCommand) || d.h.CommandEnabled(backupCommand) },
+			text:        d.backupState,
+			run:         d.toggleBackup, versions: versionsBackupButton})
 	}
+}
+
+func (d *dialog) backupState() string {
+	switch {
+	case d.h.CommandEnabled(turnOffBackupCommand) && d.h.CommandEnabled(backUpNowCommand):
+		return "On · Turn Off…"
+	case d.h.CommandEnabled(turnOffBackupCommand):
+		return "Paused · Turn Off…"
+	case d.h.CommandEnabled(backupCommand):
+		return "Off · Set Up…"
+	}
+	return "Off"
+}
+
+func (d *dialog) toggleBackup() {
+	if !d.h.CommandEnabled(turnOffBackupCommand) {
+		d.leaveAndRun(backupCommand)
+		return
+	}
+	d.h.Confirm(plugin.ConfirmOptions{
+		Title: "Turn Off Backup", Message: "Stop backing up this folder with git? The versions saved so far stay in its history.",
+		Buttons: []plugin.Button{{Label: "Turn Off", Danger: true}, {Label: "Cancel", Default: true}},
+		OnChoice: func(i int) {
+			if i == 0 {
+				d.h.RunCommand(turnOffBackupCommand)
+			}
+		},
+	})
 }
 
 func (d *dialog) historyState() string {

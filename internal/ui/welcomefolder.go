@@ -79,14 +79,10 @@ func (m *Model) hasNotes() bool {
 }
 
 func (m *Model) codeFolder(root string) bool {
-	for dir := filepath.Clean(root); !settings.HomeLike(dir, m.opts.Getenv); dir = filepath.Dir(dir) {
-		for _, name := range append([]string{".git"}, projectMarkers...) {
-			if _, err := m.opts.FS.Stat(path.Join(filepath.ToSlash(dir), name)); err == nil {
-				return true
-			}
-		}
-	}
-	return false
+	return settings.CodeFolder(root, m.opts.Getenv, func(file string) bool {
+		_, err := m.opts.FS.Stat(file)
+		return err == nil
+	})
 }
 
 func (m *Model) folderKey() string { return filepath.Clean(m.workspace.Root()) }

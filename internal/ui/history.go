@@ -9,6 +9,7 @@ import (
 	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/widget"
 )
 
 func (h *host) KeepVersion(path string, data []byte, reason history.Reason) {
@@ -49,6 +50,14 @@ func (m *Model) noteReloaded(d *app.Document) {
 	})
 }
 
+func (m *Model) noteMergedOutside(d *app.Document, mine string) {
+	m.toastWithAction(plugin.ToastInfo, "Merged a change from outside with your saved edits", viewChangesLabel, func() {
+		m.hostFor(shellOwner).OpenCompare(plugin.CompareRequest{
+			Title: d.Name(), BeforeLabel: yoursLabel + " before merge", AfterLabel: "Merged", Before: mine, Doc: d, Restore: true,
+		})
+	})
+}
+
 func (m *Model) mergeBoth(d *app.Document) {
 	r, err := m.workspace.MergeWithDisk(d)
 	if err != nil {
@@ -60,7 +69,8 @@ func (m *Model) mergeBoth(d *app.Document) {
 		m.setStatus("Merged your changes with the ones on disk" + m.undoHint())
 		return
 	}
-	m.toast(plugin.ToastWarn, "You and someone else changed the same text in "+places(r.Conflicts)+": pick which to keep.")
+	m.toasts.PushFrom(widget.ToastOrigin{Source: shellOwner, Place: conflictToast{d}}, plugin.ToastWarn, "You and someone else changed the same text in "+places(r.Conflicts)+": pick which to keep.", m.now())
+	m.ensureTicking()
 	m.openConflict(d, r.Theirs)
 }
 
@@ -111,7 +121,11 @@ func (m *Model) unresolved(d *app.Document) int {
 	return c.count
 }
 
+type conflictToast struct{ doc *app.Document }
+
 func (m *Model) settleConflicts(d *app.Document) {
+	m.toasts.Dismiss(conflictToast{d}, m.now())
+	m.dirty = true
 	delete(m.conflicts, d)
 	m.workspace.ConflictsResolved(d)
 }

@@ -89,11 +89,12 @@ func TestExternalChangesAreCheckedOnceAnAutosaveHasRun(t *testing.T) {
 	job, _ := f.w.BeginAutosave(d)
 	result := f.w.RunAutosave(job)
 	f.write("/vault/a.md", "a later outside edit of a different length\n")
-	f.w.CheckExternalChanges()
-	wantText(t, "reloaded from disk", d.Buffer().Text(), "a later outside edit of a different length\n")
+	if got := f.w.CheckExternalChanges(); len(got) != 1 {
+		t.Fatal("an outside edit that drops the autosaved text must be flagged, not reloaded")
+	}
 	f.w.FinishAutosave(result)
-	if d.Modified() || d.Buffer().Text() != "a later outside edit of a different length\n" {
-		t.Fatalf("finishing the autosave late undid the reload: %q modified %v", d.Buffer().Text(), d.Modified())
+	if !d.ExternallyChanged() || f.disk("/vault/a.md") != "a later outside edit of a different length\n" {
+		t.Fatalf("finishing the autosave late lost the flag: %q disk %q", d.Buffer().Text(), f.disk("/vault/a.md"))
 	}
 }
 

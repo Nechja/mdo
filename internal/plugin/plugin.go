@@ -146,6 +146,7 @@ type Dialogs interface {
 	ToastHere(level ToastLevel, text string)
 	ToastWithAction(level ToastLevel, text string, action ToastAction)
 	Busy(label string) (done func())
+	HoldDiskChecks() (release func())
 }
 
 type Environment interface {

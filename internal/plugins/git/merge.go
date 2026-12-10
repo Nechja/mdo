@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/draw"
@@ -24,6 +25,8 @@ func (p *Plugin) registerMerge() {
 	keywords := []string{"merge", "conflict"}
 	p.h.AddCommand(plugin.Command{ID: "git.commit-merge", Title: "Commit Merge", Category: category, Keywords: keywords, Enabled: merging, Run: p.finishMerge})
 	p.h.AddCommand(plugin.Command{ID: "git.abort-merge", Title: "Abort Merge", Category: category, Keywords: keywords, Enabled: merging, Run: p.abortMerge})
+	visible := func() bool { return merging() && p.gitTools() }
+	p.h.AddMenuItems(menuGit, 15, plugin.MenuItem{Command: "git.commit-merge", Visible: visible}, plugin.MenuItem{Command: "git.abort-merge", Visible: visible}, plugin.MenuItem{Command: "git.conflict-resolve", Visible: visible})
 }
 
 func (p *Plugin) conflictLineFrom(d plugin.Document) int {
@@ -49,7 +52,12 @@ func (p *Plugin) mergeState(r *repoState, merging bool) {
 	}
 	if r.announceResolved && len(r.status.Conflicts()) == 0 {
 		r.announceResolved = false
-		if merging {
+		finish := r.finishResolved
+		r.finishResolved = false
+		switch {
+		case merging && finish:
+			p.later(p.finishMerge)
+		case merging:
 			p.h.ToastWithAction(plugin.ToastSuccess, allResolved, plugin.ToastAction{Label: finishLabel, Run: p.finishMerge})
 		}
 	}
@@ -81,12 +89,85 @@ func (p *Plugin) finishMerge() {
 	if r == nil || !r.merging {
 		return
 	}
-	if n := len(r.status.Conflicts()); n > 0 {
-		p.h.Toast(plugin.ToastWarn, "Resolve "+plural(n, "conflicted file")+" first, then commit to finish the merge.")
+	if len(r.status.Conflicts()) > 0 {
+		p.offerResolved(r)
 		return
 	}
 	p.prefillMergeMessage(r)
 	p.panel.commit()
+}
+
+func (p *Plugin) offerResolved(r *repoState) {
+	p.saveRepoDocs(r)
+	var clean []string
+	left := 0
+	for _, e := range r.status.Conflicts() {
+		if p.hasMarkers(r, e.Path) {
+			left++
+		} else {
+			clean = append(clean, e.Path)
+		}
+	}
+	if left > 0 {
+		p.h.Toast(plugin.ToastWarn, "Resolve "+plural(left, "conflicted file")+" first, then commit to finish the merge.")
+		return
+	}
+	n := plural(len(clean), "file")
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Commit Merge",
+		Message: "Mark " + n + " resolved and commit? No conflict markers are left in " + strings.Join(clean, ", ") + ".",
+		Buttons: []plugin.Button{{Label: "Mark Resolved and Commit", Default: true}, {Label: "Cancel"}},
+		OnChoice: func(i int) {
+			if i == 0 {
+				r.finishResolved = true
+				p.stageResolved(r, clean...)
+			}
+		},
+	})
+}
+
+func (p *Plugin) hasMarkers(r *repoState, rel string) bool {
+	for _, ds := range p.docs {
+		if ds.repo == r && ds.rel == rel {
+			return len(gitstate.FindConflicts(snapshot(ds.doc.Buffer()))) > 0
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(r.repo.Root(), filepath.FromSlash(rel)))
+	if err != nil {
+		return true
+	}
+	return len(gitstate.FindConflicts(strings.Split(string(data), "\n"))) > 0
+}
+
+func (p *Plugin) noteUnmarked(r *repoState) {
+	r.unmarked = nil
+	for _, e := range r.status.Conflicts() {
+		if !p.hasMarkers(r, e.Path) {
+			if r.unmarked == nil {
+				r.unmarked = map[string]bool{}
+			}
+			r.unmarked[e.Path] = true
+		}
+	}
+}
+
+func conflictsLeft(r *repoState) int {
+	return len(r.status.Conflicts()) - len(r.unmarked)
+}
+
+func (p *Plugin) resolveOnSave(ds *docState) {
+	r := ds.repo
+	if r == nil || r.repo == nil || ds.rel == "" || !r.merging || r.busy() {
+		return
+	}
+	if e, ok := r.status.Lookup(ds.rel); !ok || !e.Conflict() || !ds.hadMarkers {
+		return
+	}
+	if len(gitstate.FindConflicts(snapshot(ds.doc.Buffer()))) > 0 {
+		return
+	}
+	p.stageResolved(r, ds.rel)
+	p.h.SetStatusMessage("Marked " + ds.doc.Name() + " as resolved")
 }
 
 func (p *Plugin) abortMerge() {
@@ -108,6 +189,7 @@ func (p *Plugin) abortMerge() {
 					p.fail(r, "merge", err)
 					return
 				}
+				p.reloadAll(r)
 				p.panel.message.Clear()
 				p.h.SetStatusMessage("Merge aborted")
 			})

@@ -108,8 +108,8 @@ func TestRegainingFocusRefreshesStatus(t *testing.T) {
 
 func TestAutoCommitAfterSaveWithZeroMinutes(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"daily.md": "a\n"})
-	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
+	s := newBackupRepo(t, map[string]string{"daily.md": "a\n"})
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("more")
@@ -139,9 +139,9 @@ func TestAutoCommitStaysOffByDefault(t *testing.T) {
 
 func TestQuitAutoCommitsTheVault(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"daily.md": "a\n"})
+	s := newBackupRepo(t, map[string]string{"daily.md": "a\n"})
 	s.write("daily.md", "changed before launch\n")
-	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main ●1")
 	tm.Press("ctrl+q")
 	if code := tm.WaitExit(); code != 0 {

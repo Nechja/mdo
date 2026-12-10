@@ -48,17 +48,21 @@ func TestUJTypedDatesJumpToThatDay(t *testing.T) {
 	}
 }
 
-func TestUJEarlierTodayIsTheFirstVersionOfToday(t *testing.T) {
+func TestUJEarlierTodayIsHowTheNoteStoodWhenTodayBegan(t *testing.T) {
 	now := time.Date(2026, 12, 9, 15, 0, 0, 0, time.Local)
 	vs := []history.Version{
 		{ID: "c", At: now.Add(-time.Hour)},
 		{ID: "b", At: now.Add(-6 * time.Hour)},
-		{ID: "a", At: now.Add(-20 * time.Hour)},
+		{ID: "a", At: now.Add(-4 * 24 * time.Hour)},
+		{ID: "z", At: now.Add(-5 * 24 * time.Hour)},
 	}
-	if v, ok := firstToday(vs, now); !ok || v.ID != "b" {
+	if v, ok := startOfToday(vs, now); !ok || v.ID != "a" {
 		t.Fatalf("got %+v %v", v, ok)
 	}
-	if _, ok := firstToday(vs[2:], now); ok {
-		t.Fatal("a version from yesterday is not from today")
+	if v, ok := startOfToday(vs[:2], now); !ok || v.ID != "b" {
+		t.Fatalf("new note today: got %+v %v", v, ok)
+	}
+	if _, ok := startOfToday(nil, now); ok {
+		t.Fatal("no versions")
 	}
 }

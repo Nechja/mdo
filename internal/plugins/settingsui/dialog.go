@@ -365,6 +365,14 @@ func (d *dialog) showPage(title string) {
 	}
 }
 
+func (d *dialog) showPageRows(title string) {
+	d.showPage(title)
+	if first := d.nextSelectable(0, 1); first >= 0 {
+		d.selectRow(first)
+		d.zone = zoneList
+	}
+}
+
 func (d *dialog) setPage(i int) {
 	d.page = (i + len(d.pages)) % len(d.pages)
 	d.beforeSearch, d.lastQuery = searchOrigin{}, ""
@@ -495,8 +503,8 @@ func (d *dialog) activate(r *row) {
 		default:
 			d.startEdit(f)
 		}
-	case rowButton:
-		if r.enabled == nil || r.enabled() {
+	case rowButton, rowInfo:
+		if r.run != nil && (r.enabled == nil || r.enabled()) {
 			r.run()
 		}
 	case rowKey:

@@ -107,6 +107,7 @@ func (p *Plugin) scanConflicts(ds *docState) {
 		return
 	}
 	ds.conflicts = gitstate.FindConflicts(snapshot(b))
+	ds.hadMarkers = ds.hadMarkers || len(ds.conflicts) > 0
 }
 
 func (p *Plugin) cursorMoved(d plugin.Document) {

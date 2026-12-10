@@ -128,6 +128,7 @@ type Model struct {
 	shellFailure    *plugin.Failure
 	externalPrompts map[int]bool
 	heldPrompts     map[int]bool
+	diskHolds       int
 	conflicts       map[*app.Document]*openConflict
 	closeAsking     bool
 	closeQueue      []*tab

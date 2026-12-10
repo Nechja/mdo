@@ -245,6 +245,7 @@ func (w *Workspace) Open(p string) (*Document, error) {
 		d.finalNewline = endsWithNewline(data)
 		d.disk = snapshotOf(data, info)
 		d.base = data
+		d.outside = data
 	}
 	w.emitDoc(DocOpened, d)
 	return d, nil
@@ -337,7 +338,7 @@ func (w *Workspace) save(d *Document, automatic bool) error {
 	if !w.WaitAutosaves() {
 		return ErrStillWriting
 	}
-	if w.changedSince(d.path, d.disk) && w.absorbDiskState(d, false) {
+	if d.externallyChanged || w.changedSince(d.path, d.disk) && w.absorbDiskState(d, false) {
 		return &fs.PathError{Op: "save", Path: d.path, Err: ErrChangedOnDisk}
 	}
 	if err := w.write(d); err != nil {
@@ -352,6 +353,7 @@ func (w *Workspace) write(d *Document) error {
 		return ErrStillWriting
 	}
 	data := d.diskBytes()
+	w.keepTheirs(d, data)
 	if err := w.fs.MkdirAll(path.Dir(d.path)); err != nil {
 		return err
 	}
@@ -368,6 +370,16 @@ func (w *Workspace) write(d *Document) error {
 	w.forgetRecovery(d)
 	w.keepSaved(d, data)
 	return nil
+}
+
+func (w *Workspace) keepTheirs(d *Document, data []byte) {
+	if d.base == nil {
+		return
+	}
+	theirs, _, err := w.readDocumentFile(d.path)
+	if err == nil && !bytes.Equal(theirs, d.base) && !bytes.Equal(theirs, data) {
+		w.KeepVersion(d.path, theirs, history.Theirs)
+	}
 }
 
 func (w *Workspace) indexNote(p string, data []byte, info fs.FileInfo) {
@@ -522,7 +534,12 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 		d.base = data
 		return false
 	}
-	if !d.Modified() && !held {
+	if !d.Modified() && !held && w.lacksSavedEdits(d, data) {
+		if w.mergeOutside(d, data) {
+			return false
+		}
+		d.savedEditsAtRisk = true
+	} else if !d.Modified() && !held {
 		before := d.buf.Text()
 		w.KeepVersion(d.path, d.diskBytes(), history.BeforeReload)
 		d.loadUndoably(data)
@@ -577,6 +594,7 @@ func (w *Workspace) Reload(d *Document) error {
 func (w *Workspace) KeepLocal(d *Document) {
 	if d != nil {
 		d.externallyChanged = false
+		d.savedEditsAtRisk = false
 	}
 }
 

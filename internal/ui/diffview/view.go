@@ -597,7 +597,7 @@ func (v *View) emptyText() string {
 
 const onlySpaceText = "no changes except whitespace · w shows them"
 
-func (v *View) hints() []hint {
+func (v *View) hints(short bool) []hint {
 	if v.notice != "" {
 		return []hint{{v.stepHint(), 0}, {"Esc close", 1}}
 	}
@@ -640,7 +640,7 @@ func (v *View) hints() []hint {
 		case a.Label != "" && a.Minor:
 			out = append(out, hint{a.Key + " " + a.Label, 5})
 		case a.Label != "":
-			out = append(out, hint{a.Key + " " + a.Label, 3})
+			out = append(out, hint{actionHint(a, short), 3})
 		}
 	}
 	if v.o.OnOpenTab != nil {
@@ -660,6 +660,33 @@ func (v *View) hints() []hint {
 		}
 	}
 	return append(out, hint{"Esc close", 1})
+}
+
+func actionHint(a Action, short bool) string {
+	label := a.Label
+	if short {
+		label = label[strings.LastIndex(label, " ")+1:]
+	}
+	return a.Key + " " + label
+}
+
+func (v *View) fitActions(budget int) string {
+	full := fitHints(v.hints(false), budget, hintSep)
+	short := fitHints(v.hints(true), budget, hintSep)
+	if v.shownActions(short, true) > v.shownActions(full, false) {
+		return short
+	}
+	return full
+}
+
+func (v *View) shownActions(header string, short bool) int {
+	n := 0
+	for _, a := range v.o.Actions {
+		if a.Label != "" && !a.Minor && strings.Contains(header, actionHint(a, short)) {
+			n++
+		}
+	}
+	return n
 }
 
 func capitalize(s string) string {
@@ -730,7 +757,7 @@ func (v *View) drawHeader(c draw.Canvas, pal palette) {
 		full += hintSep + folder
 	}
 	floor := max(draw.TextWidth(name), min(draw.TextWidth(full), max(titleFloor, draw.TextWidth(name+labels))))
-	right := fitHints(v.hints(), w-floor-headerPadding, hintSep)
+	right := v.fitActions(w - floor - headerPadding)
 	room := max(0, w-draw.TextWidth(right)-headerPadding)
 	c.TextTruncated(1, 0, room, fitTitle(name, labels, folder, room), pal.header)
 	if right != "" {

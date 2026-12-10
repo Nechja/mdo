@@ -202,9 +202,9 @@ func TestUJOldAutoCommitSettingKeepsBackingUpTheConfiguredVaultOnly(t *testing.T
 
 func TestUJOldAutoCommitSettingStillBacksUpTheConfiguredVault(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"a.md": "one\n"})
+	s := newBackupRepo(t, map[string]string{"a.md": "one\n"})
 	head := strings.TrimSpace(s.git("rev-parse", "HEAD"))
-	config := gitConfig + "[vault]\nroot = \"" + filepath.ToSlash(s.dir) + "\"\n[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n"
+	config := gitConfig + "[vault]\nroot = \"" + filepath.ToSlash(s.dir) + "\"\n[plugins.git]\nauto_commit = true\nshow_git_tools = true\nauto_commit_minutes = 0\n"
 	tm := s.open("a.md", harness.Launch{Config: config})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")

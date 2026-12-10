@@ -89,6 +89,7 @@ type call struct {
 	readOnly bool
 	guarded  bool
 	extra    []override
+	env      []string
 	retry    bool
 }
 
@@ -157,6 +158,7 @@ func (c *Client) once1(parent context.Context, k call) ([]byte, error) {
 			env = append(env, "GIT_CONFIG_KEY_"+n+"="+o.key, "GIT_CONFIG_VALUE_"+n+"="+o.value)
 		}
 	}
+	env = append(env, k.env...)
 	args = append(args, k.args...)
 	cmd := exec.CommandContext(ctx, c.bin, args...)
 	cmd.Dir = k.dir

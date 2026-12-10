@@ -520,7 +520,7 @@ func (p *Plugin) accept(d plugin.Document, line, choice int) {
 	p.scanConflicts(ds)
 	p.h.RevealPosition(d, buffer.Pos{Line: min(c.Start, d.Buffer().LineCount()-1)})
 	if len(ds.conflicts) == 0 {
-		p.h.ToastWithAction(plugin.ToastSuccess, "All conflicts in "+d.Name()+" are resolved.", plugin.ToastAction{Label: "Mark Resolved", Run: p.markResolved})
+		p.h.SetStatusMessage("All conflicts in " + d.Name() + " are resolved · save to mark it resolved")
 	}
 }
 

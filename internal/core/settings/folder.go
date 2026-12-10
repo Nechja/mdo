@@ -194,7 +194,10 @@ func ParseFolder(tree map[string]any) (Folder, []string) {
 				continue
 			}
 			v = clean
-		} else if v = strings.TrimSpace(v); v != "" && !datefmt.Valid(v) {
+		} else if v = strings.TrimSpace(v); strings.ContainsAny(v, `/\`) || strings.Contains(v, "..") {
+			notes = append(notes, fmt.Sprintf("%s = %q is a path, not a date format; ignoring it", k.name, v))
+			continue
+		} else if v != "" && !datefmt.Valid(v) {
 			notes = append(notes, fmt.Sprintf("%s = %q is not a date format; ignoring it", k.name, v))
 			continue
 		}

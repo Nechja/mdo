@@ -53,6 +53,19 @@ func newRepo(t testing.TB, files map[string]string) *sandbox {
 	return s
 }
 
+func newBackupRepo(t testing.TB, files map[string]string) *sandbox {
+	t.Helper()
+	s := newSandbox(t)
+	harness.WriteFile(t, filepath.Join(s.root, "gitconfig"), "[user]\n\tname = MDO backup\n\temail = mdo@localhost\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[core]\n\tautocrlf = false\n")
+	s.git("init", "-q")
+	for name, content := range files {
+		s.write(name, content)
+	}
+	s.git("add", "-A")
+	s.git("commit", "-qm", "Start backup")
+	return s
+}
+
 func (s *sandbox) git(args ...string) string {
 	s.t.Helper()
 	return s.gitIn(s.dir, args...)

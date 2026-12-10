@@ -133,6 +133,14 @@ func (t *Toasts) DismissAwayFrom(place any, now time.Time) {
 	}
 }
 
+func (t *Toasts) Dismiss(place any, now time.Time) {
+	for _, item := range t.items {
+		if item.place == place && !item.leaving(now) {
+			item.expires = now
+		}
+	}
+}
+
 func (t *Toasts) keyed(item *toast) bool { return item == t.last }
 
 func (t *Toasts) push(next *toast, now time.Time) {

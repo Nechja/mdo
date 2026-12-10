@@ -107,8 +107,8 @@ func TestUJBackupTellsPeoplesHistoryFromMDOs(t *testing.T) {
 }
 
 func TestUJBackupRefusalNamesTheBranch(t *testing.T) {
-	got := codeRepoReason("~/tool/docs", "~/tool", "main")
-	for _, want := range []string{"~/tool/docs", "code repository ~/tool", "onto its branch main", "stays off"} {
+	got := codeRepoReason(true, "tool", "main")
+	for _, want := range []string{"This folder", "code repository tool", "onto its branch main", "stays off"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q lacks %q", got, want)
 		}

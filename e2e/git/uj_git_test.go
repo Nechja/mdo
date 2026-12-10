@@ -109,8 +109,8 @@ func TestUJSetUpBackupInitsCommitsCopiesAndTurnsOnAutoCommit(t *testing.T) {
 
 func TestUJAutoCommitLeavesNewPDFsOutAndShowsTheLastBackup(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"a.md": "one\n"})
-	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
+	s := newBackupRepo(t, map[string]string{"a.md": "one\n"})
+	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
 	waitStatus(tm, "last backup")
 	s.write("a.pdf", "%PDF-1.4\n")
 	tm.Press("ctrl+end")

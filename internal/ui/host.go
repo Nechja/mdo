@@ -477,6 +477,17 @@ func (h *host) ToastWithAction(level plugin.ToastLevel, text string, action plug
 
 func (h *host) Busy(label string) (done func()) { return h.m.startBusy(h.Owner, label) }
 
+func (h *host) HoldDiskChecks() (release func()) {
+	h.m.diskHolds++
+	released := false
+	return func() {
+		if !released {
+			released = true
+			h.m.diskHolds--
+		}
+	}
+}
+
 func (h *host) Vault() *vault.Vault { return h.m.workspace.Vault() }
 
 func (h *host) VaultRoot() string { return h.m.workspace.Root() }

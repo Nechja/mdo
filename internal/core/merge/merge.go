@@ -18,20 +18,34 @@ type change struct {
 	mine       bool
 }
 
-func changes(base, side []string, mine bool) []change {
+func changes(base, side []string, mine, items bool) []change {
 	var out []change
 	for _, h := range gitstate.DiffLines(base, side) {
-		out = append(out, change{start: h.OldStart, end: h.OldStart + h.OldCount, lines: side[h.NewStart : h.NewStart+h.NewCount], mine: mine})
+		old, now := base[h.OldStart:h.OldStart+h.OldCount], side[h.NewStart:h.NewStart+h.NewCount]
+		if !items || len(old) != len(now) || !allItems(old) || !allItems(now) {
+			out = append(out, change{start: h.OldStart, end: h.OldStart + h.OldCount, lines: now, mine: mine})
+			continue
+		}
+		for i := range old {
+			if old[i] != now[i] {
+				out = append(out, change{start: h.OldStart + i, end: h.OldStart + i + 1, lines: now[i : i+1], mine: mine})
+			}
+		}
 	}
 	return out
 }
 
-func Three(base, mine, theirs []string) Result {
-	return three(base, mine, theirs, true)
+func Three(base, mine, theirs []string, prose bool) Result {
+	var mask []bool
+	if prose {
+		mask = ProseLines(base)
+	}
+	return three(base, mine, theirs, mask)
 }
 
-func three(base, mine, theirs []string, sentences bool) Result {
-	all := append(changes(base, mine, true), changes(base, theirs, false)...)
+func three(base, mine, theirs []string, prose []bool) Result {
+	items := prose != nil
+	all := append(changes(base, mine, true, items), changes(base, theirs, false, items)...)
 	slices.SortStableFunc(all, func(a, b change) int {
 		if a.start != b.start {
 			return a.start - b.start
@@ -57,7 +71,7 @@ func three(base, mine, theirs []string, sentences bool) Result {
 			r.Mine, r.Theirs = append(r.Mine, ours...), append(r.Theirs, ours...)
 		case !ourOK:
 			r.Mine, r.Theirs = append(r.Mine, their...), append(r.Theirs, their...)
-		case sentences && refined(base[start:end], ours, their, &r):
+		case prose != nil && allTrue(prose[start:end]) && allProse(ours) && allProse(their) && refined(base[start:end], ours, their, &r):
 		default:
 			r.Mine, r.Theirs = append(r.Mine, ours...), append(r.Theirs, their...)
 			r.Conflicts++

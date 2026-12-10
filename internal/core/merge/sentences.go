@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -31,7 +32,7 @@ func refine(base, mine, theirs []string) ([]string, bool) {
 	}
 	out := make([]string, len(base))
 	for i := range base {
-		r := three(Sentences(base[i]), Sentences(mine[i]), Sentences(theirs[i]), false)
+		r := three(Sentences(base[i]), Sentences(mine[i]), Sentences(theirs[i]), nil)
 		if r.Conflicts > 0 {
 			return nil, false
 		}
@@ -40,19 +41,11 @@ func refine(base, mine, theirs []string) ([]string, bool) {
 	return out, true
 }
 
-func Both(old, cur []string) []string {
-	if len(old) != len(cur) {
-		return append(append([]string{}, old...), cur...)
+func Both(old, cur []string, prose bool) []string {
+	if prose && len(old) == 1 && len(cur) == 1 && Prose(old[0]) && Prose(cur[0]) && (len(Sentences(old[0])) > 1 || len(Sentences(cur[0])) > 1) {
+		return []string{bothLine(old[0], cur[0])}
 	}
-	var out []string
-	for i := range old {
-		if len(Sentences(old[i])) == 1 && len(Sentences(cur[i])) == 1 {
-			out = append(out, old[i], cur[i])
-			continue
-		}
-		out = append(out, bothLine(old[i], cur[i]))
-	}
-	return out
+	return slices.Concat(cur, old)
 }
 
 func bothLine(old, cur string) string {

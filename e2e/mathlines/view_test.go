@@ -34,6 +34,8 @@ func TestGridFollowsTheDocumentAndClosesWhenTheTableGoes(t *testing.T) {
 	harness.WriteFile(t, path, "# Budget\n\nThe table was deleted.\n")
 	tm.Blur()
 	tm.Focus()
+	tm.WaitFor("missing text you saved here")
+	tm.ClickText("Reload from disk")
 	tm.WaitFor("The table is gone, back to Write")
 	tm.WaitFor("The table was deleted.")
 	tm.ExpectNoText("fx")

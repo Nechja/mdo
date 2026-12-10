@@ -207,8 +207,10 @@ type CommitOptions = gitstate.CommitOptions
 
 func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
 	args := []string{"commit", "--cleanup=whitespace", "-F", "-"}
+	var env []string
 	if o.Name != "" {
 		args = append([]string{"-c", "user.name=" + o.Name, "-c", "user.email=" + o.Email}, args...)
+		env = []string{"GIT_AUTHOR_NAME=" + o.Name, "GIT_AUTHOR_EMAIL=" + o.Email, "GIT_COMMITTER_NAME=" + o.Name, "GIT_COMMITTER_EMAIL=" + o.Email}
 	}
 	if o.Amend {
 		args = append(args, "--amend")
@@ -222,7 +224,7 @@ func (r *Repo) Commit(ctx context.Context, o CommitOptions) (string, error) {
 	if len(o.Paths) > 0 {
 		args = pathArgs(args, o.Paths)
 	}
-	out, err := r.write(ctx, call{dir: r.Root, args: args, stdin: []byte(o.Message), retry: true})
+	out, err := r.write(ctx, call{dir: r.Root, args: args, env: env, stdin: []byte(o.Message), retry: true})
 	if err != nil {
 		var e *Error
 		if errors.As(err, &e) && e.Kind == gitstate.FailUnknown && hookRan(e) {

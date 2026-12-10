@@ -18,13 +18,13 @@ func (p *Plugin) backupOffer() (plugin.VersionOffer, bool) {
 	switch {
 	case p.canSetUpBackup():
 		return plugin.VersionOffer{
-			Action: plugin.PickAction{Label: "Also back up with git", Detail: "Set Up Backup…", Run: p.setUpBackup},
+			Action: plugin.PickAction{Label: "Also back up with git", Detail: "Set Up Backup…", Key: "ctrl+b", Run: p.setUpBackup},
 			Toast:  "To also keep a backup in git, set up Backup.",
 			Label:  "Set Up Backup",
 		}, true
 	case p.canCopyElsewhere():
 		return plugin.VersionOffer{
-			Action: plugin.PickAction{Label: "Also keep copies off this computer", Detail: "Copy Backup to Another Place…", Run: p.copyElsewhere},
+			Action: plugin.PickAction{Label: "Also keep copies off this computer", Detail: "Copy Backup to Another Place…", Key: "ctrl+b", Run: p.copyElsewhere},
 			Toast:  "To also keep copies off this computer, copy the backup to another place.",
 			Label:  "Copy Backup",
 		}, true

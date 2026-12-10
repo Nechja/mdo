@@ -701,6 +701,9 @@ func (m *Model) invalidateEditors() {
 }
 
 func (m *Model) checkExternalChanges() {
+	if m.diskHolds > 0 {
+		return
+	}
 	versions := map[int]uint64{}
 	deleted := map[int]bool{}
 	for _, d := range m.workspace.Documents() {
@@ -710,7 +713,11 @@ func (m *Model) checkExternalChanges() {
 	flagged := m.workspace.CheckExternalChangesHolding(m.viewHoldsAnEdit)
 	for _, d := range m.workspace.Documents() {
 		if before, ok := versions[d.ID()]; ok && before != d.Buffer().Version() {
-			m.noteReloaded(d)
+			if mine, merged := d.TakeMergedOutside(); merged {
+				m.noteMergedOutside(d, mine)
+			} else {
+				m.noteReloaded(d)
+			}
 		}
 		if d.DeletedOnDisk() && !deleted[d.ID()] {
 			m.toast(plugin.ToastWarn, d.Name()+" was deleted on disk. Save to write it again.")
@@ -765,7 +772,7 @@ func (m *Model) promptExternalChange(d *app.Document) {
 	}
 	m.externalPrompts[d.ID()] = true
 	m.status = statusMessage{}
-	merge := d.Buffer().Modified() && !m.viewHoldsAnEdit(d)
+	merge := (d.Buffer().Modified() || d.SavedEditsAtRisk()) && !m.viewHoldsAnEdit(d)
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "File changed on disk",
 		Message: m.externalChangeMessage(d),
@@ -811,6 +818,9 @@ func externalChangeButtons(merge bool) []plugin.Button {
 }
 
 func (m *Model) externalChangeMessage(d *app.Document) string {
+	if d.SavedEditsAtRisk() {
+		return d.Name() + " was changed by another program, and that copy is missing text you saved here."
+	}
 	if !d.Buffer().Modified() && !m.viewHoldsAnEdit(d) {
 		return d.Name() + " was changed by another program and can no longer be opened here."
 	}

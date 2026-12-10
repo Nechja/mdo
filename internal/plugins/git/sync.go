@@ -186,6 +186,9 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 }
 
 func commitVault(ctx context.Context, repo gitstate.Repo, now time.Time, scope string, filter backupFilter) error {
+	if _, history, err := readHistory(ctx, repo); err == nil && history == historyByPeople {
+		return errPeople
+	}
 	s, err := repo.Status(ctx)
 	if err != nil {
 		return err
@@ -232,6 +235,7 @@ type autoCommit struct {
 	last   time.Time
 
 	migrationOffered bool
+	pausedWarned     bool
 }
 
 func (a *autoCommit) noteSave(p *Plugin) {
@@ -285,6 +289,14 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		return commitVault(ctx, repo, now, scope, filter)
 	}, func(err error) {
 		switch {
+		case err == errPeople:
+			r.history = historyByPeople
+			p.ensureRegistered()
+			if quiet {
+				p.warnPaused()
+			} else {
+				p.h.Toast(plugin.ToastWarn, pausedWarning)
+			}
 		case err == errNothing:
 			if !quiet {
 				p.h.Toast(plugin.ToastInfo, "Nothing new to save: no notes changed since the last version.")
@@ -313,6 +325,7 @@ const (
 	errNothing    = sentinel("nothing to commit")
 	errUnfinished = sentinel("a merge, rebase or cherry-pick is in progress")
 	errDetached   = sentinel("HEAD is detached")
+	errPeople     = sentinel("the history has commits by people")
 )
 
 func (p *Plugin) automatic(r *repoState) gitstate.Repo {

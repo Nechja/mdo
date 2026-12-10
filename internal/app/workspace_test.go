@@ -325,8 +325,9 @@ func TestSaveRefreshesDiskSnapshot(t *testing.T) {
 	}
 	wantText(t, "buffer", d.Buffer().Text(), "a much longer first line one\n")
 	f.write("/vault/a.md", "external\n")
-	f.w.CheckExternalChanges()
-	wantText(t, "later external change still detected", d.Buffer().Text(), "external\n")
+	if got := f.w.CheckExternalChanges(); len(got) != 1 || !d.ExternallyChanged() {
+		t.Fatal("later external change not detected")
+	}
 }
 
 func TestFileDeletedOnDiskKeepsBufferAndCanBeSavedAgain(t *testing.T) {

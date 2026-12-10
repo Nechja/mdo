@@ -62,8 +62,11 @@ type Document struct {
 	autosaveHeld      bool
 	heldForConflicts  bool
 	base              []byte
+	outside           []byte
 	historyStarted    bool
 	reloadedFrom      *string
+	mergedOutside     *string
+	savedEditsAtRisk  bool
 
 	unsubscribe func()
 }
@@ -206,7 +209,17 @@ func (d *Document) loadUndoably(data []byte) {
 func (d *Document) loaded(data []byte) {
 	d.finalNewline = endsWithNewline(data)
 	d.base = slices.Clone(data)
+	d.outside = d.base
 	d.markInSyncWithDisk()
+}
+
+func (d *Document) TakeMergedOutside() (string, bool) {
+	if d.mergedOutside == nil {
+		return "", false
+	}
+	text := *d.mergedOutside
+	d.mergedOutside = nil
+	return text, true
 }
 
 func (d *Document) TakeReloadedFrom() (string, bool) {
@@ -220,7 +233,10 @@ func (d *Document) TakeReloadedFrom() (string, bool) {
 
 func (d *Document) Base() string { return string(d.base) }
 
+func (d *Document) SavedEditsAtRisk() bool { return d.savedEditsAtRisk }
+
 func (d *Document) markInSyncWithDisk() {
+	d.savedEditsAtRisk = false
 	d.autosaveHeld = false
 	d.heldForConflicts = false
 	d.externallyChanged = false

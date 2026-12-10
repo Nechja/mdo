@@ -90,12 +90,12 @@ func TestQC6DiscardAllNeverDeletesANestedRepository(t *testing.T) {
 
 func TestQC6AutoCommitDoesNotCommitOntoADetachedHead(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"a.md": "a\n"})
+	s := newBackupRepo(t, map[string]string{"a.md": "a\n"})
 	s.write("a.md", "b\n")
 	s.git("commit", "-qam", "second")
 	s.git("switch", "-q", "--detach", "HEAD~1")
 	head := s.git("rev-parse", "HEAD")
-	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
+	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
 	waitStatus(tm, "detached")
 	tm.Press("ctrl+end")
 	tm.Type("notes written while looking at history")
@@ -140,12 +140,12 @@ func TestQC6StagingAHunkKeepsOtherLinesEndingsInAMixedFile(t *testing.T) {
 
 func TestQC6AutoCommitOfAVaultInsideABiggerRepoCommitsOnlyTheVault(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"notes/a.md": "a\n", "app/main.go": "package main\n"})
+	s := newBackupRepo(t, map[string]string{"notes/a.md": "a\n", "app/main.go": "package main\n"})
 	s.write("app/main.go", "package main\n\nfunc halfDone() {\n")
 	s.git("add", "app/main.go")
 	s.write("app/secret.env", "TOKEN=synthetic\n")
 	head := s.git("rev-parse", "HEAD")
-	tm := s.start(harness.Launch{Dir: filepath.Join(s.dir, "notes"), Args: []string{".", "a.md"}, Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(filepath.Join(s.dir, "notes")) + "auto_commit_minutes = 0\n"})
+	tm := s.start(harness.Launch{Dir: filepath.Join(s.dir, "notes"), Args: []string{".", "a.md"}, Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(filepath.Join(s.dir, "notes")) + "auto_commit_minutes = 0\n"})
 	tm.WaitFor("a.md")
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")

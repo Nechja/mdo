@@ -307,6 +307,11 @@ func (m *Model) overlayKey(e plugin.KeyEvent) bool {
 	if o == nil {
 		return false
 	}
+	if o.spec.Modal && m.isToastActionKey(e) {
+		m.cancelOverlay(o)
+		m.runToastAction()
+		return true
+	}
 	if o.spec.Component.HandleKey(e) || m.clipboardKey(o.spec.Component, e) {
 		return true
 	}
@@ -319,6 +324,10 @@ func (m *Model) overlayKey(e plugin.KeyEvent) bool {
 		return true
 	}
 	return o.spec.Modal
+}
+
+func (m *Model) isToastActionKey(e plugin.KeyEvent) bool {
+	return m.toasts.HasAction(m.now()) && m.keymap.Resolve(nil, e.Key, m.commandActive).Command == toastActionCommand
 }
 
 func (m *Model) isQuitKey(e plugin.KeyEvent) bool {

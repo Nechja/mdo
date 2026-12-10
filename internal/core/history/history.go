@@ -22,6 +22,7 @@ const (
 	BeforeRestore Reason = "before-restore"
 	BeforeMerge   Reason = "before-merge"
 	BeforeBulk    Reason = "before-bulk"
+	Theirs        Reason = "theirs"
 )
 
 var reasonNotes = map[Reason]string{
@@ -32,6 +33,7 @@ var reasonNotes = map[Reason]string{
 	BeforeRestore: "before restoring a version",
 	BeforeMerge:   "before merging",
 	BeforeBulk:    "before an automatic change",
+	Theirs:        "theirs (from disk)",
 }
 
 func (r Reason) Note() string {

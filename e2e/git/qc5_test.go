@@ -13,7 +13,7 @@ import (
 
 func conflictedMerge(t *testing.T) *sandbox {
 	t.Helper()
-	s := newRepo(t, map[string]string{"a.md": "base\n", "b.md": "b\n"})
+	s := newBackupRepo(t, map[string]string{"a.md": "base\n", "b.md": "b\n"})
 	s.git("switch", "-qc", "other")
 	s.write("a.md", "theirs\n")
 	s.git("commit", "-qam", "theirs")
@@ -30,7 +30,7 @@ func TestQuitAutoCommitNeverConcludesAConflictedMerge(t *testing.T) {
 	t.Parallel()
 	s := conflictedMerge(t)
 	head := s.git("rev-parse", "HEAD")
-	tm := s.open("b.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
+	tm := s.open("b.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+q")
 	tm.WaitExit()
@@ -43,7 +43,7 @@ func TestTheAutoCommitTimerWarnsInsteadOfCommittingAMerge(t *testing.T) {
 	t.Parallel()
 	s := conflictedMerge(t)
 	head := s.git("rev-parse", "HEAD")
-	tm := s.open("b.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
+	tm := s.open("b.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\n"})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("more")
@@ -56,9 +56,9 @@ func TestTheAutoCommitTimerWarnsInsteadOfCommittingAMerge(t *testing.T) {
 
 func TestTrustAllFromTheCodePluginCountsAsTrusted(t *testing.T) {
 	t.Parallel()
-	s, ran := plantedRepo(t)
+	s, ran := plantedRepo(t, newBackupRepo)
 	head := s.git("rev-parse", "HEAD")
-	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir) + "[plugins.code]\ntrust_all = true\n"})
+	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir) + "[plugins.code]\ntrust_all = true\n"})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("third")
@@ -77,7 +77,7 @@ func TestTrustAllFromTheCodePluginCountsAsTrusted(t *testing.T) {
 
 func TestAStaleLockIsOfferedForTheRepoThatFailedNotTheActiveOne(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"vault.md": "v\n"})
+	s := newBackupRepo(t, map[string]string{"vault.md": "v\n"})
 	sub := filepath.Join(s.dir, "sub")
 	harness.WriteFile(t, filepath.Join(sub, "n.md"), "note\n")
 	s.gitIn(sub, "init", "-q")
@@ -90,7 +90,7 @@ func TestAStaleLockIsOfferedForTheRepoThatFailedNotTheActiveOne(t *testing.T) {
 	if err := os.Chtimes(lock, old, old); err != nil {
 		t.Fatal(err)
 	}
-	tm := s.open(filepath.Join("sub", "n.md"), harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
+	tm := s.open(filepath.Join("sub", "n.md"), harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main")
 	runPalette(tm, "Backup: Back Up Now")
 	tm.WaitFor("Stale Git Lock")

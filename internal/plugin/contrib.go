@@ -395,6 +395,7 @@ type PickAction struct {
 	Detail  string
 	Icon    icons.Name
 	HasIcon bool
+	Key     string
 	Run     func()
 }
 

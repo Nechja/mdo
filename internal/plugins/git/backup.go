@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"path"
 	"path/filepath"
@@ -100,6 +101,7 @@ func (p *Plugin) loadLastBackup(r *repoState) {
 		p.ensureRegistered()
 		if r == p.vault {
 			p.offerMigration(r)
+			p.warnPaused()
 		}
 		if err == nil && len(commits) > 0 && p.backingUp() && commits[0].When.After(p.auto.last) {
 			p.auto.last = commits[0].When
@@ -134,7 +136,25 @@ func (p *Plugin) backupFolders() []string {
 }
 
 func (p *Plugin) backingUp() bool {
+	return p.backupListed() && !p.peoplesHistory()
+}
+
+func (p *Plugin) backupListed() bool {
 	return p.boolOption(optionAutoCommit, false) && p.listed(p.h.VaultRoot())
+}
+
+func (p *Plugin) peoplesHistory() bool {
+	return p.vault != nil && p.vault.repo != nil && p.vault.history == historyByPeople
+}
+
+const pausedWarning = "Backup is paused here: this folder has commits by people. MDO leaves its history alone; Backup: Turn Off Backup removes it from the list."
+
+func (p *Plugin) warnPaused() {
+	if p.auto.pausedWarned || !p.backupListed() || !p.peoplesHistory() {
+		return
+	}
+	p.auto.pausedWarned = true
+	p.later(func() { p.h.Toast(plugin.ToastWarn, pausedWarning) })
 }
 
 func (p *Plugin) listed(root string) bool {
@@ -231,7 +251,7 @@ func (p *Plugin) migrateBackup() {
 }
 
 func (p *Plugin) offerMigration(r *repoState) {
-	if p.auto.migrationOffered || !p.boolOption(optionAutoCommit, false) || len(p.backupFolders()) > 0 || r.repo.Bare() || r.history == historyByPeople {
+	if p.auto.migrationOffered || !p.boolOption(optionAutoCommit, false) || len(p.backupFolders()) > 0 || r.repo.Bare() || r.history == historyByPeople || !plugin.FolderWritable(p.h) {
 		return
 	}
 	p.auto.migrationOffered = true
@@ -252,7 +272,7 @@ func (p *Plugin) autoCommitToggled() {
 
 func (p *Plugin) canSetUpBackup() bool {
 	root := p.h.VaultRoot()
-	if root == "" || !p.client.Available() || p.backingUp() {
+	if root == "" || !p.client.Available() || p.backingUp() || !plugin.FolderWritable(p.h) {
 		return false
 	}
 	if r := p.vault; r != nil && (r.opening || r.repo != nil && (r.repo.Bare() || r.history == historyByPeople)) {
@@ -365,9 +385,12 @@ func (p *Plugin) setUpBackup() {
 		return
 	}
 	if !p.canSetUpBackup() {
-		if p.backingUp() {
+		switch {
+		case p.backingUp():
 			p.h.Toast(plugin.ToastInfo, "This folder is already backed up.")
-		} else {
+		case !plugin.FolderWritable(p.h):
+			p.h.Toast(plugin.ToastWarn, cannotWrite)
+		default:
 			p.h.Toast(plugin.ToastInfo, "Backup needs git, and git is not available here.")
 		}
 		return
@@ -403,19 +426,19 @@ func (p *Plugin) refuseCodeRepo(root string, c backupCount) {
 	if p.vault != nil && p.vault.repo != nil && p.vault.repo.Root() == c.repoRoot {
 		p.vault.history = historyByPeople
 	}
-	p.h.Toast(plugin.ToastWarn, codeRepoReason(p.shortPath(root), p.shortPath(c.repoRoot), c.branch))
+	p.h.Toast(plugin.ToastWarn, codeRepoReason(!samePath(root, c.repoRoot), filepath.Base(c.repoRoot), c.branch))
 }
 
-func codeRepoReason(where, repoRoot, branch string) string {
+func codeRepoReason(nested bool, repoName, branch string) string {
 	on := "its current branch"
 	if branch != "" {
 		on = "its branch " + branch
 	}
-	inside := "is a code repository"
-	if where != repoRoot {
-		inside = "is inside the code repository " + repoRoot
+	where := "This folder is a code repository"
+	if nested {
+		where = "This folder is inside the code repository " + repoName
 	}
-	return where + " " + inside + " with commits by people. Backup would add its commits onto " + on + ", so it stays off here. Keep the notes you want backed up in a folder of their own."
+	return where + " with commits by people. Backup would add its commits onto " + on + ", so it stays off here. Keep the notes you want backed up in a folder of their own."
 }
 
 func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
@@ -479,7 +502,7 @@ func (p *Plugin) initVault() {
 			return
 		}
 		if err != nil {
-			p.fail(nil, "init", err)
+			p.failSetUp(err)
 			delete(p.dirs, root)
 			p.vault = p.discover(root)
 			return
@@ -560,6 +583,17 @@ func (p *Plugin) startCopying(url string) {
 	})
 }
 
+const cannotWrite = "Backup cannot be set up here: MDO cannot write to this folder."
+
+func (p *Plugin) failSetUp(err error) {
+	said := strings.ToLower(gitstate.Output(err) + " " + err.Error())
+	if errors.Is(err, fs.ErrPermission) || strings.Contains(said, "permission denied") || strings.Contains(said, "read-only file system") {
+		p.h.Toast(plugin.ToastWarn, cannotWrite)
+		return
+	}
+	p.fail(nil, "init", err)
+}
+
 func (p *Plugin) turnOffBackup() {
 	root := p.h.VaultRoot()
 	if !p.listed(root) {
@@ -585,7 +619,7 @@ func (p *Plugin) turnOffBackup() {
 		p.auto.timer, p.auto.armed = nil, false
 	}
 	p.auto.last = time.Time{}
-	p.h.Toast(plugin.ToastSuccess, "Backup is off for "+p.shortPath(root)+". The versions saved so far stay in its history.")
+	p.h.Toast(plugin.ToastSuccess, "Backup is off for this folder. The versions saved so far stay in its history.")
 }
 
 func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []byte) error, rel, exports string) error {

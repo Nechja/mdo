@@ -73,6 +73,9 @@ func (p *Plugin) existingNotes() (dailyguess.Guess, bool) {
 }
 
 func (p *Plugin) pinnedHere() bool {
+	if settings.HomeLike(p.h.VaultRoot(), p.h.Getenv) {
+		return false
+	}
 	data, err := p.h.FS().ReadFile(path.Join(p.h.VaultRoot(), settings.FolderFile))
 	if err != nil {
 		return false
@@ -145,6 +148,8 @@ func choiceLabels(g dailyguess.Guess, folder, format string, formatDiffers bool)
 	switch {
 	case g.Folder == folder:
 		return "Use " + g.Format, "Keep " + format
+	case strings.EqualFold(g.Folder, folder):
+		return fmt.Sprintf("Use %s (%d notes, %s)", folderName(g.Folder), g.Count, g.Format), "Keep " + folderName(folder) + " (no notes yet, " + format + ")"
 	case formatDiffers:
 		return "Use " + folderName(g.Folder) + " (" + g.Format + ")", "Keep " + folderName(folder) + " (" + format + ")"
 	}
@@ -167,7 +172,9 @@ func (p *Plugin) ensureFolderFile() {
 }
 
 func (p *Plugin) useForThisFolder(options map[string]string) {
-	p.ensureFolderFile()
+	if plugin.CanKeepFolderSettings(p.h) {
+		p.ensureFolderFile()
+	}
 	for _, key := range []string{optionFolder, optionFormat, optionTemplate} {
 		if v, ok := options[key]; ok {
 			p.fail("Settings", p.h.SetOption(key, v))

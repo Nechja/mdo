@@ -117,7 +117,7 @@ func (p *Plugin) registerCommands() {
 	h.AddCommand(plugin.Command{ID: "git.back-up-now", Title: "Back Up Now", Category: backupCategory, Keywords: []string{"backup", "save a version", "snapshot"}, Enabled: p.backsUpVault, Run: p.autoCommitNow})
 	h.AddCommand(plugin.Command{ID: "git.copy-backup", Title: "Copy Backup to Another Place…", Category: backupCategory, Keywords: []string{"remote", "push", "copy", "sync", "backup"}, Enabled: p.canCopyElsewhere, Run: p.copyElsewhere})
 	h.AddCommand(plugin.Command{ID: "git.setup-backup", Title: "Set Up Backup…", Category: backupCategory, Keywords: []string{"back up", "git"}, Enabled: p.canSetUpBackup, Run: p.setUpBackup})
-	h.AddCommand(plugin.Command{ID: "git.turn-off-backup", Title: "Turn Off Backup", Category: backupCategory, Keywords: []string{"backup", "stop", "disable", "auto-commit"}, Enabled: p.backingUp, Run: p.turnOffBackup})
+	h.AddCommand(plugin.Command{ID: "git.turn-off-backup", Title: "Turn Off Backup", Category: backupCategory, Keywords: []string{"backup", "stop", "disable", "auto-commit"}, Enabled: p.backupListed, Run: p.turnOffBackup})
 }
 
 func (p *Plugin) vaultIsRepo() bool { return p.vault != nil && p.vault.repo != nil }
@@ -156,7 +156,7 @@ func (p *Plugin) registerMenu() {
 		{Command: "compare.previous", Visible: p.backingUp},
 		{Command: "git.setup-backup", Visible: p.canSetUpBackup},
 		{Command: "git.copy-backup", Visible: p.canCopyElsewhere},
-		{Command: "git.turn-off-backup", Visible: p.backingUp},
+		{Command: "git.turn-off-backup", Visible: p.backupListed},
 	}
 	p.h.AddMenuItems(menuBackup, 10, backup...)
 	items := func(ids ...string) []plugin.MenuItem {
@@ -213,7 +213,7 @@ func (p *Plugin) statusText() string {
 	if n := r.status.Dirty(); n > 0 {
 		text += " " + ic.Glyph(icons.Dirty) + strconv.Itoa(n)
 	}
-	if c := len(r.status.Conflicts()); c > 0 {
+	if c := conflictsLeft(r); c > 0 {
 		text += " " + plural(c, "conflict")
 	}
 	return text

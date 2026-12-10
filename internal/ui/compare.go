@@ -19,6 +19,12 @@ import (
 type compareExtra struct {
 	base   []string
 	settle func(before string, open int)
+	undo   *[]compareStep
+}
+
+type compareStep struct {
+	before string
+	doc    bool
 }
 
 func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
@@ -26,6 +32,9 @@ func (h *host) OpenCompare(r plugin.CompareRequest) plugin.OverlayHandle {
 }
 
 func (h *host) openCompare(r plugin.CompareRequest, extra compareExtra) plugin.OverlayHandle {
+	if extra.undo == nil {
+		extra.undo = &[]compareStep{}
+	}
 	before := gitstate.SplitText([]byte(r.Before))
 	afterText := r.After
 	if r.Doc != nil {
@@ -96,14 +105,33 @@ func (h *host) openCompare(r plugin.CompareRequest, extra compareExtra) plugin.O
 		if r.UseLabel != "" {
 			key, label, done = "u", r.UseLabel, "Used the text from "+r.BeforeLabel
 		}
+		step := func(doc bool) { *extra.undo = append(*extra.undo, compareStep{before: r.Before, doc: doc}) }
 		o.Actions = append(o.Actions, diffview.Action{Key: key, Label: label, Run: func(c diffview.Change) {
 			if h.onAChange(c) && h.takeBack(r.Doc, before.Lines[c.OldStart:c.OldEnd], c, done) {
+				step(true)
 				again(r, c)
 			}
+		}})
+		o.Actions = append(o.Actions, diffview.Action{Key: "ctrl+z", Run: func(c diffview.Change) {
+			steps := *extra.undo
+			if len(steps) == 0 {
+				h.m.setStatus("Nothing to undo in this comparison")
+				return
+			}
+			last := steps[len(steps)-1]
+			*extra.undo = steps[:len(steps)-1]
+			if last.doc {
+				r.Doc.Buffer().Undo()
+			}
+			next := r
+			next.Before = last.before
+			h.m.setStatus("Undone")
+			again(next, c)
 		}})
 		if r.KeepLabel != "" {
 			o.Actions = append(o.Actions, diffview.Action{Key: "k", Label: r.KeepLabel, Run: func(c diffview.Change) {
 				if h.onAChange(c) {
+					step(false)
 					next := r
 					next.Before = keepAfter(before, after.Lines[c.NewStart:c.NewEnd], c)
 					again(next, c)
@@ -118,10 +146,17 @@ func (h *host) openCompare(r plugin.CompareRequest, extra compareExtra) plugin.O
 				h.Toast(plugin.ToastInfo, "Nothing to keep from "+r.BeforeLabel+" here: this change only adds text.")
 				return
 			}
-			both := merge.Both(before.Lines[c.OldStart:c.OldEnd], after.Lines[c.NewStart:c.NewEnd])
-			if !h.takeBack(r.Doc, both, c, "Kept both versions") {
+			theirs, yours := before.Lines[c.OldStart:c.OldEnd], after.Lines[c.NewStart:c.NewEnd]
+			sentences := merge.ProseLanguage(lang, r.Doc.Path()) && proseRange(before.Lines, c.OldStart, c.OldEnd) && proseRange(after.Lines, c.NewStart, c.NewEnd)
+			both := merge.Both(theirs, yours, sentences)
+			done := "Kept both versions"
+			if len(both) == len(theirs)+len(yours) && r.AfterLabel != "" && r.BeforeLabel != "" {
+				done = "Kept both: " + r.AfterLabel + " first, then " + r.BeforeLabel
+			}
+			if !h.takeBack(r.Doc, both, c, done) {
 				return
 			}
+			step(true)
 			next := r
 			if r.KeepLabel != "" {
 				next.Before = keepAfter(before, both, c)
@@ -187,6 +222,10 @@ func compareLanguage(r plugin.CompareRequest, before, after []string) string {
 		}
 	}
 	return markdown.DetectLanguage(name, first)
+}
+
+func proseRange(lines []string, start, end int) bool {
+	return !slices.Contains(merge.ProseLines(lines)[start:end], false)
 }
 
 func orEmpty(lines []string) []string {

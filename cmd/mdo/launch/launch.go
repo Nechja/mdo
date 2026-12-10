@@ -106,8 +106,13 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "mdo: %v\n", err)
 		return 1
 	}
-	folderStore := config.ForFolder(store, root)
-	cfg, folderWarnings := folderStore.Adopt(cfg)
+	var folderStore ports.ConfigStore = store
+	var folderWarnings []ports.ConfigWarning
+	if !settings.HomeLike(root, os.Getenv) {
+		folder := config.ForFolder(store, root)
+		cfg, folderWarnings = folder.Adopt(cfg)
+		folderStore = folder
+	}
 	logger, closeLog := openLog(paths.StateDir)
 	defer closeLog()
 	for _, w := range folderWarnings {

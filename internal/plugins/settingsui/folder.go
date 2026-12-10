@@ -15,23 +15,40 @@ const (
 	folderSettingsCommand = "settingsui.folder-settings"
 	folderQuickCommand    = "settingsui.folder-quick"
 	backupCommand         = "git.setup-backup"
+	turnOffBackupCommand  = "git.turn-off-backup"
+	backUpNowCommand      = "git.back-up-now"
 )
 
 func (p *Plugin) openFolder() {
 	p.open()
 	if p.dialog != nil {
-		p.dialog.showPage(pageFolder)
+		p.dialog.showPageRows(pageFolder)
 	}
 }
 
 func folderKept(h plugin.Host) bool {
+	if homeFolder(h) {
+		return false
+	}
 	info, err := h.FS().Stat(path.Join(h.VaultRoot(), settings.FolderFile))
 	return err == nil && !info.IsDir()
 }
 
 func homeFolder(h plugin.Host) bool { return settings.HomeLike(h.VaultRoot(), h.Getenv) }
 
-func canSetUp(h plugin.Host) bool { return !folderKept(h) && !homeFolder(h) }
+func canSetUp(h plugin.Host) bool { return !folderKept(h) && plugin.CanKeepFolderSettings(h) }
+
+func setUpUnavailable(h plugin.Host) string {
+	switch {
+	case homeFolder(h):
+		return homeRefusal
+	case folderKept(h):
+		return "This folder is set up: the settings below are kept in its .mdo file."
+	case !plugin.FolderWritable(h):
+		return "MDO cannot write to this folder, so its settings stay in your own settings file."
+	}
+	return "This folder is part of a code project, so its settings stay in your own settings file. Keep your notes in a folder of their own to set one up."
+}
 
 func homeShort(h plugin.Host, dir string) string {
 	if home := strings.TrimSuffix(h.Getenv("HOME"), "/"); home != "" && (dir == home || strings.HasPrefix(dir, home+"/")) {
@@ -47,12 +64,8 @@ func (d *dialog) addFolderRows(add func(title string, r *row)) {
 		text: func() string { return homeShort(d.h, d.h.VaultRoot()) }})
 	add(pageFolder, &row{kind: rowInfo, label: "Saved in", help: "Where the settings on this page are kept. Your theme, editor, spelling and autosave stay in your own settings file.",
 		text: d.folderSavedIn})
-	unavailable := "This folder is set up: the settings below are kept in its .mdo file."
-	if homeFolder(d.h) {
-		unavailable = homeRefusal
-	}
 	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Set Up This Folder"), help: setUpHelp(d.h),
-		unavailable: unavailable,
+		unavailable: setUpUnavailable(d.h),
 		enabled:     func() bool { return canSetUp(d.h) },
 		run:         d.setUpFolder})
 	d.addHistoryRows(add)
@@ -146,7 +159,7 @@ func setUpFolder(h plugin.Host) error {
 }
 
 func (d *dialog) setUpFolder() {
-	if homeFolder(d.h) {
+	if !canSetUp(d.h) {
 		return
 	}
 	d.fail(setUpFolder(d.h))

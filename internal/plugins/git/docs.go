@@ -12,25 +12,26 @@ import (
 )
 
 type docState struct {
-	doc       plugin.Document
-	repo      *repoState
-	rel       string
-	path      string
-	tracked   bool
-	base      gitstate.Text
-	baseLines []string
-	baseGen   int
-	fetching  bool
-	hunks     []gitstate.Hunk
-	marks     []gitstate.LineMark
-	version   uint64
-	diffGen   int
-	rediff    func()
-	conflicts []gitstate.Conflict
-	conflictV uint64
-	blame     []gitstate.BlameLine
-	blameV    uint64
-	blaming   bool
+	doc        plugin.Document
+	repo       *repoState
+	rel        string
+	path       string
+	tracked    bool
+	base       gitstate.Text
+	baseLines  []string
+	baseGen    int
+	fetching   bool
+	hunks      []gitstate.Hunk
+	marks      []gitstate.LineMark
+	version    uint64
+	diffGen    int
+	rediff     func()
+	conflicts  []gitstate.Conflict
+	conflictV  uint64
+	hadMarkers bool
+	blame      []gitstate.BlameLine
+	blameV     uint64
+	blaming    bool
 }
 
 func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
@@ -56,6 +57,7 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 		}
 	case plugin.DocumentSaved:
 		if ds, ok := p.docs[e.Doc.ID()]; ok && ds.repo != nil {
+			p.resolveOnSave(ds)
 			ds.repo.scheduleRefresh()
 		}
 		p.auto.noteSave(p)
@@ -106,6 +108,7 @@ func (p *Plugin) attach(d plugin.Document) {
 }
 
 func (p *Plugin) statusChanged(r *repoState) {
+	p.noteUnmarked(r)
 	for _, ds := range p.docs {
 		if ds.repo != r || ds.rel == "" {
 			continue

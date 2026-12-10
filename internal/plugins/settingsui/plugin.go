@@ -1,6 +1,7 @@
 package settingsui
 
 import (
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 )
 
@@ -49,14 +50,24 @@ func (p *Plugin) Activate(h plugin.Host) {
 	})
 	h.AddCommand(plugin.Command{ID: folderQuickCommand, Title: "Set Up This Folder", Category: "File", Hidden: true, Run: p.setUpFromWelcome})
 	for _, f := range discoverFields() {
-		key := f.key
-		h.AddCommand(plugin.Command{ID: settingCommandPrefix + key, Title: f.label + "…", Category: "Preferences", Keywords: []string{"setting", key},
-			Run: func() { p.openSetting(key) }})
+		p.addSettingCommand(f.key, f.label)
+	}
+	for _, declared := range h.DeclaredOptions() {
+		for _, spec := range declared.Options {
+			if key := "plugins." + declared.Plugin + "." + spec.Key; settings.FolderKeyFor(key) != "" {
+				p.addSettingCommand(key, spec.Label)
+			}
+		}
 	}
 	h.AddMenuItems(plugin.MenuFile, 80, plugin.CommandItem(openCommand))
 }
 
 const settingCommandPrefix = "settingsui.setting."
+
+func (p *Plugin) addSettingCommand(key, label string) {
+	p.h.AddCommand(plugin.Command{ID: settingCommandPrefix + key, Title: label + "…", Category: "Preferences", Keywords: []string{"setting", key},
+		Run: func() { p.openSetting(key) }})
+}
 
 func (p *Plugin) openSetting(key string) {
 	p.open()

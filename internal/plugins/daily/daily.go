@@ -164,7 +164,7 @@ func (p *Plugin) open(day time.Time) {
 		return
 	}
 	if err := p.h.CheckDerivedWrite(file); err != nil {
-		p.fail("Could not create "+p.h.RelPath(file), err)
+		p.fail("Could not create "+p.shown(file), err)
 		return
 	}
 	newDir := ""
@@ -172,12 +172,12 @@ func (p *Plugin) open(day time.Time) {
 		newDir = path.Dir(file)
 	}
 	if err := p.h.CreateFile(file); err != nil {
-		p.fail("Could not create "+p.h.RelPath(file), err)
+		p.fail("Could not create "+p.shown(file), err)
 		return
 	}
 	content, cursor, carried := p.render(day, file)
 	if err := p.h.FS().WriteFile(file, []byte(content)); err != nil {
-		p.fail("Could not create "+p.h.RelPath(file), err)
+		p.fail("Could not create "+p.shown(file), err)
 		return
 	}
 	p.h.Vault().Update(file, content)
@@ -340,6 +340,13 @@ func (p *Plugin) openFile(file string) {
 	p.forgetAutoOpened(file)
 	_, err := p.h.OpenDocument(file)
 	p.fail("Could not open "+p.h.RelPath(file), err)
+}
+
+func (p *Plugin) shown(file string) string {
+	if rel := p.h.RelPath(file); !strings.HasPrefix(rel, "/") {
+		return rel
+	}
+	return path.Base(file)
 }
 
 func (p *Plugin) fail(action string, err error) {

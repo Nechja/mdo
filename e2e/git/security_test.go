@@ -11,9 +11,9 @@ import (
 	"mdoffice/e2e/rig"
 )
 
-func plantedRepo(t *testing.T) (*sandbox, func() []string) {
+func plantedRepo(t *testing.T, build func(testing.TB, map[string]string) *sandbox) (*sandbox, func() []string) {
 	t.Helper()
-	s := newRepo(t, map[string]string{"a.md": "first\nsecond\n", "b.txt": "bee\n"})
+	s := build(t, map[string]string{"a.md": "first\nsecond\n", "b.txt": "bee\n"})
 	var markers []string
 	for _, name := range []string{"fsmonitor", "clean", "smudge", "textconv", "hook", "equals"} {
 		markers = append(markers, filepath.Join(s.root, "ran-"+name))
@@ -51,7 +51,7 @@ func plantedRepo(t *testing.T) (*sandbox, func() []string) {
 
 func TestOpeningAndBrowsingAPlantedRepoRunsNoConfiguredCommands(t *testing.T) {
 	t.Parallel()
-	s, ran := plantedRepo(t)
+	s, ran := plantedRepo(t, newRepo)
 	tm := s.open("a.md", harness.Launch{})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
@@ -76,9 +76,9 @@ func TestOpeningAndBrowsingAPlantedRepoRunsNoConfiguredCommands(t *testing.T) {
 
 func TestAutomaticVaultBackupsInAPlantedRepoRunNoConfiguredCommands(t *testing.T) {
 	t.Parallel()
-	s, ran := plantedRepo(t)
+	s, ran := plantedRepo(t, newBackupRepo)
 	head := s.git("rev-parse", "HEAD")
-	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\npull_on_open = true\n"})
+	tm := s.open("a.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir) + "auto_commit_minutes = 0\npull_on_open = true\n"})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("third")
@@ -125,9 +125,9 @@ func trustedHome(t *testing.T, dirs ...string) string {
 
 func TestAutomaticBackupsInATrustedProjectRunItsHooks(t *testing.T) {
 	t.Parallel()
-	s, ran := plantedRepo(t)
+	s, ran := plantedRepo(t, newBackupRepo)
 	head := s.git("rev-parse", "HEAD")
-	tm := s.open("a.md", harness.Launch{Home: trustedHome(t, s.dir), Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
+	tm := s.open("a.md", harness.Launch{Home: trustedHome(t, s.dir), Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main")
 	tm.Press("ctrl+end")
 	tm.Type("third")

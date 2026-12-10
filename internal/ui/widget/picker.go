@@ -12,6 +12,7 @@ import (
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/draw"
+	"mdoffice/internal/ui/keys"
 )
 
 type Body interface {
@@ -140,6 +141,9 @@ func (p *Picker) highlightedAction() (plugin.PickAction, bool) {
 func (p *Picker) actionRows(query string) []Row {
 	var rows []Row
 	for i, action := range p.opts.Actions {
+		if action.Key != "" {
+			continue
+		}
 		var positions []int
 		if query != "" {
 			_, at, matched := fuzzy.Match(query, action.Label)
@@ -292,7 +296,56 @@ func (p *Picker) Measure(maxW, maxH int) (w, h int) {
 		p.tallestRows = max(p.tallestRows, clampInt(len(p.list.Rows()), 1, pickerMaxRows))
 		rows = p.tallestRows
 	}
-	return max(0, min(maxW, w)), max(0, min(maxH, pickerChromeRows+rows))
+	return max(0, min(maxW, w)), max(0, min(maxH, pickerChromeRows+rows+p.footerRows()))
+}
+
+func (p *Picker) footer() []plugin.PickAction {
+	var out []plugin.PickAction
+	for _, a := range p.opts.Actions {
+		if a.Key != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (p *Picker) footerRows() int {
+	if len(p.footer()) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func (p *Picker) runFooter(a plugin.PickAction) {
+	if p.closed {
+		return
+	}
+	p.cancel()
+	if a.Run != nil {
+		a.Run()
+	}
+}
+
+func (p *Picker) drawFooter(c draw.Canvas, y int, surface draw.Style) {
+	x := 1
+	muted := mutedOn(c, surface)
+	for i, a := range p.footer() {
+		if i > 0 {
+			x += c.Text(x, y, " · ", muted)
+		}
+		text := keys.Display(a.Key) + " " + a.Label
+		if a.Detail != "" {
+			text += " · " + a.Detail
+		}
+		width := c.TextMax(x, y, max(0, c.Width()-1-x), text, muted)
+		run := a
+		c.OnMouse(draw.Rect{X: x, Y: y, W: width, H: 1}, func(e draw.MouseEvent) {
+			if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
+				p.runFooter(run)
+			}
+		})
+		x += width
+	}
 }
 
 func (p *Picker) accept() {
@@ -347,6 +400,12 @@ func (p *Picker) HandleKey(e plugin.KeyEvent) bool {
 }
 
 func (p *Picker) runKey(key string) bool {
+	for _, a := range p.footer() {
+		if a.Key == key {
+			p.runFooter(a)
+			return true
+		}
+	}
 	for _, k := range p.opts.Keys {
 		if k.Key != key || k.Run == nil {
 			continue
@@ -385,6 +444,10 @@ func (p *Picker) Draw(c draw.Canvas, focused bool) {
 	line := withFG(c, theme.Border, surface)
 	c.FillWith(draw.Rect{Y: 1, W: w, H: 1}, c.Icon(icons.BorderHorizontal), line)
 	body := draw.Rect{Y: pickerChromeRows, W: w, H: h - pickerChromeRows}
+	if p.footerRows() > 0 && body.H > 1 {
+		body.H--
+		p.drawFooter(c, body.Bottom(), surface)
+	}
 	if p.opts.Preview == nil || w < pickerPreviewMinWidth {
 		p.list.Draw(c.Sub(body), focused)
 		return

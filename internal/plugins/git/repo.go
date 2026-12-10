@@ -35,6 +35,8 @@ type repoState struct {
 	compare          *comparison
 	merging          bool
 	announceResolved bool
+	finishResolved   bool
+	unmarked         map[string]bool
 	history          authorship
 }
 
@@ -173,11 +175,13 @@ func (r *repoState) run(label string, timeout time.Duration, work func(ctx conte
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	r.op, r.opCancel = label, cancel
 	stop := r.p.h.Busy(label)
+	release := r.p.h.HoldDiskChecks()
 	r.p.h.Redraw()
 	plugin.Async(r.p.h, func() (struct{}, error) {
 		defer cancel()
 		return struct{}{}, work(ctx)
 	}, func(_ struct{}, err error) {
+		defer release()
 		stop()
 		r.op, r.opCancel = "", nil
 		defer r.p.prune()

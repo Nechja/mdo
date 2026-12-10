@@ -343,7 +343,7 @@ func (d *dialog) drawRow(c draw.Canvas, p palette, index int, focused bool) rowH
 		hit = rowHit{valueX: right - tw}
 	}
 	labelStyle := st
-	if r.kind == rowInfo {
+	if r.kind == rowInfo && r.run == nil {
 		labelStyle = muted
 	}
 	c.TextTruncated(2, 0, hit.valueX-hit.reserved-4, r.label, labelStyle)
@@ -512,7 +512,7 @@ func (d *dialog) detailText(c draw.Canvas, p palette) (string, draw.Style) {
 		return "Changes apply at once and are saved.", p.muted
 	case r.kind == rowField && r.field.key == themeKey && d.sessionTheme():
 		return "F8 changed the theme for this session only. Press Enter to keep it.", p.accent
-	case r.kind == rowButton && r.enabled != nil && !r.enabled():
+	case (r.kind == rowButton || r.kind == rowInfo) && r.enabled != nil && !r.enabled():
 		return r.unavailable, p.muted
 	case r.kind == rowPlugin && d.pluginRemark(r) != "required":
 		return r.help + ". Changes apply after a restart.", p.muted
@@ -561,6 +561,10 @@ func (d *dialog) hints() []string {
 		return []string{"Space toggle", reset, areas, leave}
 	case rowButton:
 		return []string{"Enter run", areas, leave}
+	case rowInfo:
+		if r.run != nil {
+			return []string{"Enter run", areas, leave}
+		}
 	case rowField:
 		switch {
 		case r.field.kind == fieldBool:

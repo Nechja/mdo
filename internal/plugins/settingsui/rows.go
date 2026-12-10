@@ -121,8 +121,10 @@ func (d *dialog) buildPages() {
 
 var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageFolder}
 
+const backupSwitch = "auto_commit"
+
 var backupOptions = map[string]bool{
-	"git.auto_commit": true, "git.backup_folders": true, "git.push_after_commit": true,
+	"git.backup_folders": true, "git.push_after_commit": true,
 	"git.auto_commit_minutes": true, "git.auto_commit_skip_new": true,
 }
 
@@ -146,6 +148,9 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 		for _, spec := range declared.Options {
 			page, own := pluginPage, pluginOwn
 			var versions versionsOrder
+			if declared.Plugin+"."+spec.Key == "git."+backupSwitch {
+				continue
+			}
 			if backupOptions[declared.Plugin+"."+spec.Key] {
 				page, own, versions = pageFolder, true, versionsBackupOption
 			}

@@ -347,9 +347,9 @@ func TestDiffOpensAsATabWithARealHeaderPerHunk(t *testing.T) {
 
 func TestVaultCommitNowUsesAGeneratedMessage(t *testing.T) {
 	t.Parallel()
-	s := newRepo(t, map[string]string{"daily.md": "a\n"})
+	s := newBackupRepo(t, map[string]string{"daily.md": "a\n"})
 	s.write("daily.md", "b\n")
-	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n" + backedUp(s.dir)})
+	tm := s.open("daily.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\nshow_git_tools = true\n" + backedUp(s.dir)})
 	waitStatus(tm, "main ●1")
 	tm.Press("end")
 	tm.Type(" unsaved")
