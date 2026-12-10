@@ -22,7 +22,8 @@ var (
 	versionIntent     = []string{"compare.previous", "compare.saved"}
 	restoreIntent     = []string{"compare.previous", "files.restore"}
 	backupIntent      = []string{"git.back-up-now", "git.setup-backup", "git.auto-commit-now", "compare.previous", "git.turn-off-backup"}
-	exportIntent      = []string{"deck.export", "deck.export-pdf", "deck.export-html", "export.open", "export.pdf", "export.html", "export.text"}
+	exportIntent      = []string{"export.open", "deck.export-pdf", "deck.export-html", "export.pdf", "export.html", "export.text"}
+	slidesIntent      = []string{"deck.new-presentation-from-document", "deck.present"}
 	pdfIntent         = []string{"export.pdf", "deck.export-pdf"}
 	sortIntent        = []string{"mathlines.sort-ascending", "mathlines.sort-descending", "mdedit.table-sort-ascending", "mdedit.table-sort-descending"}
 	totalIntent       = []string{"mathlines.insert-total-row", "mathlines.extend-total", "mathlines.new-document"}
@@ -39,6 +40,9 @@ var paletteIntents = map[string][]string{
 	"memo":           writingIntent,
 	"letter":         writingIntent,
 	"invoice":        templateIntent[:1],
+	"agenda":         templateIntent[:1],
+	"meeting":        templateIntent[:1],
+	"minutes":        templateIntent[:1],
 	"spell":          spellIntent,
 	"spelling":       spellIntent,
 	"compare":        compareIntent,
@@ -47,25 +51,36 @@ var paletteIntents = map[string][]string{
 	"spreadsheet":    spreadsheetIntent,
 	"sheet":          spreadsheetIntent,
 	"table":          {"mathlines.new-document", "mdedit.insert-table"},
+	"new row":        {"mdedit.table-row-below", "mathlines.insert-row-below"},
 	"version":        versionIntent,
 	"versions":       versionIntent,
 	"history":        versionIntent,
 	"older draft":    versionIntent,
+	"last week":      versionIntent,
+	"undo merge":     {"compare.previous", "editor.undo"},
 	"undo delete":    restoreIntent,
+	"restore":        restoreIntent,
 	"backup":         backupIntent,
 	"back up":        backupIntent,
 	"export":         exportIntent,
 	"pdf":            pdfIntent,
 	"print":          pdfIntent,
 	"search":         {"links.search"},
+	"notes":          {"links.search", "file.new"},
 	"exports folder": {"export.open-folder"},
 	"title page":     {"export.compile"},
+	"thesis":         {"export.compile"},
 	"speaker notes":  {"deck.slide-element"},
+	"slides":         slidesIntent,
+	"deck":           slidesIntent,
+	"timer":          {"deck.talk-length"},
 	"sort":           sortIntent,
 	"total":          totalIntent,
+	"extend":         {"mathlines.extend-total"},
 	"sum":            totalIntent,
 	"people":         peopleIntent,
 	"person":         peopleIntent,
+	"who":            peopleIntent,
 	"todo":           taskIntent,
 	"todos":          taskIntent,
 	"merge":          {"compare.note"},

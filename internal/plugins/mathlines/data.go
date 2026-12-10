@@ -76,6 +76,18 @@ var starters = []starter{
 	}, right: []int{1, 2, 3}},
 }
 
+func (s starter) firstCell() sheet.Ref {
+	if len(s.rows) < 2 {
+		return sheet.Ref{}
+	}
+	for col, text := range s.rows[1] {
+		if text == "" {
+			return sheet.Ref{Col: col, Row: 1}
+		}
+	}
+	return sheet.Ref{Row: 1}
+}
+
 func (s starter) lines() []string {
 	if s.rows == nil {
 		return blankSheetLines(4, 4)

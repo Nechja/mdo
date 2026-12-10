@@ -113,6 +113,9 @@ func (g *gridView) commitEditGrowing(grow, tabRun bool) (clean bool) {
 		g.keepLayout(ed.ref, was)
 		g.p.h.SetStatusMessage("Replaced the formula in " + ed.ref.String() + " · " + g.p.h.CommandKeys(gridID("undo")) + " to undo")
 	}
+	if kept := g.sh.KeepOutOfTotalsBelow(ed.ref); len(kept) > 0 {
+		g.p.h.SetStatusMessage("Kept row " + strconv.Itoa(ed.ref.Row+1) + " out of the total in " + kept[0].String())
+	}
 	_, failed := g.sh.FormulaError(ed.ref)
 	g.offerNaming(ed.ref)
 	var before [][]string

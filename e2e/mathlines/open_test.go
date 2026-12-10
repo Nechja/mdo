@@ -168,14 +168,12 @@ func TestNewSpreadsheetFromTheWelcomeScreen(t *testing.T) {
 	tm.WaitFor("What kind of sheet?")
 	tm.Type("inventory")
 	tm.Press("enter")
-	s = tm.WaitFor("Cell A1")
+	s = tm.WaitFor("Cell A2")
 	tm.SnapshotPNG("starter")
 	tm.WaitFor("4 rows × 4 columns")
 	if !s.Contains("Item") || !s.Contains("Qty") || !s.Contains("Value") {
 		t.Fatalf("the starter sheet is missing:\n%s", s.Text())
 	}
-	tm.Press("down")
-	tm.WaitFor("Cell A2")
 	tm.Press("right")
 	tm.Type("3")
 	tm.Press("tab")

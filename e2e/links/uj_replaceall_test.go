@@ -40,7 +40,7 @@ func TestUJReplaceInAllNotesListsTheNotesAndUndoesInOneStep(t *testing.T) {
 	tm.WaitFor("Replace in 2 notes")
 	tm.Press("ctrl+home")
 	tm.Press("enter")
-	s = tm.WaitFor("Replaced 2 occurrences in 2 notes")
+	s = tm.WaitFor("Replaced 2 matches in 2 notes")
 	if s.Contains("not saved") || !s.Contains("Undo Replace in 2 notes") {
 		t.Fatalf("replace toast:\n%s", s.Text())
 	}

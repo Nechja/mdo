@@ -24,6 +24,7 @@ type chooser struct {
 	p       *Plugin
 	list    *widget.List
 	handle  plugin.OverlayHandle
+	title   string
 	themed  string
 	chrome  string
 	start   func(format)
@@ -103,7 +104,7 @@ func (p *Plugin) preferredExports() []choice {
 }
 
 func (p *Plugin) choose(title string, start func(format), at formatKind, first ...choice) {
-	c := &chooser{p: p, list: widget.NewList(), themed: p.h.Theme().Name, chrome: p.browser(), start: start}
+	c := &chooser{p: p, list: widget.NewList(), title: title, themed: p.h.Theme().Name, chrome: p.browser(), start: start}
 	c.choices = append(c.choices, first...)
 	for _, f := range formats {
 		c.choices = append(c.choices, choice{format: f, label: f.label, hint: f.ext})
@@ -118,8 +119,12 @@ func (p *Plugin) choose(title string, start func(format), at formatKind, first .
 	if at == formatPDF {
 		c.list.SetSelected(c.firstPDF())
 	}
-	c.handle = p.h.OpenOverlay(plugin.Overlay{
-		Component: c, Title: title, Modal: true, Anchor: plugin.AnchorCenter,
+	c.open()
+}
+
+func (c *chooser) open() {
+	c.handle = c.p.h.OpenOverlay(plugin.Overlay{
+		Component: c, Title: c.title, Modal: true, Anchor: plugin.AnchorCenter,
 		Measure: c.measure,
 	})
 }
@@ -188,7 +193,7 @@ func (c *chooser) changeFolder() {
 	}
 	c.handle.Close()
 	ch := row.Data.(choice)
-	c.p.changeFolder(func() { c.run(ch) })
+	c.p.changeFolder(func() { c.run(ch) }, c.open)
 }
 
 func (c *chooser) run(ch choice) {

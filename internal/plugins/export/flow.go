@@ -95,7 +95,10 @@ func (p *Plugin) snapshot(src source, f format) job {
 		j.opts.WithinFile = withinFolder(src.dir, src.members)
 		j.opts.PlainLinks = p.stringOption(optionOutsideLinks, outsideText) == outsideText
 		j.opts.TOC, j.opts.TitlePage = src.toc, src.titlePage
-		j.opts.Author, j.opts.NoteTitles = src.author, src.titles
+		j.opts.Author, j.opts.Date, j.opts.NoteTitles = src.author, src.date, src.titles
+		if !src.titlePage {
+			j.opts.Subtitle = src.subtitle
+		}
 	}
 	return j
 }
@@ -361,7 +364,7 @@ func (p *Plugin) exportFolderProblem(value string) string {
 	return ""
 }
 
-func (p *Plugin) changeFolder(then func()) {
+func (p *Plugin) changeFolder(then, back func()) {
 	initial := p.folderShown()
 	p.h.Prompt(plugin.PromptOptions{
 		Title:    "Change Folder",
@@ -382,7 +385,7 @@ func (p *Plugin) changeFolder(then func()) {
 			}
 			then()
 		},
-		OnCancel: func() { p.h.SetStatusMessage("Export cancelled") },
+		OnCancel: back,
 	})
 }
 

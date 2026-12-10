@@ -32,7 +32,7 @@ func TestUJDailyCarryOverMovesOpenTasksIntoToday(t *testing.T) {
 	waitStatus(tm, "Carried over 3 open tasks from journal/"+daysAgo(3)+".md and marked them [>] there")
 	today := filepath.Join(dir, "journal", todayName()+".md")
 	waitFile(t, tm, today, func(s string) bool {
-		return s == "# "+todayName()+"\n\n- [ ] email Bob\n- [ ] write report\n  - [ ] outline\n"
+		return s == "# "+todayName()+"\n\n- [ ] email Bob\n- [ ] write report\n  - [ ] outline\n- [ ] \n"
 	})
 	want := strings.NewReplacer("- [ ] email", "- [>] email", "- [ ] write", "- [>] write", "- [ ] outline", "- [>] outline").Replace(earlierNote)
 	waitFile(t, tm, earlier, func(s string) bool { return s == want })

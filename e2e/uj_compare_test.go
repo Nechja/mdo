@@ -117,7 +117,7 @@ func TestUJFileChangedOnDiskCanShowTheChanges(t *testing.T) {
 	t.Parallel()
 	tm, file := externalConflict(t)
 	tm.ClickText("View Changes")
-	s := tm.WaitFor("a.md · Theirs → Yours")
+	s := tm.WaitFor("a.md · Theirs (from disk) → Yours")
 	if !s.Contains("theirs") || !s.Contains("mine one") {
 		t.Fatalf("changes not shown:\n%s", s.Text())
 	}

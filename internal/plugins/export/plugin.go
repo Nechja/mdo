@@ -140,7 +140,8 @@ func (p *Plugin) insertPageBreak() {
 	case strings.TrimSpace(line) == "":
 		b.MoveLineEnd(false)
 		b.InsertText(pageBreakMarker + "\n\n")
-	case at.Col == 0:
+	case at.Col == 0 || isHeading(line) && contentAbove(b, at.Line):
+		b.MoveTo(buffer.Pos{Line: at.Line}, false)
 		text := pageBreakMarker + "\n\n"
 		if at.Line > 0 && strings.TrimSpace(b.Line(at.Line-1)) != "" {
 			text = "\n" + text

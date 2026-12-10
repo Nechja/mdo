@@ -12,7 +12,7 @@ func TestUJUnstagedChangesCompareWithTheIndex(t *testing.T) {
 	mm := gitstate.Entry{Path: "notes.md", X: 'M', Y: 'M'}
 	unstaged := p.entryRequest(r, mm, "notes.md", false)
 	if onlyWorking := p.entryRequest(r, gitstate.Entry{Path: "a.md", X: '.', Y: 'M'}, "a.md", false); onlyWorking.before != lastCommit || onlyWorking.after != workingCopy {
-		t.Fatalf("nothing staged should read Last commit → Working copy: %+v", onlyWorking)
+		t.Fatalf("nothing staged should read Last commit → Now: %+v", onlyWorking)
 	}
 	if unstaged.oldRev != "" || unstaged.oldPath != "notes.md" || !unstaged.hasOld || !unstaged.fromDisk {
 		t.Fatalf("unstaged should be index → working tree: %+v", unstaged)

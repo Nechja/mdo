@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/keys"
@@ -78,11 +79,9 @@ func (p *Plugin) paletteEntries() []paletteEntry {
 	return entries
 }
 
-var developerMarkers = []string{"go.mod", "package.json", "Cargo.toml", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "CMakeLists.txt", "Makefile"}
-
 func (p *Plugin) paletteContext() paletteContext {
 	c := paletteContext{merging: p.h.CommandEnabled("git.abort-merge"), developer: p.h.CommandEnabled("git.log"), noTemplates: len(p.templateFiles()) == 0}
-	for _, name := range developerMarkers {
+	for _, name := range settings.CodeMarkers {
 		if _, err := p.h.FS().Stat(path.Join(p.h.VaultRoot(), name)); err == nil {
 			c.developer = true
 		}
@@ -156,6 +155,17 @@ func startsAWord(phrase string, terms []string) bool {
 
 type paletteNote string
 
+type paletteTemplate string
+
+var templateWords = map[string]string{"agenda": "meeting", "minutes": "meeting"}
+
+func templateWord(wanted string) string {
+	if word, ok := templateWords[wanted]; ok {
+		return word
+	}
+	return wanted
+}
+
 func (p *Plugin) noteItems(query string) []plugin.PickItem {
 	query = strings.Join(strings.Fields(strings.ToLower(query)), " ")
 	wanted, opening := strings.CutPrefix(query, "open ")
@@ -167,8 +177,17 @@ func (p *Plugin) noteItems(query string) []plugin.PickItem {
 		open[d.Path()] = true
 	}
 	var items []plugin.PickItem
+	for _, file := range p.templateFiles() {
+		if name := strings.ToLower(templateTitle(file)); strings.Contains(name, templateWord(wanted)) {
+			items = append(items, plugin.PickItem{
+				Label: "New from Template: " + templateTitle(file), Hint: p.h.RelPath(file), Section: "Templates",
+				FilterText: query + " " + name, Boost: noteBonus + intentStep, Data: paletteTemplate(file),
+			})
+		}
+	}
+	limit := len(items) + noteLimit
 	for _, file := range p.h.Files() {
-		if !vault.IsNote(file) || open[file] || len(items) == noteLimit {
+		if !vault.IsNote(file) || open[file] || len(items) == limit {
 			continue
 		}
 		name := strings.ToLower(templateTitle(file))
@@ -198,6 +217,8 @@ func (p *Plugin) commandPalette() {
 			case paletteNote:
 				_, err := p.h.OpenDocument(string(data))
 				p.fail("Open", err)
+			case paletteTemplate:
+				p.createFromTemplate(string(data))
 			case string:
 				p.rememberCommand(data)
 				p.h.RunChosenCommand(data)

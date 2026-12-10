@@ -39,7 +39,7 @@ func TestStatusSegmentsDropWholeInPriorityOrderAsTheWindowNarrows(t *testing.T) 
 		cols int
 		want string
 	}{
-		{120, "Markdown  en  Grammar: off  ◐ Rainbow Dark  ↗ 1 backlink   Spelling: 1   6 words  Ln 1, Col 1"},
+		{120, "en  Grammar: off  ◐ Rainbow Dark  ↗ 1 backlink   Spelling: 1   6 words  Ln 1, Col 1"},
 		{80, "↗ 1 backlink   Spelling: 1   6 words  Ln 1, Col 1"},
 		{60, "Spelling: 1   6 words  Ln 1, Col 1"},
 		{40, "Ln 1, Col 1"},
@@ -71,7 +71,7 @@ func TestStatusSegmentsShowFileAndDocumentState(t *testing.T) {
 	if !strings.HasPrefix(line, " notes/deep/plan.md  ") {
 		t.Fatalf("the left segment is the vault-relative path: %q", line)
 	}
-	if got, want := statusAfterFile(line, "notes/deep/plan.md"), "Markdown  en  Grammar: off  ◐ Rainbow Dark  ↗ 0 backlinks  Spelling: OK  5 words  Ln 1, Col 1"; got != want {
+	if got, want := statusAfterFile(line, "notes/deep/plan.md"), "en  Grammar: off  ◐ Rainbow Dark  ↗ 0 backlinks  Spelling: OK  5 words  Ln 1, Col 1"; got != want {
 		t.Fatalf("right segments: got %q want %q", got, want)
 	}
 	cols, rows := scr.Size()

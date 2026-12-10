@@ -97,9 +97,9 @@ func (p *Plugin) promptNewSheet(d plugin.Document) {
 		},
 		OnAccept: func(value string) {
 			if columns, rows, ok := parseSheetSize(value); ok {
-				p.startAtHeader = true
+				p.startAt = &sheet.Ref{}
 				p.insertSheet(d, blankSheetLines(columns, rows))
-				p.startAtHeader = false
+				p.startAt = nil
 			}
 		},
 	})
@@ -122,9 +122,10 @@ func (p *Plugin) newDocument(s starter) {
 		heading = []string{"# " + s.name, ""}
 	}
 	content := strings.Join(append(heading, s.lines()...), "\n") + "\n"
-	p.startAtHeader = true
+	start := s.firstCell()
+	p.startAt = &start
 	p.openFresh(p.h.NewDocument(content), len(heading))
-	p.startAtHeader = false
+	p.startAt = nil
 }
 
 func blank(line string) bool { return strings.TrimSpace(line) == "" }

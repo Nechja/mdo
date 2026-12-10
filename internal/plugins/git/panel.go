@@ -142,8 +142,12 @@ func (k *panel) showOutput(text string) {
 
 func (k *panel) FocusChanged(focused bool) { k.focused = focused }
 
+func (k *panel) messageShown() bool { return !k.p.comparing() }
+
+func (k *panel) typing() bool { return k.onMessage && k.messageShown() }
+
 func (k *panel) HandlePaste(text string) bool {
-	if k.onMessage {
+	if k.typing() {
 		return k.message.HandlePaste(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", " "), "\n", " "))
 	}
 	return false
@@ -173,13 +177,17 @@ func firstLine(s string) string {
 func (k *panel) HandleKey(e plugin.KeyEvent) bool {
 	switch e.Key {
 	case "ctrl+enter", "alt+enter":
+		if !k.messageShown() {
+			k.p.commitCommand(k.amend)
+			return true
+		}
 		k.commit()
 		return true
 	case "tab", "shift+tab":
 		k.onMessage = !k.onMessage || len(k.rows) == 0
 		return true
 	}
-	if k.onMessage {
+	if k.typing() {
 		switch e.Key {
 		case "enter":
 			k.commit()
@@ -208,7 +216,7 @@ func (k *panel) HandleKey(e plugin.KeyEvent) bool {
 	page := max(1, k.height-1)
 	switch e.Key {
 	case "up":
-		if k.selected <= 0 {
+		if k.selected <= 0 && k.messageShown() {
 			k.onMessage = true
 			return true
 		}
@@ -440,14 +448,17 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 		}
 		return
 	}
-	k.message.Draw(c.Sub(draw.Rect{X: 1, W: w - 2, H: 1}), focused && k.onMessage)
-	c.OnMouse(draw.Rect{W: w, H: 1}, func(e draw.MouseEvent) {
-		if e.Action == draw.MousePress {
-			k.onMessage = true
-		}
-	})
-	k.drawActions(c, 1, w, r)
-	y := 2
+	y := 0
+	if k.messageShown() {
+		k.message.Draw(c.Sub(draw.Rect{X: 1, W: w - 2, H: 1}), focused && k.typing())
+		c.OnMouse(draw.Rect{W: w, H: 1}, func(e draw.MouseEvent) {
+			if e.Action == draw.MousePress {
+				k.onMessage = true
+			}
+		})
+		k.drawActions(c, 1, w, r)
+		y = 2
+	}
 	k.drawBranch(c, y, w, r)
 	y++
 	y += k.drawMerge(c, y, w, r)
@@ -461,7 +472,7 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 	k.listY = y
 	footer := k.drawKeyFooter(c, y, w, h, muted)
 	list := c.Sub(draw.Rect{Y: y, W: w, H: max(0, h-y-footer)})
-	k.drawList(list, focused && !k.onMessage, muted)
+	k.drawList(list, focused && !k.typing(), muted)
 }
 
 var panelKeyHints = []string{"Space stage", "D discard", "O open", "Alt+Enter commit"}
@@ -859,7 +870,7 @@ func (k *panel) rowMenu(index int) []plugin.MenuItem {
 }
 
 func (k *panel) KeyMenu() (x, y int, items []plugin.MenuItem) {
-	if k.onMessage {
+	if k.typing() {
 		return 0, 0, nil
 	}
 	return 1, k.listY + k.selected - k.top, k.rowMenu(k.selected)

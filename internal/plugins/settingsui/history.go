@@ -11,7 +11,6 @@ type versionsOrder int
 
 const (
 	notVersions versionsOrder = iota
-	versionsSummary
 	versionsSwitch
 	versionsHistoryButton
 	versionsBackupButton
@@ -25,14 +24,11 @@ var fieldVersions = map[string]versionsOrder{"history.enabled": versionsSwitch}
 const backupUnavailable = "Not available here: this folder is already backed up, git is missing, or the folder is part of a code repository with its own history."
 
 func (d *dialog) addHistoryRows(add func(title string, r *row)) {
-	add(pageFolder, &row{kind: rowInfo, label: "Version history",
-		help: "MDO keeps a copy of a note each time you save it, outside this folder. " + history.Retention() + " Edit: Compare with Previous Version… shows them.",
-		text: d.historyState, versions: versionsSummary})
-	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Open History Folder"), help: "Show the folder where MDO keeps earlier versions of your notes.",
+	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Open History Folder"), help: "Show the folder where MDO keeps earlier versions of your notes. " + history.Retention(),
 		unavailable: "Version history has no folder here.",
 		enabled:     func() bool { return d.h.LocalHistoryDir() != "" },
 		run:         d.openHistoryFolder, versions: versionsHistoryButton})
-	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Clear History for This Folder…"), help: "Delete the earlier versions MDO kept of the notes in this folder. Your notes stay as they are.",
+	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Clear History for This Folder…"), help: "Delete the earlier versions MDO kept of the notes in this folder, for privacy or space. Your notes stay as they are.",
 		unavailable: "Version history has no folder here.",
 		enabled:     func() bool { return d.h.LocalHistoryDir() != "" },
 		run:         d.clearHistory, versions: versionsHistoryButton})
@@ -71,13 +67,6 @@ func (d *dialog) toggleBackup() {
 			}
 		},
 	})
-}
-
-func (d *dialog) historyState() string {
-	if !d.h.KeepsVersions() {
-		return "Off"
-	}
-	return "On · " + history.Summary()
 }
 
 func (d *dialog) openHistoryFolder() {

@@ -399,6 +399,15 @@ func (r *Repo) Publish(ctx context.Context, remote, branch string) error {
 	return err
 }
 
+func (r *Repo) Merge(ctx context.Context, ref gitstate.Ref) (string, error) {
+	full, message := "refs/heads/"+ref.Name, "Merge branch '"+ref.Name+"'"
+	if ref.Remote {
+		full, message = "refs/remotes/"+ref.Name, "Merge remote-tracking branch '"+ref.Name+"'"
+	}
+	out, err := r.run(ctx, "merge", "--no-edit", "-m", message, full)
+	return string(out), err
+}
+
 func (r *Repo) MergeInProgress() bool {
 	_, err := os.Stat(filepath.Join(r.GitDir, "MERGE_HEAD"))
 	return err == nil

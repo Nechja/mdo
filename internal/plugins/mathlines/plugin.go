@@ -30,16 +30,16 @@ type Plugin struct {
 	maxColumnWidth int
 	traceByDefault bool
 
-	commands      []gridCommand
-	startAtData   bool
-	startAtHeader bool
-	introduced    bool
-	lastFind      string
-	hinted        tableHint
-	shortSeen     map[int]map[shortKey]sheet.ShortTotal
-	remembered    map[string]int
-	considered    map[int]bool
-	quitting      bool
+	commands    []gridCommand
+	startAtData bool
+	startAt     *sheet.Ref
+	introduced  bool
+	lastFind    string
+	hinted      tableHint
+	shortSeen   map[int]map[shortKey]sheet.ShortTotal
+	remembered  map[string]int
+	considered  map[int]bool
+	quitting    bool
 }
 
 type tableHint struct {

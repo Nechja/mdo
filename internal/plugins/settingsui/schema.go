@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 )
@@ -120,14 +121,14 @@ var known = []meta{
 	{key: "grammar.timeout_seconds", page: pageGrammar, label: "Timeout (seconds)", help: "Give up when the server sends nothing for this long; a model that is still loading gets two extra minutes.", min: 1, max: 600, step: 5},
 	{key: "grammar.check_on_save", page: pageGrammar, label: "Check on save", help: "Check the whole document whenever it is saved."},
 
-	{key: "vault.root", page: pageFolder, label: "Notes folder", help: "The folder mdo opens when you start it from your home folder; anywhere else mdo opens the folder it starts in. Applies on restart.", path: true, restart: true},
+	{key: "vault.root", page: pageFolder, label: "Start folder", help: "The folder mdo opens when you start it from your home folder; anywhere else mdo opens the folder it starts in. Applies on restart.", path: true, restart: true},
 	{key: "vault.ignore", page: pageFolder, label: "Folders and files to skip", help: "Names or patterns, separated by commas, that mdo leaves out of search, links and the file list. drafts/ skips a folder, *.tmp skips files ending in .tmp, archive/** skips everything under archive."},
 	{key: "vault.follow_outside_symlinks", page: pageFolder, label: "Include linked folders from elsewhere", help: "Also find notes in folders that are links (symlinks) to places outside this folder. mdo still only writes inside this folder."},
-	{key: "notes.folder", page: pageFolder, label: "New notes folder", help: "Where new notes go, inside the notes folder; empty means its top level. Tab completes.", path: true},
+	{key: "notes.folder", page: pageFolder, label: "Folder for new notes", help: "Where new notes go, inside the notes folder; empty means its top level. Tab completes.", path: true},
 	{key: "notes.template", page: pageFolder, label: "Note template", help: "A note copied into a note created from a link to a missing note, and offered in New from Template. Tab completes.", path: true},
 	{key: "notes.templates_folder", page: pageFolder, label: "Templates folder", help: "Folder whose notes New from Template offers; empty means templates/ (any case). Kept out of links, tags and search. Tab completes.", path: true},
 	{key: "notes.exports_folder", page: pageFolder, label: "Exports folder", help: "Folder inside this one where exported PDFs, web pages and slides are written; empty means exports/. Left out of Quick Open and backups. Tab completes.", path: true},
-	{key: "history.enabled", page: pageFolder, label: "Keep version history", help: "Keep a copy of a note each time you save it, so Compare with Previous Version… can bring it back. Off stops new copies; the ones kept so far stay until you clear them."},
+	{key: "history.enabled", page: pageFolder, label: "Keep version history in every folder", help: "Keep a copy of each note you save, outside its folder (" + history.Summary() + "). Turn off for privacy; copies kept so far stay until you clear them."},
 }
 
 var sectionPages = map[string]string{

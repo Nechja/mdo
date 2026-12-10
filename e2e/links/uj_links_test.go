@@ -61,7 +61,7 @@ func TestReplaceAcrossTheVaultPreviewsWholeWordsAndUndoesInOpenNotes(t *testing.
 	tm.Press("enter")
 	tm.WaitFor("Replace in 2 notes")
 	tm.Press("enter")
-	tm.WaitFor("Replaced 2 occurrences in 2 notes")
+	tm.WaitFor("Replaced 2 matches in 2 notes")
 	tm.WaitFor("John again.")
 	tm.WaitForFunc("A.md rewritten on disk", func(*rig.Screen) bool {
 		return harness.ReadFile(t, filepath.Join(dir, "A.md")) == "John met Jonas.\n"

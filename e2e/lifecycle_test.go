@@ -333,7 +333,7 @@ func TestLifecycleWelcomeTabKeyboardAndLogo(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Type a command")
 	tm.ClickText("Open File…")
-	tm.WaitFor("Path, relative to the notes folder")
+	tm.WaitFor("Path inside this folder")
 	tm.Press("esc")
 	quit2(t, tm, "d")
 }

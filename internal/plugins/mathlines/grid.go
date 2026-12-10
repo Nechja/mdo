@@ -87,8 +87,8 @@ func (p *Plugin) openGrid(d plugin.Document, line int) plugin.DocumentView {
 	if p.startAtData {
 		g.cur = g.clampRef(sheet.Ref{Row: 1})
 	}
-	if p.startAtHeader {
-		g.cur = sheet.Ref{}
+	if p.startAt != nil {
+		g.cur = g.clampRef(*p.startAt)
 	}
 	g.anchor = g.cur
 	g.reveal, g.revealTab = true, true

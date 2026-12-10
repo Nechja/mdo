@@ -1,6 +1,9 @@
 package plugin
 
-import "mdoffice/internal/core/settings"
+import (
+	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/settings"
+)
 
 const backUpNowCommand = "git.back-up-now"
 
@@ -26,4 +29,15 @@ func CanKeepFolderSettings(h Host) bool {
 		return false
 	}
 	return !CodeFolder(h) || h.CommandEnabled(backUpNowCommand)
+}
+
+func PlainNotesFolder(h Host) bool {
+	return h.VaultRoot() != "" && (!CodeFolder(h) || h.CommandEnabled(backUpNowCommand))
+}
+
+func DeveloperItems(h Host) bool {
+	if d := h.ActiveDocument(); d != nil && !d.Markdown().IsMarkdown() && d.Markdown().Language() != markdown.LanguageText {
+		return true
+	}
+	return !PlainNotesFolder(h)
 }

@@ -171,7 +171,7 @@ func TestUJNewSpreadsheetOffersABlankSheetAndStarters(t *testing.T) {
 	tm.WaitFor("What kind of sheet?")
 	tm.Type("gradebook")
 	tm.Press("enter")
-	tm.WaitFor("Cell A1")
+	tm.WaitFor("Cell A2")
 	tm.WaitFor("Average")
 	quitDiscarding(t, tm)
 }

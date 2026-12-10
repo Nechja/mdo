@@ -54,7 +54,7 @@ func (p *Plugin) registerStatus() {
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.language", Side: plugin.SideRight, Priority: plugin.StatusPrioritySyntax,
 		Text: withDoc(func(d plugin.Document) string {
-			if !d.Markdown().IsMarkdown() {
+			if !d.Markdown().IsMarkdown() || p.plainNotesFolder() {
 				return ""
 			}
 			return markdown.LanguageLabel(d.Markdown().Language())

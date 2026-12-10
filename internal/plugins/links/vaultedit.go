@@ -2,6 +2,7 @@ package links
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -29,8 +30,10 @@ type rewritten struct {
 	before, after []byte
 }
 
-func (r rewriteReport) String() string {
-	text := "Replaced " + plural(r.replaced, "occurrence") + " in " + plural(r.notes, "note")
+func (r rewriteReport) String() string { return r.replacedIn(matches(r.replaced)) }
+
+func (r rewriteReport) replacedIn(what string) string {
+	text := "Replaced " + what + " in " + plural(r.notes, "note")
 	if r.unsaved > 0 {
 		text += "; " + plural(r.unsaved, "open note") + " changed but not saved yet"
 	}
@@ -204,6 +207,33 @@ type replacePlan struct {
 	wholeIn, anywhereIn int
 }
 
+const replaceInNotesCommand = ID + ".replace-in-notes"
+
+func (p *Plugin) registerVaultReplace() {
+	p.h.AddCommand(plugin.Command{
+		ID: replaceInNotesCommand, Title: "Replace in All Notes…", Category: "Links",
+		Keywords: []string{"replace everywhere", "find and replace", "rename across notes"},
+		Run:      p.askVaultReplace,
+	})
+}
+
+func (p *Plugin) askVaultReplace() {
+	initial := ""
+	if d := p.h.ActiveDocument(); d != nil {
+		if text := d.Buffer().SelectedText(); !strings.Contains(text, "\n") {
+			initial = text
+		}
+	}
+	p.h.Prompt(plugin.PromptOptions{
+		Title: "Replace in All Notes", Label: "Find in all notes", Initial: initial,
+		OnAccept: func(find string) {
+			if find = strings.TrimSpace(find); find != "" {
+				p.promptVaultReplace("\"" + find + "\"")
+			}
+		},
+	})
+}
+
 func (p *Plugin) promptVaultReplace(query string) {
 	find := replaceTarget(query)
 	if find == "" {
@@ -232,13 +262,24 @@ func (p *Plugin) noteText(file string) string {
 func (p *Plugin) planVaultReplace(query, find, with string) {
 	var plan replacePlan
 	whole, anywhere := replaceLiteral(find, with, true), replaceLiteral(find, with, false)
+	var files []string
 	for _, res := range p.h.Vault().Search(query, vaultSearchAll) {
-		text := p.noteText(res.Path)
+		files = append(files, res.Path)
+	}
+	if strings.Trim(query, "\"") == find {
+		for _, d := range p.h.Documents() {
+			if p.inVault(d.Path()) && !slices.Contains(files, d.Path()) {
+				files = append(files, d.Path())
+			}
+		}
+	}
+	for _, file := range files {
+		text := p.noteText(file)
 		n := countIn(text, anywhere)
 		if n == 0 {
 			continue
 		}
-		plan.files = append(plan.files, res.Path)
+		plan.files = append(plan.files, file)
 		plan.anywhere += n
 		plan.anywhereIn++
 		if w := countIn(text, whole); w > 0 {
@@ -448,7 +489,7 @@ func (p *Plugin) offerMentionRename(message, name, with string, files []string, 
 			if len(r.failed) > 0 {
 				level = plugin.ToastWarn
 			}
-			p.h.Toast(level, strings.Replace(r.String(), "occurrence", "mention", 1))
+			p.h.Toast(level, r.replacedIn(plural(r.replaced, "mention")))
 		})
 	}})
 }

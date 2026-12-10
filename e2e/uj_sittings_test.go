@@ -13,7 +13,7 @@ import (
 func savedRows(s *rig.Screen) int {
 	n := 0
 	for _, line := range s.Lines() {
-		if strings.Contains(line, "· saved") {
+		if strings.Contains(line, "· saved") || strings.Contains(line, " saves (Tab)") {
 			n++
 		}
 	}
@@ -37,7 +37,7 @@ func TestUJVersionSittingOpensToEachSaveAndSearchFindsAnyOfThem(t *testing.T) {
 	tm := start(t, launch{home: home, dir: dir, args: []string{"trip.md"}, cols: 200, rows: 34, env: noGit, config: autosaveOff})
 	tm.WaitFor("The river is wide. mango")
 	runCompare(tm, "previous version", "Compare with Previous Version")
-	tm.WaitFor("2 saves since")
+	tm.WaitFor("2 saves (Tab)")
 	if n := savedRows(tm.Screen()); n != 1 {
 		t.Fatalf("the sitting shows %d saved rows before it is opened:\n%s", n, tm.Screen().Text())
 	}

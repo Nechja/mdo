@@ -106,11 +106,11 @@ func TestUJAReloadThatLeavesARowOutOfTheTotalOffersToExtendIt(t *testing.T) {
 	harness.WriteFile(t, filepath.Join(tm.Dir(), "Team.md"), mergedBudget)
 	tm.Blur()
 	tm.Focus()
-	tm.WaitFor("B5 adds up B2:B3 and leaves out row 4")
-	tm.ClickText("Extend to include row 4")
+	tm.WaitFor("2 totals leave out row 4")
+	tm.ClickText("Extend all")
 	got := save(t, tm, "Team.md")
-	if !strings.Contains(got, "=SUM(B2:B4)") {
-		t.Fatalf("the action extends the total over the new row:\n%s", got)
+	if !strings.Contains(got, "=SUM(B2:B4)") || !strings.Contains(got, "=SUM(C2:C4)") {
+		t.Fatalf("the action extends both totals over the new row:\n%s", got)
 	}
 	harness.Quit(t, tm)
 }
@@ -235,7 +235,7 @@ func TestUJANewSpreadsheetSavedFromTheGridReopensInTheGrid(t *testing.T) {
 	tm.WaitFor("What kind of sheet?")
 	tm.Type("budget")
 	tm.Press("enter")
-	tm.WaitFor("Cell A1")
+	tm.WaitFor("Cell B2")
 	tm.Press("ctrl+s")
 	tm.WaitFor("Budget.md")
 	tm.Press("enter")

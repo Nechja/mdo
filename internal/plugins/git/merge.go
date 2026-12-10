@@ -27,6 +27,73 @@ func (p *Plugin) registerMerge() {
 	p.h.AddCommand(plugin.Command{ID: "git.abort-merge", Title: "Abort Merge", Category: category, Keywords: keywords, Enabled: merging, Run: p.abortMerge})
 	visible := func() bool { return merging() && p.gitTools() }
 	p.h.AddMenuItems(menuGit, 15, plugin.MenuItem{Command: "git.commit-merge", Visible: visible}, plugin.MenuItem{Command: "git.abort-merge", Visible: visible}, plugin.MenuItem{Command: "git.conflict-resolve", Visible: visible})
+	p.h.AddCommand(plugin.Command{ID: "git.merge-branch", Title: "Merge Branch Into Current…", Category: category, Keywords: []string{"merge", "branch", "combine", "bring in", "integrate"}, Enabled: p.gitTools, Run: p.mergeBranchPicker})
+	p.h.AddMenuItems(menuGit, 40, plugin.MenuItem{Command: "git.merge-branch", Visible: p.gitTools})
+}
+
+func (p *Plugin) mergeBranchPicker() {
+	r, ok := p.requireWorkTree()
+	if !ok {
+		return
+	}
+	switch {
+	case r.merging || r.repo.OperationInProgress():
+		p.h.Toast(plugin.ToastInfo, "Finish or abort the merge in progress first.")
+		return
+	case r.status.Branch.Detached:
+		p.h.Toast(plugin.ToastInfo, "Switch to a branch first: there is no current branch to merge into.")
+		return
+	}
+	into := r.status.Branch.Name()
+	p.loadRefs(r, func(refs []gitstate.Ref) {
+		var others []gitstate.Ref
+		for _, ref := range refs {
+			if !ref.Current {
+				others = append(others, ref)
+			}
+		}
+		p.h.Pick(plugin.PickOptions{
+			Title: "Merge Into " + into, Placeholder: "Type the branch to merge in", Items: p.refItems(others, true),
+			EmptyText: "No other branch to merge",
+			OnAccept:  func(item plugin.PickItem) { p.confirmMergeBranch(r, into, item.Data.(gitstate.Ref)) },
+		})
+	})
+}
+
+func (p *Plugin) confirmMergeBranch(r *repoState, into string, ref gitstate.Ref) {
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Merge Branch",
+		Message: "Merge " + ref.Name + " into " + into + "? Its commits are added to " + into + ". If both changed the same lines, the merge stops so you can resolve the conflicts.",
+		Buttons: []plugin.Button{{Label: "Merge", Default: true}, {Label: "Cancel"}},
+		OnChoice: func(i int) {
+			if i == 0 {
+				p.mergeBranch(r, into, ref)
+			}
+		},
+	})
+}
+
+func (p *Plugin) mergeBranch(r *repoState, into string, ref gitstate.Ref) {
+	p.saveRepoDocs(r)
+	repo := r.repo
+	var out string
+	r.run("Merging "+ref.Name+"…", localTimeout, func(ctx context.Context) error {
+		var err error
+		out, err = repo.Merge(ctx, ref)
+		return err
+	}, func(err error) {
+		p.reloadAll(r)
+		switch {
+		case err == nil && strings.Contains(out, "Already up to date"):
+			p.h.Toast(plugin.ToastInfo, into+" already has everything from "+ref.Name+".")
+		case err == nil:
+			p.h.Toast(plugin.ToastSuccess, "Merged "+ref.Name+" into "+into+".")
+		case repo.MergeInProgress():
+			p.h.Toast(plugin.ToastWarn, "The merge stopped at conflicts. Resolve them, then use Commit Merge, or Abort Merge to undo it.")
+		default:
+			p.fail(r, "merge", err)
+		}
+	})
 }
 
 func (p *Plugin) conflictLineFrom(d plugin.Document) int {

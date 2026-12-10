@@ -15,6 +15,7 @@ type Plugin struct {
 	recent    []string
 	templates *templateMemory
 	session   sessionTheme
+	plain     plainFolder
 }
 
 func New() *Plugin { return &Plugin{} }

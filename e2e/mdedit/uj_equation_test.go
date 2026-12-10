@@ -35,13 +35,3 @@ func TestUJPaletteEquationWrapsASelectionInline(t *testing.T) {
 	e.expectSaved("so $x^2$ grows\n")
 	e.quit()
 }
-
-func TestUJPaletteCitationInsertsAFootnote(t *testing.T) {
-	t.Parallel()
-	e := open(t, "A claim\n", harness.Launch{})
-	e.Press("end")
-	e.paletteTopHit("citation")
-	e.Type("Source.")
-	e.expectSaved("A claim[^1]\n\n[^1]: Source.\n")
-	e.quit()
-}

@@ -1085,7 +1085,7 @@ func TestPluginStatusSegmentsOrderRolesAndClicks(t *testing.T) {
 	th := pluginTheme()
 	s := tm.WaitFor("clicks 0")
 	row := 35
-	order := []string{"Deco.md", "clicks 0", "global 0 editor 0", "panic plugin alive", "moves", "idle", "Markdown", "Rainbow Dark", "words", "Ln 1, Col 1"}
+	order := []string{"Deco.md", "clicks 0", "global 0 editor 0", "panic plugin alive", "moves", "idle", "Rainbow Dark", "words", "Ln 1, Col 1"}
 	last := -1
 	for _, text := range order {
 		x := pluginFindOnRowX(t, s, row, text)

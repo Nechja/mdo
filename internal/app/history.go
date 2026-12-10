@@ -57,7 +57,7 @@ func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
 		return
 	}
 	if decision == history.Replace {
-		v = v.Retimed(latest.At)
+		v.Since = latest.Start()
 	}
 	if l.store.Write(key, v.ID, data) != nil {
 		return
@@ -203,6 +203,7 @@ func (w *Workspace) MergeWithDisk(d *Document) (MergeResult, error) {
 	d.disk = snapshotOf(data, info)
 	d.externallyChanged = false
 	d.savedEditsAtRisk = false
+	d.putBackByGit = false
 	d.autosaveHeld = r.Conflicts > 0
 	d.heldForConflicts = d.autosaveHeld
 	w.indexNote(d.path, []byte(merged), info)

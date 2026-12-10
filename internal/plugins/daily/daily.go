@@ -77,7 +77,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionFolder, Label: "Daily notes folder", Kind: plugin.OptionText, Default: defaultFolder,
-			Description: "Where daily notes live, relative to the notes folder. Empty means its top level."},
+			Description: "Where daily notes live inside this folder. Empty means its top level."},
 		plugin.OptionSpec{Key: optionFormat, Label: "Daily note file name", Kind: plugin.OptionText, Default: "",
 			Description: "A date format such as YYYY-MM-DD or DD-MM-YYYY dddd, used for the file name and the note's heading. Empty follows Date format on the Editor page.",
 			Preview:     p.previewFormat},

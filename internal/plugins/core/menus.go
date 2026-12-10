@@ -1,6 +1,9 @@
 package core
 
 import (
+	"time"
+
+	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/plugin"
 )
 
@@ -24,7 +27,7 @@ func (p *Plugin) registerMenus() {
 	h.AddMenuItems(plugin.MenuEdit, 20, items("editor.cut", "editor.copy", "editor.paste")...)
 	h.AddMenuItems(plugin.MenuEdit, 30, items("editor.duplicate-line", "editor.move-line-up", "editor.move-line-down", "editor.delete-line")...)
 	h.AddMenuItems(plugin.MenuEdit, 40, items("editor.indent", "editor.outdent")...)
-	h.AddMenuItems(plugin.MenuEdit, 80, items("edit.indentation", "edit.toggle-line-ending")...)
+	h.AddMenuItems(plugin.MenuEdit, 80, plugin.CommandItem("edit.indentation"), plugin.MenuItem{Command: "edit.toggle-line-ending", Visible: p.lineEndingsShown})
 
 	h.AddMenuItems(plugin.MenuSelection, 10, items("editor.select-all", "editor.select-line", "editor.select-word")...)
 	h.AddMenuItems(plugin.MenuSelection, 20, items("editor.select-word-left", "editor.select-word-right", "editor.select-line-start", "editor.select-line-end")...)
@@ -103,4 +106,27 @@ func (p *Plugin) closeTabs(doomed func(index, active int) bool) {
 		}
 	}
 	p.h.CloseTabs(indices)
+}
+
+func (p *Plugin) lineEndingsShown() bool {
+	if d := p.h.ActiveDocument(); d != nil && (d.Buffer().LineEnding() == buffer.CRLF || d.Buffer().MixedLineEndings()) {
+		return true
+	}
+	return plugin.DeveloperItems(p.h)
+}
+
+const plainFolderRecheck = 5 * time.Second
+
+type plainFolder struct {
+	root  string
+	at    time.Time
+	plain bool
+}
+
+func (p *Plugin) plainNotesFolder() bool {
+	root, now := p.h.VaultRoot(), time.Now()
+	if p.plain.root != root || now.Sub(p.plain.at) > plainFolderRecheck {
+		p.plain = plainFolder{root: root, at: now, plain: plugin.PlainNotesFolder(p.h)}
+	}
+	return p.plain.plain
 }

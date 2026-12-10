@@ -111,3 +111,44 @@ func TestUJSaveAsInADocsFolderFollowsItsNaming(t *testing.T) {
 	tm.WaitFor("File name")
 	tm.WaitFor("docs/adr/0001-bulk-discount.md")
 }
+
+func TestUJF12LeavesNothingSelectedSoTypingInserts(t *testing.T) {
+	t.Parallel()
+	tm := open(t, project(t, goProject), "cmd/shop/main.go", harness.Launch{})
+	goTo(tm, 10, 17)
+	tm.Press("f12")
+	tm.WaitForFunc("caret on the O of Open", func(sc *rig.Screen) bool { return strings.Contains(harness.StatusLine(sc), "Ln 13, Col 6") })
+	tm.Type("x")
+	tm.WaitFor("func xOpen(path string)")
+}
+
+func TestUJSaveAsFromACodeTabSuggestsTheDecisionsFolder(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"docs/adr/0000-record-architecture-decisions.md": "# ADR 0000 Record architecture decisions\n",
+		"docs/adr/0001-bulk-discount.md":                 "# ADR 0001 Bulk discount\n",
+	}
+	for k, v := range goProject {
+		files[k] = v
+	}
+	for name, title := range map[string]string{"plain title": "# Use Postgres for orders", "numbered title": "# 3. Use Postgres for orders"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tm := open(t, project(t, files), "cmd/shop/main.go", harness.Launch{})
+			tm.WaitFor("func main()")
+			tm.Press("ctrl+n")
+			tm.WaitForFunc("an untitled tab", func(sc *rig.Screen) bool { return strings.Contains(sc.Line(1), "Untitled") })
+			tm.Type(title)
+			harness.RunPalette(tm, "save as", "File: Save As…")
+			tm.WaitFor("File name")
+			tm.WaitFor("docs/adr/0002-use-postgres-for-orders.md")
+		})
+	}
+}
+
+func expectNothingSelected(t *testing.T, tm *rig.Term) {
+	t.Helper()
+	if status := harness.StatusLine(tm.Screen()); strings.Contains(status, "selected") {
+		t.Fatalf("the jump left a selection: %q", status)
+	}
+}

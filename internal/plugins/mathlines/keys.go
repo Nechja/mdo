@@ -44,7 +44,11 @@ func (g *gridView) navigate(key string) bool {
 	case "up":
 		g.move(0, -1, extend)
 	case "down":
-		g.move(0, 1, extend)
+		if extend || g.cur.Row < last.Row {
+			g.move(0, 1, extend)
+		} else {
+			g.growPastLastRow()
+		}
 	case "tab":
 		if extend {
 			g.move(-1, 0, false)
@@ -149,4 +153,16 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 		g.beginEdit(e.Text, true)
 	}
 	return true
+}
+
+func (g *gridView) growPastLastRow() {
+	row := g.cur.Row
+	if row >= 2 && g.sh.AggregatesRowsAbove(row) {
+		row--
+	}
+	if row < 1 || !g.addRowBelow(row, false) {
+		g.hintGrowth("Last row", "insert-row-below", "a row")
+		return
+	}
+	g.moveTo(sheet.Ref{Col: g.cur.Col, Row: row + 1}, false)
 }

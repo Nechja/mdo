@@ -108,6 +108,10 @@ func (p *Plugin) activeCode() plugin.Document {
 
 func (p *Plugin) codeActive() bool { return p.activeCode() != nil }
 
+func (p *Plugin) developerItem(id string) plugin.MenuItem {
+	return plugin.MenuItem{Command: id, Visible: func() bool { return plugin.DeveloperItems(p.h) }}
+}
+
 func (p *Plugin) codeProject() bool {
 	root := p.h.VaultRoot()
 	if root == "" {

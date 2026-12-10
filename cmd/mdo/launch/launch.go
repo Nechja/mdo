@@ -18,6 +18,7 @@ import (
 	"mdoffice/cmd/mdo/builtin"
 	"mdoffice/internal/adapters/clipboard"
 	"mdoffice/internal/adapters/config"
+	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/adapters/history"
 	"mdoffice/internal/adapters/osfs"
 	"mdoffice/internal/app"
@@ -134,6 +135,7 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 		Settings: func() settings.Settings { return currentSettings(model, cfg) },
 		Ceilings: ignore.Ceilings(home, os.Getenv("GIT_CEILING_DIRECTORIES")),
 		History:  versionStore(fsys, paths.StateDir),
+		Git:      gitcli.NewPort(),
 	})
 	workspace.RecoveryInBackground()
 	model = ui.New(ui.Options{

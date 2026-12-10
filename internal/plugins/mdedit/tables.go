@@ -267,6 +267,41 @@ func (p *Plugin) tableTab(d plugin.Document, t *markdown.Table, direction int) b
 	return true
 }
 
+func (p *Plugin) tablePipe(d plugin.Document) bool {
+	b := d.Buffer()
+	t, ok := tableAtCursor(d)
+	cur := b.Cursor()
+	if !ok || b.HasSelection() || cur.Line <= t.First+1 {
+		return false
+	}
+	raw := b.Line(cur.Line)
+	body := skipBlanks(raw, parseItem(raw).quoteEnd)
+	if cur.Col < body || cur.Col > body && raw[cur.Col-1] == '\\' {
+		return false
+	}
+	pipes := pipesIn(raw[body:])
+	next := -1
+	for _, pipe := range pipes {
+		if body+pipe >= cur.Col {
+			next = body + pipe
+			break
+		}
+	}
+	if next < 0 || strings.TrimSpace(raw[cur.Col:next]) != "" {
+		return false
+	}
+	to := next + 1
+	if row, _ := t.Locate(cur.Line, cur.Col); emptyRow(t.Rows[row]) && pipes[0] == 0 {
+		to = body + 1
+		if strings.TrimSpace(raw[body:cur.Col]) == "|" {
+			to = cur.Col
+		}
+	}
+	b.MoveTo(buffer.Pos{Line: cur.Line, Col: to}, false)
+	p.reveal(d)
+	return true
+}
+
 func emptyRow(cells []string) bool {
 	for _, cell := range cells {
 		if cell != "" {

@@ -31,6 +31,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerBlockCommands()
 	p.registerTableCommands()
 	p.registerInsertCommands()
+	p.registerCitations()
 	p.registerPairs()
 	h.AddTextInputObserver(p.swallowDuplicateMarker)
 	p.registerMenus()
@@ -56,6 +57,9 @@ func (p *Plugin) interceptKey(d plugin.Document, e plugin.KeyEvent) bool {
 		return p.tab(d, -1)
 	case "backspace":
 		return p.backspacePair(d)
+	}
+	if e.Text == "|" && p.tablePipe(d) {
+		return true
 	}
 	if e.Text != "" {
 		return p.typed(d, e.Text)

@@ -30,6 +30,8 @@ type source struct {
 	toc       bool
 	titlePage bool
 	author    string
+	subtitle  string
+	date      string
 	titles    map[string]string
 }
 

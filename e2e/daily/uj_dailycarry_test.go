@@ -18,7 +18,7 @@ func TestUJDailyCarryOverSkipsEmptyTasks(t *testing.T) {
 	palette(tm, "Carry Over Open Tasks")
 	waitStatus(tm, "Carried over 1 open task from journal/"+daysAgo(2)+".md and marked it [>] there")
 	waitFile(t, tm, filepath.Join(dir, "journal", todayName()+".md"), func(s string) bool {
-		return s == "# "+todayName()+"\n\n- [ ] real one\n"
+		return s == "# "+todayName()+"\n\n- [ ] real one\n- [ ] \n"
 	})
 }
 
@@ -32,7 +32,7 @@ func TestUJDailyCarryOverKeepsTheTasksSection(t *testing.T) {
 	tm.WaitFor("# Home")
 	palette(tm, "Carry Over Open Tasks")
 	waitFile(t, tm, filepath.Join(dir, "journal", todayName()+".md"), func(s string) bool {
-		return s == "# "+todayName()+"\n\n## Tasks\n\n- [ ] call Ann\n\n## Log\n\n"
+		return s == "# "+todayName()+"\n\n## Tasks\n\n- [ ] call Ann\n- [ ] \n\n## Log\n\n"
 	})
 
 	plain := t.TempDir()
@@ -42,7 +42,7 @@ func TestUJDailyCarryOverKeepsTheTasksSection(t *testing.T) {
 	other.WaitFor("# Home")
 	palette(other, "Carry Over Open Tasks")
 	waitFile(t, other, filepath.Join(plain, "journal", todayName()+".md"), func(s string) bool {
-		return s == "# "+todayName()+"\n\n## Tasks\n\n- [ ] call Ann\n"
+		return s == "# "+todayName()+"\n\n## Tasks\n\n- [ ] call Ann\n- [ ] \n"
 	})
 }
 
@@ -59,7 +59,7 @@ func TestUJDailyTodayOffersToCarryOverOpenTasks(t *testing.T) {
 	tm.WaitFor("Carry Over")
 	tm.Press("alt+shift+a")
 	waitFile(t, tm, filepath.Join(dir, "journal", todayName()+".md"), func(s string) bool {
-		return s == "# "+todayName()+"\n\n- [ ] one\n- [ ] two\n- [ ] three\n"
+		return s == "# "+todayName()+"\n\n- [ ] one\n- [ ] two\n- [ ] three\n- [ ] \n"
 	})
 	waitFile(t, tm, earlier, func(s string) bool { return s == "# Earlier\n\n- [>] one\n- [>] two\n- [>] three\n- [ ] \n" })
 }

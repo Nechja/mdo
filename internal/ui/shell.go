@@ -111,6 +111,7 @@ type Model struct {
 	lastKey         time.Time
 	autosaveSet     bool
 	autosaveErrors  map[int]string
+	unwritable      map[string]bool
 	hotExitArmed    bool
 	recoveryWarned  bool
 	outsideHinted   bool

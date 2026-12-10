@@ -195,12 +195,13 @@ func (p *Plugin) commitCommand(amend bool) {
 	if !ok {
 		return
 	}
-	if msg := strings.TrimSpace(p.panel.message.Value()); msg != "" {
+	msg := strings.TrimSpace(p.panel.message.Value())
+	if msg != "" && p.panel.messageShown() {
 		p.commit(r, msg, amend)
 		return
 	}
-	initial := ""
-	if amend {
+	initial := msg
+	if amend && initial == "" {
 		initial = r.repo.LastMessage(context.Background())
 	}
 	title := "Commit"

@@ -83,10 +83,17 @@ func (p *Plugin) pickItemPreview(item plugin.PickItem) []string {
 		}
 		return []string{"Enter opens the path prompt, Tab completes there"}
 	}
+	if note, ok := item.Data.(pixelPicture); ok {
+		return pixelPreview(p.h.FS(), string(note))
+	}
 	return p.pickPreview(item.Data.(string))
 }
 
 func (p *Plugin) acceptPicked(d plugin.Document, item plugin.PickItem) {
+	if note, ok := item.Data.(pixelPicture); ok {
+		p.insertPixelPicture(d, string(note))
+		return
+	}
 	typed, ok := item.Data.(typedPath)
 	if !ok {
 		p.insertPicture(d, item.Data.(string))
@@ -114,7 +121,7 @@ func (p *Plugin) vaultPictures(src ports.FS, root string) []plugin.PickItem {
 		if len(items) >= maxPickerPictures {
 			return fs.SkipAll
 		}
-		if info.IsDir() || !isImagePath(f) {
+		if info.IsDir() || !isImagePath(f) && !mayHoldDrawing(f, info) {
 			return nil
 		}
 		abs := p.absoluteIn(root, f)
@@ -123,6 +130,12 @@ func (p *Plugin) vaultPictures(src ports.FS, root string) []plugin.PickItem {
 			rel = f
 		}
 		rel = filepath.ToSlash(rel)
+		if !isImagePath(f) {
+			if item, ok := pixelPictureItem(src, abs, rel); ok {
+				items = append(items, item)
+			}
+			return nil
+		}
 		dir := path.Dir(rel)
 		if dir == "." {
 			dir = ""
@@ -412,15 +425,19 @@ func (p *Plugin) copyIntoAssets(d plugin.Document, from string) (target string, 
 	if _, _, _, err := imagecell.DecodeConfig(bytes.NewReader(data)); err != nil {
 		return "", false, errNotPicture
 	}
+	return p.storeInAssets(d, filepath.Base(from), data)
+}
+
+func (p *Plugin) storeInAssets(d plugin.Document, name string, data []byte) (target string, fresh bool, err error) {
+	src := p.h.FS()
 	vault := p.h.VaultRoot()
 	dir := filepath.Join(p.noteDir(d), assetsFolder)
-	if err := p.h.VaultFiles().CheckTarget(p.h.CheckDerivedWrite, vault, filepath.Join(dir, filepath.Base(from))); err != nil {
+	if err := p.h.VaultFiles().CheckTarget(p.h.CheckDerivedWrite, vault, filepath.Join(dir, name)); err != nil {
 		return "", false, errAssetsOutside
 	}
 	if err := src.MkdirAll(dir); err != nil {
 		return "", false, err
 	}
-	name := filepath.Base(from)
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	for i := 0; ; i++ {

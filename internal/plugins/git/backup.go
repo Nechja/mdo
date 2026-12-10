@@ -124,7 +124,7 @@ func historyOf(commits []gitstate.Commit) authorship {
 		return historyEmpty
 	}
 	for _, c := range commits {
-		if !c.ByBackup() {
+		if !c.ByBackup() && !c.BackupSubject() {
 			return historyByPeople
 		}
 	}
@@ -468,6 +468,15 @@ func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
 type backupResult struct {
 	committed bool
 	refused   *backupCount
+	repo      gitstate.Repo
+}
+
+func (p *Plugin) adopt(dir string, repo gitstate.Repo) *repoState {
+	pending := &repoState{p: p, opening: true}
+	p.dirs[dir] = pending
+	p.vault = pending
+	p.opened(dir, pending, openedRepo{repo: repo, history: historyByMDO}, nil)
+	return p.dirs[dir]
 }
 
 func (p *Plugin) initVault() {
@@ -494,7 +503,9 @@ func (p *Plugin) initVault() {
 				return backupResult{}, err
 			}
 		}
-		return startBackup(ctx, repo, root, filter, ignoreFile)
+		res, err := startBackup(ctx, repo, root, filter, ignoreFile)
+		res.repo = repo
+		return res, err
 	}, func(res backupResult, err error) {
 		done()
 		if res.refused != nil {
@@ -507,8 +518,7 @@ func (p *Plugin) initVault() {
 			p.vault = p.discover(root)
 			return
 		}
-		delete(p.dirs, root)
-		p.vault = p.discover(root)
+		p.vault = p.adopt(root, res.repo)
 		p.addBackupFolder(root)
 		_ = p.h.SetOption(optionAutoCommit, true)
 		p.auto.on = true
@@ -516,11 +526,11 @@ func (p *Plugin) initVault() {
 			p.auto.last = p.now()
 		}
 		if p.canCopyElsewhere() {
-			p.h.ToastWithAction(plugin.ToastSuccess, "Backup is set up: your notes are saved in a git history in this folder.",
+			p.h.ToastWithAction(plugin.ToastSuccess, "Backup is set up: MDO saves the history of your notes inside this folder every few minutes.",
 				plugin.ToastAction{Label: "Copy to Another Place…", Run: p.copyElsewhere})
 			return
 		}
-		p.h.Toast(plugin.ToastSuccess, "Backup is set up: your notes are saved in a git history in this folder.")
+		p.h.Toast(plugin.ToastSuccess, "Backup is set up: MDO saves the history of your notes inside this folder every few minutes.")
 	})
 }
 

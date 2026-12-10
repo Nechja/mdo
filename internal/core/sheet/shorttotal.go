@@ -65,7 +65,7 @@ func (s *Sheet) shortRange(ref Ref, text string, m []int) (ShortTotal, bool) {
 	}
 	for row := last + 1; row < ref.Row; row++ {
 		at := Ref{Col: ref.Col, Row: row}
-		if s.IsFormula(at) || s.Value(at).Kind != KindNumber {
+		if s.Value(at).Kind != KindNumber || s.summarisesRowsAbove(at) {
 			return ShortTotal{}, false
 		}
 	}
@@ -87,4 +87,40 @@ func (s *Sheet) ExtendTotal(t ShortTotal) error {
 		return err
 	}
 	return ErrOutOfRange
+}
+
+func (s *Sheet) KeepOutOfTotalsBelow(ref Ref) []Ref {
+	if !s.Contains(ref) || !s.summarisesRowsAbove(ref) {
+		return nil
+	}
+	var kept []Ref
+	for row := ref.Row + 1; row < len(s.cells); row++ {
+		total := Ref{Col: ref.Col, Row: row}
+		if !s.IsFormula(total) {
+			continue
+		}
+		text := s.Text(total)
+		matches := aggregateRange.FindAllStringSubmatchIndex(text, -1)
+		for i := len(matches) - 1; i >= 0; i-- {
+			if m := matches[i]; s.endsOn(text, m, ref) {
+				text = text[:m[8]] + strconv.Itoa(ref.Row) + text[m[9]:]
+			}
+		}
+		if text == s.Text(total) {
+			continue
+		}
+		if _, err := s.SetCell(total, text); err == nil {
+			kept = append(kept, total)
+		}
+	}
+	return kept
+}
+
+func (s *Sheet) endsOn(text string, m []int, ref Ref) bool {
+	firstCol, okFirst := ColumnIndex(text[m[2]:m[3]])
+	lastCol, okLast := ColumnIndex(text[m[6]:m[7]])
+	first, errFirst := strconv.Atoi(text[m[4]:m[5]])
+	last, errLast := strconv.Atoi(text[m[8]:m[9]])
+	return okFirst && okLast && errFirst == nil && errLast == nil &&
+		firstCol == ref.Col && lastCol == ref.Col && last == ref.Row+1 && first <= ref.Row
 }

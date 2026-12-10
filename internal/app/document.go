@@ -67,6 +67,7 @@ type Document struct {
 	reloadedFrom      *string
 	mergedOutside     *string
 	savedEditsAtRisk  bool
+	putBackByGit      bool
 
 	unsubscribe func()
 }
@@ -235,8 +236,11 @@ func (d *Document) Base() string { return string(d.base) }
 
 func (d *Document) SavedEditsAtRisk() bool { return d.savedEditsAtRisk }
 
+func (d *Document) PutBackByGit() bool { return d.savedEditsAtRisk && d.putBackByGit }
+
 func (d *Document) markInSyncWithDisk() {
 	d.savedEditsAtRisk = false
+	d.putBackByGit = false
 	d.autosaveHeld = false
 	d.heldForConflicts = false
 	d.externallyChanged = false

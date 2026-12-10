@@ -82,6 +82,12 @@ func Parse(lines []string, opts Options) *document {
 	if doc.author == "" {
 		doc.author = opts.Author
 	}
+	if doc.date == "" {
+		doc.date = opts.Date
+	}
+	if doc.subtitle == "" {
+		doc.subtitle = opts.Subtitle
+	}
 	lines = p.extractFootnotes(markPageBreaks(lines))
 	p.source = ""
 	doc.blocks = p.blocks(lines)
@@ -113,10 +119,6 @@ func markPageBreaks(lines []string) []string {
 func footnoteKey(source, id string) string { return source + "\x00" + id }
 
 func documentTitle(doc *document, opts Options) string {
-	if opts.Title != "" {
-		return opts.Title
-	}
-	name := opts.Name
 	heading := ""
 	for _, b := range doc.blocks {
 		if b.kind == nodeHeading && b.level == 1 {
@@ -124,16 +126,19 @@ func documentTitle(doc *document, opts Options) string {
 			break
 		}
 	}
-	if title := doc.subtitle; title != "" {
-		if title == heading {
-			doc.subtitle = ""
-		}
-		return title
+	title := doc.subtitle
+	if title == heading {
+		doc.subtitle = ""
 	}
-	if heading != "" {
+	switch {
+	case opts.Title != "":
+		return opts.Title
+	case title != "":
+		return title
+	case heading != "":
 		return heading
 	}
-	return name
+	return opts.Name
 }
 
 func (d *document) byline() string {
@@ -150,9 +155,24 @@ func (p *parser) noteNumber(key string) int {
 	if n, ok := p.numbers[key]; ok {
 		return n
 	}
+	if n, ok := p.sameNote(key); ok {
+		p.numbers[key] = n
+		return n
+	}
 	p.noteOrder = append(p.noteOrder, key)
 	p.numbers[key] = len(p.noteOrder)
 	return len(p.noteOrder)
+}
+
+func (p *parser) sameNote(key string) (int, bool) {
+	_, id, _ := strings.Cut(key, "\x00")
+	body := strings.Join(p.noteLines[key], "\n")
+	for _, other := range p.noteOrder {
+		if _, otherID, _ := strings.Cut(other, "\x00"); otherID == id && strings.Join(p.noteLines[other], "\n") == body {
+			return p.numbers[other], true
+		}
+	}
+	return 0, false
 }
 
 func openFence(line string) (fence.Fence, bool) { return fence.Parse(line) }

@@ -7,8 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/merge"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/diffview"
 )
@@ -125,7 +128,7 @@ func (p *Plugin) entryRequest(r *repoState, e gitstate.Entry, rel string, staged
 
 const (
 	lastCommit  = "Last commit"
-	workingCopy = "Working copy"
+	workingCopy = "Now"
 )
 
 func renamedFrom(orig string) string {
@@ -281,6 +284,16 @@ func (o *diffOverlay) options() diffview.Options {
 			p.h.Toast(plugin.ToastInfo, "Copied "+ref)
 		},
 	}
+	if list := req.list; list != nil {
+		if list.side == nil {
+			list.side = &opts.SideBySide
+		}
+		opts.SideBySide = *list.side
+		opts.OnLayout = func(side bool) {
+			layout.Set(side)
+			list.side = &side
+		}
+	}
 	if opts.Old == nil {
 		opts.Old = []string{}
 	}
@@ -301,7 +314,10 @@ func (o *diffOverlay) options() diffview.Options {
 		}
 	}
 	if o.workingFile() {
-		opts.Actions = append(opts.Actions, diffview.Action{Key: "b", Label: "take back", Run: o.takeBack})
+		opts.Actions = append(opts.Actions,
+			diffview.Action{Key: "b", Label: "take back", Run: o.takeBack},
+			diffview.Action{Key: "a", Label: "keep both", Run: o.keepBoth},
+			diffview.Action{Key: "r", Label: "restore all", Minor: true, Run: o.restoreAll})
 	}
 	if list := req.list; list != nil && len(list.reqs) > 1 {
 		opts.Position = filePosition(req.at, len(list.reqs))
@@ -323,29 +339,91 @@ func (o *diffOverlay) workingFile() bool {
 }
 
 func (o *diffOverlay) takeBack(c diffview.Change) {
+	if d := o.document(c); d != nil {
+		o.replace(d, c, o.res.old.Lines[c.OldStart:c.OldEnd], "Took the change back")
+	}
+}
+
+func (o *diffOverlay) keepBoth(c diffview.Change) {
+	d := o.document(c)
+	if d == nil {
+		return
+	}
+	if c.OldStart == c.OldEnd {
+		o.p.h.Toast(plugin.ToastInfo, "Nothing to keep from "+lastCommit+" here: this change only adds text.")
+		return
+	}
+	old, cur := o.res.old.Lines, o.res.cur.Lines
+	sentences := merge.ProseLanguage(d.Markdown().Language(), d.Path()) && allProse(old, c.OldStart, c.OldEnd) && allProse(cur, c.NewStart, c.NewEnd)
+	o.replace(d, c, merge.Both(old[c.OldStart:c.OldEnd], cur[c.NewStart:c.NewEnd], sentences), "Kept both versions")
+}
+
+func allProse(lines []string, start, end int) bool {
+	return !slices.Contains(merge.ProseLines(lines)[start:end], false)
+}
+
+func (o *diffOverlay) restoreAll(diffview.Change) {
+	p := o.p
+	d := o.document(diffview.Change{})
+	if d == nil {
+		return
+	}
+	from := o.req.before
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Restore This Version",
+		Message: "Replace the text of " + d.Name() + " with the version from " + from + "? You can undo this.",
+		Buttons: []plugin.Button{{Label: "Restore", Default: true}, {Label: "Cancel"}},
+		OnChoice: func(i int) {
+			if i != 0 {
+				return
+			}
+			text := strings.Join(o.res.old.Lines, "\n")
+			if o.res.old.FinalNewline {
+				text += "\n"
+			}
+			p.h.KeepVersion(d.Path(), d.Buffer().Bytes(), history.BeforeRestore)
+			if err := d.Apply([]buffer.Edit{{Range: buffer.Range{End: d.Buffer().End()}, Text: text}}); err != nil {
+				p.h.Toast(plugin.ToastError, "Could not restore: "+plugin.ErrorReason(err))
+				return
+			}
+			o.handle.Close()
+			p.h.SetStatusMessage("Restored the version from " + from + p.undoHint())
+		},
+	})
+}
+
+func (o *diffOverlay) document(c diffview.Change) plugin.Document {
 	p, req := o.p, o.req
 	if c.Index < 0 {
 		p.h.Toast(plugin.ToastInfo, "There is no change here: press n to go to the next one.")
-		return
+		return nil
 	}
 	d, err := p.h.OpenDocument(req.repo.repo.Abs(req.newPath))
 	if err != nil {
 		p.h.Toast(plugin.ToastError, "Could not open "+req.newPath+": "+plugin.ErrorReason(err))
-		return
+		return nil
 	}
 	if !slices.Equal(textOf(gitstate.TrimCR(snapshot(d.Buffer())), false).Lines, o.res.cur.Lines) {
 		p.h.Toast(plugin.ToastWarn, d.Name()+" has edits this view does not show yet. Open the changes again first.")
-		return
+		return nil
 	}
-	if err := diffview.TakeBack(d, o.res.old.Lines[c.OldStart:c.OldEnd], c); err != nil {
+	return d
+}
+
+func (p *Plugin) undoHint() string {
+	if k := p.h.CommandKeys("editor.undo"); k != "" {
+		return " · " + k + " undoes it"
+	}
+	return ""
+}
+
+func (o *diffOverlay) replace(d plugin.Document, c diffview.Change, lines []string, done string) {
+	p, req := o.p, o.req
+	if err := diffview.TakeBack(d, lines, c); err != nil {
 		p.h.Toast(plugin.ToastError, "Could not take the change back: "+plugin.ErrorReason(err))
 		return
 	}
-	undo := ""
-	if k := p.h.CommandKeys("editor.undo"); k != "" {
-		undo = " · " + k + " undoes it"
-	}
-	p.h.SetStatusMessage("Took the change back" + undo)
+	p.h.SetStatusMessage(done + p.undoHint())
 	next := req
 	next.current, next.fromDisk, next.line, next.start = gitstate.TrimCR(snapshot(d.Buffer())), false, -1, c.Index
 	if next.list != nil {

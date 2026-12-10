@@ -43,7 +43,7 @@ func (m *Model) welcomeFolder() []welcomeAction {
 	}
 	out := []welcomeAction{{icon: m.icons.Glyph(icons.Folder), label: label, run: run}}
 	if cmd, ok := m.registry.Command(folderSetupCommand); ok && m.offerFolderSetUp() {
-		out = append(out, welcomeAction{icon: m.icons.Glyph(icons.Settings), label: cmd.Title, hint: "Del hides",
+		out = append(out, welcomeAction{icon: m.icons.Glyph(icons.Settings), label: cmd.Title, hint: "Delete hides this",
 			run: func() { m.runCommand(folderQuickCommand) }, dismiss: m.hideFolderSetUp})
 	}
 	return out

@@ -158,7 +158,7 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	for _, item := range t.items {
 		if item.level == next.level && item.text == next.text && item.action == next.action && !item.leaving(now) {
 			item.expires, item.run, item.hint = expires, next.run, next.hint
-			if item.run != nil {
+			if item.run != nil && !t.warningOwnsKey(item, now) {
 				t.last = item
 			}
 			return
@@ -169,7 +169,7 @@ func (t *Toasts) push(next *toast, now time.Time) {
 			return item.source == next.source && item.level == next.level && !item.undoes && !item.leaving(now)
 		})
 	}
-	if next.run != nil {
+	if next.run != nil && !t.warningOwnsKey(next, now) {
 		t.last = next
 	}
 	next.born, next.expires = now, expires
@@ -185,6 +185,11 @@ func (t *Toasts) push(next *toast, now time.Time) {
 		}
 		t.items = slices.Delete(t.items, i, i+1)
 	}
+}
+
+func (t *Toasts) warningOwnsKey(next *toast, now time.Time) bool {
+	warning := func(level plugin.ToastLevel) bool { return level == plugin.ToastWarn || level == plugin.ToastError }
+	return t.last != nil && t.last != next && warning(t.last.level) && !warning(next.level) && !next.undoes && !t.last.leaving(now) && slices.Contains(t.items, t.last)
 }
 
 func (t *toast) alarming() bool {

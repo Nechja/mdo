@@ -69,6 +69,7 @@ type Repo interface {
 	Pull(ctx context.Context) error
 	Push(ctx context.Context) error
 	Publish(ctx context.Context, remote, branch string) error
+	Merge(ctx context.Context, ref Ref) (string, error)
 	MergeInProgress() bool
 	AbortMerge(ctx context.Context) error
 	OperationInProgress() bool

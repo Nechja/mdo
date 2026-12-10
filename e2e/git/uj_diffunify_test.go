@@ -19,7 +19,7 @@ func TestUJGitOpenChangesTakesBackAChangeAndAltLeftReturns(t *testing.T) {
 	tm := s.open("plan.md", harness.Launch{Cols: 160, Rows: 30, Config: "theme = \"" + darkTheme + "\"\n[autosave]\nmode = \"off\"\n"})
 	waitStatus(tm, "main ●1")
 	runPalette(tm, "Git: Open Changes")
-	sc := tm.WaitFor("plan.md · Last commit → Working copy")
+	sc := tm.WaitFor("plan.md · Last commit → Now")
 	for _, want := range []string{"change 1 of 2", "g go to line", "t inline", "b take back", "Esc close"} {
 		if !sc.Contains(want) {
 			t.Fatalf("git diff header lacks %q:\n%s", want, sc.Text())
@@ -33,28 +33,28 @@ func TestUJGitOpenChangesTakesBackAChangeAndAltLeftReturns(t *testing.T) {
 	tm.Press("b")
 	tm.WaitFor("change 1 of 1")
 	tm.Press("esc")
-	tm.WaitGone("Last commit → Working copy")
+	tm.WaitGone("Last commit → Now")
 	tm.WaitFor("leave on Friday")
 	tm.ExpectNoText("Sunday")
 	tm.Press("ctrl+z")
 	tm.WaitFor("leave on Sunday")
 
 	runPalette(tm, "Git: Open Changes")
-	tm.WaitFor("Last commit → Working copy")
+	tm.WaitFor("Last commit → Now")
 	tm.Press("n")
 	tm.WaitFor("change 2 of 2")
 	tm.Press("g")
-	tm.WaitGone("Last commit → Working copy")
+	tm.WaitGone("Last commit → Now")
 	tm.WaitForFunc("the cursor on the first non-blank column", func(sc *rig.Screen) bool {
 		return strings.Contains(statusLine(sc), "Ln 6, Col 3")
 	})
 	tm.Press("alt+left")
-	sc = tm.WaitFor("Last commit → Working copy")
+	sc = tm.WaitFor("Last commit → Now")
 	if !sc.Contains("change 2 of 2") {
 		t.Fatalf("Alt+Left did not come back to the same change:\n%s", sc.Text())
 	}
 	tm.Press("f12")
-	tm.WaitGone("Last commit → Working copy")
+	tm.WaitGone("Last commit → Now")
 	tm.WaitForFunc("F12 opens the line too", func(sc *rig.Screen) bool {
 		return strings.Contains(statusLine(sc), "Ln 6,")
 	})

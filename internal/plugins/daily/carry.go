@@ -199,6 +199,12 @@ func (p *Plugin) appendTasks(d plugin.Document, cs carried) (buffer.Pos, error) 
 	for _, g := range groups {
 		lines = placeTasks(lines, g.heading, g.tasks)
 	}
+	end := lastCarried(lines, cs.lines())
+	if box := strings.Index(lines[end.Line], "] "); box >= 0 {
+		fresh := strings.TrimLeft(lines[end.Line][:box+2], " \t")
+		lines = slices.Insert(lines, end.Line+1, fresh)
+		end = buffer.Pos{Line: end.Line + 1, Col: len(fresh)}
+	}
 	first := 0
 	for first < len(old)-1 && first < len(lines)-1 && old[first] == lines[first] {
 		first++
@@ -206,7 +212,7 @@ func (p *Plugin) appendTasks(d plugin.Document, cs carried) (buffer.Pos, error) 
 	if err := p.changeAndSave(d, func() error { return d.ReplaceLines(first, len(old)-1, lines[first:]) }); err != nil {
 		return buffer.Pos{}, err
 	}
-	return lastCarried(lines, cs.lines()), nil
+	return end, nil
 }
 
 func lastCarried(lines, tasks []string) buffer.Pos {

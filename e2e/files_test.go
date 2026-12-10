@@ -603,7 +603,7 @@ func TestFileSaveFailureKeepsBufferModifiedAndBlocksQuit(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(locked, 0o755) })
 	tm.Press("ctrl+s")
-	tm.WaitFor("Could not save a.md")
+	tm.WaitFor("This folder can't be written to")
 	tm.SnapshotPNG("save-failed")
 	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
 	tm.ExpectNoText("Saved a.md")

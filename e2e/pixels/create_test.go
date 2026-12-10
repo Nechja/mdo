@@ -50,6 +50,11 @@ func TestNewDrawingPromptsForSizeAndPaletteThenOpensTheCanvas(t *testing.T) {
 	tm.SnapshotPNG("palette-choice")
 	tm.Press("esc")
 	tm.WaitGone("Palette for the 8×10 drawing")
+	if s := tm.WaitFor("Canvas size in pixels"); !s.Contains("8x10") {
+		t.Fatalf("Esc on the palette did not step back to the size:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	tm.WaitGone("Canvas size in pixels")
 	if s := tm.Screen(); s.Contains("Plain.md ●") {
 		t.Fatalf("a cancelled palette choice changed the document:\n%s", s.Text())
 	}
@@ -113,7 +118,7 @@ func TestEditDrawingWithoutADrawingOffersANewOne(t *testing.T) {
 	finish(t, tm)
 }
 
-func TestWelcomeOffersANewDrawingInAnUntitledDocument(t *testing.T) {
+func TestWelcomeOffersANewDrawingInANamedDocument(t *testing.T) {
 	t.Parallel()
 	tm := start(t, harness.Launch{Empty: true})
 	s := tm.WaitFor("Pixel art stored as plain text")
@@ -135,10 +140,10 @@ func TestWelcomeOffersANewDrawingInAnUntitledDocument(t *testing.T) {
 	tm.Type("Classic")
 	tm.Press("enter")
 	tm.WaitFor("12×12 px")
-	tm.WaitFor("Untitled")
+	tm.WaitFor("Logo.md")
 	tm.Press("space", "esc")
 	s = tm.WaitFor("12×12 · 15 colours · Alt+U to paint")
 	if !s.Contains("# Logo") || !s.Contains("k: #000000 black") || !s.Contains("k...........") {
-		t.Fatalf("the untitled document does not hold the painted drawing:\n%s", s.Text())
+		t.Fatalf("the new picture does not hold the painted drawing:\n%s", s.Text())
 	}
 }

@@ -294,7 +294,7 @@ func (p *Plugin) saveAsTemplate(d plugin.Document) {
 	p.h.Prompt(plugin.PromptOptions{
 		Title: "Save as Template",
 		Label: "Template name, saved in " + p.h.RelPath(folder) + "/. Any {{word}} in the text, like {{client}}, becomes a question when you use it; " +
-			"{{title}}, {{date}} and {{cursor}} fill themselves in. A folder: line in the front matter says where new notes go.",
+			"{{title}}, {{date}} and {{cursor}} fill themselves in. A folder: line in the --- block at the top says where new notes go.",
 		Initial: name,
 		Validate: func(value string) string {
 			if problem := requireName(value); problem != "" {

@@ -28,6 +28,7 @@ const (
 	itemReplaceOne
 	itemReplaceAll
 	itemExpand
+	itemAllNotes
 )
 
 const (
@@ -43,6 +44,8 @@ const (
 	labelKeepCase   = "AB"
 	labelReplace    = "Replace"
 	labelReplaceAll = "All (Alt+A)"
+	labelAllNotes   = "All Notes"
+	allNotesCommand = "links.replace-in-notes"
 )
 
 var hints = map[item]string{
@@ -57,6 +60,7 @@ var hints = map[item]string{
 	itemReplaceOne: "Replace (Enter)",
 	itemReplaceAll: "Replace All (Alt+A)",
 	itemExpand:     "Toggle Replace",
+	itemAllNotes:   "Replace in All Notes…",
 }
 
 type bar struct {
@@ -294,12 +298,21 @@ func (b *bar) drawTextButton(c draw.Canvas, x, y int, btn button, active bool) i
 }
 
 func (b *bar) drawReplaceRow(c draw.Canvas, l barLayout, y int, active bool) {
-	b.replace.Draw(c.Sub(draw.Rect{X: l.inputX, Y: y, W: l.inputW, H: 1}), active && b.item == itemReplace)
-	x := l.inputX + l.inputW + 1
-	if keep := (button{itemKeepCase, labelKeepCase, b.p.flags.keepCase}); x+keep.width() <= c.Width() {
+	keep := button{itemKeepCase, labelKeepCase, b.p.flags.keepCase}
+	buttons := []button{{item: itemReplaceOne, label: labelReplace}, {item: itemReplaceAll, label: labelReplaceAll}}
+	inputW := l.inputW
+	if b.p.h.CommandEnabled(allNotesCommand) {
+		allNotes := button{item: itemAllNotes, label: labelAllNotes}
+		if room := c.Width() - l.inputX - 1 - keep.width() - toggleGap - buttonsWidth(append(buttons, allNotes), 1); room >= minInputWidth {
+			buttons, inputW = append(buttons, allNotes), min(inputW, room)
+		}
+	}
+	b.replace.Draw(c.Sub(draw.Rect{X: l.inputX, Y: y, W: inputW, H: 1}), active && b.item == itemReplace)
+	x := l.inputX + inputW + 1
+	if x+keep.width() <= c.Width() {
 		x += b.drawButton(c, x, y, keep, active) + toggleGap
 	}
-	for _, btn := range []button{{item: itemReplaceOne, label: labelReplace}, {item: itemReplaceAll, label: labelReplaceAll}} {
+	for _, btn := range buttons {
 		if x+draw.TextWidth(btn.label)+2 > c.Width() {
 			return
 		}
@@ -318,7 +331,7 @@ func (b *bar) visible(it item) bool {
 
 var tabOrder = []item{
 	itemFind, itemReplace, itemCase, itemWord, itemRegex, itemScope,
-	itemPrevious, itemNext, itemClose, itemKeepCase, itemReplaceOne, itemReplaceAll, itemExpand,
+	itemPrevious, itemNext, itemClose, itemKeepCase, itemReplaceOne, itemReplaceAll, itemAllNotes, itemExpand,
 }
 
 func (b *bar) cycle(step int) {
@@ -401,9 +414,12 @@ func (b *bar) press(it item) {
 		p.replaceCurrent()
 	case itemReplaceAll:
 		p.replaceAll()
+	case itemAllNotes:
+		p.close(true)
+		p.h.RunCommand(allNotesCommand)
 	case itemExpand:
 		b.expanded = !b.expanded
-		if !b.expanded && (b.item == itemReplace || b.item == itemKeepCase || b.item == itemReplaceOne || b.item == itemReplaceAll) {
+		if !b.expanded && (b.item == itemReplace || b.item == itemKeepCase || b.item == itemReplaceOne || b.item == itemReplaceAll || b.item == itemAllNotes) {
 			b.item = itemFind
 		}
 	}

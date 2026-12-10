@@ -96,7 +96,7 @@ func (p *Plugin) registerLanguageServers() {
 		ID: "code.stop-servers", Title: "Stop Language Servers", Category: "Tools",
 		Enabled: func() bool { return len(l.byKey) > 0 }, Run: l.stopAll,
 	})
-	p.h.AddMenuItems(plugin.MenuTools, 30, plugin.CommandItem("code.restart-server"), plugin.CommandItem("code.stop-servers"))
+	p.h.AddMenuItems(plugin.MenuTools, 30, p.developerItem("code.restart-server"), p.developerItem("code.stop-servers"))
 	p.h.AddStatusSegment(plugin.StatusSegment{
 		ID: statusSegmentID, Side: plugin.SideRight, Priority: plugin.StatusPrioritySyntax + 1, Shrinkable: true,
 		Text: l.statusText, OnClick: l.statusClicked,

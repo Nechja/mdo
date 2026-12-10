@@ -57,7 +57,7 @@ func TestUJFolderSetupFindsTheDailyTemplateAndRenamesTheCommand(t *testing.T) {
 	quit(t, tm)
 }
 
-func TestUJFolderSetupPreferencesSearchRunsTheButton(t *testing.T) {
+func TestUJFolderSetupPreferencesSearchFocusesTheButton(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "Templates", "Meeting.md"), "# Meeting\n")
@@ -66,6 +66,11 @@ func TestUJFolderSetupPreferencesSearchRunsTheButton(t *testing.T) {
 	tm.Press("shift+f9")
 	tm.WaitFor("Search settings, shortcuts and plugins")
 	tm.Type("Set Up This")
+	tm.Press("enter")
+	tm.WaitStable(300e6)
+	if readFileQuiet(filepath.Join(dir, ".mdo")) != "" {
+		t.Fatal("Enter in the search box set up the folder")
+	}
 	tm.Press("enter")
 	tm.WaitForFunc(".mdo written", func(*rig.Screen) bool {
 		return strings.Contains(readFileQuiet(filepath.Join(dir, ".mdo")), `templates_folder = "Templates"`)

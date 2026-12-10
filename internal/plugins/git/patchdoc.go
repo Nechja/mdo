@@ -196,14 +196,13 @@ func (p *Plugin) patchOutline() {
 	var items []plugin.PickItem
 	cursor := d.Buffer().Cursor().Line
 	for _, f := range pd.files {
-		section := f.Path()
-		items = append(items, plugin.PickItem{Label: patchFileLabel(f), Detail: patchStatusWord(f.Status), Section: section, Data: f.Line, Current: f.Line <= cursor})
+		items = append(items, plugin.PickItem{Label: patchFileLabel(f), Detail: patchStatusWord(f.Status), Data: f.Line, Current: f.Line <= cursor})
 		for _, h := range f.Hunks {
 			label := "@@ -" + itoa(h.OldStart) + " +" + itoa(h.NewStart) + " @@"
 			if h.Context != "" {
 				label += " " + h.Context
 			}
-			items = append(items, plugin.PickItem{Label: label, Detail: f.Path() + ":" + itoa(h.NewStart), Section: section, FilterText: label + " " + f.Path(), Data: h.Line, Current: h.Line <= cursor})
+			items = append(items, plugin.PickItem{Label: "  " + label, FilterText: label + " " + f.Path(), Data: h.Line, Current: h.Line <= cursor})
 		}
 	}
 	current := -1

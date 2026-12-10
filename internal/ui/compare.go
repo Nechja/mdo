@@ -332,6 +332,6 @@ func (m *Model) compareTheirs(d *app.Document, onClose func()) {
 }
 
 const (
-	theirsLabel = "Theirs"
+	theirsLabel = "Theirs (from disk)"
 	yoursLabel  = "Yours"
 )

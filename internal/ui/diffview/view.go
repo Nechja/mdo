@@ -529,7 +529,11 @@ func (v *View) Draw(c draw.Canvas, focused bool) {
 		return
 	}
 	v.width = w
-	v.height = h - 1
+	plan := v.planHeader(w)
+	if h <= plan.rows() {
+		plan.keys = ""
+	}
+	v.height = h - plan.rows()
 	v.rebuild()
 	if v.pending >= 0 && v.built {
 		v.scrollTo(v.rowForLine(v.pending) - v.height/3)
@@ -541,8 +545,12 @@ func (v *View) Draw(c draw.Canvas, focused bool) {
 	}
 	v.scrollTo(v.top)
 	v.syncChange()
-	v.drawHeader(c.Sub(draw.Rect{W: w, H: 1}), pal)
-	body := c.Sub(draw.Rect{Y: 1, W: w, H: v.height})
+	plan = v.planHeader(w)
+	if v.height+plan.rows() > h {
+		plan.keys = ""
+	}
+	v.drawHeader(c.Sub(draw.Rect{W: w, H: h - v.height}), plan, pal)
+	body := c.Sub(draw.Rect{Y: h - v.height, W: w, H: v.height})
 	switch {
 	case v.notice != "":
 		body.TextCentered(draw.Rect{W: w, H: v.height}, v.notice, pal.sign)
@@ -597,7 +605,15 @@ func (v *View) emptyText() string {
 
 const onlySpaceText = "no changes except whitespace · w shows them"
 
-func (v *View) hints(short bool) []hint {
+type hintStyle int
+
+const (
+	fullHints hintStyle = iota
+	shortHints
+	compactHints
+)
+
+func (v *View) hints(style hintStyle) []hint {
 	if v.notice != "" {
 		return []hint{{v.stepHint(), 0}, {"Esc close", 1}}
 	}
@@ -608,8 +624,13 @@ func (v *View) hints(short bool) []hint {
 	spaceOnly := false
 	switch n := v.ChangeCount(); {
 	case n > 0:
+		spaceOnly = v.SpaceOnly(max(v.change, 0))
+		if style == compactHints {
+			out = append(out, hint{strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n), 0}, hint{"n/p", 2})
+			break
+		}
 		status := "change " + strconv.Itoa(max(v.change, 0)+1) + " of " + strconv.Itoa(n)
-		if spaceOnly = v.SpaceOnly(max(v.change, 0)); spaceOnly {
+		if spaceOnly {
 			status += " (whitespace only)"
 		}
 		if origin := v.m.origin(max(v.change, 0)); origin != "" {
@@ -640,7 +661,7 @@ func (v *View) hints(short bool) []hint {
 		case a.Label != "" && a.Minor:
 			out = append(out, hint{a.Key + " " + a.Label, 5})
 		case a.Label != "":
-			out = append(out, hint{actionHint(a, short), 3})
+			out = append(out, hint{actionHint(a, style), 3})
 		}
 	}
 	if v.o.OnOpenTab != nil {
@@ -659,30 +680,87 @@ func (v *View) hints(short bool) []hint {
 			out = append(out, hint{"w ignore whitespace", 7})
 		}
 	}
+	if style == compactHints {
+		return append(out, hint{"Esc", 1})
+	}
 	return append(out, hint{"Esc close", 1})
 }
 
-func actionHint(a Action, short bool) string {
+func actionHint(a Action, style hintStyle) string {
 	label := a.Label
-	if short {
+	if style != fullHints {
 		label = label[strings.LastIndex(label, " ")+1:]
 	}
 	return a.Key + " " + label
 }
 
-func (v *View) fitActions(budget int) string {
-	full := fitHints(v.hints(false), budget, hintSep)
-	short := fitHints(v.hints(true), budget, hintSep)
-	if v.shownActions(short, true) > v.shownActions(full, false) {
-		return short
-	}
-	return full
+type headerPlan struct {
+	title string
+	right string
+	keys  string
 }
 
-func (v *View) shownActions(header string, short bool) int {
+func (p headerPlan) rows() int {
+	if p.keys != "" {
+		return 2
+	}
+	return 1
+}
+
+func (v *View) planHeader(w int) headerPlan {
+	name, folder := splitTitle(v.o.Title)
+	labels := ""
+	if v.o.Before != "" || v.o.After != "" {
+		labels = hintSep + v.o.Before + " → " + v.o.After
+	}
+	full := name + labels
+	if folder != "" {
+		full += hintSep + folder
+	}
+	floor := max(draw.TextWidth(name), min(draw.TextWidth(full), max(titleFloor, draw.TextWidth(name+labels))))
+	for _, style := range []hintStyle{fullHints, shortHints} {
+		right := fitHints(v.hints(style), w-floor-headerPadding, hintSep)
+		if v.complete(right, style) && (v.o.Detail == "" || strings.Contains(right, v.o.Detail)) {
+			room := max(0, w-draw.TextWidth(right)-headerPadding)
+			return headerPlan{title: fitTitle(name, labels, folder, room), right: right}
+		}
+	}
+	plan := headerPlan{right: v.o.Detail}
+	if draw.TextWidth(plan.right) > w-draw.TextWidth(name)-headerPadding {
+		plan.right = ""
+	}
+	plan.title = fitTitle(name, labels, folder, max(0, w-draw.TextWidth(plan.right)-headerPadding))
+	var keys []hint
+	for _, style := range []hintStyle{fullHints, shortHints, compactHints} {
+		keys = slices.DeleteFunc(v.hints(style), func(h hint) bool { return v.o.Detail != "" && h.text == v.o.Detail })
+		if plan.keys = fitHints(keys, w-2, hintSep); v.complete(plan.keys, style) {
+			break
+		}
+	}
+	if plan.keys == "" {
+		plan.keys = " "
+	}
+	return plan
+}
+
+func (v *View) complete(text string, style hintStyle) bool {
+	return v.shownActions(text, style) == v.coreActions() && (v.ChangeCount() == 0 || strings.Contains(text, "n/p"))
+}
+
+func (v *View) coreActions() int {
 	n := 0
 	for _, a := range v.o.Actions {
-		if a.Label != "" && !a.Minor && strings.Contains(header, actionHint(a, short)) {
+		if a.Label != "" && !a.Minor {
+			n++
+		}
+	}
+	return n
+}
+
+func (v *View) shownActions(header string, style hintStyle) int {
+	n := 0
+	for _, a := range v.o.Actions {
+		if a.Label != "" && !a.Minor && strings.Contains(header, actionHint(a, style)) {
 			n++
 		}
 	}
@@ -744,24 +822,16 @@ const (
 	headerPadding = 4
 )
 
-func (v *View) drawHeader(c draw.Canvas, pal palette) {
+func (v *View) drawHeader(c draw.Canvas, plan headerPlan, pal palette) {
 	w := c.Width()
 	c.Clear(c.Style(theme.Dialog))
-	name, folder := splitTitle(v.o.Title)
-	labels := ""
-	if v.o.Before != "" || v.o.After != "" {
-		labels = hintSep + v.o.Before + " → " + v.o.After
+	room := max(0, w-draw.TextWidth(plan.right)-headerPadding)
+	c.TextTruncated(1, 0, room, plan.title, pal.header)
+	if plan.right != "" {
+		c.TextRight(w-1, 0, plan.right, pal.headerMuted)
 	}
-	full := name + labels
-	if folder != "" {
-		full += hintSep + folder
-	}
-	floor := max(draw.TextWidth(name), min(draw.TextWidth(full), max(titleFloor, draw.TextWidth(name+labels))))
-	right := v.fitActions(w - floor - headerPadding)
-	room := max(0, w-draw.TextWidth(right)-headerPadding)
-	c.TextTruncated(1, 0, room, fitTitle(name, labels, folder, room), pal.header)
-	if right != "" {
-		c.TextRight(w-1, 0, right, pal.headerMuted)
+	if plan.keys != "" {
+		c.TextRight(w-1, 1, strings.TrimSpace(plan.keys), pal.headerMuted)
 	}
 }
 

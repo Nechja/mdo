@@ -8,7 +8,7 @@ import (
 )
 
 var folderLabels = map[string]string{
-	settings.FolderNotes:     "New notes folder",
+	settings.FolderNotes:     "Folder for new notes",
 	settings.FolderTemplates: "Templates folder",
 	settings.FolderExports:   "Exports folder",
 	settings.FolderDaily:     "Daily notes folder",

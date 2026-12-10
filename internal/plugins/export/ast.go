@@ -135,5 +135,7 @@ type Options struct {
 	PlainLinks  bool
 	TitlePage   bool
 	Author      string
+	Date        string
+	Subtitle    string
 	NoteTitles  map[string]string
 }

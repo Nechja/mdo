@@ -60,10 +60,11 @@ func TestUJDeckPaletteRanksSlideExportsFirst(t *testing.T) {
 		tm.Type(query)
 		tm.WaitFor("⌕ " + query)
 		s := tm.WaitGone("Deck: New Slide")
-		deck := rowOf(t, s, "Deck: Export")
-		file := rowOf(t, s, "File: Export")
-		if deck > file {
-			t.Fatalf("for %q a document export ranks above the slide exports:\n%s", query, s.Text())
+		chooser := rowOf(t, s, "File: Export…")
+		deck := rowOf(t, s, "Deck: Export Slides as PDF")
+		file := rowOf(t, s, "File: Export as HTML")
+		if chooser > deck || deck > file {
+			t.Fatalf("for %q the export chooser, then the slide exports, should lead:\n%s", query, s.Text())
 		}
 		tm.Press("esc")
 		tm.WaitGone("Type a command")

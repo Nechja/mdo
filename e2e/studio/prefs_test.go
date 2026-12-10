@@ -117,7 +117,7 @@ func TestPrefsOpensFromKeyTheFileMenuAndPalette(t *testing.T) {
 	tm.WaitFor(prefsPlaceholder)
 	tm.ClickText("Close")
 	tm.WaitGone(prefsFooterHint)
-	for menu, last := range map[string]string{"Edit": "Change Line Ending", "Tools": "Open Settings File"} {
+	for menu, last := range map[string]string{"Edit": "Change Indentation", "Tools": "Open Settings File"} {
 		clickMenu(t, tm, menu)
 		if s := tm.WaitFor(last); s.Contains("Preferences…") {
 			t.Fatalf("Preferences… lives in the File menu only, the %s menu repeats it:\n%s", menu, s.Text())
@@ -305,7 +305,7 @@ func TestPrefsTextFieldValidatesAndDrivesInsertDate(t *testing.T) {
 func TestPrefsPathFieldCompletesInsideTheVault(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	prefsSearch(tm, "notes.folder", "New notes folder")
+	prefsSearch(tm, "notes.folder", "Folder for new notes")
 	tm.Press("enter")
 	tm.WaitFor("Enter save")
 	tm.Type("jo")

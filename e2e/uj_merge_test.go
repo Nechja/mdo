@@ -40,7 +40,7 @@ func openRowConflict(t *testing.T) *rig.Term {
 	theirs := strings.Replace(rows, "plums", "PLUMS", 1)
 	tm, _ := teammateChanged(t, theirs, func(tm *rig.Term) { editRow(tm, 3, " ripe") })
 	tm.ClickText("Merge Both")
-	tm.WaitFor("Theirs → Yours")
+	tm.WaitFor("Theirs (from disk) → Yours")
 	return tm
 }
 
@@ -48,7 +48,7 @@ func TestUJConflictKeysMeanTheSameAsEverywhereElse(t *testing.T) {
 	t.Parallel()
 	tm := openRowConflict(t)
 	s := tm.Screen()
-	for _, want := range []string{"list.md · Theirs → Yours", "u use theirs", "k keep yours", "a keep both"} {
+	for _, want := range []string{"list.md · Theirs (from disk) → Yours", "u use theirs", "k keep yours", "a keep both"} {
 		if !s.Contains(want) {
 			t.Fatalf("conflict view lacks %q:\n%s", want, s.Text())
 		}
@@ -61,7 +61,7 @@ func TestUJConflictKeysMeanTheSameAsEverywhereElse(t *testing.T) {
 	tm.Press("a")
 	tm.WaitFor("no changes")
 	tm.Press("esc")
-	tm.WaitGone("Theirs → Yours")
+	tm.WaitGone("Theirs (from disk) → Yours")
 	s = tm.WaitFor("row 3 PLUMS")
 	if !s.Contains("row 3 plums ripe") || s.Contains("PLUMS row 3") {
 		t.Fatalf("keep both lost a side:\n%s", s.Text())
@@ -74,7 +74,7 @@ func TestUJLeftConflictStaysInTheStatusBarAndSaveWarns(t *testing.T) {
 	t.Parallel()
 	tm := openRowConflict(t)
 	tm.Press("esc")
-	tm.WaitGone("Theirs → Yours")
+	tm.WaitGone("Theirs (from disk) → Yours")
 	tm.WaitFor("1 conflict · Resolve")
 	tm.Press("ctrl+q")
 	s := tm.WaitFor("still has 1 conflict")
@@ -89,11 +89,11 @@ func TestUJLeftConflictStaysInTheStatusBarAndSaveWarns(t *testing.T) {
 		t.Fatalf("save does not warn:\n%s", s.Text())
 	}
 	tm.ClickText("Resolve")
-	tm.WaitFor("Theirs → Yours")
+	tm.WaitFor("Theirs (from disk) → Yours")
 	tm.Press("u")
 	tm.WaitFor("no changes")
 	tm.Press("esc")
-	tm.WaitGone("Theirs → Yours")
+	tm.WaitGone("Theirs (from disk) → Yours")
 	tm.WaitFor("row 3 PLUMS")
 	tm.ExpectNoText("1 conflict")
 	tm.Press("ctrl+s")
@@ -140,7 +140,7 @@ func TestUJFileChangedViewChangesSaysWhoseEachChangeIs(t *testing.T) {
 	theirs := strings.Replace(rows, "apples", "APPLES", 1)
 	tm, _ := teammateChanged(t, theirs, func(tm *rig.Term) { editRow(tm, 5, " sour") })
 	tm.ClickText("View Changes")
-	s := tm.WaitFor("list.md · Theirs → Yours")
+	s := tm.WaitFor("list.md · Theirs (from disk) → Yours")
 	if !s.Contains("change 1 of 2 · theirs") || !s.Contains("u use theirs") {
 		t.Fatalf("first change:\n%s", s.Text())
 	}
@@ -221,11 +221,11 @@ func TestUJAutosaveResumesOnceTheLastConflictIsResolved(t *testing.T) {
 	tm.Focus()
 	tm.WaitFor("File changed on disk", slowWait)
 	tm.ClickText("Merge Both")
-	tm.WaitFor("Theirs → Yours")
+	tm.WaitFor("Theirs (from disk) → Yours")
 	tm.Press("u")
 	tm.WaitFor("no changes")
 	tm.Press("esc")
-	tm.WaitGone("Theirs → Yours")
+	tm.WaitGone("Theirs (from disk) → Yours")
 	tm.WaitFor("row 3 PLUMS")
 	editRow(tm, 5, " sour")
 	waitFileContains(t, file, "row 5 limes sour")

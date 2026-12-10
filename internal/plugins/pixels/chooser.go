@@ -21,6 +21,7 @@ type paletteChooser struct {
 	choices   []paletteChoice
 	highlight func(choice paletteChoice)
 	accept    func(choice paletteChoice)
+	cancel    func()
 
 	handle   plugin.OverlayHandle
 	query    string
@@ -148,6 +149,9 @@ func (c *paletteChooser) HandleKey(e plugin.KeyEvent) bool {
 	switch e.Key {
 	case "esc":
 		c.handle.Close()
+		if c.cancel != nil {
+			c.cancel()
+		}
 	case "enter":
 		c.choose()
 	case "up":

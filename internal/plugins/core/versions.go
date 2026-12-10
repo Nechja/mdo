@@ -124,7 +124,11 @@ func wordChange(older, newer string) (added, removed int) {
 	return added, removed
 }
 
-var daysAgo = regexp.MustCompile(`^(\d+) days? ago$`)
+var (
+	daysAgo   = regexp.MustCompile(`^(\d+) days? ago$`)
+	hoursAgo  = regexp.MustCompile(`^(\d+|an?) (hour|minute)s? ago$`)
+	clockTime = regexp.MustCompile(`^([01]?\d|2[0-3]):([0-5]\d)$`)
+)
 
 func dateCutoff(query string, now time.Time) (time.Time, bool) {
 	query = strings.ToLower(strings.TrimSpace(query))
@@ -139,6 +143,30 @@ func dateCutoff(query string, now time.Time) (time.Time, bool) {
 		return endOf(7)
 	case "last month", "a month ago":
 		return endOf(30)
+	case "this morning":
+		return today.Add(12 * time.Hour), true
+	case "this afternoon":
+		return today.Add(18 * time.Hour), true
+	}
+	if m := hoursAgo.FindStringSubmatch(query); m != nil {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			n = 1
+		}
+		unit := time.Hour
+		if m[2] == "minute" {
+			unit = time.Minute
+		}
+		return now.Add(-time.Duration(n) * unit), true
+	}
+	if m := clockTime.FindStringSubmatch(query); m != nil {
+		hour, _ := strconv.Atoi(m[1])
+		minute, _ := strconv.Atoi(m[2])
+		at := today.Add(time.Duration(hour)*time.Hour + time.Duration(minute+1)*time.Minute)
+		if at.After(now) {
+			at = at.AddDate(0, 0, -1)
+		}
+		return at, true
 	}
 	if m := daysAgo.FindStringSubmatch(query); m != nil {
 		n, _ := strconv.Atoi(m[1])
@@ -152,22 +180,22 @@ func dateCutoff(query string, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func (v *version) hint(now time.Time) string {
-	if v.words != "" {
-		return v.words
+func (v *version) label(now time.Time) string {
+	if v.saves > 1 {
+		return sittingSpan(now, v.start, v.At) + " · " + strconv.Itoa(v.saves) + " saves (Tab)"
 	}
-	return gitstate.Ago(now, v.At)
+	if !v.local {
+		return v.When + " · commit" + strings.TrimPrefix(v.Label, v.When)
+	}
+	return v.Label
 }
 
-func (v *version) label() string {
-	label := v.Label
-	if !v.local {
-		label = v.When + " · commit" + strings.TrimPrefix(label, v.When)
+func sittingSpan(now, from, to time.Time) string {
+	start, end := gitstate.VersionTime(now, from), gitstate.VersionTime(now, to)
+	if day := strings.TrimSuffix(start, from.In(now.Location()).Format("15:04")); strings.HasPrefix(end, day) {
+		return start + "–" + strings.TrimPrefix(end, day)
 	}
-	if v.saves > 1 {
-		label += " · " + strconv.Itoa(v.saves) + " saves since " + v.start.Format("15:04") + " (Tab)"
-	}
-	return label
+	return start + " – " + end
 }
 
 func (v *version) matches(query string) bool {
@@ -192,6 +220,21 @@ func countWords(rows []*version) {
 		added, removed := wordChange(rows[i+1].text, v.text)
 		v.words = "+" + strconv.Itoa(added) + " / −" + strconv.Itoa(removed) + " words"
 	}
+}
+
+func wordsHint(older, newer string, saves int) string {
+	added, removed := wordChange(older, newer)
+	hint := "+" + strconv.Itoa(added) + " / −" + strconv.Itoa(removed) + " words"
+	switch {
+	case older == newer:
+		hint = "same text"
+	case added == 0 && removed == 0:
+		hint = "spacing only"
+	}
+	if saves > 1 {
+		hint += " over " + strconv.Itoa(saves) + " saves"
+	}
+	return hint
 }
 
 func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
@@ -222,9 +265,9 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version) {
 				continue
 			}
 			section := history.Day(now, v.At)
-			out = append(out, plugin.PickItem{Label: v.label(), Section: section, Hint: v.hint(now), Data: v})
+			out = append(out, plugin.PickItem{Label: v.label(now), Section: section, Hint: v.words, Data: v})
 			for _, save := range shown {
-				out = append(out, plugin.PickItem{Label: "  " + save.label(), Section: section, Hint: save.hint(now), Data: save})
+				out = append(out, plugin.PickItem{Label: "  " + save.label(now), Section: section, Hint: save.words, Data: save})
 			}
 		}
 		return out

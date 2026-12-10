@@ -442,7 +442,7 @@ func TestMenuKeyboardNavigatesMenusAndItems(t *testing.T) {
 	menuSelected(tm, "Cut")
 	menuNotSelected(tm, "Undo")
 	tm.Press("up")
-	menuSelected(tm, "Change Line Ending (LF/CRLF)")
+	menuSelected(tm, "Change Indentation…")
 	tm.Press("down")
 	menuSelected(tm, "Cut")
 	tm.Press("left")

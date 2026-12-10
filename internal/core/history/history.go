@@ -29,7 +29,7 @@ var reasonNotes = map[Reason]string{
 	Saved:         "saved",
 	BeforeEditing: "before your edits",
 	BeforeReload:  "before reload from disk",
-	Reloaded:      "changed outside MDO",
+	Reloaded:      "theirs (from disk)",
 	BeforeRestore: "before restoring a version",
 	BeforeMerge:   "before merging",
 	BeforeBulk:    "before an automatic change",
@@ -86,6 +86,14 @@ type Version struct {
 	Reason Reason
 	Hash   string
 	Size   int64
+	Since  time.Time
+}
+
+func (v Version) Start() time.Time {
+	if v.Since.IsZero() {
+		return v.At
+	}
+	return v.Since
 }
 
 const (
@@ -152,7 +160,7 @@ func Decide(latest *Version, next Version, session time.Time) Decision {
 		return Add
 	case latest.Hash == next.Hash:
 		return Skip
-	case next.Reason == Saved && latest.Reason == Saved && !latest.At.Before(session) && next.At.Sub(latest.At) < SaveGap:
+	case next.Reason == Saved && latest.Reason == Saved && !latest.Start().Before(session) && next.At.Sub(latest.Start()) < SaveGap:
 		return Replace
 	}
 	return Add

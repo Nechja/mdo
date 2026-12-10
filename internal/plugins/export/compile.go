@@ -1,9 +1,11 @@
 package export
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/markdown"
@@ -106,7 +108,44 @@ func (p *Plugin) folderEntries(folder string, depth int, decks bool) []compileEn
 			files = append(files, compileEntry{file: file, depth: depth})
 		}
 	}
+	byStem := func(a, b compileEntry) int { return naturalCompare(noteStem(a.file), noteStem(b.file)) }
+	slices.SortStableFunc(files, byStem)
+	slices.SortStableFunc(slides, byStem)
 	return append(append(files, slides...), folders...)
+}
+
+func noteStem(file string) string {
+	name := path.Base(file)
+	return strings.ToLower(strings.TrimSuffix(name, path.Ext(name)))
+}
+
+func naturalCompare(a, b string) int {
+	for a != "" && b != "" {
+		if isDigit(a[0]) && isDigit(b[0]) {
+			an, bn := digitRun(a), digitRun(b)
+			x, y := strings.TrimLeft(a[:an], "0"), strings.TrimLeft(b[:bn], "0")
+			if c := cmp.Or(cmp.Compare(len(x), len(y)), strings.Compare(x, y)); c != 0 {
+				return c
+			}
+			a, b = a[an:], b[bn:]
+			continue
+		}
+		if a[0] != b[0] {
+			return cmp.Compare(a[0], b[0])
+		}
+		a, b = a[1:], b[1:]
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+func digitRun(s string) int {
+	n := 0
+	for n < len(s) && isDigit(s[n]) {
+		n++
+	}
+	return n
 }
 
 func (p *Plugin) isDeck(file string) bool {
@@ -352,8 +391,14 @@ func (p *Plugin) folderSource(folder string, notes []string) source {
 		src.titles[note] = title
 		if src.path == "" {
 			src.path = note
-			if fm, ok := p.frontMatter(note); ok && strings.TrimSpace(fm.Title) != "" {
-				src.title = strings.TrimSpace(fm.Title)
+			if fm, ok := p.frontMatter(note); ok {
+				if named := strings.TrimSpace(fm.Title); named != "" {
+					src.title = named
+					src.subtitle = named
+				}
+				if date := fm.Fields["date"]; len(date) > 0 {
+					src.date = date[0]
+				}
 			}
 			src.author = author
 		} else {

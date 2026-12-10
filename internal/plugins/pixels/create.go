@@ -2,6 +2,7 @@ package pixels
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -26,32 +27,45 @@ func validateNewSize(value string) string {
 	return ""
 }
 
-func (p *Plugin) promptNewDrawing() { p.promptNew("Insert Drawing", "") }
+func (p *Plugin) promptNewDrawing() { p.promptNew("", defaultSize()) }
 
-func (p *Plugin) promptNewPicture() {
+func defaultSize() string { return fmt.Sprintf("%dx%d", px.DefaultSide, px.DefaultSide) }
+
+func (p *Plugin) promptNewPicture() { p.askPictureName("Picture", defaultSize()) }
+
+func (p *Plugin) askPictureName(name, size string) {
 	p.h.Prompt(plugin.PromptOptions{
 		Title:   "New Picture",
 		Label:   "Picture name",
-		Initial: "Picture",
+		Initial: name,
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {
 				return "Enter a name"
 			}
 			return ""
 		},
-		OnAccept: func(value string) { p.promptNew("New Picture", strings.TrimSpace(value)) },
+		OnAccept: func(value string) { p.promptNew(strings.TrimSpace(value), size) },
 	})
 }
 
-func (p *Plugin) promptNew(title, picture string) {
+func (p *Plugin) promptNew(picture, size string) {
+	title := "Insert Drawing"
+	if picture != "" {
+		title = "New Picture"
+	}
 	p.h.Prompt(plugin.PromptOptions{
 		Title:    title,
 		Label:    fmt.Sprintf("Canvas size in pixels, %d to %d a side. One number makes a square.", minNewSide, maxNewSide),
-		Initial:  fmt.Sprintf("%dx%d", px.DefaultSide, px.DefaultSide),
+		Initial:  size,
 		Validate: validateNewSize,
 		OnAccept: func(value string) {
 			width, height, _ := parseSize(value)
-			p.pickNewPalette(width, height, picture)
+			p.pickNewPalette(width, height, picture, strings.TrimSpace(value))
+		},
+		OnCancel: func() {
+			if picture != "" {
+				p.askPictureName(picture, size)
+			}
 		},
 	})
 }
@@ -74,12 +88,13 @@ func paletteEntries(choice paletteChoice) []px.PaletteEntry {
 	return append([]px.PaletteEntry{{Key: '.', Transparent: true}}, px.NamedEntries(choice.colours)...)
 }
 
-func (p *Plugin) pickNewPalette(width, height int, picture string) {
+func (p *Plugin) pickNewPalette(width, height int, picture, size string) {
 	chooser := &paletteChooser{
 		choices: p.newPaletteChoices(),
 		accept: func(choice paletteChoice) {
 			p.createDrawing(px.NewWithPalette(width, height, paletteEntries(choice)), picture)
 		},
+		cancel: func() { p.promptNew(picture, size) },
 	}
 	chooser.open(p.h, plugin.Overlay{
 		Title: "Palette for the " + p.sizeLabel(width, height) + " drawing", Anchor: plugin.AnchorTop, Modal: true,
@@ -91,6 +106,7 @@ func (p *Plugin) createDrawing(canvas *px.Canvas, picture string) {
 	d := p.h.ActiveDocument()
 	if picture != "" {
 		d = p.h.NewDocument("# " + picture + "\n\n" + strings.Join(block, "\n") + "\n")
+		p.nameAfter(d, picture)
 		p.report("Pixels", p.h.OpenView(d, viewID, 2))
 		return
 	}
@@ -110,6 +126,31 @@ func (p *Plugin) createDrawing(canvas *px.Canvas, picture string) {
 		return
 	}
 	p.report("Pixels", p.h.OpenView(d, viewID, start))
+}
+
+func (p *Plugin) nameAfter(d plugin.Document, picture string) {
+	root := p.h.VaultRoot()
+	stem := strings.Trim(strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '-'
+		}
+		return r
+	}, picture), " .")
+	if root == "" || stem == "" {
+		return
+	}
+	for i := 1; i < 100; i++ {
+		name := stem
+		if i > 1 {
+			name = fmt.Sprintf("%s %d", stem, i)
+		}
+		target := filepath.Join(root, name+".md")
+		if p.h.VaultFiles().Exists(target) {
+			continue
+		}
+		p.report("New Picture", p.h.SaveDocumentAs(d, target))
+		return
+	}
 }
 
 func blank(line string) bool { return strings.TrimSpace(line) == "" }

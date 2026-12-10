@@ -1,6 +1,8 @@
 package mathlines
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -71,43 +73,87 @@ func (p *Plugin) noticeShortTotals(d plugin.Document, set *tableSet) {
 	if !known {
 		return
 	}
-	for key, t := range current {
-		if _, old := seen[key]; old {
-			continue
+	var fresh []shortKey
+	for key := range current {
+		if _, old := seen[key]; !old {
+			fresh = append(fresh, key)
 		}
-		first := set.book.Span(key.table).First
-		p.h.ToastWithAction(plugin.ToastWarn, shortTotalText(t), plugin.ToastAction{
-			Label: "Extend to include " + leftOutRows(t),
-			Run:   func() { p.extendTotalIn(d, first, t) },
-		})
+	}
+	if len(fresh) == 0 {
 		return
 	}
+	slices.SortFunc(fresh, func(a, b shortKey) int {
+		return cmp.Or(a.table-b.table, a.cell.Row-b.cell.Row, a.cell.Col-b.cell.Col)
+	})
+	var picked []shortPick
+	for _, key := range fresh {
+		picked = append(picked, shortPick{first: set.book.Span(key.table).First, total: current[key]})
+	}
+	text, label := shortTotalText(picked[0].total), "Extend to include "+leftOutRows(picked[0].total)
+	if len(picked) > 1 {
+		text, label = strconv.Itoa(len(picked))+" totals leave out "+leftOutRowsOf(picked), "Extend all"
+	}
+	p.h.ToastWithAction(plugin.ToastWarn, text, plugin.ToastAction{
+		Label: label,
+		Run:   func() { p.extendTotalsIn(d, picked) },
+	})
 }
 
-func (p *Plugin) extendTotalIn(d plugin.Document, first int, t sheet.ShortTotal) {
-	if g := p.grids[d.ID()]; g != nil && p.h.ActiveViewID(d) == viewID {
-		if table := g.set.addressableAt(first); table >= 0 {
-			g.switchTo(table)
-			g.moveTo(t.Cell, false)
-			g.extendTotal()
+type shortPick struct {
+	first int
+	total sheet.ShortTotal
+}
+
+func leftOutRowsOf(picked []shortPick) string {
+	span := picked[0].total
+	for _, pick := range picked[1:] {
+		span.From, span.Through = min(span.From, pick.total.From), max(span.Through, pick.total.Through)
+	}
+	return leftOutRows(span)
+}
+
+func (p *Plugin) extendTotalsIn(d plugin.Document, picked []shortPick) {
+	g := p.grids[d.ID()]
+	inGrid := g != nil && p.h.ActiveViewID(d) == viewID
+	set := p.tables(d)
+	if inGrid {
+		g.commitEdit()
+		set = g.set
+	}
+	changed := map[int]bool{}
+	for _, pick := range picked {
+		table := set.addressableAt(pick.first)
+		if table < 0 {
+			continue
+		}
+		sh := set.book.Sheet(table)
+		if current, ok := sh.ShortTotalAt(pick.total.Cell); ok && current == pick.total && p.fail("Extend total", sh.ExtendTotal(pick.total)) {
+			changed[table] = true
+		}
+	}
+	if len(changed) == 0 {
+		return
+	}
+	if inGrid {
+		g.write("Extend total")
+		if len(picked) == 1 {
+			g.p.h.SetStatusMessage(picked[0].total.Cell.String() + " now adds up " + picked[0].total.Extended())
 		}
 		return
 	}
-	set := p.tables(d)
-	table := set.addressableAt(first)
-	if table < 0 {
-		return
-	}
-	sh := set.book.Sheet(table)
-	if current, ok := sh.ShortTotalAt(t.Cell); !ok || current != t || !p.fail("Extend total", sh.ExtendTotal(t)) {
-		return
-	}
-	span := set.book.Span(table)
 	b := d.Buffer()
-	p.fail("Extend total", d.Apply([]buffer.Edit{{
-		Range: buffer.Range{Start: buffer.Pos{Line: span.First}, End: buffer.Pos{Line: span.End - 1, Col: len(b.Line(span.End - 1))}},
-		Text:  strings.Join(sh.Lines(), "\n"),
-	}}))
+	var edits []buffer.Edit
+	for table := range set.book.Tables() {
+		if !changed[table] {
+			continue
+		}
+		span := set.book.Span(table)
+		edits = append(edits, buffer.Edit{
+			Range: buffer.Range{Start: buffer.Pos{Line: span.First}, End: buffer.Pos{Line: span.End - 1, Col: len(b.Line(span.End - 1))}},
+			Text:  strings.Join(set.book.Sheet(table).Lines(), "\n"),
+		})
+	}
+	p.fail("Extend total", d.Apply(edits))
 }
 
 func (g *gridView) numberColumns(last int) []int {

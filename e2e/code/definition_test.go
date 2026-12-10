@@ -24,8 +24,8 @@ func TestF12JumpsAcrossPackagesAndAltArrowsWalkTheHistory(t *testing.T) {
 	goTo(tm, 10, 17)
 	tm.Press("f12")
 	tm.WaitFor("func Open(path string) (*Store, error)")
-	expectStatus(t, tm, "4 selected")
 	expectStatus(t, tm, "Ln 13, Col 6")
+	expectNothingSelected(t, tm)
 	if strings.Contains(tm.Screen().Text(), `func Open() string`) {
 		t.Fatal("jumped to web.Open although the call is store.Open")
 	}
@@ -47,8 +47,8 @@ func TestCtrlClickGoesToTheDefinitionInTheSameFile(t *testing.T) {
 	s := tm.WaitFor("fmt.Println(total(s))")
 	x, y, _ := s.Find("total(s))")
 	tm.Click(x+2, y, rig.Ctrl)
-	expectStatus(t, tm, "5 selected")
 	expectStatus(t, tm, "Ln 15, Col 6")
+	expectNothingSelected(t, tm)
 	tm.Press("alt+left")
 	expectStatus(t, tm, "Ln 1, Col 1")
 }
@@ -119,8 +119,8 @@ func TestArrowFunctionConstIsFoundInTheSameFile(t *testing.T) {
 	tm := open(t, project(t, jsProject), "src/main.js", harness.Launch{})
 	goTo(tm, 7, 14)
 	tm.Press("f12")
-	expectStatus(t, tm, "3 selected")
 	expectStatus(t, tm, "Ln 6, Col 14")
+	expectNothingSelected(t, tm)
 }
 
 func TestPeekShowsTheDefinitionWithoutLeavingTheFile(t *testing.T) {

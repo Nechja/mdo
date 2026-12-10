@@ -85,7 +85,7 @@ func TestUJStartersNameTheirFileAndOfferATeamBudget(t *testing.T) {
 	tm.Type("team")
 	tm.WaitFor("Team Budget")
 	tm.Press("enter")
-	s := tm.WaitFor("Cell A1")
+	s := tm.WaitFor("Cell B2")
 	for _, want := range []string{"Travel", "Software", "Equipment", "Training", "Catering", "Other", "Budget", "Actual", "Difference"} {
 		if !s.Contains(want) {
 			t.Fatalf("the team budget lacks %q:\n%s", want, s.Text())
@@ -101,7 +101,7 @@ func TestUJStartersNameTheirFileAndOfferATeamBudget(t *testing.T) {
 	harness.RunPalette(tm, "new spreadsheet", "New Spreadsheet…")
 	tm.Type("gradebook")
 	tm.Press("enter")
-	tm.WaitFor("Cell A1")
+	tm.WaitFor("Cell A2")
 	tm.Press("ctrl+s")
 	tm.WaitFor("Gradebook.md")
 	tm.Press("esc")

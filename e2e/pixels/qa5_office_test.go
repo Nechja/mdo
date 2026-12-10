@@ -100,7 +100,7 @@ func TestQA5FileNewPictureStartsADocumentWithACanvas(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("Palette for the")
 	tm.Press("enter")
-	tm.WaitFor("Untitled-1")
+	tm.WaitFor("Picture.md")
 	tm.WaitFor("16×16 px")
 	tm.Press("esc")
 	tm.WaitFor("size: 16x16")
@@ -108,8 +108,5 @@ func TestQA5FileNewPictureStartsADocumentWithACanvas(t *testing.T) {
 	if s.Contains("Before the drawing.") {
 		t.Fatalf("the picture belongs in a new document, not in Art.md:\n%s", s.Text())
 	}
-	tm.Press("ctrl+q")
-	tm.WaitFor("Don't Save")
-	tm.ClickText("Don't Save")
-	tm.WaitExit()
+	harness.Quit(t, tm)
 }

@@ -144,12 +144,12 @@ func TestQAPrefsClickOutsideClosesAfterLeavingAnOpenControl(t *testing.T) {
 func TestQAPrefsVaultFolderRowSaysItAppliesOnRestart(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	prefsPage(tm, "This Folder", "Notes folder")
-	if line := qaPrefsLine(tm.Screen(), "Notes folder"); !strings.Contains(line, "applies on restart") {
+	prefsPage(tm, "This Folder", "Start folder")
+	if line := qaPrefsLine(tm.Screen(), "Start folder"); !strings.Contains(line, "applies on restart") {
 		t.Fatalf("the row does not say when the vault folder applies: %q", line)
 	}
 	root := tm.Dir()
-	prefsSearch(tm, "vault.root", "Notes folder")
+	prefsSearch(tm, "vault.root", "Start folder")
 	tm.Press("enter")
 	tm.WaitFor("Enter save")
 	tm.Type(filepath.Join(root, "projects"))

@@ -52,6 +52,7 @@ func sortForDisplay(files []gitstate.ChangedFile) {
 type fileList struct {
 	repo *repoState
 	reqs []diffRequest
+	side *bool
 }
 
 func (p *Plugin) compareCommand() {

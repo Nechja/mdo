@@ -20,3 +20,12 @@ func TestSlidesFromNoteWithoutTitleUsesTheFileName(t *testing.T) {
 		t.Fatalf("got %d slides:\n%q", count, got)
 	}
 }
+
+func TestSlidesFromNoteTurnsSayLinesIntoSpeakerNotes(t *testing.T) {
+	note := "# Soil\n\n## Question\n\nDoes moisture matter?\n\nSay: this came from the 2025 drought.\nsay: pause here\n\n```\nSay: code stays\n```\n"
+	got, _ := slidesFromNote(strings.Split(note, "\n"), "soil")
+	want := "# Soil\n\n---\n\n## Question\n\nDoes moisture matter?\n\n<!-- notes: this came from the 2025 drought. -->\n<!-- notes: pause here -->\n\n```\nSay: code stays\n```\n"
+	if got != want {
+		t.Fatalf("got:\n%s", got)
+	}
+}

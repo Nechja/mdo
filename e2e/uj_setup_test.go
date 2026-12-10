@@ -105,7 +105,7 @@ func TestUJSetupRowCanBeHiddenForThisFolder(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "Home.md"), "# Home\n")
 	tm := start(t, launch{dir: dir, cols: 140, rows: 44})
 	tm.WaitFor("Set Up This Folder…")
-	tm.ClickText("Del hides")
+	tm.ClickText("Delete hides this")
 	tm.WaitGone("Set Up This Folder…")
 	tm.WaitFor("Folder set-up hidden here")
 	quit(t, tm)

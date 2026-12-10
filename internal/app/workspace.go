@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
@@ -32,7 +33,7 @@ var (
 	ErrFileTooBig    = errors.New("file is larger than 64 MiB")
 	ErrAlreadyOpen   = errors.New("another open document already uses that path")
 	ErrExists        = errors.New("path already exists")
-	ErrChangedOnDisk = errors.New("the file was changed by another program")
+	ErrChangedOnDisk = errors.New("the file was changed outside MDO")
 	ErrForeignDoc    = errors.New("document does not belong to this workspace")
 	ErrVirtual       = errors.New("document is a read-only view with no file of its own")
 	ErrStillWriting  = errors.New("an earlier save of this vault is still being written; try again in a moment")
@@ -65,6 +66,7 @@ type Options struct {
 	Alive    func(pid int) bool
 	Ceilings []string
 	History  ports.History
+	Git      gitstate.Git
 }
 
 type Workspace struct {
@@ -78,6 +80,7 @@ type Workspace struct {
 	pid      int
 	alive    func(pid int) bool
 	ceilings []string
+	git      gitstate.Git
 	queue    *writeQueue
 
 	vault       *vault.Vault
@@ -105,6 +108,7 @@ func NewWorkspace(o Options) *Workspace {
 		pid:      o.PID,
 		alive:    o.Alive,
 		ceilings: o.Ceilings,
+		git:      o.Git,
 		history:  versionLog{store: o.History},
 	}
 	if w.settings == nil {
@@ -535,10 +539,12 @@ func (w *Workspace) absorbDiskState(d *Document, held bool) (conflict bool) {
 		return false
 	}
 	if !d.Modified() && !held && w.lacksSavedEdits(d, data) {
-		if w.mergeOutside(d, data) {
+		verdict := w.keptByGit(d.path, data)
+		if verdict == mergeFreely && w.mergeOutside(d, data) {
 			return false
 		}
 		d.savedEditsAtRisk = true
+		d.putBackByGit = verdict == gitCopy
 	} else if !d.Modified() && !held {
 		before := d.buf.Text()
 		w.KeepVersion(d.path, d.diskBytes(), history.BeforeReload)
@@ -595,6 +601,7 @@ func (w *Workspace) KeepLocal(d *Document) {
 	if d != nil {
 		d.externallyChanged = false
 		d.savedEditsAtRisk = false
+		d.putBackByGit = false
 	}
 }
 

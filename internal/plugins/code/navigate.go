@@ -219,10 +219,8 @@ func (p *Plugin) jump(file string, r buffer.Range, how landing) {
 	}
 	p.h.FocusEditor()
 	switch {
-	case r.Empty():
+	case r.Empty() || how == landOnName:
 		p.h.RevealPosition(d, r.Start)
-	case how == landOnName:
-		p.h.RevealRange(d, buffer.Range{Start: r.End, End: r.Start})
 	default:
 		p.h.RevealRange(d, r)
 	}

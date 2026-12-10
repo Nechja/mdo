@@ -44,7 +44,7 @@ func TestUJVersionHistoryShowsInThisFolderAndClears(t *testing.T) {
 	tm.Press("ctrl+,")
 	tm.WaitFor("Search settings, shortcuts and plugins")
 	tm.Type("Version history")
-	s := tm.WaitFor("On · kept 30 days")
+	s := tm.WaitFor("Keep version history in every folder")
 	if s.Contains("Keep earlier versions of my notes") {
 		t.Errorf("the git option still claims to keep versions:\n%s", s.Text())
 	}
@@ -53,7 +53,7 @@ func TestUJVersionHistoryShowsInThisFolderAndClears(t *testing.T) {
 	tm.WaitFor("Search settings, shortcuts and plugins")
 	tm.Type("Clear History")
 	tm.WaitFor("Clear History for This Folder")
-	tm.Press("enter")
+	tm.Press("enter", "enter")
 	tm.WaitFor("? Your notes stay as they are")
 	all := tm.Screen().FindAll("Clear")
 	tm.Click(all[len(all)-1].X+1, all[len(all)-1].Y)

@@ -64,6 +64,8 @@ func (p *Plugin) hasDocument() bool {
 	return d != nil && d.Markdown().IsMarkdown()
 }
 
+func (p *Plugin) plainDocument() bool { return p.hasDocument() && !p.writingClearDeck() }
+
 func (p *Plugin) writing() bool {
 	d := p.h.ActiveDocument()
 	if d == nil || !d.Markdown().IsMarkdown() {
@@ -132,7 +134,7 @@ func (p *Plugin) registerCommands() {
 	p.documentCommand(cmdExportHTML, "Export Slides as HTML", p.exportHTML)
 	p.documentCommand(cmdExportPDF, "Export Slides as PDF", p.exportPDF)
 	p.h.AddCommand(plugin.Command{ID: cmdExportSlides, Title: "Export Slides…", Category: category, Hidden: true, Enabled: p.hasDocument, Run: func() { p.h.RunCommand("export.open") }})
-	p.documentCommand(cmdFromDocument, "New Presentation from This Document…", p.newFromDocument)
+	p.slideCommand(cmdFromDocument, "New Presentation from This Document…", p.plainDocument, p.newFromDocument)
 	p.slideCommand(cmdFixSlideBreak, "Turn Heading Underline into Slide Break", p.underlineAtCursor, p.fixSlideBreakAtCursor)
 	p.h.AddContextMenu(plugin.ContextEditor, func(ctx plugin.ContextInfo) []plugin.MenuItem {
 		if ctx.Doc == nil {
@@ -158,7 +160,7 @@ func (p *Plugin) registerCommands() {
 	p.categorized(plugin.MenuFormat, cmdDeckStyle, "Deck Style…", p.writing, a.pickDeckStyle)
 	p.h.AddContextMenu(plugin.ContextEditor, a.slideMenu)
 	p.h.AddHoverProvider(p.directiveHover)
-	p.h.AddCommand(plugin.Command{ID: cmdNewPresentation, Title: "New Presentation", Category: category, Run: p.newPresentation})
+	p.h.AddCommand(plugin.Command{ID: cmdNewPresentation, Title: "New Presentation", Category: category, Keywords: []string{"deck", "slides"}, Run: p.newPresentation})
 	p.h.AddCommand(plugin.Command{ID: cmdNewExample, Title: "New Example Presentation", Category: category, Run: p.newExamplePresentation})
 	p.h.AddCommand(plugin.Command{
 		ID: cmdTogglePanel, Title: "Slides Panel", Category: category,

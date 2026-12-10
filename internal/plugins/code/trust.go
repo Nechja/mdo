@@ -189,5 +189,5 @@ func (p *Plugin) registerTrust() {
 			}
 		},
 	})
-	p.h.AddMenuItems(plugin.MenuTools, 30, plugin.CommandItem("code.trust-project"), plugin.CommandItem("code.revoke-trust"))
+	p.h.AddMenuItems(plugin.MenuTools, 30, p.developerItem("code.trust-project"), p.developerItem("code.revoke-trust"))
 }

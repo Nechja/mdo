@@ -3,10 +3,12 @@ package ui
 import (
 	"errors"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"mdoffice/internal/app"
 	"mdoffice/internal/core/buffer"
@@ -41,6 +43,7 @@ func (m *Model) workspaceEvent(e app.Event) {
 		m.registry.NotifyDocument(plugin.DocumentEvent{Kind: plugin.DocumentChanged, Doc: e.Doc, Change: e.Change})
 	case app.DocSaved:
 		delete(m.autosaveErrors, e.Doc.ID())
+		delete(m.unwritable, path.Dir(e.Doc.Path()))
 		m.registry.NotifyDocument(plugin.DocumentEvent{Kind: plugin.DocumentSaved, Doc: e.Doc, Autosaved: e.Autosaved})
 	case app.DocClosed:
 		m.registry.NotifyDocument(plugin.DocumentEvent{Kind: plugin.DocumentClosed, Doc: e.Doc})
@@ -93,6 +96,10 @@ func (m *Model) saveTab(t *tab, then func()) error {
 	if err := m.workspace.Save(t.doc); err != nil {
 		if errors.Is(err, app.ErrChangedOnDisk) {
 			m.promptExternalChange(t.doc)
+			return err
+		}
+		if m.folderUnwritable(t.doc, err) {
+			m.toastUnwritable(t.doc)
 			return err
 		}
 		m.toast(plugin.ToastError, "Could not save "+t.doc.Name()+": "+m.pathProblem(err, t.doc.Name())+m.saveElsewhereHint())
@@ -200,7 +207,7 @@ func (m *Model) promptSaveAs(t *tab, then func()) {
 	})
 }
 
-var projectMarkers = []string{"go.mod", "package.json", "Cargo.toml", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "CMakeLists.txt", "Makefile"}
+var projectMarkers = settings.CodeMarkers
 
 func (m *Model) rootNoun(t *tab) string {
 	root := m.workspace.Root()
@@ -776,7 +783,7 @@ func (m *Model) promptExternalChange(d *app.Document) {
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "File changed on disk",
 		Message: m.externalChangeMessage(d),
-		Buttons: externalChangeButtons(merge),
+		Buttons: externalChangeButtons(merge, d.PutBackByGit()),
 		OnChoice: func(index int) {
 			delete(m.externalPrompts, d.ID())
 			if !merge && index >= 0 {
@@ -809,8 +816,8 @@ func (m *Model) promptExternalChange(d *app.Document) {
 	})
 }
 
-func externalChangeButtons(merge bool) []plugin.Button {
-	buttons := []plugin.Button{{Label: "Merge Both", Default: merge}, {Label: "Reload from disk", Danger: true}, {Label: "Save As…"}, {Label: "Keep This Version"}, {Label: viewChangesLabel, Default: !merge}}
+func externalChangeButtons(merge, putBack bool) []plugin.Button {
+	buttons := []plugin.Button{{Label: "Merge Both", Default: merge && !putBack}, {Label: "Reload from disk", Danger: !putBack, Default: putBack}, {Label: "Save As…"}, {Label: "Keep This Version"}, {Label: viewChangesLabel, Default: !merge}}
 	if !merge {
 		return buttons[1:]
 	}
@@ -818,16 +825,19 @@ func externalChangeButtons(merge bool) []plugin.Button {
 }
 
 func (m *Model) externalChangeMessage(d *app.Document) string {
+	if d.PutBackByGit() {
+		return d.Name() + " was put back to its git version outside MDO, so it no longer has text you saved here."
+	}
 	if d.SavedEditsAtRisk() {
-		return d.Name() + " was changed by another program, and that copy is missing text you saved here."
+		return d.Name() + " was changed outside MDO, and that copy is missing text you saved here."
 	}
 	if !d.Buffer().Modified() && !m.viewHoldsAnEdit(d) {
-		return d.Name() + " was changed by another program and can no longer be opened here."
+		return d.Name() + " was changed outside MDO and can no longer be opened here."
 	}
 	if !d.Buffer().Modified() {
-		return d.Name() + " was changed by another program while you were in the middle of an edit here that is not in the document yet."
+		return d.Name() + " was changed outside MDO while you were in the middle of an edit here that is not in the document yet."
 	}
-	return d.Name() + " was changed by another program, and you have unsaved changes here."
+	return d.Name() + " was changed outside MDO, and you have unsaved changes here."
 }
 
 func (m *Model) promptSaveMineAs(d *app.Document) {
@@ -911,7 +921,7 @@ func (m *Model) autosaveOnFocusChange() {
 func (m *Model) autosaveAll() {
 	m.checkExternalChanges()
 	for _, d := range m.workspace.AutosaveCandidates() {
-		if m.viewHoldsAnEdit(d) {
+		if m.viewHoldsAnEdit(d) || m.unwritable[path.Dir(d.Path())] {
 			continue
 		}
 		job, ok := m.workspace.BeginAutosave(d)
@@ -947,6 +957,12 @@ func (m *Model) finishAutosave(r app.AutosaveResult) {
 
 func (m *Model) autosaveFailed(d *app.Document, err error) {
 	m.opts.Logf("autosave %s: %v", d.Path(), err)
+	if m.folderUnwritable(d, err) {
+		if !m.unwritable[path.Dir(d.Path())] {
+			m.toastUnwritable(d)
+		}
+		return
+	}
 	problem := m.pathProblem(err, d.Name())
 	if m.autosaveErrors[d.ID()] == problem {
 		return
@@ -963,6 +979,32 @@ func (m *Model) autosaveFailed(d *app.Document, err error) {
 	})
 }
 
+const unwritableFolder = "This folder can't be written to; changes stay open here"
+
+func (m *Model) folderUnwritable(d *app.Document, err error) bool {
+	if errors.Is(err, syscall.EROFS) {
+		return true
+	}
+	if !errors.Is(err, fs.ErrPermission) {
+		return false
+	}
+	info, serr := m.opts.FS.Stat(path.Dir(d.Path()))
+	return serr == nil && info.Mode().Perm()&0o222 == 0
+}
+
+func (m *Model) toastUnwritable(d *app.Document) {
+	if m.unwritable == nil {
+		m.unwritable = map[string]bool{}
+	}
+	m.unwritable[path.Dir(d.Path())] = true
+	m.toastWithAction(plugin.ToastWarn, unwritableFolder, "Save As…", func() {
+		if i := m.tabIndex(d); i >= 0 {
+			m.activateTab(i)
+			m.runCommand("file.save-as")
+		}
+	})
+}
+
 func (m *Model) saveBeforeLeaving(tabs []*tab) {
 	if !m.autosavePolicy().Enabled() {
 		return
@@ -970,7 +1012,7 @@ func (m *Model) saveBeforeLeaving(tabs []*tab) {
 	m.workspace.CheckExternalChangesHolding(m.viewHoldsAnEdit)
 	candidates := m.workspace.AutosaveCandidates()
 	for _, t := range tabs {
-		if t.welcome || !slices.Contains(candidates, t.doc) || m.viewHoldsAnEdit(t.doc) {
+		if t.welcome || !slices.Contains(candidates, t.doc) || m.viewHoldsAnEdit(t.doc) || m.unwritable[path.Dir(t.doc.Path())] {
 			continue
 		}
 		if err := m.workspace.SaveAutomatically(t.doc); errors.Is(err, app.ErrChangedOnDisk) {

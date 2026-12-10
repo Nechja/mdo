@@ -19,13 +19,17 @@ func (p *Plugin) registerTalkLength() {
 	p.h.AddCommand(plugin.Command{
 		ID: cmdTalkLength, Title: "Set Talk Length…", Category: category,
 		Keywords: []string{"rehearse", "rehearsal", "timer", "duration", "talk length", "minutes", "pace"},
-		Enabled:  p.writing,
+		Enabled:  p.timedDeck,
 		Run: func() {
 			if d := p.h.ActiveDocument(); d != nil {
 				p.askTalkLength(d)
 			}
 		},
 	})
+}
+
+func (p *Plugin) timedDeck() bool {
+	return p.writingDeck() || p.writing() && p.state(p.h.ActiveDocument()).meta.Duration > 0
 }
 
 func talkMinutes(value string) (int, bool) {

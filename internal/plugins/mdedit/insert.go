@@ -2,6 +2,7 @@ package mdedit
 
 import (
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 )
@@ -26,6 +28,7 @@ func (p *Plugin) registerInsertCommands() {
 	p.command("edit.insert-code-block", "Insert Code Block…", "Insert", p.pickCodeLanguage)
 	p.command("mdedit.insert-callout", "Insert Callout…", "Insert", p.pickCallout)
 	p.command("mdedit.insert-footnote", "Insert Footnote", "Insert", p.insertFootnote)
+	p.command(insertCitationCommand, "Insert Citation…", "Insert", p.pickCitation)
 	p.command("mdedit.insert-equation", "Insert Equation", "Insert", p.insertEquation)
 	p.command("mdedit.insert-toc", "Insert Table of Contents", "Insert", p.insertTOC)
 	p.commandWhen("mdedit.update-toc", "Update Table of Contents", "Insert", hasTOC, p.updateTOC)
@@ -133,9 +136,12 @@ func (p *Plugin) promptImage(d plugin.Document) {
 			if strings.TrimSpace(value) == "" {
 				return "Enter the image path or URL"
 			}
-			return ""
+			return p.missingPictureProblem(d, value)
 		},
 		OnAccept: func(value string) {
+			if !p.pictureExists(d, value) {
+				p.h.Toast(plugin.ToastWarn, "No picture at "+strings.TrimSpace(value)+" yet · the image shows once the file is there")
+			}
 			alt := b.TextRange(r)
 			if alt == "" {
 				alt = strings.TrimSuffix(path.Base(strings.TrimSpace(value)), path.Ext(value))
@@ -149,6 +155,41 @@ func (p *Plugin) promptImage(d plugin.Document) {
 			}
 		},
 	})
+}
+
+func webAddress(value string) bool {
+	return strings.Contains(value, "://") || strings.HasPrefix(strings.ToLower(value), "data:")
+}
+
+func (p *Plugin) pictureExists(d plugin.Document, value string) bool {
+	value = strings.TrimSpace(value)
+	if webAddress(value) {
+		return true
+	}
+	root := p.h.VaultRoot()
+	dir := root
+	if !d.Untitled() && d.Path() != "" {
+		dir = filepath.Dir(d.Path())
+	}
+	for _, candidate := range mdlink.PictureCandidates(dir, root, filepath.FromSlash(value), false) {
+		if info, err := p.h.FS().Stat(candidate); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Plugin) missingPictureProblem(d plugin.Document, value string) string {
+	value = strings.TrimSpace(value)
+	if isImage(value) || p.pictureExists(d, value) {
+		return ""
+	}
+	for _, file := range p.h.Files() {
+		if name := path.Base(filepath.ToSlash(file)); strings.EqualFold(strings.TrimSuffix(name, path.Ext(name)), value) && strings.EqualFold(path.Ext(name), ".md") {
+			return value + " is a note · Insert Image from File… makes it a PNG"
+		}
+	}
+	return "No picture called " + value + " here · Tab lists the pictures"
 }
 
 var codeLanguages = []string{
@@ -252,7 +293,11 @@ func nextFootnote(src markdown.Source) int {
 var footnoteDefinition = regexp.MustCompile(`^\[\^[^\]]+\]:`)
 
 func appendFootnote(dr *draft, at buffer.Pos, number int) buffer.Pos {
-	mark := "[^" + strconv.Itoa(number) + "]"
+	return appendNote(dr, at, strconv.Itoa(number), "")
+}
+
+func appendNote(dr *draft, at buffer.Pos, label, text string) buffer.Pos {
+	mark := "[^" + label + "]"
 	line := dr.Line(at.Line)
 	dr.set(at.Line, line[:at.Col]+mark+line[at.Col:])
 	last := dr.Len() - 1
@@ -262,7 +307,7 @@ func appendFootnote(dr *draft, at buffer.Pos, number int) buffer.Pos {
 	if last < dr.Len()-1 {
 		dr.remove(last+1, dr.Len()-1)
 	}
-	definition := mark + ": "
+	definition := mark + ": " + text
 	block := []string{"", definition}
 	if footnoteDefinition.MatchString(dr.Line(last)) {
 		block = block[1:]
@@ -272,7 +317,7 @@ func appendFootnote(dr *draft, at buffer.Pos, number int) buffer.Pos {
 }
 
 var commandKeywords = map[string][]string{
-	"mdedit.insert-footnote":     {"citation", "cite", "reference"},
+	"mdedit.insert-citation":     {"cite", "citation", "reference", "references", "bibliography", "source"},
 	"mdedit.insert-equation":     {"equation", "math", "formula", "latex"},
 	"mdedit.insert-front-matter": {"front matter", "properties", "metadata", "yaml"},
 }

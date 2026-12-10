@@ -58,9 +58,21 @@ func slidesFromNote(lines []string, name string) (string, int) {
 			out = append(trimBlankEnd(out), "", "---", "")
 			slides++
 		}
+		if said, ok := sayLine(line); ok && !fenced {
+			line = "<!-- notes: " + said + " -->"
+		}
 		out = append(out, line)
 	}
 	return strings.Join(trimBlankEnd(out), "\n") + "\n", slides
+}
+
+func sayLine(line string) (string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if len(trimmed) < len("say:") || !strings.EqualFold(trimmed[:len("say:")], "say:") {
+		return "", false
+	}
+	said := strings.TrimSpace(trimmed[len("say:"):])
+	return strings.ReplaceAll(said, "-->", "->"), said != ""
 }
 
 func (p *Plugin) newFromDocument(d plugin.Document) {
@@ -71,7 +83,7 @@ func (p *Plugin) newFromDocument(d plugin.Document) {
 	}
 	lines := snapshot(d.Buffer())
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "New Presentation from " + d.Name(), Label: "File name for the slides; each ## heading starts a slide", Initial: initial,
+		Title: "New Presentation from " + d.Name(), Label: "File name for the slides; each ## heading starts a slide, Say: lines become speaker notes", Initial: initial,
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {
 				return "Type a file name"
