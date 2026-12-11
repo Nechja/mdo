@@ -21,7 +21,7 @@ type section struct {
 var layout = []section{
 	{"", "", []entry{
 		{"version", "Schema version of this file. Leave it alone; mdo uses it to migrate\nold configs."},
-		{"theme", "Color theme. The default is gothic-girlz-dark; gothic-girlz-light is its\nlight twin. These come as -dark and -light too: cyberpunk-tokyo, cat-cafe,\ngeocities, lemon-deamon, vikingers, ohcanada, nobark, kerrigan, synabun,\nzorbogorbo, gittish-hubbles, solarized, and every pride flag: rainbow,\nprogress, trans, bisexual, pansexual, lesbian, nonbinary, asexual,\naromantic, genderfluid, genderqueer, intersex, agender.\nAlso: midnight, paper, high-contrast. Your own go in themes/*.toml."},
+		{"theme", "Color theme. The default is gothic-girlz-dark; gothic-girlz-light is its\nlight twin. These come as -dark and -light too: cyberpunk-tokyo, cat-cafe,\ngeocities, lemon-deamon, vikingers, ohcanada, nobark, kerrigan, synabun,\nzorbogorbo, gittish-hubbles, mac-guy, solarized, and every pride flag:\nrainbow, progress, trans, bisexual, pansexual, lesbian, nonbinary, asexual,\naromantic, genderfluid, genderqueer, intersex, agender.\nAlso: midnight, paper, high-contrast. Your own go in themes/*.toml."},
 		{"date_format", "How dates look in Insert Date, {{date}} and daily-note headings.\nExamples: \"YYYY-MM-DD\", \"DD/MM/YYYY\", \"dddd D MMMM YYYY\"."},
 	}},
 	{"editor", "", []entry{

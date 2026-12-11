@@ -19,6 +19,8 @@ type Spec struct {
 	ExactAccents bool
 
 	Seeds map[Role]Color
+
+	Paint map[Role]Style
 }
 
 type levels struct {
@@ -169,6 +171,21 @@ func (b *builder) seed(t *Theme, spec Spec) {
 	for from, to := range map[Role]Role{CodeInserted: GitAdded, CodeDeleted: GitDeleted} {
 		if c, ok := spec.Seeds[from]; ok && c.IsSet() {
 			t.styles[to].FG = c
+		}
+	}
+	for r, p := range spec.Paint {
+		if r < 0 || r >= roleCount {
+			continue
+		}
+		s := &t.styles[r]
+		if p.FG.IsSet() {
+			s.FG = p.FG
+		}
+		if p.BG.IsSet() {
+			s.BG = p.BG
+		}
+		if p.UnderlineColor.IsSet() {
+			s.UnderlineColor = p.UnderlineColor
 		}
 	}
 }

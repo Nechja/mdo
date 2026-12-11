@@ -76,7 +76,7 @@ func (t *Theme) Derive(def Definition) (*Theme, error) {
 		if dark != t.Dark {
 
 			spec.HighContrast = false
-			spec.Background, spec.Foreground, spec.Seeds = Color{}, Color{}, nil
+			spec.Background, spec.Foreground, spec.Seeds, spec.Paint = Color{}, Color{}, nil, nil
 		}
 		if tint.IsSet() {
 			spec.Tint = tint

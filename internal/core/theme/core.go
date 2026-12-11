@@ -14,6 +14,25 @@ type variant struct {
 	bg, fg  string
 	accents []string
 	code    map[Role]string
+	paint   map[Role]paint
+}
+
+type paint struct {
+	fg, bg, under string
+}
+
+func (p paint) style() Style {
+	var s Style
+	if p.fg != "" {
+		s.FG = MustHex(p.fg)
+	}
+	if p.bg != "" {
+		s.BG = MustHex(p.bg)
+	}
+	if p.under != "" {
+		s.UnderlineColor = MustHex(p.under)
+	}
+	return s
 }
 
 type look struct {
@@ -203,6 +222,22 @@ var looks = []look{
 		},
 	},
 	{
+		id: "mac-guy", name: "Mac Guy", collection: CollectionCore,
+		stripes: []string{"#0f3d1a", "#1f8f3a", "#3fdc66", "#9dffb5", "#ffb000"},
+		dark: variant{
+			bg: "#0a120b", fg: "#3fdc66",
+			accents: []string{"#7dff9a", "#ffb000", "#b8f060", "#5fd7af", "#d0f5dc", "#ff6a3d"},
+			code:    codeSeeds("#7dff9a", "#ffb000", "#ffc94d", "#3f8a55", "#d0f5dc", "#b8f060", "#8fe8a8", "#ffc94d", "#5fd7af", "#7dff9a", "#b8f060", "#c4ecd0", "#ff8a4d", "#ffb000", "#7dff9a", "#ff6a3d", "#9dffb5"),
+			paint:   macGuyPaint([6]string{"#b0ffc4", "#5cff7f", "#a8e65a", "#5fd7af", "#e6f5b0", "#8fc49c"}, "#b6ffc8", "#ffb000", "#d0f5dc", "#46b066", "#2f7a44", "#ff6a3d", "#1d4a2a", "#3fdc66", "#061006", "#0f3a1c", "#b6ffc8", ""),
+		},
+		light: variant{
+			bg: "#eef5e4", fg: "#1f5a2c",
+			accents: []string{"#17602e", "#9a5a00", "#4f6b00", "#0f6b55", "#2f4a36", "#b23a12"},
+			code:    codeSeeds("#17602e", "#8a5200", "#9a5a00", "#6a8a70", "#2f4a36", "#4f6b00", "#3a5a40", "#9a5a00", "#0f6b55", "#17602e", "#4f6b00", "#2c4a36", "#b23a12", "#8a5200", "#17602e", "#b23a12", "#0b4a1f"),
+			paint:   macGuyPaint([6]string{"#0b4a1f", "#3d6e00", "#0f6b55", "#5a5a10", "#2c5f8a", "#6b4f2f"}, "#0b3a18", "#9a5a00", "#2c4a36", "#4a7a55", "#7a9a80", "#c0391b", "#bcdcae", "#1c4a26", "#eef5e4", "#cfe3c4", "#0b3a18", "#f8efd0"),
+		},
+	},
+	{
 		id: "solarized", name: "Solarized", collection: CollectionClassic,
 		stripes: []string{"#b58900", "#cb4b16", "#dc322f", "#d33682", "#6c71c4", "#268bd2", "#2aa198", "#859900"},
 		dark: variant{
@@ -218,6 +253,27 @@ var looks = []look{
 	},
 }
 
+func macGuyPaint(headings [6]string, strong, link, code, quote, checked, alarm, selection, bar, barInk, barMuted, mode, paper string) map[Role]paint {
+	painted := map[Role]paint{
+		MDHeading1: {fg: headings[0]}, MDHeading2: {fg: headings[1]}, MDHeading3: {fg: headings[2]},
+		MDHeading4: {fg: headings[3]}, MDHeading5: {fg: headings[4]}, MDHeading6: {fg: headings[5]},
+		MDBold: {fg: strong}, MDBoldItalic: {fg: strong}, MDTableHeader: {fg: headings[1]},
+		MDLinkText: {fg: link}, MDWikilink: {fg: link}, MDTaskUnchecked: {fg: link},
+		MDTaskChecked: {fg: checked}, MDTaskCheckedText: {fg: checked},
+		MDInlineCode: {fg: code}, MDCodeBlock: {fg: code}, MDCodeInfo: {fg: code}, CodePlain: {fg: code}, CodeVariable: {fg: code},
+		MDBlockquote: {fg: quote}, MDBlockquoteMarker: {fg: quote},
+		MDWikilinkBroken: {fg: alarm}, DiagError: {fg: alarm, under: alarm}, DiagSpelling: {under: alarm}, GutterError: {fg: alarm},
+		Selection: {bg: selection},
+		StatusBar: {fg: barInk, bg: bar}, StatusMuted: {fg: barMuted, bg: bar},
+		StatusMode: {fg: barInk, bg: mode}, StatusAccent: {fg: barInk, bg: link},
+	}
+	if paper != "" {
+		painted[CurrentLine] = paint{bg: paper}
+		painted[MDCodeBlock] = paint{fg: code, bg: paper}
+	}
+	return painted
+}
+
 func (l look) spec(dark bool) Spec {
 	v, id, name := l.light, l.id+"-light", l.name+" Light"
 	if dark {
@@ -227,10 +283,17 @@ func (l look) spec(dark bool) Spec {
 	for r, h := range v.code {
 		seeds[r] = MustHex(h)
 	}
+	var painted map[Role]Style
+	if len(v.paint) > 0 {
+		painted = make(map[Role]Style, len(v.paint))
+		for r, p := range v.paint {
+			painted[r] = p.style()
+		}
+	}
 	return Spec{
 		ID: id, Name: name, Family: l.id, Collection: l.collection, Dark: dark,
 		Stripes: hexes(l.stripes...), Accents: hexes(v.accents...), ExactAccents: true,
-		Background: MustHex(v.bg), Foreground: MustHex(v.fg), Seeds: seeds,
+		Background: MustHex(v.bg), Foreground: MustHex(v.fg), Seeds: seeds, Paint: painted,
 	}
 }
 
