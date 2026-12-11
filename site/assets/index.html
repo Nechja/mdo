@@ -21,9 +21,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cmd pre{flex:1;min-width:0;margin:0;padding:.9rem 1rem;overflow-x:auto}
 .copy{flex:none;background:none;border:0;border-left:1px solid var(--line);padding:0 1rem;color:var(--dim);border-radius:0 6px 6px 0}
 .copy:hover,.copy:focus-visible{color:var(--fg);background:#1c2330}
-.tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--line);margin-bottom:1rem}
-.tab{background:none;border:0;border-bottom:2px solid transparent;padding:.5rem 1rem;color:var(--dim)}
-.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
 .stage{position:relative}
 .stage figure{margin:0}
 .stage img{display:block;width:100%;height:auto;aspect-ratio:1080/612;border:1px solid var(--line);border-radius:6px;background:#000;touch-action:pan-y}
@@ -68,11 +65,7 @@ body{margin:1.5rem auto;font-size:14px}
 </section>
 
 <section class="gallery" aria-roledescription="carousel" aria-label="Screenshots">
-<div class="tabs" role="tablist" aria-label="Screenshot sets">
-<button class="tab" role="tab" id="tab-themes" aria-controls="panel" aria-selected="true" data-set="themes">Themes</button>
-<button class="tab" role="tab" id="tab-features" aria-controls="panel" aria-selected="false" data-set="features" tabindex="-1">Features</button>
-</div>
-<div id="panel" role="tabpanel" aria-labelledby="tab-themes">
+<div id="panel">
 <div class="stage">
 <figure>
 <img id="main" src="/shots/theme-gothic-girlz.png" width="1080" height="612" alt="">
@@ -88,21 +81,13 @@ body{margin:1.5rem auto;font-size:14px}
 
 <small id="version"></small>
 
-<noscript><p>Screenshots: <a href="/shots/theme-gothic-girlz.png">themes</a> and <a href="/shots/feature-grid.png">features</a>.</p></noscript>
+<noscript><p>Screenshots: <a href="/shots/theme-gothic-girlz.png">a note</a> and <a href="/shots/feature-grid.png">the grid</a>.</p></noscript>
 
 <script>
 (function(){
 var sets={
-themes:[
-["theme-gothic-girlz","Gothic gIrLz, the default theme","The Rainier from Sunrise note in the Gothic gIrLz theme: pink and purple headings on a near black background"],
-["theme-rainbow-dark","Rainbow","The Rainier from Sunrise note in the Rainbow theme: orange and red headings, with the rainbow flag stripes in the corner"],
-["theme-trans-dark","Trans","The Rainier from Sunrise note in the Trans theme: pink headings and light blue table headers on dark blue"],
-["theme-cyberpunk-tokyo","Cyberpunk Tokyo","The Rainier from Sunrise note in the Cyberpunk Tokyo theme: neon pink and cyan on deep navy"],
-["theme-paper","Paper, a light theme","The Rainier from Sunrise note in the Paper theme: blue and purple headings on a cream background"],
-["theme-solarized","Solarized","The Rainier from Sunrise note in the Solarized theme: teal headings on dark blue green"],
-["theme-high-contrast","High Contrast","The Rainier from Sunrise note in the High Contrast theme: yellow and cyan on pure black"]
-],
 features:[
+["theme-gothic-girlz","Plain markdown notes, with live table sums","The Rainier from Sunrise note in the Gothic gIrLz theme: a checked plan, a trails table summing to 15.6 miles, and wiki links"],
 ["feature-grid","Spreadsheet grid on a markdown table, with live formulas","A trip budget table open as a spreadsheet grid, the total cell showing the formula SUM(B2:B5) and the result 142.50"],
 ["feature-deck","Slide decks from plain markdown","A slide titled The plan presented full screen, with four bullet points about the hike and slide 2 of 3 in the corner"],
 ["feature-diagram","Mermaid diagrams drawn in the terminal","A flowchart of the hike day drawn under the note: park at Sunrise, Frozen Lake, then Fremont Lookout or the visitor center depending on the sky"],
@@ -116,7 +101,7 @@ features:[
 };
 var main=document.getElementById("main"),caption=document.getElementById("caption"),count=document.getElementById("count"),
 thumbs=document.getElementById("thumbs"),live=document.getElementById("live"),panel=document.getElementById("panel"),
-tabs=[].slice.call(document.querySelectorAll(".tab")),set="themes",index=0,
+set="features",index=0,
 still=window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function reveal(li){
@@ -154,20 +139,6 @@ li.appendChild(b);thumbs.appendChild(li);
 });
 }
 
-function pick(tab,focus){
-tabs.forEach(function(t){var on=t===tab;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1});
-panel.setAttribute("aria-labelledby",tab.id);
-set=tab.dataset.set;build();show(0,false);
-if(focus){tab.focus()}
-}
-
-tabs.forEach(function(tab,n){
-tab.addEventListener("click",function(){pick(tab,false)});
-tab.addEventListener("keydown",function(e){
-var d=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;
-if(d){e.preventDefault();e.stopPropagation();pick(tabs[(n+d+tabs.length)%tabs.length],true)}
-});
-});
 
 document.getElementById("prev").addEventListener("click",function(){show(index-1,true)});
 document.getElementById("next").addEventListener("click",function(){show(index+1,true)});
