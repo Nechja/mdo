@@ -34,6 +34,7 @@ var intlKeywords = map[string][]string{
 	"export.pdf":                          {"exporter", "imprimer", "exportieren", "drucken", "exportar", "imprimir"},
 	"export.compile":                      {"compiler", "livre", "chapitres", "buch", "kapitel", "libro", "capítulos"},
 	"settingsui.open":                     {"préférences", "paramètres", "réglages", "einstellungen", "optionen", "preferencias", "ajustes", "configuración"},
+	"settingsui.setup-guide":              {"premiers pas", "assistant de configuration", "démarrage", "erste schritte", "einrichtung", "einrichtungsassistent", "primeros pasos", "asistente de configuración", "configuración inicial"},
 	"settingsui.keyboard":                 {"raccourcis", "tastenkürzel", "atajos"},
 	"help.keyboard-shortcuts":             {"raccourcis clavier", "tastenkürzel", "atajos de teclado"},
 	"view.theme-picker":                   {"couleurs", "farben", "tema", "colores"},

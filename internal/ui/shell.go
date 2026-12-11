@@ -37,6 +37,7 @@ type Options struct {
 	Services      ports.Services
 	Version       string
 	VaultReason   string
+	ConfigCreated bool
 	FolderNotice  string
 	StateDir      string
 	SettingsPath  string
@@ -152,6 +153,7 @@ type Model struct {
 	viewRect        draw.Rect
 	panelRects      [3]draw.Rect
 	sidebarMadeRoom bool
+	setupGuideAsked bool
 }
 
 type cursorSnapshot struct {

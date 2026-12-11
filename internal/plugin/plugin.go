@@ -154,6 +154,7 @@ type Environment interface {
 	Vault() *vault.Vault
 	VaultRoot() string
 	CodeProject() bool
+	RecordSetupGuide(state string)
 	SharedRepository() bool
 	Settings() settings.Settings
 	UpdateSettings(change func(s *settings.Settings)) error

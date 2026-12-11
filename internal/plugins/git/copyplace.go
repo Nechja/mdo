@@ -572,26 +572,5 @@ func (rs copyRecords) String() string {
 }
 
 func (c *folderCopy) completeFolder(typed string) []string {
-	p := c.p
-	full := p.expandHome(typed)
-	if !filepath.IsAbs(full) {
-		return nil
-	}
-	dir, prefix := full, ""
-	if !strings.HasSuffix(typed, "/") {
-		dir, prefix = filepath.Dir(full), filepath.Base(full)
-	}
-	entries, err := p.h.FS().ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, e := range entries {
-		name := e.Name()
-		if !e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasPrefix(strings.ToLower(name), strings.ToLower(prefix)) {
-			continue
-		}
-		out = append(out, p.shortPath(filepath.Join(dir, name))+"/")
-	}
-	return out
+	return plugin.CompleteFolder(c.p.h, typed)
 }

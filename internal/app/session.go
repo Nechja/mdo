@@ -78,6 +78,9 @@ func MergeSession(disk, mine settings.Session, key string) settings.Session {
 			out.FolderSetupHidden = append(out.FolderSetupHidden, folder)
 		}
 	}
+	if settings.SetupGuideSettled(disk.SetupGuide) && !settings.SetupGuideSettled(out.SetupGuide) {
+		out.SetupGuide = disk.SetupGuide
+	}
 	return out
 }
 

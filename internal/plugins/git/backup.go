@@ -232,35 +232,11 @@ func samePath(a, b string) bool {
 	return errA == nil && errB == nil && ra == rb
 }
 
-func (p *Plugin) expandHome(dir string) string {
-	if dir == "~" || strings.HasPrefix(dir, "~/") {
-		if home := p.home(); home != "" {
-			return filepath.Join(home, strings.TrimPrefix(dir, "~"))
-		}
-	}
-	return dir
-}
+func (p *Plugin) expandHome(dir string) string { return plugin.ExpandHome(p.h, dir) }
 
-func (p *Plugin) home() string {
-	if home := p.h.Getenv("HOME"); home != "" {
-		return home
-	}
-	return p.h.Getenv("USERPROFILE")
-}
+func (p *Plugin) home() string { return plugin.HomeDir(p.h) }
 
-func (p *Plugin) shortPath(dir string) string {
-	home := p.home()
-	if home == "" {
-		return dir
-	}
-	if rel, ok := below(filepath.Clean(home), dir); ok {
-		if rel == "" {
-			return "~"
-		}
-		return "~/" + rel
-	}
-	return dir
-}
+func (p *Plugin) shortPath(dir string) string { return plugin.ShortPath(p.h, dir) }
 
 func below(dir, target string) (string, bool) {
 	rel, err := filepath.Rel(dir, filepath.Clean(target))

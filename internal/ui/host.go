@@ -529,6 +529,8 @@ func (h *host) VaultRoot() string { return h.m.workspace.Root() }
 
 func (h *host) CodeProject() bool { return h.m.folderFacts().code }
 
+func (h *host) RecordSetupGuide(state string) { h.m.recordSetupGuide(state) }
+
 func (h *host) SharedRepository() bool { return h.m.workspace.SharedHistory(h.m.workspace.Root()) }
 
 func (h *host) Settings() settings.Settings { return h.m.settings }

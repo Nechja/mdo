@@ -70,3 +70,25 @@ func AutomaticLabel(getenv func(string) string) string {
 	}
 	return "Automatic · " + LanguageName(lang) + " (no dictionary, spelling off)"
 }
+
+var nativeNames = map[string]string{
+	"af": "Afrikaans", "ar": "العربية", "bg": "Български", "ca": "Català", "cs": "Čeština", "cy": "Cymraeg",
+	"da": "Dansk", "de": "Deutsch", "el": "Ελληνικά", "eo": "Esperanto", "es": "Español", "et": "Eesti",
+	"eu": "Euskara", "fa": "فارسی", "fi": "Suomi", "fr": "Français", "ga": "Gaeilge", "gl": "Galego",
+	"he": "עברית", "hi": "हिन्दी", "hr": "Hrvatski", "hu": "Magyar", "id": "Bahasa Indonesia", "is": "Íslenska",
+	"it": "Italiano", "ja": "日本語", "ko": "한국어", "lt": "Lietuvių", "lv": "Latviešu", "nb": "Norsk",
+	"nl": "Nederlands", "nn": "Norsk", "no": "Norsk", "pl": "Polski", "pt": "Português", "ro": "Română",
+	"ru": "Русский", "sk": "Slovenčina", "sl": "Slovenščina", "sr": "Српски", "sv": "Svenska", "tr": "Türkçe",
+	"uk": "Українська", "vi": "Tiếng Việt", "zh": "中文",
+}
+
+func NativeName(l Language) string {
+	if name, ok := nativeNames[l.Base()]; ok && !l.English() {
+		return name
+	}
+	return LanguageName(l)
+}
+
+func Spellable(l Language) bool {
+	return l.English() || registry[l].lists != nil || HasDictionary(l)
+}

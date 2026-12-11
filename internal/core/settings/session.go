@@ -12,6 +12,8 @@ type Session struct {
 
 	FolderSetupHidden []string         `toml:"folder_setup_hidden,omitempty"`
 	FolderKindsSeen   []FolderKindSeen `toml:"folder_kind_seen,omitempty"`
+
+	SetupGuide string `toml:"setup_guide,omitempty"`
 }
 
 type FolderKindSeen struct {

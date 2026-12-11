@@ -22,6 +22,7 @@ type Launch struct {
 	Keyboard rig.Keyboard
 	Motion   bool
 	Empty    bool
+	NoConfig bool
 	Crash    bool
 	Cmd      string
 }
@@ -102,7 +103,7 @@ func Start(t testing.TB, l Launch) *rig.Term {
 			config = "[ui]\nreduced_motion = true\n" + config
 		}
 	}
-	if _, err := os.Stat(filepath.Join(configDir, "config.toml")); err != nil && config != "" {
+	if _, err := os.Stat(filepath.Join(configDir, "config.toml")); err != nil && config != "" && !l.NoConfig {
 		WriteFile(t, filepath.Join(configDir, "config.toml"), config)
 	}
 	cmd := l.Cmd

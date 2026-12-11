@@ -253,6 +253,9 @@ func TestCLIMissingFileArgumentOpensEmptyBufferForThatPath(t *testing.T) {
 func TestCLIFirstRunWritesDocumentedDefaultConfig(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{motion: true})
+	tm.WaitFor("Welcome to MDO")
+	tm.Press("esc")
+	tm.WaitGone("Welcome to MDO")
 	tm.WaitFor("Start")
 	config := readFile(t, filepath.Join(tm.ConfigDir(), "config.toml"))
 	for _, want := range []string{"theme", "[ui]", "icons", "[editor]", "[sidebar]", "[autosave]", "nerd", "unicode", "ascii"} {

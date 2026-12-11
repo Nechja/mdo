@@ -91,7 +91,8 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, noTerminal)
 		return 1
 	}
-	if _, err := store.EnsureDefaultConfig(); err != nil {
+	created, err := store.EnsureDefaultConfig()
+	if err != nil {
 		warnings = append(warnings, "Could not write the default settings: "+err.Error())
 	}
 	cfg, loadWarnings := store.LoadSettings()
@@ -141,7 +142,7 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	model = ui.New(ui.Options{
 		Workspace: workspace, Store: folderStore, Settings: cfg, Themes: themes, ThemeOverride: parsed.theme,
 		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv, Services: builtin.Services(os.Getenv),
-		Version: Version, VaultReason: why, FolderNotice: folderNotice(folderWarnings), StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
+		Version: Version, VaultReason: why, ConfigCreated: created, FolderNotice: folderNotice(folderWarnings), StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
 		Logf: logger.Printf, Warnings: warnings, SessionKey: sessionKeyFor(workspace.Root(), len(sharing)),
 		DebugCommands: os.Getenv("MDO_DEBUG_COMMANDS") != "",
 		DebugFaultIn:  os.Getenv("MDO_DEBUG_PANIC_PLUGIN"),

@@ -20,6 +20,7 @@ type launch struct {
 	keyboard rig.Keyboard
 	motion   bool
 	empty    bool
+	noConfig bool
 	crash    bool
 	cmd      string
 }
@@ -36,6 +37,6 @@ func start(t testing.TB, l launch) *rig.Term {
 	t.Helper()
 	return harness.Start(t, harness.Launch{
 		Args: l.args, Env: l.env, Cols: l.cols, Rows: l.rows, Config: l.config, Home: l.home, Dir: l.dir,
-		Keyboard: l.keyboard, Motion: l.motion, Empty: l.empty, Crash: l.crash, Cmd: l.cmd,
+		Keyboard: l.keyboard, Motion: l.motion, Empty: l.empty, NoConfig: l.noConfig, Crash: l.crash, Cmd: l.cmd,
 	})
 }

@@ -15,6 +15,8 @@ type Plugin struct {
 	h      plugin.Host
 	dialog *dialog
 	handle plugin.OverlayHandle
+
+	guideHandle plugin.OverlayHandle
 }
 
 func New() *Plugin { return &Plugin{} }
@@ -70,6 +72,13 @@ func (p *Plugin) Activate(h plugin.Host) {
 		}
 	}
 	h.AddMenuItems(plugin.MenuFile, 80, plugin.CommandItem(openCommand))
+	h.AddCommand(plugin.Command{
+		ID: guideCommand, Title: "Setup Guide…", Category: "Help",
+		Keywords: []string{"onboarding", "setup", "set up", "getting started", "first run", "notes folder", "start folder"},
+		Run:      func() { p.openGuide(false) },
+	})
+	h.AddCommand(plugin.Command{ID: guideFirstCommand, Title: "Setup Guide", Category: "Help", Hidden: true, Run: func() { p.openGuide(true) }})
+	h.AddMenuItems(plugin.MenuHelp, 10, plugin.CommandItem(guideCommand))
 }
 
 const settingCommandPrefix = "settingsui.setting."

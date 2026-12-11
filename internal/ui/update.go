@@ -132,6 +132,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.registry.NotifyVault()
 		m.hintOutsideLinks()
 		m.workspace.WarmFiles()
+		m.considerSetupGuide()
 	case postMsg:
 		for _, fn := range msg.fns {
 			fn()
