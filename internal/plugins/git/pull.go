@@ -171,9 +171,10 @@ func (p *Plugin) integrate(r *repoState, plan dirtySync, quiet, thenPush bool, a
 	if merging {
 		label = "Merging " + u.Name + "…"
 	}
+	w := p.worktree(repo, history.BeforePulled(whom(plan.authors)))
 	r.run(label, localTimeout, func(ctx context.Context) error {
 		var err error
-		got, res, stopped, err = integrateWork(ctx, repo, plan, merging)
+		got, res, stopped, err = integrateWork(ctx, w, plan, merging)
 		return err
 	}, func(err error) {
 		switch {
@@ -283,6 +284,7 @@ func (p *Plugin) reloadPulled(r *repoState, got pulled) {
 	for _, f := range got.files {
 		changed[f] = true
 	}
+	var unkept, stale []string
 	for _, ds := range p.docs {
 		if ds.repo != r || ds.doc.Modified() {
 			continue
@@ -291,12 +293,21 @@ func (p *Plugin) reloadPulled(r *repoState, got pulled) {
 			_ = p.h.ReloadDocument(ds.doc)
 			continue
 		}
-		p.h.KeepVersion(ds.doc.Path(), ds.doc.Buffer().Bytes(), history.BeforePulled(author))
+		if plugin.KeepBeforeReplacing(p.h, ds.doc, history.BeforePulled(author)) != plugin.VersionKept {
+			unkept = append(unkept, ds.rel)
+		}
 		if err := p.h.ReloadDocument(ds.doc); err != nil {
 			p.h.Logf("git: reload %s: %v", ds.rel, err)
+			stale = append(stale, ds.rel+" ("+plugin.ErrorReason(err)+")")
 			continue
 		}
 		ds.pulledFrom, ds.pulledV = author, ds.doc.Buffer().Version()
+	}
+	switch {
+	case len(stale) > 0:
+		p.h.Toast(plugin.ToastWarn, "Not reloaded: "+strings.Join(stale, ", ")+".")
+	case len(unkept) > 0:
+		p.h.Toast(plugin.ToastWarn, "No earlier version saved for "+strings.Join(unkept, ", ")+". It is still in git.")
 	}
 }
 
@@ -356,9 +367,10 @@ func (p *Plugin) moveOnto(r *repoState, plan dirtySync) {
 	repo, u := r.repo, plan.upstream
 	var got pulled
 	var res applied
+	w := p.worktree(repo, history.BeforePulled(whom(plan.authors)))
 	r.run("Moving onto "+u.Name+"…", localTimeout, func(ctx context.Context) error {
 		var err error
-		got, res, err = replayWork(ctx, repo, plan)
+		got, res, err = replayWork(ctx, w, plan)
 		return err
 	}, func(err error) {
 		switch {

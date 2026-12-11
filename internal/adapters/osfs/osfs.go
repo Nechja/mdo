@@ -2,6 +2,7 @@ package osfs
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -288,7 +289,7 @@ func replaceAtomically(target string, data []byte, original fs.FileInfo, ready f
 			return err
 		}
 	}
-	if err = os.Rename(tmpName, target); err != nil {
+	if err = renameTemp(tmpName, target); err != nil {
 		return err
 	}
 	syncDir(filepath.Dir(target))
@@ -312,12 +313,53 @@ func writeInPlace(target string, data []byte) error {
 		return err
 	}
 	if err = overwrite(file, data); err != nil {
-		overwrite(file, original)
+		if rollback := overwrite(file, original); rollback != nil {
+			cause := err
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				cause = pathErr.Err
+			}
+			err = &fs.PathError{Op: "write", Path: target, Err: errors.Join(cause, notPutBack(target, original, rollback))}
+		}
 	}
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
 	return err
+}
+
+func notPutBack(target string, original []byte, cause error) error {
+	name := filepath.Base(target)
+	for _, dir := range []string{filepath.Dir(target), os.TempDir()} {
+		if copy, err := keepCopy(dir, name, original); err == nil {
+			return fmt.Errorf("could not put %s back (%w); its earlier text is in %s", name, cause, copy)
+		}
+	}
+	return fmt.Errorf("could not put %s back (%w), and no copy of its earlier text could be saved", name, cause)
+}
+
+func keepCopy(dir, name string, data []byte) (path string, err error) {
+	file, err := os.CreateTemp(dir, name+".before-write-*")
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			file.Close()
+			os.Remove(file.Name())
+		}
+	}()
+	if _, err = file.Write(data); err != nil {
+		return "", err
+	}
+	if err = file.Sync(); err != nil {
+		return "", err
+	}
+	if err = file.Close(); err != nil {
+		return "", err
+	}
+	syncDir(dir)
+	return file.Name(), nil
 }
 
 func overwrite(file *os.File, data []byte) error {
@@ -354,6 +396,8 @@ func syncDir(dir string) {
 		d.Close()
 	}
 }
+
+var renameTemp = os.Rename
 
 const staleTempAge = 10 * time.Minute
 

@@ -43,10 +43,30 @@ func acquireInstance(stateDir, root string) *instanceLock {
 		lock.others = append(lock.others, instance{pid: pid, root: strings.TrimSpace(string(data))})
 	}
 	file := filepath.Join(dir, strconv.Itoa(os.Getpid())+".lock")
-	if os.WriteFile(file, []byte(root+"\n"), 0o600) == nil {
+	if writeWhole(file, []byte(root+"\n")) == nil {
 		lock.file = file
 	}
 	return lock
+}
+
+func writeWhole(file string, data []byte) (err error) {
+	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			tmp.Close()
+			os.Remove(tmp.Name())
+		}
+	}()
+	if _, err = tmp.Write(data); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), file)
 }
 
 func (l *instanceLock) release() {

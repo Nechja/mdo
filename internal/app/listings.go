@@ -228,12 +228,32 @@ func (t trackedFS) WriteFile(p string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	t.track(p)
+	return nil
+}
+
+func (t trackedFS) WriteFileIf(p string, data []byte, unchanged func(current []byte) bool) error {
+	if err := ports.WriteFileIf(t.FS, p, data, unchanged); err != nil {
+		return err
+	}
+	t.track(p)
+	return nil
+}
+
+func (t trackedFS) CreateExclusive(p string, data []byte) error {
+	if err := ports.CreateExclusive(t.FS, p, data); err != nil {
+		return err
+	}
+	t.track(p)
+	return nil
+}
+
+func (t trackedFS) track(p string) {
 	if rel, ok := t.w.relative(t.w.absolute(p)); ok && !strings.HasPrefix(rel, ".") && !strings.Contains(rel, "/.") {
 		t.w.listings.added(t.w.absolute(p))
 	} else {
 		t.w.listings.changed()
 	}
-	return nil
 }
 
 func (t trackedFS) MkdirAll(p string) error {

@@ -8,6 +8,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/plugin"
 )
 
@@ -96,10 +97,11 @@ func (p *Plugin) reapplyHeld(r *repoState) {
 	repo := r.repo
 	var res applied
 	var committed bool
+	w := p.worktree(repo, history.BeforePulled(whom(plan.authors)))
 	r.run("Bringing back your edits…", localTimeout, func(ctx context.Context) error {
 		u, err := repo.Upstream(ctx)
 		committed = err == nil && u.Head != plan.upstream.Head
-		res, err = applyDirty(ctx, repo, *plan, theirsMarker(*plan))
+		res, err = applyDirty(ctx, w, *plan, theirsMarker(*plan))
 		return err
 	}, func(err error) {
 		p.reloadAll(r)

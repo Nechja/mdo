@@ -12,6 +12,7 @@ import (
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 )
 
 type lineRewrite func(line string) (string, int)
@@ -21,6 +22,8 @@ type rewriteReport struct {
 	notes    int
 	unsaved  int
 	failed   []string
+	unkept   []string
+	notSaved []string
 	undo     []rewritten
 }
 
@@ -33,6 +36,9 @@ type rewritten struct {
 func (r rewriteReport) String() string { return r.replacedIn(matches(r.replaced)) }
 
 func (r rewriteReport) replacedIn(what string) string {
+	if r.notes == 0 && len(r.failed) == 0 && len(r.unkept) > 0 {
+		return strings.Join(r.unkept, ", ") + " not updated: version not saved."
+	}
 	text := "Replaced " + what + " in " + plural(r.notes, "note")
 	if r.unsaved > 0 {
 		text += "; " + plural(r.unsaved, "open note") + " changed but not saved yet"
@@ -40,7 +46,20 @@ func (r rewriteReport) replacedIn(what string) string {
 	if len(r.failed) > 0 {
 		text += "; could not change " + strings.Join(r.failed, ", ")
 	}
+	if len(r.unkept) > 0 {
+		text += "; " + strings.Join(r.unkept, ", ") + " not updated: version not saved"
+	}
+	if len(r.notSaved) > 0 {
+		text += "; no earlier version saved for " + strings.Join(r.notSaved, ", ")
+	}
 	return text
+}
+
+func (r rewriteReport) level() plugin.ToastLevel {
+	if len(r.failed) > 0 || len(r.unkept) > 0 || len(r.notSaved) > 0 {
+		return plugin.ToastWarn
+	}
+	return plugin.ToastSuccess
 }
 
 func (p *Plugin) openDocument(file string) plugin.Document {
@@ -66,7 +85,7 @@ func rewriteLines(text string, rewrite lineRewrite) (string, int) {
 	return strings.Join(lines, "\n"), total
 }
 
-func (p *Plugin) rewriteDocument(d plugin.Document, rewrite lineRewrite, reason history.Reason) (int, error) {
+func (p *Plugin) rewriteDocument(d plugin.Document, rewrite lineRewrite, reason history.Reason) (int, plugin.Kept, error) {
 	b := d.Buffer()
 	var edits []buffer.Edit
 	total := 0
@@ -83,10 +102,13 @@ func (p *Plugin) rewriteDocument(d plugin.Document, rewrite lineRewrite, reason 
 		})
 	}
 	if len(edits) == 0 {
-		return 0, nil
+		return 0, plugin.VersionKept, nil
 	}
-	p.h.KeepVersion(d.Path(), b.Bytes(), reason)
-	return total, d.Apply(edits)
+	kept := plugin.KeepBeforeReplacing(p.h, d, reason)
+	if kept == plugin.ReplaceRefused {
+		return 0, kept, nil
+	}
+	return total, kept, d.Apply(edits)
 }
 
 func (p *Plugin) rewriteNotes(files []string, rewrite lineRewrite, reason history.Reason, done func(rewriteReport)) {
@@ -99,11 +121,16 @@ func (p *Plugin) rewriteNotes(files []string, rewrite lineRewrite, reason histor
 			continue
 		}
 		before := d.Buffer().Bytes()
-		n, err := p.rewriteDocument(d, rewrite, reason)
+		n, kept, err := p.rewriteDocument(d, rewrite, reason)
 		switch {
 		case err != nil:
 			report.failed = append(report.failed, p.noteTitle(file))
+		case kept == plugin.ReplaceRefused:
+			report.unkept = append(report.unkept, p.h.RelPath(file))
 		case n > 0:
+			if kept == plugin.VersionNotKept {
+				report.notSaved = append(report.notSaved, p.h.RelPath(file))
+			}
 			report.replaced += n
 			report.notes++
 			report.undo = append(report.undo, rewritten{file: file, doc: d, before: before, after: d.Buffer().Bytes()})
@@ -122,8 +149,11 @@ func (p *Plugin) rewriteNotes(files []string, rewrite lineRewrite, reason histor
 			if n == 0 {
 				continue
 			}
-			h.KeepVersion(file, data, reason)
-			if err := fsys.WriteFile(file, []byte(text)); err != nil {
+			if err := h.KeepVersion(file, data, reason); err != nil {
+				disk.unkept = append(disk.unkept, file)
+				continue
+			}
+			if err := ports.WriteFileIf(fsys, file, []byte(text), func(now []byte) bool { return bytes.Equal(now, data) }); err != nil {
 				disk.failed = append(disk.failed, file)
 				continue
 			}
@@ -140,6 +170,9 @@ func (p *Plugin) rewriteNotes(files []string, rewrite lineRewrite, reason histor
 		report.unsaved = p.unsaved(report.undo)
 		for _, file := range disk.failed {
 			report.failed = append(report.failed, p.h.RelPath(file))
+		}
+		for _, file := range disk.unkept {
+			report.unkept = append(report.unkept, p.h.RelPath(file))
 		}
 		p.indexChanged()
 		done(report)
@@ -367,10 +400,7 @@ func (p *Plugin) chooseNotes(find, with string, files []string, rewrite lineRewr
 
 func (p *Plugin) applyVaultReplace(find, with string, files []string, rewrite lineRewrite) {
 	p.rewriteNotes(files, rewrite, history.BeforeReplacing(find, with), func(r rewriteReport) {
-		level := plugin.ToastSuccess
-		if len(r.failed) > 0 {
-			level = plugin.ToastWarn
-		}
+		level := r.level()
 		if len(r.undo) == 0 {
 			p.h.Toast(level, r.String())
 			return
@@ -418,7 +448,7 @@ func (p *Plugin) undoRewrite(done []rewritten) {
 		var failed []string
 		for _, r := range closed {
 			data, err := fsys.ReadFile(r.file)
-			if err != nil || !bytes.Equal(data, r.after) || fsys.WriteFile(r.file, r.before) != nil {
+			if err != nil || !bytes.Equal(data, r.after) || ports.WriteFileIf(fsys, r.file, r.before, func(now []byte) bool { return bytes.Equal(now, r.after) }) != nil {
 				failed = append(failed, r.file)
 				continue
 			}
@@ -500,11 +530,7 @@ func (p *Plugin) offerMentionRename(message, name, with string, files []string, 
 	label := "Also replace " + plural(count, "unlinked mention")
 	p.h.ToastWithAction(plugin.ToastSuccess, message, plugin.ToastAction{Label: label, Run: func() {
 		p.rewriteNotes(files, replaceMentions(name, with), history.BeforeBulk, func(r rewriteReport) {
-			level := plugin.ToastSuccess
-			if len(r.failed) > 0 {
-				level = plugin.ToastWarn
-			}
-			p.h.Toast(level, r.replacedIn(plural(r.replaced, "mention")))
+			p.h.Toast(r.level(), r.replacedIn(plural(r.replaced, "mention")))
 		})
 	}})
 }

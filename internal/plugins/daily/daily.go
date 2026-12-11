@@ -25,7 +25,10 @@ const (
 	defaultContent = "# {{date}}\n\n"
 )
 
-var errOutsideVault = errors.New("outside the notes folder")
+var (
+	errOutsideVault    = errors.New("outside the notes folder")
+	errVersionNotSaved = errors.New("version not saved")
+)
 
 type Plugin struct {
 	h       plugin.Host

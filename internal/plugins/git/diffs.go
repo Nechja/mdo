@@ -381,12 +381,19 @@ func (o *diffOverlay) restoreAll(diffview.Change) {
 			if o.res.old.FinalNewline {
 				text += "\n"
 			}
-			p.h.KeepVersion(d.Path(), d.Buffer().Bytes(), history.BeforeRestore)
+			kept := plugin.KeepBeforeReplacing(p.h, d, history.BeforeRestore)
+			if kept == plugin.ReplaceRefused {
+				p.h.Toast(plugin.ToastWarn, plugin.NotUpdated(d.Name()))
+				return
+			}
 			if err := d.Apply([]buffer.Edit{{Range: buffer.Range{End: d.Buffer().End()}, Text: text}}); err != nil {
 				p.h.Toast(plugin.ToastError, "Could not restore: "+plugin.ErrorReason(err))
 				return
 			}
 			o.handle.Close()
+			if kept == plugin.VersionNotKept {
+				p.h.Toast(plugin.ToastWarn, plugin.VersionNotSaved(d.Name()))
+			}
 			p.h.SetStatusMessage("Restored the version from " + from + p.undoHint())
 		},
 	})

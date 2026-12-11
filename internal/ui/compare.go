@@ -303,12 +303,19 @@ func (h *host) confirmRestore(r plugin.CompareRequest, before gitstate.Text, clo
 			if before.FinalNewline {
 				text += "\n"
 			}
-			h.KeepVersion(d.Path(), d.Buffer().Bytes(), history.BeforeRestore)
+			kept := plugin.KeepBeforeReplacing(h, d, history.BeforeRestore)
+			if kept == plugin.ReplaceRefused {
+				h.Toast(plugin.ToastWarn, plugin.NotUpdated(d.Name()))
+				return
+			}
 			if err := d.Apply([]buffer.Edit{{Range: buffer.Range{End: d.Buffer().End()}, Text: text}}); err != nil {
 				h.Toast(plugin.ToastError, "Could not restore: "+plugin.ErrorReason(err))
 				return
 			}
 			closeCompare()
+			if kept == plugin.VersionNotKept {
+				h.Toast(plugin.ToastWarn, plugin.VersionNotSaved(d.Name()))
+			}
 			h.m.setStatus("Restored the version from " + from + h.m.undoHint())
 		},
 	})

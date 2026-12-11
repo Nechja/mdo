@@ -362,7 +362,9 @@ func headingLevel(line string) int {
 
 func (p *Plugin) markMoved(c carry) (int, error) {
 	if c.doc != nil {
-		p.h.KeepVersion(c.doc.Path(), c.doc.Buffer().Bytes(), history.BeforeBulk)
+		if plugin.KeepBeforeReplacing(p.h, c.doc, history.BeforeBulk) == plugin.ReplaceRefused {
+			return 0, errVersionNotSaved
+		}
 		edits := make([]buffer.Edit, len(c.tasks))
 		for i, t := range c.tasks {
 			edits[i] = buffer.Edit{Range: buffer.Range{Start: buffer.Pos{Line: t.line, Col: t.col + 1}, End: buffer.Pos{Line: t.line, Col: t.col + 2}}, Text: ">"}

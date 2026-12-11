@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	adaptergit "mdoffice/internal/adapters/git"
+	"mdoffice/internal/adapters/osfs"
 	"mdoffice/internal/core/gitstate"
 	"mdoffice/internal/core/history"
 )
@@ -119,6 +120,10 @@ type failingRepo struct {
 
 var errInjected = errors.New("injected failure")
 
+func onDisk(repo gitstate.Repo) worktree {
+	return worktree{repo: repo, fs: osfs.New(repo.Root()), keep: func(string, []byte, history.Reason) error { return nil }, reason: history.BeforeBulk}
+}
+
 func (f failingRepo) step(name string, real func() error) error {
 	if f.fail != name {
 		return real()
@@ -222,7 +227,7 @@ func TestUJDirtySyncFailureAtAnyStepPutsEveryByteBack(t *testing.T) {
 				t.Fatal(err)
 			}
 			repo := failingRepo{Repo: real, fail: step.fail, after: step.after}
-			if _, _, _, err := integrateWork(context.Background(), repo, plan, false); !errors.Is(err, errInjected) {
+			if _, _, _, err := integrateWork(context.Background(), onDisk(repo), plan, false); !errors.Is(err, errInjected) {
 				t.Fatalf("sync = %v", err)
 			}
 			s.wantDirtyBack(t, name)
@@ -241,7 +246,7 @@ func TestUJDirtySyncStagedNewFileComesBackWhenUnstagingFails(t *testing.T) {
 	}
 	for _, step := range []string{"unstage", "restore"} {
 		repo := failingRepo{Repo: real, fail: step, after: true}
-		if _, _, _, err := integrateWork(context.Background(), repo, plan, false); !errors.Is(err, errInjected) {
+		if _, _, _, err := integrateWork(context.Background(), onDisk(repo), plan, false); !errors.Is(err, errInjected) {
 			t.Fatalf("%s: sync = %v", step, err)
 		}
 		s.wantDirtyBack(t, step)
@@ -255,7 +260,7 @@ func TestUJDirtySyncSucceedsAndKeepsMineMerged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := integrateWork(context.Background(), repo, plan, false); err != nil {
+	if _, _, _, err := integrateWork(context.Background(), onDisk(repo), plan, false); err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
@@ -309,7 +314,7 @@ func TestUJUseTheirsAndKeepMyCommitsSetsDirtyEditsAsideInsteadOfAskingForACommit
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := replayWork(context.Background(), repo, plan); err != nil {
+	if _, _, err := replayWork(context.Background(), onDisk(repo), plan); err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
@@ -340,7 +345,7 @@ func TestUJUseTheirsFailurePutsEveryByteBack(t *testing.T) {
 				t.Fatal(err)
 			}
 			repo := failingRepo{Repo: real, fail: step.fail, after: step.after}
-			if _, _, err := replayWork(context.Background(), repo, plan); !errors.Is(err, errInjected) {
+			if _, _, err := replayWork(context.Background(), onDisk(repo), plan); !errors.Is(err, errInjected) {
 				t.Fatalf("replay = %v", err)
 			}
 			s.wantDirtyBack(t, step.fail)
@@ -375,7 +380,7 @@ func TestUJDivergedSyncSetsAsideAStagedFileTheyNeverTouched(t *testing.T) {
 	if !kept["staged by me\n"] || !kept[s.dirty["quiet.md"]] {
 		t.Fatalf("staged and working copies not both kept: %v", kept)
 	}
-	if _, _, _, err := integrateWork(context.Background(), repo, plan, true); err != nil {
+	if _, _, _, err := integrateWork(context.Background(), onDisk(repo), plan, true); err != nil {
 		t.Fatalf("merge with a staged file = %v", err)
 	}
 	s.wantDirtyBack(t, "after merging")

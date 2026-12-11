@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"mdoffice/internal/core/history"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/merge"
+	"mdoffice/internal/ports"
 )
 
 const keepLimit = 4 << 20
@@ -71,12 +73,13 @@ func keepDirty(plan dirtySync, keeps bool, keep func(string, []byte, history.Rea
 	return errors.Join(errs...)
 }
 
-func integrateWork(ctx context.Context, repo gitstate.Repo, plan dirtySync, merging bool) (got pulled, res applied, stopped []string, err error) {
-	if err := setAside(ctx, repo, plan); err != nil {
+func integrateWork(ctx context.Context, w worktree, plan dirtySync, merging bool) (got pulled, res applied, stopped []string, err error) {
+	repo := w.repo
+	if err := setAside(ctx, w, plan); err != nil {
 		if err == errChangedMeanwhile {
 			return got, res, nil, err
 		}
-		return got, res, nil, errors.Join(err, putBack(repo, plan))
+		return got, res, nil, errors.Join(err, putBack(w, plan))
 	}
 	if merging {
 		err = repo.MergeUpstream(ctx, plainMergeMessage(plan))
@@ -87,29 +90,29 @@ func integrateWork(ctx context.Context, repo gitstate.Repo, plan dirtySync, merg
 		if repo.MergeInProgress() {
 			return got, res, unmergedPaths(ctx, repo), err
 		}
-		return got, res, nil, errors.Join(err, putBack(repo, plan))
+		return got, res, nil, errors.Join(err, putBack(w, plan))
 	}
 	got.files, got.authors = changesBetween(ctx, repo, plan.upstream.Head, "HEAD")
-	res, err = applyDirty(ctx, repo, plan, theirsMarker(plan))
+	res, err = applyDirty(ctx, w, plan, theirsMarker(plan))
 	return got, res, nil, err
 }
 
-func replayWork(ctx context.Context, repo gitstate.Repo, plan dirtySync) (got pulled, res applied, err error) {
-	u := plan.upstream
-	if err := setAside(ctx, repo, plan); err != nil {
+func replayWork(ctx context.Context, w worktree, plan dirtySync) (got pulled, res applied, err error) {
+	repo, u := w.repo, plan.upstream
+	if err := setAside(ctx, w, plan); err != nil {
 		if err == errChangedMeanwhile {
 			return got, res, err
 		}
-		return got, res, errors.Join(err, putBack(repo, plan))
+		return got, res, errors.Join(err, putBack(w, plan))
 	}
 	if err := repo.RebaseOnto(ctx, u.Tip, u.Fork); err != nil {
 		if repo.OperationInProgress() {
 			return got, res, err
 		}
-		return got, res, errors.Join(err, putBack(repo, plan))
+		return got, res, errors.Join(err, putBack(w, plan))
 	}
 	got.files, got.authors = changesBetween(ctx, repo, u.Head, u.Tip)
-	res, err = applyDirty(ctx, repo, plan, theirsMarker(plan))
+	res, err = applyDirty(ctx, w, plan, theirsMarker(plan))
 	return got, res, err
 }
 
@@ -168,10 +171,14 @@ func readDirty(ctx context.Context, repo gitstate.Repo, u gitstate.Upstream, eve
 		if ok {
 			f.touched, f.target = true, target
 			if !f.added {
-				f.base, _ = repo.Show(ctx, "HEAD", e.Path)
+				if f.base, _, err = showIfThere(ctx, repo, "HEAD", e.Path); err != nil {
+					return plan, err
+				}
 			}
 			if staged && e.Unstaged() {
-				f.index, _ = repo.Show(ctx, "", e.Path)
+				if f.index, _, err = showIfThere(ctx, repo, "", e.Path); err != nil {
+					return plan, err
+				}
 			}
 		} else if f.gone || len(data) > keepLimit {
 			continue
@@ -181,11 +188,109 @@ func readDirty(ctx context.Context, repo gitstate.Repo, u gitstate.Upstream, eve
 	return plan, nil
 }
 
-func setAside(ctx context.Context, repo gitstate.Repo, plan dirtySync) error {
+func showIfThere(ctx context.Context, repo gitstate.Repo, rev, rel string) ([]byte, bool, error) {
+	data, err := repo.Show(ctx, rev, rel)
+	switch {
+	case err == nil:
+		return data, true, nil
+	case errors.Is(err, gitstate.ErrNotInRevision):
+		return nil, false, nil
+	}
+	return nil, false, &unreadError{rel: rel, err: err}
+}
+
+type unreadError struct {
+	rel      string
+	err      error
+	restored bool
+}
+
+func (e *unreadError) Error() string { return "git could not read " + e.rel + ": " + e.err.Error() }
+
+func (e *unreadError) Unwrap() error { return e.err }
+
+type unkeptError struct {
+	rel string
+	err error
+}
+
+func (e *unkeptError) Error() string {
+	return e.rel + " not updated: version not saved: " + e.err.Error()
+}
+
+func (e *unkeptError) Unwrap() error { return e.err }
+
+type worktree struct {
+	repo   gitstate.Repo
+	fs     ports.FS
+	keep   func(string, []byte, history.Reason) error
+	reason history.Reason
+}
+
+func (w worktree) write(ctx context.Context, rel string, data []byte, known ...[]byte) error {
+	path := w.repo.Abs(rel)
+	current, err := w.fs.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := w.fs.MkdirAll(filepath.Dir(path)); err != nil {
+			return err
+		}
+		return ports.CreateExclusive(w.fs, path, data)
+	}
+	if err != nil {
+		return err
+	}
+	return w.replace(ctx, rel, current, data, known...)
+}
+
+func (w worktree) replace(ctx context.Context, rel string, current, data []byte, known ...[]byte) error {
+	if bytes.Equal(current, data) {
+		return nil
+	}
+	if err := w.keepUnknown(ctx, rel, current, known...); err != nil {
+		return err
+	}
+	return ports.WriteFileIf(w.fs, w.repo.Abs(rel), data, func(now []byte) bool { return bytes.Equal(now, current) })
+}
+
+func (w worktree) remove(ctx context.Context, rel string, known ...[]byte) error {
+	path := w.repo.Abs(rel)
+	current, err := w.fs.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := w.keepUnknown(ctx, rel, current, known...); err != nil {
+		return err
+	}
+	if err := w.fs.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (w worktree) keepUnknown(ctx context.Context, rel string, current []byte, known ...[]byte) error {
+	for _, k := range known {
+		if bytes.Equal(current, k) {
+			return nil
+		}
+	}
+	if head, there, err := showIfThere(ctx, w.repo, "HEAD", rel); err == nil && there && bytes.Equal(head, current) {
+		return nil
+	}
+	if err := w.keep(w.repo.Abs(rel), current, w.reason); err != nil {
+		return &unkeptError{rel: rel, err: err}
+	}
+	return nil
+}
+
+func setAside(ctx context.Context, w worktree, plan dirtySync) error {
+	repo := w.repo
 	touched := plan.touched()
 	for _, f := range touched {
-		now, err := os.ReadFile(repo.Abs(f.rel))
-		if f.gone != errors.Is(err, os.ErrNotExist) || !f.gone && (err != nil || !bytes.Equal(now, f.mine)) {
+		now, err := w.fs.ReadFile(repo.Abs(f.rel))
+		if f.gone != errors.Is(err, fs.ErrNotExist) || !f.gone && (err != nil || !bytes.Equal(now, f.mine)) {
 			return errChangedMeanwhile
 		}
 	}
@@ -198,7 +303,7 @@ func setAside(ctx context.Context, repo gitstate.Repo, plan dirtySync) error {
 			}
 			fallthrough
 		case f.added:
-			if err := os.Remove(repo.Abs(f.rel)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := w.remove(ctx, f.rel, f.mine); err != nil {
 				return err
 			}
 		default:
@@ -211,53 +316,47 @@ func setAside(ctx context.Context, repo gitstate.Repo, plan dirtySync) error {
 	return repo.RestoreFromHead(ctx, restore...)
 }
 
-func putBack(repo gitstate.Repo, plan dirtySync) error {
+func putBack(w worktree, plan dirtySync) error {
+	ctx := context.Background()
 	var errs []error
 	for _, f := range plan.touched() {
-		path := repo.Abs(f.rel)
 		if f.gone {
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				errs = append(errs, err)
-			}
+			errs = append(errs, w.remove(ctx, f.rel))
 			continue
 		}
-		errs = append(errs, writeWorking(path, f.mine))
+		errs = append(errs, w.write(ctx, f.rel, f.mine))
 	}
 	return errors.Join(errs...)
 }
 
-func writeWorking(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-	return os.WriteFile(path, data, mode)
-}
-
-func applyDirty(ctx context.Context, repo gitstate.Repo, plan dirtySync, theirsLabel string) (applied, error) {
+func applyDirty(ctx context.Context, w worktree, plan dirtySync, theirsLabel string) (applied, error) {
 	var out applied
-	var errs []error
-	for _, f := range plan.touched() {
-		path := repo.Abs(f.target)
-		theirs, err := repo.Show(ctx, "HEAD", f.target)
-		if err != nil {
-			theirs = nil
+	touched := plan.touched()
+	upstream := make([][]byte, len(touched))
+	present := make([]bool, len(touched))
+	for i, f := range touched {
+		var err error
+		if upstream[i], present[i], err = showIfThere(ctx, w.repo, "HEAD", f.target); err != nil {
+			var unread *unreadError
+			if errors.As(err, &unread) {
+				unread.restored = true
+			}
+			return out, errors.Join(err, putBack(w, plan))
 		}
+	}
+	var errs []error
+	for i, f := range touched {
+		theirs := upstream[i]
 		switch {
-		case f.gone && theirs != nil && !bytes.Equal(theirs, f.base):
+		case f.gone && present[i] && !bytes.Equal(theirs, f.base):
 			out.returned = append(out.returned, f.target)
 			continue
 		case f.gone:
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				errs = append(errs, err)
-			}
+			errs = append(errs, w.remove(ctx, f.target))
 			continue
-		case theirs == nil:
+		case !present[i]:
 			out.kept = append(out.kept, f.target)
-			errs = append(errs, writeWorking(path, f.mine))
+			errs = append(errs, w.write(ctx, f.target, f.mine))
 			continue
 		case bytes.Equal(theirs, f.mine):
 			continue
@@ -265,10 +364,10 @@ func applyDirty(ctx context.Context, repo gitstate.Repo, plan dirtySync, theirsL
 		text, conflicts, ok := mergeDirty(f, theirs, theirsLabel)
 		if !ok {
 			out.kept = append(out.kept, f.target)
-			errs = append(errs, writeWorking(path, f.mine))
+			errs = append(errs, w.write(ctx, f.target, f.mine, theirs))
 			continue
 		}
-		if err := writeWorking(path, text); err != nil {
+		if err := w.write(ctx, f.target, text, f.mine, theirs); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -277,7 +376,7 @@ func applyDirty(ctx context.Context, repo gitstate.Repo, plan dirtySync, theirsL
 			continue
 		}
 		out.conflict = append(out.conflict, f.target)
-		if err := repo.Unmerge(ctx, f.target, f.base, f.mine, theirs); err != nil {
+		if err := w.repo.Unmerge(ctx, f.target, f.base, f.mine, theirs); err != nil {
 			errs = append(errs, err)
 		}
 	}

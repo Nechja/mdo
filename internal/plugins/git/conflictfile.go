@@ -3,10 +3,10 @@ package git
 import (
 	"context"
 	"errors"
-	"os"
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/plugin"
 )
 
@@ -105,11 +105,10 @@ func (p *Plugin) acceptFileAt(r *repoState, rel string, s conflictSide) {
 		return
 	}
 	choice := p.resolution(r, s)
-	repo := r.repo
+	w := p.worktree(r.repo, history.BeforeMerge)
 	var n int
 	r.run("Resolving "+rel+"…", localTimeout, func(ctx context.Context) error {
-		path := repo.Abs(rel)
-		data, err := os.ReadFile(path)
+		data, err := w.fs.ReadFile(w.repo.Abs(rel))
 		if err != nil {
 			return err
 		}
@@ -119,7 +118,7 @@ func (p *Plugin) acceptFileAt(r *repoState, rel string, s conflictSide) {
 			return nil
 		}
 		text.Lines, text.CRs = gitstate.ResolveAll(text.Lines, conflicts, choice), nil
-		return writeWorking(path, text.Bytes())
+		return w.replace(ctx, rel, data, text.Bytes())
 	}, func(err error) {
 		switch {
 		case err != nil:

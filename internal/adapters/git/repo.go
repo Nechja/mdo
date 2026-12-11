@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -135,7 +136,24 @@ func spec(rev, path string) string {
 }
 
 func (r *Repo) Show(ctx context.Context, rev, path string) ([]byte, error) {
-	return r.read(ctx, "cat-file", "blob", spec(rev, path))
+	data, err := r.read(ctx, "cat-file", "blob", spec(rev, path))
+	if err == nil {
+		return data, nil
+	}
+	var failed *Error
+	if !errors.As(err, &failed) || !r.absent(ctx, rev, path) {
+		return nil, err
+	}
+	return nil, &fs.PathError{Op: "show", Path: spec(rev, path), Err: gitstate.ErrNotInRevision}
+}
+
+func (r *Repo) absent(ctx context.Context, rev, path string) bool {
+	probe := []string{"ls-files", "--stage", "-z", "--", ":(literal)" + path}
+	if rev != "" {
+		probe = []string{"ls-tree", "-z", rev, "--", path}
+	}
+	out, err := r.read(ctx, probe...)
+	return err == nil && len(out) == 0
 }
 
 func (r *Repo) Exists(ctx context.Context, rev, path string) bool {

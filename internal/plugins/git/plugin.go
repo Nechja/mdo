@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"mdoffice/internal/core/gitstate"
+	"mdoffice/internal/core/history"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 )
 
 const (
@@ -333,12 +335,30 @@ func (p *Plugin) requireWorkTree() (*repoState, bool) {
 	return r, true
 }
 
+func (p *Plugin) worktree(repo gitstate.Repo, reason history.Reason) worktree {
+	return worktree{repo: repo, fs: p.h.FS(), keep: p.h.KeepVersion, reason: reason}
+}
+
 func (p *Plugin) fail(r *repoState, op string, err error) {
 	if err == nil {
 		return
 	}
+	var unkept *unkeptError
+	var unread *unreadError
 	kind := gitstate.KindOf(err)
 	switch {
+	case errors.As(err, &unkept):
+		p.h.Toast(plugin.ToastWarn, unkept.rel+" not updated: version not saved.")
+		return
+	case errors.As(err, &unread) && unread.restored:
+		p.h.Toast(plugin.ToastError, "Your edits are back unmerged: git could not read "+unread.rel+".")
+		return
+	case errors.As(err, &unread):
+		p.h.Toast(plugin.ToastError, "Nothing changed: git could not read "+unread.rel+".")
+		return
+	case errors.Is(err, ports.ErrChangedMeanwhile):
+		p.h.Toast(plugin.ToastWarn, "Not written: a file changed meanwhile.")
+		return
 	case errors.Is(err, gitstate.ErrNoGit):
 		p.h.Toast(plugin.ToastError, "git is not installed or not on PATH.")
 		return

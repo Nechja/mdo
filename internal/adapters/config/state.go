@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,7 +50,9 @@ func (s *Store) UpdateSession(change func(disk settings.Session) settings.Sessio
 	defer unlock()
 	disk, warnings := s.LoadSession()
 	if len(warnings) > 0 {
-		s.keepCorruptSession()
+		if err := s.keepCorruptSession(); err != nil {
+			return &fs.PathError{Op: "update", Path: s.paths.SessionFile(), Err: fmt.Errorf("%w (no copy saved: %v)", ErrSessionLeftAlone, err)}
+		}
 		return &fs.PathError{Op: "update", Path: s.paths.SessionFile(), Err: ErrUnreadableSession}
 	}
 	return s.SaveSession(change(disk))
@@ -60,18 +63,19 @@ var lockPatience = time.Second
 var (
 	ErrLocked            = errors.New("another mdo is holding the session file")
 	ErrUnreadableSession = errors.New("the session file could not be read, so it was left alone (a copy is in session.toml.bak)")
+	ErrSessionLeftAlone  = errors.New("the session file could not be read, so it was left alone")
 )
 
-func (s *Store) keepCorruptSession() {
+func (s *Store) keepCorruptSession() error {
 	path := s.paths.SessionFile()
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return err
 	}
 	if old, err := os.ReadFile(path + ".bak"); err == nil && bytes.Equal(old, data) {
-		return
+		return nil
 	}
-	writeAtomic(path+".bak", data, 0o600)
+	return writeAtomic(path+".bak", data, 0o600)
 }
 
 func (s *Store) SaveSession(sess settings.Session) error {

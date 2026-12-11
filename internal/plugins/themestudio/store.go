@@ -364,13 +364,19 @@ func (l library) removeOtherFilesDefining(id, keep string) {
 func (l library) runImport(plan importPlan) (*theme.Theme, []string, error) {
 	fs := l.h.FS()
 	target := l.themeFile(plan.id)
-	previous, hadPrevious := fs.ReadFile(target)
-	restore := func() {
-		if hadPrevious == nil {
-			fs.WriteFile(target, previous)
-			return
+	previous, readErr := fs.ReadFile(target)
+	if readErr != nil && !errors.Is(readErr, iofs.ErrNotExist) {
+		return nil, nil, fileProblem(readErr, plan.id+".toml", "read")
+	}
+	restore := func(cause error) error {
+		undo := fs.Remove(target)
+		if readErr == nil {
+			undo = fs.WriteFile(target, previous)
 		}
-		fs.Remove(target)
+		if undo != nil {
+			return errors.Join(cause, fileProblem(undo, plan.id+".toml", "put back"))
+		}
+		return cause
 	}
 	if err := fs.MkdirAll(l.themesDir()); err != nil {
 		return nil, nil, fileProblem(err, l.themesDir(), "create")
@@ -391,17 +397,15 @@ func (l library) runImport(plan importPlan) (*theme.Theme, []string, error) {
 		}
 		t, err := l.h.Themes().Define(def)
 		if err != nil {
-			restore()
-			return nil, nil, err
+			return nil, nil, restore(err)
 		}
 		l.removeOtherFilesDefining(plan.id, target)
 		return t, notes, nil
 	}
-	restore()
 	if len(notes) > 0 {
-		return nil, nil, errors.New(notes[0])
+		return nil, nil, restore(errors.New(notes[0]))
 	}
-	return nil, nil, errors.New("the file does not define a theme")
+	return nil, nil, restore(errors.New("the file does not define a theme"))
 }
 
 func fileProblem(err error, name, verb string) error {

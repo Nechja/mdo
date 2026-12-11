@@ -11,6 +11,7 @@ var (
 	ErrNoGit              = errors.New("git is not installed or not on PATH")
 	ErrNotRepo            = errors.New("not a git repository")
 	ErrRepoRemoteCommands = errors.New("this repository's own config sets commands for remote access")
+	ErrNotInRevision      = errors.New("not in that revision")
 )
 
 type CommitOptions struct {

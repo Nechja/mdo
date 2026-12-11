@@ -28,6 +28,14 @@ type CheckedWriter interface {
 	WriteFileIf(path string, data []byte, unchanged func(current []byte) bool) error
 }
 
+func WriteFileIf(fsys FS, file string, data []byte, unchanged func(current []byte) bool) error {
+	c, ok := fsys.(CheckedWriter)
+	if !ok {
+		return &fs.PathError{Op: "write", Path: file, Err: fmt.Errorf("no checked writes on this file system: %w", errors.ErrUnsupported)}
+	}
+	return c.WriteFileIf(file, data, unchanged)
+}
+
 type Clipboard interface {
 	Read() (string, error)
 	Write(text string) error
