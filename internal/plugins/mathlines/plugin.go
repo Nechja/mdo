@@ -4,6 +4,7 @@ import (
 	"mdoffice/internal/core/locale"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/sheet"
+	"mdoffice/internal/core/templates"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 )
@@ -73,6 +74,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Available:  p.viewAvailable,
 		Open:       p.openGrid,
 	})
+	plugin.TemplateKindsOf(h).Handle(string(templates.Sheet), func(d plugin.Document) string { p.openCreated(d); return "" })
 	p.registerCommands()
 	p.registerMenus()
 	h.AddDocumentListener(p.reopenGrid)

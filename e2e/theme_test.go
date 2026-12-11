@@ -230,7 +230,7 @@ func TestThemeNoColorIsMonochromeButUsable(t *testing.T) {
 	}
 	tm.Press("f10")
 	tm.WaitFor("Open Recent")
-	scr = tm.ExpectStyleAt("New File", func(c rig.Cell) bool { return c.Reverse })
+	scr = tm.ExpectStyleAt("New ", func(c rig.Cell) bool { return c.Reverse })
 	if x, y, _ := scr.Find("Open File…"); scr.Cell(x, y).Reverse {
 		t.Fatalf("only the highlighted menu item is reversed")
 	}

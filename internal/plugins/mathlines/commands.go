@@ -10,6 +10,7 @@ const (
 	commandOpen        = ID + ".open"
 	commandNewSheet    = ID + ".new-sheet"
 	commandNewDocument = ID + ".new-document"
+	commandNewBlank    = ID + ".new-blank"
 	commandImportHere  = ID + ".import-table"
 	commandImportNew   = ID + ".import-document"
 	commandExportValue = ID + ".export-values"
@@ -139,6 +140,7 @@ func (p *Plugin) registerCommands() {
 	h.AddCommand(plugin.Command{ID: commandOpen, Title: "Open Sheet", Category: category, Keys: []string{"alt+a"}, Run: p.openSheet})
 	h.AddCommand(plugin.Command{ID: commandNewSheet, Title: "Insert Sheet…", Category: category, Run: p.newSheet})
 	h.AddCommand(plugin.Command{ID: commandNewDocument, Title: "New Spreadsheet…", Category: category, Keywords: []string{"spreadsheet", "sheet", "budget", "table", "timesheet", "log hours", "hours", "expenses"}, Run: p.pickNewDocument})
+	h.AddCommand(plugin.Command{ID: commandNewBlank, Title: "New Blank Spreadsheet…", Category: category, Keywords: []string{"empty sheet", "blank sheet", "grid"}, Run: p.promptNewBlank})
 	h.AddCommand(plugin.Command{ID: commandImportHere, Title: "Import CSV/TSV as a Table Here…", Category: category, Keywords: []string{"import data", "csv", "tsv", "excel", "data file"}, Enabled: withDocument, Run: func() { p.promptImport(false) }})
 	h.AddCommand(plugin.Command{ID: commandImportNew, Title: "Import CSV/TSV as a New Document…", Category: category, Keywords: []string{"import data", "csv", "tsv", "excel", "data file"}, Run: func() { p.promptImport(true) }})
 	h.AddCommand(plugin.Command{ID: commandExportValue, Title: "Export Sheet to CSV (Values)…", Category: category, Enabled: p.hasCurrentSheet, Run: func() { p.promptExport(sheet.ExportValues) }})
@@ -175,7 +177,6 @@ func gridItems(names ...string) []plugin.MenuItem {
 
 func (p *Plugin) registerMenus() {
 	h := p.h
-	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(commandNewDocument))
 	h.AddMenuItems(plugin.MenuFile, 45, plugin.Submenu("Import and Export Sheets", items(commandImportHere, commandImportNew, "", commandExportValue, commandExportRaw)...))
 	h.AddMenuItems(plugin.MenuView, 30, plugin.CommandItem(commandOpen))
 	h.AddMenuItems(plugin.MenuInsert, 60, plugin.CommandItem(commandNewSheet))

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"strconv"
 	"time"
 
@@ -175,6 +176,21 @@ func (m *Model) warnHistoryBroken() {
 		m.historyWarned = true
 		m.explainHistoryBroken()
 	}
+}
+
+func (m *Model) warnHistoryStranded() {
+	err := m.workspace.HistoryMoveError()
+	if err == nil || err == m.strandWarned {
+		m.strandWarned = err
+		return
+	}
+	m.strandWarned = err
+	name := "the renamed note"
+	var notMoved *app.HistoryNotMovedError
+	if errors.As(err, &notMoved) {
+		name = m.workspace.Rel(notMoved.Note)
+	}
+	m.toast(plugin.ToastWarn, "The earlier versions of "+name+" could not move with it ("+plugin.ErrorReason(err)+"). They are still kept and still listed for it; MDO moves them when it can.")
 }
 
 func (m *Model) explainHistoryBroken() {

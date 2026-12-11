@@ -17,9 +17,9 @@ func items(ids ...string) []plugin.MenuItem {
 
 func (p *Plugin) registerMenus() {
 	h := p.h
-	h.AddMenuItems(plugin.MenuFile, 10, items("file.new", "file.open", "file.quick-open")...)
+	h.AddMenuItems(plugin.MenuFile, 10, append([]plugin.MenuItem{plugin.Submenu("New", p.newMenu()...)}, items("file.open", "file.quick-open")...)...)
 	h.AddMenuItems(plugin.MenuFile, 10, plugin.DynamicSubmenu("Open Recent", p.recentFilesMenu))
-	h.AddMenuItems(plugin.MenuFile, 12, items("file.new-from-template", "file.save-as-template")...)
+	h.AddMenuItems(plugin.MenuFile, 12, items("file.save-as-template")...)
 	h.AddMenuItems(plugin.MenuFile, 20, items("file.save", "file.save-as", "file.save-all", "file.duplicate", "file.rename", "file.move", "file.reload")...)
 	h.AddMenuItems(plugin.MenuFile, 90, items("file.close", "file.reopen-closed-tab", "file.quit")...)
 
@@ -47,7 +47,7 @@ func (p *Plugin) registerMenus() {
 	h.AddMenuItems(plugin.MenuGo, 10, items("go.line", "editor.cursor-doc-start", "editor.cursor-doc-end")...)
 	h.AddMenuItems(plugin.MenuGo, 20, items("go.next-tab", "go.previous-tab", "view.focus-sidebar", "view.focus-editor")...)
 
-	h.AddMenuItems(plugin.MenuHelp, 10, items("help.welcome", "help.keyboard-shortcuts", "view.command-palette")...)
+	h.AddMenuItems(plugin.MenuHelp, 10, items("help.welcome", toursCommand, "help.keyboard-shortcuts", "view.command-palette")...)
 	h.AddMenuItems(plugin.MenuHelp, 90, items("help.about")...)
 
 	h.AddContextMenu(plugin.ContextEditor, func(plugin.ContextInfo) []plugin.MenuItem {

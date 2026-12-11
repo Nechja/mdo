@@ -2,6 +2,7 @@ package diagrams
 
 import (
 	"fmt"
+	"mdoffice/internal/core/templates"
 	"strings"
 
 	"mdoffice/internal/core/diagram"
@@ -52,6 +53,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		ID: viewID, Name: AppName, Description: "Flowcharts and diagrams", Icon: icons.Diagram,
 		NewCommand: newDocument, Available: p.viewAvailable, Open: p.openView,
 	})
+	plugin.TemplateKindsOf(h).Handle(string(templates.Diagram), func(d plugin.Document) string { p.openCreated(d); return "" })
 	h.AddCommand(plugin.Command{ID: editCommand, Title: "Edit Diagram", Category: category, Keys: []string{editKey}, Run: p.editDiagram})
 	h.AddCommand(plugin.Command{ID: insertCommand, Title: "Insert Diagram…", Category: category, Keywords: []string{"chart", "pie chart", "graph", "flowchart"}, Run: p.pickInsert})
 	h.AddCommand(plugin.Command{ID: newDocument, Title: "New Diagram…", Category: category, Run: p.pickNewDocument})
@@ -60,7 +62,6 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Checked: func() bool { return p.previews }, Run: p.togglePreviews,
 	})
 	h.AddMenuItems(plugin.MenuInsert, 62, plugin.CommandItem(insertCommand))
-	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(newDocument))
 	h.AddMenuItems(plugin.MenuTools, 31, plugin.CommandItem(editCommand))
 	h.AddDecorator(p.decorate)
 	h.AddFoldProvider(p.foldProvider())

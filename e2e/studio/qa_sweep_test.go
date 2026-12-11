@@ -256,7 +256,7 @@ func (r *qaSweepRun) tour() {
 	tm.Press("esc")
 	tm.WaitGone("Command Palette")
 
-	tm.Press("f10", "right")
+	tm.Press("f10", "down", "right")
 	tm.WaitFor("Redo")
 	s = r.shot("menu", nil)
 	ux, uy := find(t, s, "Redo")

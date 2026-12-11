@@ -3,6 +3,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"mdoffice/e2e/rig"
@@ -12,8 +13,8 @@ const meetingTemplate = "---\nfolder: clients\n---\n# {{title}}\n\nClient: {{cli
 
 func answerTemplate(tm *rig.Term, template string, answers ...string) {
 	qa2RunCommand(tm, "New from Template…")
-	tm.WaitFor("Templates/" + template + ".md")
-	tm.Press("enter")
+	tm.WaitFor(galleryPrompt)
+	galleryChoose(tm, strings.ToLower(template), template+"  yours")
 	for _, answer := range answers {
 		tm.WaitFor("New from Template · " + template)
 		tm.Type(answer)
@@ -72,7 +73,6 @@ func TestUJSaveAsTemplateTurnsTheHeadingIntoTheTitle(t *testing.T) {
 	tm := start(t, launch{dir: dir, args: []string{"Weekly Sync.md"}})
 	tm.WaitFor("Wins:")
 	tm.Press("f10")
-	tm.WaitFor("New from Template…")
 	tm.WaitFor("Save as Template…")
 	tm.WaitFor("Quit")
 	tm.ClickText("Save as Template…")

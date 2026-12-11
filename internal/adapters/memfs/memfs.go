@@ -164,6 +164,14 @@ func (f *FS) MkdirAll(p string) error {
 }
 
 func (f *FS) Rename(oldPath, newPath string) error {
+	return f.rename(oldPath, newPath, false)
+}
+
+func (f *FS) RenameNoReplace(oldPath, newPath string) error {
+	return f.rename(oldPath, newPath, true)
+}
+
+func (f *FS) rename(oldPath, newPath string, noReplace bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	ok, nk := key(oldPath), key(newPath)
@@ -183,7 +191,7 @@ func (f *FS) Rename(oldPath, newPath string) error {
 	if ok == nk {
 		return nil
 	}
-	if dst := f.nodes[nk]; dst != nil && (dst.dir || n.dir) {
+	if dst := f.nodes[nk]; dst != nil && (noReplace || dst.dir || n.dir) {
 		return pathErr("rename", newPath, fs.ErrExist)
 	}
 	if n.dir {

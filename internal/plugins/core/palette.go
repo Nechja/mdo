@@ -1,6 +1,7 @@
 package core
 
 import (
+	"mdoffice/internal/core/templates"
 	"regexp"
 	"slices"
 	"strings"
@@ -267,8 +268,9 @@ func (p *Plugin) templateTexts() []templateText {
 	var out []templateText
 	for _, file := range p.templateFiles() {
 		data, _ := p.h.FS().ReadFile(file)
-		text := placeholder.ReplaceAllString(string(data), " ")
-		out = append(out, templateText{file: file, name: templateTitle(file), heading: firstHeading(text), body: text})
+		t := templates.Parse(templateTitle(file), string(data))
+		text := placeholder.ReplaceAllString(t.Body, " ")
+		out = append(out, templateText{file: file, name: t.Name, heading: firstHeading(text), body: text})
 	}
 	return out
 }
@@ -296,7 +298,7 @@ func templateTerms(query string) []string {
 	return terms
 }
 
-func (p *Plugin) noteItems(query string, templates []templateText) []plugin.PickItem {
+func (p *Plugin) noteItems(query string, known []templateText) []plugin.PickItem {
 	query = paletteQuery(query)
 	wanted, opening := strings.CutPrefix(query, "open ")
 	if len(wanted) < intentMinPrefix {
@@ -307,7 +309,7 @@ func (p *Plugin) noteItems(query string, templates []templateText) []plugin.Pick
 		open[d.Path()] = true
 	}
 	var items []plugin.PickItem
-	for _, t := range templates {
+	for _, t := range known {
 		if boost, ok := t.fit(templateTerms(wanted)); ok && !opening {
 			items = append(items, plugin.PickItem{
 				Label: "New from Template: " + t.name, Hint: p.h.RelPath(t.file), Section: "Templates",
@@ -334,7 +336,7 @@ func (p *Plugin) noteItems(query string, templates []templateText) []plugin.Pick
 func (p *Plugin) commandPalette() {
 	entries := p.paletteEntries()
 	context := p.paletteContext()
-	templates := p.templateTexts()
+	known := p.templateTexts()
 	query := ""
 	p.h.Pick(plugin.PickOptions{
 		Title:       "Command Palette",
@@ -344,7 +346,7 @@ func (p *Plugin) commandPalette() {
 		OnQuery: func(typed string, picker plugin.Picker) {
 			query = paletteQuery(typed)
 			context.git = askedForGit(typed)
-			picker.SetItems(append(p.noteItems(query, templates), paletteItems(entries, query, context)...))
+			picker.SetItems(append(p.noteItems(query, known), paletteItems(entries, query, context)...))
 		},
 		EmptyText: "No matching commands",
 		OnAccept: func(item plugin.PickItem) {

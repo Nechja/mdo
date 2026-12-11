@@ -13,6 +13,8 @@ type History interface {
 	Move(from, to string) error
 	Label(key, origin string) error
 	Origins() map[string]string
+	Strays(key string) []string
+	SetStrays(key string, origins []string) error
 	Drop(key string) error
 	Dir() string
 }

@@ -16,6 +16,8 @@ type Plugin struct {
 	templates *templateMemory
 	session   sessionTheme
 	plain     plainFolder
+
+	candidateDeclined bool
 }
 
 func New() *Plugin { return &Plugin{} }
@@ -28,6 +30,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.loadRecentCommands()
 	p.registerFileCommands()
+	p.registerGallery()
 	p.registerMoveCommands()
 	p.registerEditCommands()
 	p.registerViewCommands()

@@ -51,6 +51,12 @@ func TestUJWelcomeOffersNewFromTemplate(t *testing.T) {
 	tm := start(t, launch{})
 	tm.WaitFor("Start")
 	tm.ClickText("New from Template…")
-	tm.WaitFor("No templates yet")
+	tm.WaitFor(galleryPrompt)
+	galleryChoose(tm, "meeting", "Meeting Notes")
+	tm.WaitFor("New from Template · Meeting Notes")
+	tm.Type("Trail Crew")
+	tm.Press("enter")
+	tm.WaitFor("Created Trail Crew.md")
+	tm.WaitFor("# Trail Crew")
 	quit(t, tm)
 }

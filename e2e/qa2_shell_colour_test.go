@@ -96,7 +96,7 @@ func TestQA2NoColorDisabledMenuItemsAreFaint(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{args: []string{"Long.md"}, env: []string{"NO_COLOR=1"}})
 	tm.WaitFor("# Long file")
-	tm.Press("f10", "right")
+	tm.Press("f10", "down", "right")
 	s := tm.WaitFor("Redo")
 	rx, ry, _ := s.Find("Redo")
 	px, py, _ := s.Find("Paste")

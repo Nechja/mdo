@@ -659,6 +659,12 @@ func (h *host) CreateFile(path string) error {
 	return err
 }
 
+func (h *host) CreateNote(path string, data []byte) error {
+	err := h.m.workspace.CreateNote(h.m.absPath(path), data)
+	h.m.registry.NotifyVault()
+	return err
+}
+
 func (h *host) CreateFolder(path string) error {
 	return h.m.workspace.CreateFolder(h.m.absPath(path))
 }
@@ -669,6 +675,7 @@ func (h *host) RenamePath(oldPath, newPath string) (int, error) {
 	if err == nil || errors.As(err, &partly) {
 		h.m.followRenamedFolder(h.m.absPath(oldPath), h.m.absPath(newPath))
 	}
+	h.m.warnHistoryStranded()
 	h.m.registry.NotifyVault()
 	return result.UpdatedLinks, err
 }

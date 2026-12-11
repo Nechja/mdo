@@ -231,6 +231,76 @@ func Run(t *testing.T, newFS func(t *testing.T) ports.FS) {
 		}
 	})
 
+	t.Run("rename without replacing refuses a file already there", func(t *testing.T) {
+		f := newFS(t)
+		write(t, f, "mine.md", "mine")
+		write(t, f, "theirs.md", "theirs")
+		if err := ports.RenameNoReplace(f, "mine.md", "theirs.md"); !errors.Is(err, fs.ErrExist) {
+			t.Fatalf("got %v, want fs.ErrExist", err)
+		}
+		if got := read(t, f, "mine.md"); got != "mine" {
+			t.Errorf("source holds %q", got)
+		}
+		if got := read(t, f, "theirs.md"); got != "theirs" {
+			t.Errorf("target holds %q", got)
+		}
+	})
+
+	t.Run("rename without replacing moves into a free name", func(t *testing.T) {
+		f := newFS(t)
+		mkdir(t, f, "dir")
+		write(t, f, "a.md", "A")
+		if err := ports.RenameNoReplace(f, "a.md", "dir/b.md"); err != nil {
+			t.Fatal(err)
+		}
+		if got := walk(t, f, ""); !slices.Equal(got, []string{"dir/b.md"}) {
+			t.Errorf("walk after rename: %v", got)
+		}
+		if got := read(t, f, "dir/b.md"); got != "A" {
+			t.Errorf("target holds %q", got)
+		}
+	})
+
+	t.Run("rename without replacing moves a directory", func(t *testing.T) {
+		f := newFS(t)
+		mkdir(t, f, "old/sub")
+		write(t, f, "old/a.md", "A")
+		write(t, f, "old/sub/b.md", "B")
+		if err := ports.RenameNoReplace(f, "old", "new"); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := walk(t, f, ""), []string{"new/a.md", "new/sub/b.md"}; !slices.Equal(got, want) {
+			t.Errorf("got %v want %v", got, want)
+		}
+	})
+
+	t.Run("rename without replacing refuses an empty directory already there", func(t *testing.T) {
+		f := newFS(t)
+		mkdir(t, f, "old")
+		mkdir(t, f, "taken")
+		write(t, f, "old/a.md", "A")
+		if err := ports.RenameNoReplace(f, "old", "taken"); !errors.Is(err, fs.ErrExist) {
+			t.Fatalf("got %v, want fs.ErrExist", err)
+		}
+		if got := walk(t, f, ""); !slices.Equal(got, []string{"old/a.md"}) {
+			t.Errorf("walk after refusal: %v", got)
+		}
+	})
+
+	t.Run("rename without replacing changes only the case", func(t *testing.T) {
+		f := newFS(t)
+		write(t, f, "note.md", "body")
+		if err := ports.RenameNoReplace(f, "note.md", "Note.md"); err != nil {
+			t.Fatal(err)
+		}
+		if got := walk(t, f, ""); !slices.Equal(got, []string{"Note.md"}) {
+			t.Errorf("walk after case rename: %v", got)
+		}
+		if got := read(t, f, "Note.md"); got != "body" {
+			t.Errorf("renamed file holds %q", got)
+		}
+	})
+
 	t.Run("remove", func(t *testing.T) {
 		f := newFS(t)
 		mkdir(t, f, "d")

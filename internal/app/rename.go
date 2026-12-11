@@ -13,6 +13,7 @@ import (
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/mdlink"
 	"mdoffice/internal/core/vault"
+	"mdoffice/internal/ports"
 )
 
 type RenameResult struct {
@@ -53,7 +54,10 @@ func (w *Workspace) rename(oldPath, newPath string, updateLinks bool) (RenameRes
 		return RenameResult{}, err
 	}
 	moves := w.noteMoves(oldPath, newPath, info.IsDir())
-	if err := w.fs.Rename(oldPath, newPath); err != nil {
+	if err := ports.RenameNoReplace(w.fs, oldPath, newPath); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return RenameResult{}, &fs.PathError{Op: "rename", Path: newPath, Err: ErrExists}
+		}
 		return RenameResult{}, err
 	}
 	w.listings.moved(oldPath, newPath)

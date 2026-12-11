@@ -47,6 +47,8 @@ type intent struct {
 
 var everydayIntents = []intent{
 	{"template", "File: New from Template…"},
+	{"gallery", "File: New from Template…"},
+	{"new from template", "File: New from Template…"},
 	{"memo", "File: New File"},
 	{"letter", "File: New File"},
 	{"invoice", "File: New from Template…"},

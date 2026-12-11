@@ -13,6 +13,7 @@ import (
 	"mdoffice/internal/core/filename"
 	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/core/settings"
+	"mdoffice/internal/core/templates"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 )
@@ -50,54 +51,32 @@ func (p *Plugin) templateFiles() []string {
 }
 
 func (p *Plugin) newFromTemplate() {
-	files := p.templateFiles()
-	if len(files) == 0 {
-		p.noTemplatesYet()
-		return
-	}
-	icons := p.h.Icons()
-	items := make([]plugin.PickItem, len(files))
-	for i, file := range files {
-		items[i] = plugin.PickItem{
-			Label: templateTitle(file), Detail: p.h.RelPath(file), FilterText: p.h.RelPath(file),
-			Icon: icons.ForFile(file), HasIcon: true, Data: file,
-		}
-	}
-	p.h.Pick(plugin.PickOptions{
-		Title:       "New from Template",
-		Placeholder: "Pick a template",
-		Items:       items,
-		Preview:     p.previewFile,
-		OnAccept:    func(item plugin.PickItem) { p.createFromTemplate(item.Data.(string)) },
-	})
+	p.offerTemplatesFolder("New from Template", func() { p.openGallery("") })
 }
 
-func (p *Plugin) noTemplatesYet() {
-	if folder, ok := p.templatesCandidate(); ok {
-		p.h.Confirm(plugin.ConfirmOptions{
-			Title:   "New from Template",
-			Message: "No templates yet. Use " + folder + "/ as templates?\nIts notes look like templates to fill in.",
-			Buttons: []plugin.Button{{Label: "Use " + folder + "/", Default: true}, {Label: "Cancel"}},
-			OnChoice: func(choice int) {
-				if choice == 0 {
-					p.useTemplatesFolder(folder)
-				}
-			},
-		})
+func (p *Plugin) offerTemplatesFolder(title string, then func()) {
+	if p.candidateDeclined || len(p.templateFiles()) > 0 {
+		then()
 		return
 	}
-	buttons := []plugin.Button{{Label: "Close", Default: true}}
-	d := p.h.ActiveDocument()
-	if d != nil {
-		buttons = append([]plugin.Button{{Label: "Save as Template…"}}, buttons...)
+	folder, ok := p.templatesCandidate()
+	if !ok {
+		then()
+		return
 	}
 	p.h.Confirm(plugin.ConfirmOptions{
-		Title:   "New from Template",
-		Message: "No templates yet. Notes in the " + p.h.RelPath(p.templatesFolder()) + "/ folder show up here. Save a note as a template to add one.",
-		Buttons: buttons,
+		Title:   title,
+		Message: "No templates of your own yet. Use " + folder + "/ as your templates?\nIts notes look like templates to fill in.",
+		Buttons: []plugin.Button{{Label: "Use " + folder + "/", Default: true}, {Label: "Not Now"}},
 		OnChoice: func(choice int) {
-			if d != nil && choice == 0 {
-				p.saveAsTemplate(d)
+			switch choice {
+			case 0:
+				if p.useTemplatesFolder(folder) {
+					then()
+				}
+			case 1:
+				p.candidateDeclined = true
+				then()
 			}
 		},
 	})
@@ -116,7 +95,7 @@ func (p *Plugin) templatesCandidate() (string, bool) {
 	})
 }
 
-func (p *Plugin) useTemplatesFolder(folder string) {
+func (p *Plugin) useTemplatesFolder(folder string) bool {
 	if file := path.Join(p.h.VaultRoot(), settings.FolderFile); plugin.CanKeepFolderSettings(p.h) && !p.h.SharedRepository() && !p.exists(file) {
 		if err := p.h.FS().WriteFile(file, []byte(settings.Folder{}.TOML())); err != nil {
 			p.fail("Settings", err)
@@ -124,26 +103,48 @@ func (p *Plugin) useTemplatesFolder(folder string) {
 	}
 	if err := p.h.UpdateSettings(func(s *settings.Settings) { s.Notes.TemplatesFolder = folder }); err != nil {
 		p.fail("Settings", err)
-		return
+		return false
 	}
-	p.newFromTemplate()
+	return true
 }
 
 func templateTitle(file string) string { return strings.TrimSuffix(path.Base(file), path.Ext(file)) }
 
 func (p *Plugin) createFromTemplate(file string) {
-	data, err := p.h.FS().ReadFile(file)
+	t, err := p.readTemplate(file)
 	if err != nil {
 		p.fail("New from Template", err)
 		return
 	}
-	text, folder := folderHint(string(data))
-	p.askFields(file, notetmpl.Fields(text), map[string]string{}, func(values map[string]string) {
-		p.fillTemplate(file, text, folder, values)
+	p.useTemplate(t)
+}
+
+func (p *Plugin) readTemplate(file string) (templates.Template, error) {
+	data, err := p.h.FS().ReadFile(file)
+	if err != nil {
+		return templates.Template{}, err
+	}
+	t := templates.Parse(templateTitle(file), string(data))
+	t.ID = file
+	if !t.Kind.Known() {
+		t.Kind = templates.Note
+	}
+	return t, nil
+}
+
+func (p *Plugin) useTemplate(t templates.Template) {
+	if t.Kind == templates.Learn {
+		d := p.h.NewDocument(t.Body)
+		p.h.RevealPosition(d, buffer.Pos{})
+		p.h.FocusEditor()
+		return
+	}
+	p.askFields(t.Name, notetmpl.Fields(t.Body), map[string]string{}, func(values map[string]string) {
+		p.fillTemplate(t, values)
 	})
 }
 
-func (p *Plugin) askFields(file string, fields []string, values map[string]string, done func(map[string]string)) {
+func (p *Plugin) askFields(name string, fields []string, values map[string]string, done func(map[string]string)) {
 	if len(fields) == 0 {
 		done(values)
 		return
@@ -154,13 +155,13 @@ func (p *Plugin) askFields(file string, fields []string, values map[string]strin
 		label += "  (Tab: " + strings.Join(recent, ", ") + ")"
 	}
 	p.h.Prompt(plugin.PromptOptions{
-		Title:       "New from Template · " + templateTitle(file),
+		Title:       "New from Template · " + name,
 		Label:       label,
 		Placeholder: fieldLabel(field),
 		Complete:    func(typed string) []string { return memory.suggestions(field, typed) },
 		OnAccept: func(value string) {
 			values[field] = strings.TrimSpace(value)
-			p.askFields(file, fields[1:], values, done)
+			p.askFields(name, fields[1:], values, done)
 		},
 	})
 }
@@ -173,7 +174,17 @@ func fieldLabel(field string) string {
 	return strings.ToUpper(label[:1]) + label[1:]
 }
 
-func (p *Plugin) fillTemplate(file, text, folder string, values map[string]string) {
+func (p *Plugin) templateKey(t templates.Template) string {
+	if t.Builtin {
+		return builtinKey + t.ID
+	}
+	return p.h.RelPath(t.ID)
+}
+
+const builtinKey = "built-in:"
+
+func (p *Plugin) fillTemplate(t templates.Template, values map[string]string) {
+	text, folder := t.Body, t.Folder
 	extra := map[string]string{}
 	memory := p.templateMemory()
 	for field, value := range values {
@@ -189,7 +200,7 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	key := p.h.RelPath(file)
+	key := p.templateKey(t)
 	if dir := p.placeForNewNote(); folder == "" && dir != "" {
 		folder = strings.TrimPrefix(strings.TrimPrefix(dir, p.h.VaultRoot()), "/")
 	} else if folder == "" {
@@ -202,7 +213,9 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 	if name == "" || p.h.VaultRoot() == "" {
 		p.saveTemplateMemory()
 		d := p.h.NewDocument(content)
-		p.h.RevealPosition(d, templateCaret(content, cursor))
+		if hint := p.openMade(d, t, content, cursor); hint != "" {
+			p.h.Toast(plugin.ToastInfo, hint)
+		}
 		return
 	}
 	target := p.freeNotePath(path.Join(p.h.VaultRoot(), folder), name)
@@ -214,10 +227,21 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 	memory.Folders[key] = p.h.RelPath(path.Dir(target))
 	memory.madeBy[d.ID()] = key
 	p.saveTemplateMemory()
-	p.h.RevealPosition(d, templateCaret(content, cursor))
+	message := "New " + t.Name + " note in " + p.folderLabel(path.Dir(target))
+	if hint := p.openMade(d, t, content, cursor); hint != "" {
+		message += ". " + hint
+	}
 	p.h.SetStatusMessage("Created " + p.h.RelPath(target))
-	p.h.ToastWithAction(plugin.ToastInfo, "New "+templateTitle(file)+" note in "+p.folderLabel(path.Dir(target)),
+	p.h.ToastWithAction(plugin.ToastInfo, message,
 		plugin.ToastAction{Label: "Move…", Run: func() { p.h.RunChosenCommand("file.move") }})
+}
+
+func (p *Plugin) openMade(d plugin.Document, t templates.Template, content string, cursor int) string {
+	p.h.RevealPosition(d, templateCaret(content, cursor))
+	if t.Kind == templates.Note {
+		return ""
+	}
+	return plugin.TemplateKindsOf(p.h).Open(string(t.Kind), d)
 }
 
 func openTasks(h plugin.Host) string {
@@ -250,10 +274,7 @@ func (p *Plugin) writeNewNote(target, content string) (plugin.Document, error) {
 	if err := p.h.CheckDerivedWrite(target); err != nil {
 		return nil, err
 	}
-	if err := p.h.CreateFile(target); err != nil {
-		return nil, err
-	}
-	if err := p.h.FS().WriteFile(target, []byte(content)); err != nil {
+	if err := p.h.CreateNote(target, []byte(content)); err != nil {
 		return nil, err
 	}
 	p.h.Vault().Update(target, content)
@@ -313,33 +334,6 @@ func firstHeading(content string) string {
 	return ""
 }
 
-func folderHint(text string) (string, string) {
-	lines := strings.Split(text, "\n")
-	if len(lines) < 3 || strings.TrimSpace(lines[0]) != "---" {
-		return text, ""
-	}
-	for i := 1; i < len(lines); i++ {
-		trimmed := strings.TrimSpace(lines[i])
-		if trimmed == "---" {
-			return text, ""
-		}
-		value, ok := strings.CutPrefix(trimmed, "folder:")
-		if !ok {
-			continue
-		}
-		folder := strings.Trim(strings.Trim(strings.TrimSpace(value), `"'`), "/")
-		if slices.Contains(strings.Split(folder, "/"), "..") {
-			folder = ""
-		}
-		lines = slices.Delete(lines, i, i+1)
-		if strings.TrimSpace(lines[1]) == "---" {
-			lines = lines[2:]
-		}
-		return strings.Join(lines, "\n"), folder
-	}
-	return text, ""
-}
-
 func templateCaret(content string, cursor int) buffer.Pos {
 	lines := strings.Split(content, "\n")
 	if cursor >= 0 {
@@ -378,6 +372,10 @@ func emptyPlaceholder(line string) bool {
 }
 
 func (p *Plugin) saveAsTemplate(d plugin.Document) {
+	p.offerTemplatesFolder("Save as Template", func() { p.promptSaveAsTemplate(d) })
+}
+
+func (p *Plugin) promptSaveAsTemplate(d plugin.Document) {
 	folder := p.templatesFolder()
 	name := templateTitle(d.Name())
 	if d.Untitled() {

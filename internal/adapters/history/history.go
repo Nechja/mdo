@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 const (
 	suffix           = ".md"
 	originFile       = "origin"
+	straysFile       = "strays"
 	longestExtension = 16
 )
 
@@ -174,6 +176,44 @@ func (s *Store) Origins() map[string]string {
 	return out
 }
 
+func (s *Store) Strays(key string) []string {
+	data, err := s.fs.ReadFile(path.Join(s.folder(key), straysFile))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func (s *Store) SetStrays(key string, origins []string) error {
+	file := path.Join(s.folder(key), straysFile)
+	if len(origins) == 0 {
+		err := s.fs.Remove(file)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err == nil {
+			s.dropIfEmpty(key)
+		}
+		return err
+	}
+	if err := s.ensure(key); err != nil {
+		return err
+	}
+	return s.write(file, []byte(strings.Join(origins, "\n")+"\n"))
+}
+
+func (s *Store) dropIfEmpty(key string) {
+	if infos, err := s.fs.ReadDir(s.folder(key)); err == nil && len(infos) == 0 {
+		s.fs.Remove(s.folder(key))
+	}
+}
+
 func (s *Store) forget(keys ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -220,7 +260,11 @@ func (s *Store) Move(from, to string) error {
 	if err := s.mkdir(s.dir); err != nil {
 		return err
 	}
-	return s.fs.Rename(s.folder(from), s.folder(to))
+	err := ports.RenameNoReplace(s.fs, s.folder(from), s.folder(to))
+	if errors.Is(err, fs.ErrExist) {
+		return s.merge(from, to)
+	}
+	return err
 }
 
 func (s *Store) merge(from, to string) error {
@@ -229,9 +273,42 @@ func (s *Store) merge(from, to string) error {
 		return err
 	}
 	for _, v := range versions {
-		if err := s.fs.Rename(s.stored(from, v.Name), path.Join(s.folder(to), path.Base(s.stored(from, v.Name)))); err != nil {
+		if err := s.moveVersion(from, to, v.Name); err != nil {
 			return err
 		}
 	}
 	return s.Drop(from)
+}
+
+const mostRenames = 1000
+
+func (s *Store) moveVersion(from, to, name string) error {
+	source := s.stored(from, name)
+	ext := path.Base(source)[len(name):]
+	for n := 0; n < mostRenames; n++ {
+		candidate, ok := laterName(name, n)
+		if !ok {
+			break
+		}
+		err := ports.RenameNoReplace(s.fs, source, path.Join(s.folder(to), candidate+ext))
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
+	return &fs.PathError{Op: "move", Path: source, Err: fs.ErrExist}
+}
+
+func laterName(name string, n int) (string, bool) {
+	if n == 0 {
+		return name, true
+	}
+	digits := 0
+	for digits < len(name) && name[digits] >= '0' && name[digits] <= '9' {
+		digits++
+	}
+	stamp, err := strconv.ParseInt(name[:digits], 10, 64)
+	if err != nil {
+		return "", false
+	}
+	return strconv.FormatInt(stamp+int64(n), 10) + name[digits:], true
 }

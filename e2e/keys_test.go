@@ -50,9 +50,10 @@ func TestKeysUserOverridesReplaceDefaults(t *testing.T) {
 	if file["Save"] != "Ctrl+T" {
 		t.Fatalf("the File menu shows the overridden key, got %q in %v", file["Save"], file)
 	}
-	if key, shown := file["New File"]; shown {
+	if key := menuSubmenuShortcuts(t, tm, "New")["Note"]; key != "" {
 		t.Fatalf("an unbound command shows no shortcut, got %q", key)
 	}
+	tm.Press("esc")
 	tm.Press("esc")
 	menuClosed(tm)
 	tm.Press("ctrl+y")

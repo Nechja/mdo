@@ -30,23 +30,27 @@ func TestUJTemplateOpenTasksAreFilledFromTheDailyNotes(t *testing.T) {
 	quit(t, tm)
 }
 
-func TestUJNewFromTemplateWithNoTemplatesOpensADialogThatHoldsTyping(t *testing.T) {
+func TestUJNewFromTemplateWithNoTemplatesOfYourOwnHoldsTyping(t *testing.T) {
 	t.Parallel()
-	for _, files := range []map[string]string{
-		{"a.md": "alpha\n"},
-		{"a.md": "alpha\n", "Vorlagen/Brief.md": "# {{titel}}\n\nAn {{empfänger}}\n", "Vorlagen/Notiz.md": "# {{titel}}\n\n{{date}}\n"},
+	for _, c := range []struct {
+		files map[string]string
+		shown string
+	}{
+		{map[string]string{"a.md": "alpha\n"}, galleryPrompt},
+		{map[string]string{"a.md": "alpha\n", "Vorlagen/Brief.md": "# {{titel}}\n\nAn {{empfänger}}\n", "Vorlagen/Notiz.md": "# {{titel}}\n\n{{date}}\n"}, "Use Vorlagen/ as your templates?"},
 	} {
-		dir := vaultWith(t, files)
+		dir := vaultWith(t, c.files)
 		tm := start(t, launch{dir: dir, args: []string{"a.md"}, cols: 120, config: autosaveOff})
 		tm.WaitFor("alpha")
 		qa2RunCommand(tm, "New from Template…")
-		tm.WaitFor("No templates yet")
+		tm.WaitFor(c.shown)
 		tm.Type("zq")
 		tm.Press("esc")
-		tm.WaitGone("No templates yet")
+		tm.WaitGone("─ New from Template ─")
 		if s := tm.Screen(); s.Contains("zq") {
-			t.Fatalf("typing fell through the no-templates notice into the note:\n%s", s.Text())
+			t.Fatalf("typing fell through into the note:\n%s", s.Text())
 		}
+		expectFile(t, filepath.Join(dir, "a.md"), "alpha\n")
 		quit(t, tm)
 	}
 }

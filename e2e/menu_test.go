@@ -435,8 +435,10 @@ func TestMenuKeyboardNavigatesMenusAndItems(t *testing.T) {
 	tm.WaitFor("Markdown Office sample vault")
 	tm.Press("f10")
 	menuTitleOpen(t, tm, "File")
-	menuSelected(tm, "New File")
+	menuSelected(tm, "New")
 	tm.SnapshotPNG("file-menu")
+	tm.Press("right")
+	menuSelected(tm, "Note")
 	tm.Press("right")
 	menuTitleOpen(t, tm, "Edit")
 	menuSelected(tm, "Cut")
@@ -454,7 +456,7 @@ func TestMenuKeyboardNavigatesMenusAndItems(t *testing.T) {
 	tm.Press("up")
 	menuSelected(tm, "Quit")
 	tm.Press("down")
-	menuSelected(tm, "New File")
+	menuSelected(tm, "New")
 	tm.Press("down", "down", "down")
 	rows := menuRows(t, menuSelected(tm, "Open Recent"))
 	if len(rows) < 12 || menuParseRow(rows[4]).title != "Daily Notes" || !menuParseRow(rows[5]).separator || menuParseRow(rows[6]).separator {
@@ -467,7 +469,7 @@ func TestMenuKeyboardNavigatesMenusAndItems(t *testing.T) {
 	tm.Press("end")
 	menuSelected(tm, "Quit")
 	tm.Press("home")
-	menuSelected(tm, "New File")
+	menuSelected(tm, "New")
 	tm.Press("esc")
 	menuClosed(tm)
 	tm.Type("typed after menu")
@@ -479,7 +481,9 @@ func TestMenuEnterRunsTheSelectedCommand(t *testing.T) {
 	tm := start(t, launch{args: []string{"README.md"}})
 	tm.WaitFor("Markdown Office sample vault")
 	tm.Press("f10")
-	menuSelected(tm, "New File")
+	menuSelected(tm, "New")
+	tm.Press("enter")
+	menuSelected(tm, "Note")
 	tm.Press("enter")
 	menuClosed(tm)
 	chromeRowHas(tm, 1, "Untitled-1")
@@ -530,7 +534,9 @@ func TestMenuMnemonicsOpenMenusAndActivateItems(t *testing.T) {
 	menuSelected(tm, "Save")
 	menuTitleOpen(t, tm, "File")
 	tm.Type("n")
-	menuSelected(tm, "New File")
+	menuSelected(tm, "Note")
+	tm.Press("left")
+	menuSelected(tm, "New")
 	tm.Type("c")
 	menuSelected(tm, "Close Tab")
 	menuTitleOpen(t, tm, "File")
@@ -628,7 +634,7 @@ func TestMenuDisabledItemsAreDimmedAndInert(t *testing.T) {
 	welcome.ExpectStyleAt("Quit", func(c rig.Cell) bool { return c.Fg == enabled })
 	menuGoTo(t, welcome, "Quit")
 	welcome.Press("down")
-	menuSelected(welcome, "New File")
+	menuSelected(welcome, "New")
 	menuNotSelected(welcome, "Save As…")
 	welcome.Type("s")
 	menuNotSelected(welcome, "Save As…")
@@ -684,6 +690,44 @@ func TestMenuCheckableItemsToggle(t *testing.T) {
 	tm.ExpectText("Roadmap.md")
 }
 
+func menuSubmenuShortcuts(t testing.TB, tm *rig.Term, parent string) map[string]string {
+	t.Helper()
+	menuSelected(tm, parent)
+	tm.Press("right")
+	s := tm.WaitForFunc("the "+parent+" submenu", func(s *rig.Screen) bool { return len(menuBoxes(s)) >= 2 })
+	boxes := menuBoxes(s)
+	found := map[string]string{}
+	for _, row := range menuRectRows(s, boxes[len(boxes)-1]) {
+		if r := menuParseRow(row); r.title != "" && !r.separator {
+			found[r.title] = r.shortcut
+		}
+	}
+	return found
+}
+
+func menuClickItem(t testing.TB, tm *rig.Term, item string) {
+	t.Helper()
+	s := tm.WaitForFunc("a menu showing "+item, func(s *rig.Screen) bool {
+		for _, box := range menuBoxes(s) {
+			for _, row := range menuRectRows(s, box) {
+				if menuParseRow(row).title == item {
+					return true
+				}
+			}
+		}
+		return false
+	})
+	boxes := menuBoxes(s)
+	for i := len(boxes) - 1; i >= 0; i-- {
+		for y, row := range menuRectRows(s, boxes[i]) {
+			if menuParseRow(row).title == item {
+				tm.Click(boxes[i].left+2, boxes[i].top+1+y)
+				return
+			}
+		}
+	}
+}
+
 func menuShortcuts(t testing.TB, s *rig.Screen) map[string]string {
 	t.Helper()
 	left, top, right, bottom := menuBox(t, s)
@@ -722,7 +766,7 @@ func TestMenuShortcutsAreAlignedAndWorkInLegacyMode(t *testing.T) {
 	tm.Press("alt+f")
 	file := menuShortcuts(t, menuTitleOpen(t, tm, "File"))
 	want := map[string]string{
-		"New File": "Ctrl+N", "Open File…": "Ctrl+O", "Quick Open…": "Ctrl+P", "Save": "Ctrl+S",
+		"Open File…": "Ctrl+O", "Quick Open…": "Ctrl+P", "Save": "Ctrl+S",
 		"Save As…": "F12", "Save All": "Ctrl+Alt+S", "Close Tab": "Ctrl+W", "Quit": "Ctrl+Q",
 	}
 	for title, key := range want {
@@ -730,6 +774,12 @@ func TestMenuShortcutsAreAlignedAndWorkInLegacyMode(t *testing.T) {
 			t.Fatalf("File ▸ %s shows %q, want %q (all: %v)", title, file[title], key, file)
 		}
 	}
+	newMenu := menuSubmenuShortcuts(t, tm, "New")
+	if newMenu["Note"] != "Ctrl+N" {
+		t.Fatalf("File ▸ New ▸ Note shows %q, want Ctrl+N (all: %v)", newMenu["Note"], newMenu)
+	}
+	tm.Press("left", "down")
+	menuSelected(tm, "Open File…")
 	tm.Press("right", "right", "right")
 	view := menuShortcuts(t, menuTitleOpen(t, tm, "View"))
 	for title, key := range map[string]string{"Command Palette…": "F1", "Sidebar": `Ctrl+\`, "Zen Mode": "F11", "Word Wrap": "Alt+Z"} {
@@ -756,7 +806,7 @@ func TestMenuShortcutsAreAlignedAndWorkInLegacyMode(t *testing.T) {
 	tm.ExpectText("Selection")
 	tm.Press(strings.ToLower(view["Sidebar"]))
 	tm.ExpectNoText("Roadmap.md")
-	tm.Press(strings.ToLower(file["New File"]))
+	tm.Press(strings.ToLower(newMenu["Note"]))
 	chromeRowHas(tm, 1, "Untitled-1")
 	tm.Press("ctrl+pgup")
 	chromeStatusHas(tm, "Long.md")
@@ -782,6 +832,8 @@ func TestMenuShortcutsPreferEnhancedBindingsWithKitty(t *testing.T) {
 	if file["Save As…"] != "Ctrl+Shift+S" {
 		t.Fatalf("File ▸ Save As… shows %q with the Kitty keyboard", file["Save As…"])
 	}
+	tm.Press("down")
+	menuSelected(tm, "Open File…")
 	tm.Press("right", "right", "right")
 	view := menuShortcuts(t, menuTitleOpen(t, tm, "View"))
 	if view["Command Palette…"] != "Ctrl+Shift+P" {
@@ -856,7 +908,8 @@ func TestMenuMouseClickRunsItem(t *testing.T) {
 	scr := tm.WaitFor("Markdown Office sample vault")
 	tm.Click(chromeFindOnRow(t, scr, 0, "File"), 0)
 	menuTitleOpen(t, tm, "File")
-	tm.ClickText("New File")
+	menuClickItem(t, tm, "New")
+	menuClickItem(t, tm, "Note")
 	menuClosed(tm)
 	chromeRowHas(tm, 1, "Untitled-1")
 	scr = tm.Screen()

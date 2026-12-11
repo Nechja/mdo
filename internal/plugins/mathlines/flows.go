@@ -107,6 +107,23 @@ func (p *Plugin) promptNewSheet(d plugin.Document) {
 	})
 }
 
+func (p *Plugin) promptNewBlank() {
+	p.h.Prompt(plugin.PromptOptions{
+		Title: "New Spreadsheet", Label: "Size (columns x rows) · rows include the heading", Initial: defaultSheetSize, Placeholder: defaultSheetSize,
+		Validate: func(value string) string {
+			if _, _, ok := parseSheetSize(value); !ok {
+				return fmt.Sprintf("Type columns x rows, from 1x2 up to %dx%d", maxNewColumns, maxNewRows)
+			}
+			return ""
+		},
+		OnAccept: func(value string) {
+			if columns, rows, ok := parseSheetSize(value); ok {
+				p.openCreated(p.h.NewDocument(strings.Join(blankSheetLines(columns, rows), "\n") + "\n"))
+			}
+		},
+	})
+}
+
 func (p *Plugin) pickNewDocument() {
 	items := make([]plugin.PickItem, len(starters))
 	for i, s := range starters {
@@ -119,14 +136,17 @@ func (p *Plugin) pickNewDocument() {
 }
 
 func (p *Plugin) newDocument(s starter) {
-	var heading []string
-	if s.rows != nil {
-		heading = []string{"# " + s.name, ""}
+	p.openCreated(p.h.NewDocument(s.content()))
+}
+
+func (p *Plugin) openCreated(d plugin.Document) {
+	line, start, ok := startCell(documentLines(d))
+	if !ok {
+		p.h.RevealPosition(d, buffer.Pos{})
+		return
 	}
-	content := strings.Join(append(heading, s.lines()...), "\n") + "\n"
-	start := s.firstCell()
 	p.startAt = &start
-	p.openFresh(p.h.NewDocument(content), len(heading))
+	p.openFresh(d, line)
 	p.startAt = nil
 }
 

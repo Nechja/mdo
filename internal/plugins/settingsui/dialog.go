@@ -3,13 +3,16 @@ package settingsui
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 	"mdoffice/internal/ui/keys"
 	"mdoffice/internal/ui/widget"
 )
@@ -172,8 +175,24 @@ func (d *dialog) fail(err error) {
 
 const brokenSuffix = ".broken"
 
+func setBrokenAside(fsys ports.FS, path string) (string, error) {
+	for n := 1; ; n++ {
+		aside := path + brokenSuffix
+		if n > 1 {
+			aside += "." + strconv.Itoa(n)
+		}
+		err := ports.RenameNoReplace(fsys, path, aside)
+		if !errors.Is(err, fs.ErrExist) || n == maxBrokenCopies {
+			return aside, err
+		}
+	}
+}
+
+const maxBrokenCopies = 99
+
 func (d *dialog) replaceBroken(path string) {
-	if err := d.h.FS().Rename(path, path+brokenSuffix); err != nil {
+	aside, err := setBrokenAside(d.h.FS(), path)
+	if err != nil {
 		d.h.Toast(plugin.ToastError, "Preferences: "+err.Error())
 		return
 	}
@@ -183,7 +202,7 @@ func (d *dialog) replaceBroken(path string) {
 		d.h.Toast(plugin.ToastError, "Preferences: "+err.Error())
 		return
 	}
-	saved := "Settings saved; the old file is " + filepath.Base(path) + brokenSuffix
+	saved := "Settings saved; the old file is " + filepath.Base(aside)
 	if r := d.selectedRow(); r != nil {
 		d.notes[r.id()] = note{text: saved, level: noteGood}
 		return

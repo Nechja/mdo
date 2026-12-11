@@ -28,17 +28,22 @@ func TestUJPaletteFindsCommandsByTheirOtherNames(t *testing.T) {
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
 	for query, label := range map[string]string{
-		"daily":    "File: Open Today's Note",
-		"today":    "File: Open Today's Note",
-		"count":    "Tools: Document Statistics",
-		"goal":     "Tools: Document Statistics",
-		"word cou": "Tools: Document Statistics",
-		"template": "File: New from Template…",
-		"invoice":  "File: New from Template…",
-		"duplica":  "File: Duplicate File",
-		"copy fil": "File: Duplicate File",
-		"chart":    "Diagrams: Insert Diagram…",
-		"theme":    "Format: Deck Style…",
+		"daily":             "File: Open Today's Note",
+		"today":             "File: Open Today's Note",
+		"count":             "Tools: Document Statistics",
+		"goal":              "Tools: Document Statistics",
+		"word cou":          "Tools: Document Statistics",
+		"template":          "File: New from Template…",
+		"invoice":           "File: New from Template…",
+		"gallery":           "File: New from Template…",
+		"new from template": "File: New from Template…",
+		"vorlagen":          "File: New from Template…",
+		"plantillas":        "File: New from Template…",
+		"modèle":            "File: New from Template…",
+		"duplica":           "File: Duplicate File",
+		"copy fil":          "File: Duplicate File",
+		"chart":             "Diagrams: Insert Diagram…",
+		"theme":             "Format: Deck Style…",
 	} {
 		ujPaletteShows(t, tm, query, label)
 	}
@@ -78,13 +83,18 @@ func TestUJNewFromTemplateFillsTokens(t *testing.T) {
 	quit(t, tm)
 }
 
-func TestUJNewFromTemplateWithoutTemplatesExplains(t *testing.T) {
+func TestUJNewFromTemplateWithoutTemplatesOfYourOwnOpensTheGallery(t *testing.T) {
 	t.Parallel()
 	dir := vaultWith(t, map[string]string{"a.md": "alpha\n"})
 	tm := start(t, launch{dir: dir, args: []string{"a.md"}})
 	tm.WaitFor("alpha")
 	qa2RunCommand(tm, "New from Template…")
-	tm.WaitFor("No templates yet")
+	s := tm.WaitFor(galleryPrompt)
+	if !s.Contains("Meeting Notes") || s.Contains("No templates") {
+		t.Fatalf("the gallery should offer the built-in templates:\n%s", s.Text())
+	}
+	tm.Press("esc")
+	tm.WaitGone(galleryPrompt)
 	quit(t, tm)
 }
 
@@ -122,7 +132,7 @@ func TestUJDuplicateFileIsInTheFileMenu(t *testing.T) {
 	tm.WaitFor("the plan")
 	tm.Press("alt+f")
 	tm.WaitFor("Duplicate File")
-	tm.WaitFor("New from Template…")
+	tm.WaitFor("Save as Template…")
 	tm.Press("esc")
 	quit(t, tm)
 }

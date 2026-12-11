@@ -127,6 +127,7 @@ func TestQC6RecoveryOfANeverSavedFileIsOfferedOnce(t *testing.T) {
 	tm := start(t, launch{home: home, dir: dir, args: []string{"fresh.md"}, config: autosaveOff})
 	tm.WaitFor("fresh.md")
 	tm.Type("precious words")
+	tm.WaitFor("precious words")
 	rowContains(tm, tabRow, "fresh.md "+dirtyGlyph)
 	if err := syscall.Kill(qa2ProcessIn(t, dir), syscall.SIGTERM); err != nil {
 		t.Fatal(err)

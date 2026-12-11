@@ -5,81 +5,21 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/diagram"
+	"mdoffice/internal/core/diagram/graph"
+	"mdoffice/internal/core/diagram/mermaid"
+	"mdoffice/internal/core/templates"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 )
 
-type template struct {
-	id, name, detail string
-	visual           bool
-	body             []string
-}
-
-var templates = []template{
-	{id: "flowchart", name: "Flowchart", detail: "boxes and arrows, starts with two steps", visual: true, body: []string{
-		"flowchart LR",
-		"    first[First step] --> next[Next step]",
-	}},
-	{id: "flowchart-example", name: "Flowchart Example", detail: "a worked example with a decision", visual: true, body: []string{
-		"flowchart TD",
-		"    start([Start]) --> idea[Have an idea]",
-		"    idea --> check{Worth it?}",
-		"    check -->|Yes| build[Build it]",
-		"    check -->|No| stop([Stop])",
-	}},
-	{id: "sequence", name: "Sequence Diagram", detail: "who sends what to whom, in order", body: []string{
-		"sequenceDiagram",
-		"    actor U as User",
-		"    participant A as App",
-		"    U->>A: Sign in",
-		"    A-->>U: Welcome back",
-	}},
-	{id: "class", name: "Class Diagram", detail: "types, fields, methods and how they relate", body: []string{
-		"classDiagram",
-		"    class Animal {",
-		"        +String name",
-		"        +speak()",
-		"    }",
-		"    class Dog",
-		"    Animal <|-- Dog",
-	}},
-	{id: "state", name: "State Diagram", detail: "states and the events that move between them", visual: true, body: []string{
-		"stateDiagram-v2",
-		"    [*] --> Idle",
-		"    Idle --> Working: start",
-		"    Working --> Idle: done",
-		"    Working --> [*]",
-	}},
-	{id: "er", name: "ER Diagram", detail: "entities, their fields and relationships", body: []string{
-		"erDiagram",
-		"    CUSTOMER ||--o{ ORDER : places",
-		"    CUSTOMER {",
-		"        string name",
-		"    }",
-		"    ORDER {",
-		"        int id PK",
-		"    }",
-	}},
-	{id: "pie", name: "Pie Chart", detail: "parts of a whole as slices", body: []string{
-		"pie title Budget",
-		"    \"Rent\" : 50",
-		"    \"Food\" : 30",
-		"    \"Fun\" : 20",
-	}},
-	{id: "mindmap", name: "Mind Map", detail: "an idea and its branches", body: []string{
-		"mindmap",
-		"  root((Project))",
-		"    Goals",
-		"      Ship it",
-		"    Risks",
-		"      Time",
-	}},
+func builtinDiagrams() []templates.Template {
+	return templates.OfKind(templates.Builtins(), templates.Diagram)
 }
 
 func (p *Plugin) templateItems() []plugin.PickItem {
-	items := make([]plugin.PickItem, len(templates))
-	for i, t := range templates {
-		items[i] = plugin.PickItem{Label: t.name, Detail: t.detail, Icon: icons.Diagram, HasIcon: true, Data: t}
+	var items []plugin.PickItem
+	for _, t := range builtinDiagrams() {
+		items = append(items, plugin.PickItem{Label: t.Name, Detail: t.Description, Icon: icons.Diagram, HasIcon: true, Data: t})
 	}
 	return items
 }
@@ -87,45 +27,74 @@ func (p *Plugin) templateItems() []plugin.PickItem {
 func (p *Plugin) pickInsert() {
 	p.h.Pick(plugin.PickOptions{
 		Title: "Insert Diagram", Placeholder: "What kind of diagram?", Items: p.templateItems(),
-		OnAccept: func(item plugin.PickItem) { p.insertTemplate(item.Data.(template)) },
+		OnAccept: func(item plugin.PickItem) { p.insertTemplate(item.Data.(templates.Template)) },
 	})
 }
 
 func (p *Plugin) pickNewDocument() {
 	p.h.Pick(plugin.PickOptions{
 		Title: "New Diagram", Placeholder: "What kind of diagram?", Items: p.templateItems(),
-		OnAccept: func(item plugin.PickItem) { p.newDocument(item.Data.(template)) },
+		OnAccept: func(item plugin.PickItem) { p.newDocument(item.Data.(templates.Template)) },
 	})
 }
 
-func (p *Plugin) newDocument(t template) {
-	block := diagram.Fenced(t.body)
-	d := p.h.NewDocument("# " + t.name + "\n\n" + strings.Join(block, "\n") + "\n")
-	if t.visual {
-		p.report(AppName, p.h.OpenView(d, viewID, 2))
-		return
+func firstDiagram(lines []string) (diagram.Block, bool) {
+	for _, b := range diagram.FindBlocks(lines) {
+		if b.Closed {
+			return b, true
+		}
 	}
-	p.h.RevealPosition(d, buffer.Pos{Line: 3 + len(t.body) - 1, Col: len(t.body[len(t.body)-1])})
+	return diagram.Block{}, false
 }
 
-func (p *Plugin) insertTemplate(t template) {
+func visual(body []string) bool {
+	d := mermaid.Parse(body)
+	return (d.Kind == graph.Flowchart || d.Kind == graph.State) && !d.TooLarge()
+}
+
+func (p *Plugin) newDocument(t templates.Template) {
+	p.openCreated(p.h.NewDocument(t.Body))
+}
+
+func (p *Plugin) openCreated(d plugin.Document) {
+	lines := documentLines(d)
+	b, ok := firstDiagram(lines)
+	if !ok {
+		p.h.RevealPosition(d, buffer.Pos{})
+		return
+	}
+	if visual(lines[b.Start+1 : b.End]) {
+		p.report(AppName, p.h.OpenView(d, viewID, b.Start))
+		return
+	}
+	last := max(b.Start, b.End-1)
+	p.h.RevealPosition(d, buffer.Pos{Line: last, Col: len(lines[last])})
+}
+
+func (p *Plugin) insertTemplate(t templates.Template) {
 	d := p.h.ActiveDocument()
 	if d == nil {
 		p.newDocument(t)
 		return
 	}
+	source := strings.Split(t.Body, "\n")
+	found, ok := firstDiagram(source)
+	if !ok {
+		return
+	}
+	body := source[found.Start+1 : found.End]
 	line := d.Buffer().Cursor().Line
 	if v := p.activeView(); v != nil {
 		line = v.block.End
 		v.backToWrite()
 	}
-	block := diagram.Fenced(t.body)
+	block := diagram.Fenced(body)
 	start, err := insertBlock(d, block, line)
 	if err != nil {
 		p.report("Insert Diagram", err)
 		return
 	}
-	if t.visual {
+	if visual(body) {
 		below, err := lineBelow(d, start+len(block)-1)
 		if err != nil {
 			p.report("Insert Diagram", err)
@@ -136,7 +105,7 @@ func (p *Plugin) insertTemplate(t template) {
 		p.h.Toast(plugin.ToastInfo, p.h.CommandKeys(editCommand)+" edits the diagram visually")
 		return
 	}
-	last := start + len(t.body)
+	last := start + len(body)
 	end := buffer.Pos{Line: last, Col: len(d.Buffer().Line(last))}
 	d.Buffer().MoveTo(end, false)
 	p.h.RevealPosition(d, end)

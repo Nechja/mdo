@@ -186,6 +186,7 @@ type Environment interface {
 	ListDir(dir string) ([]FileEntry, error)
 	DirLister() func(dir string) ([]FileEntry, error)
 	CreateFile(path string) error
+	CreateNote(path string, data []byte) error
 	CheckDerivedWrite(path string) error
 	RewriteNote(path string, change func(old []byte) []byte) error
 	CreateFolder(path string) error

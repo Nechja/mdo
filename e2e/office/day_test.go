@@ -322,7 +322,7 @@ func TestADayAtTheOfficeInASmallTerminal(t *testing.T) {
 			tm.WaitFor("# Budget")
 
 			tm.Press("f10")
-			tm.WaitFor("New File")
+			tm.WaitFor("Open Recent")
 			for range 9 {
 				tm.Press("right")
 			}

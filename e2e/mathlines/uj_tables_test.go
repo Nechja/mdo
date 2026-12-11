@@ -154,7 +154,7 @@ func TestUJNewSpreadsheetOffersABlankSheetAndStarters(t *testing.T) {
 	tm.WaitFor("Spreadsheets with formulas")
 	harness.RunPalette(tm, "new spreadsheet", "New Spreadsheet…")
 	tm.WaitFor("What kind of sheet?")
-	for _, name := range []string{"Blank", "Budget", "Gradebook", "Inventory"} {
+	for _, name := range []string{"Blank", "Budget", "Grade Book", "Inventory"} {
 		tm.WaitFor(name)
 	}
 	tm.Press("enter")

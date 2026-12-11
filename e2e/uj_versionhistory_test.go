@@ -16,7 +16,10 @@ func historyFiles(t *testing.T, home string) (files int, loose []string) {
 		if err != nil || !strings.Contains(filepath.ToSlash(p), "/history") {
 			return nil
 		}
-		info, _ := d.Info()
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
 		if d.IsDir() && info.Mode().Perm() != 0o700 || !d.IsDir() && info.Mode().Perm() != 0o600 {
 			loose = append(loose, p+" "+info.Mode().Perm().String())
 		}
@@ -36,7 +39,7 @@ func TestUJVersionHistoryShowsInThisFolderAndClears(t *testing.T) {
 	tm.WaitFor("The river is wide.")
 	tm.Press("ctrl+end")
 	tm.Type("We cross at dawn.")
-	waitFileContains(t, filepath.Join(dir, "trip.md"), "dawn")
+	waitFileContains(t, filepath.Join(dir, "trip.md"), "We cross at dawn.")
 	tm.WaitForFunc("a version kept", func(*rig.Screen) bool { n, _ := historyFiles(t, home); return n > 0 })
 	if _, loose := historyFiles(t, home); len(loose) > 0 {
 		t.Errorf("history readable by others: %v", loose)

@@ -32,6 +32,15 @@ type racingFS struct {
 	*memfs.FS
 	race       func(p string)
 	raceCreate func(p string)
+	raceRename func(p string)
+}
+
+func (f *racingFS) RenameNoReplace(from, to string) error {
+	if race := f.raceRename; race != nil {
+		f.raceRename = nil
+		race(to)
+	}
+	return f.FS.RenameNoReplace(from, to)
 }
 
 func (f *racingFS) CreateExclusive(p string, data []byte) error {
@@ -53,6 +62,7 @@ func (f *racingFS) WriteFileIf(p string, data []byte, unchanged func(current []b
 var (
 	_ ports.CheckedWriter    = (*racingFS)(nil)
 	_ ports.ExclusiveCreator = (*racingFS)(nil)
+	_ ports.NoReplaceRenamer = (*racingFS)(nil)
 )
 
 type vaultFixture struct {
@@ -495,6 +505,24 @@ func TestRenameRefusesAnExistingTarget(t *testing.T) {
 	f.expectDisk("a.md", "A\n")
 	f.expectDisk("b.md", "B\n")
 	f.expectDisk("l.md", "[a](a.md)\n")
+}
+
+func TestRenameRefusesATargetThatAppearsMeanwhile(t *testing.T) {
+	for _, updateLinks := range []bool{true, false} {
+		f := newVault(t, map[string]string{"draft.md": "draft text\n", "l.md": "[d](draft.md)\n"})
+		f.fs.raceRename = func(p string) {
+			if err := f.fs.FS.WriteFile(p, []byte("arrived from sync\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		text := f.refused("rename_note", map[string]any{"path": "draft.md", "new_path": "final.md", "update_links": updateLinks})
+		if !strings.Contains(text, "already exists") {
+			t.Errorf("update_links=%v: refusal %q", updateLinks, text)
+		}
+		f.expectDisk("draft.md", "draft text\n")
+		f.expectDisk("final.md", "arrived from sync\n")
+		f.expectDisk("l.md", "[d](draft.md)\n")
+	}
 }
 
 func TestAddTaskGoesToTodaysDailyNoteFromTheTemplate(t *testing.T) {

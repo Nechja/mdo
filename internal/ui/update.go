@@ -121,6 +121,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.retryUnwritable()
 		m.checkExternalChanges()
 		m.warnHistoryBroken()
+		m.warnHistoryStranded()
 		m.refreshVaultIfFoldersChanged()
 		m.noticeFolderKind()
 		m.queue(m.pollCmd())

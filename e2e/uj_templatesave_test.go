@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -12,16 +11,11 @@ func TestUJTemplateSaveHintExplainsQuestionsAndFolder(t *testing.T) {
 	dir := vaultWith(t, map[string]string{"Standup.md": "plain notes\n"})
 	tm := start(t, launch{dir: dir, args: []string{"Standup.md"}, cols: 140, config: autosaveOff})
 	tm.WaitFor("plain notes")
-	qa2RunCommand(tm, "New from Template…")
-	tm.WaitFor("No templates yet")
-	tm.ClickText("Save as Template…")
+	qa2RunCommand(tm, "Save as Template…")
 	tm.WaitFor("becomes a question")
 	tm.WaitFor("folder:")
 	tm.Press("enter")
-	s := tm.WaitFor("Saved template templates/Standup.md")
-	if strings.Contains(s.Text(), "No templates yet") {
-		t.Fatalf("the stale no-templates toast is still up:\n%s", s.Text())
-	}
+	tm.WaitFor("Saved template templates/Standup.md")
 	quit(t, tm)
 }
 

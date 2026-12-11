@@ -20,6 +20,9 @@ type noChmod struct {
 
 func (f noChmod) MkdirPrivate(p string) error           { return f.private.MkdirPrivate(p) }
 func (f noChmod) WritePrivate(p string, d []byte) error { return f.private.WritePrivate(p, d) }
+func (f noChmod) RenameNoReplace(from, to string) error {
+	return ports.RenameNoReplace(f.FS, from, to)
+}
 
 func TestUJHistoryFilesArePrivateFromTheStart(t *testing.T) {
 	state := t.TempDir()

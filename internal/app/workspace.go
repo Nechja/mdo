@@ -125,6 +125,7 @@ func NewWorkspace(o Options) *Workspace {
 	if o.StateDir != "" {
 		w.stateDir = cleanPath(o.StateDir)
 	}
+	w.history.exists = w.existsExactly
 	w.started = w.now()
 	w.session = newSessionID()
 	w.vault = vault.New(decodingFS{w.fs}, w.root)

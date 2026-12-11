@@ -19,8 +19,9 @@ func (p *Plugin) registerFileCommands() {
 	p.command("file.open", "Open File…", "File", p.openFilePrompt, "ctrl+o")
 	p.command("file.quick-open", "Quick Open…", "File", p.quickOpen, "ctrl+p")
 	p.h.AddCommand(plugin.Command{
-		ID: "file.new-from-template", Title: "New from Template…", Category: "File",
-		Keywords: []string{"template", "invoice", "letter", "memo", "boilerplate"}, Run: p.newFromTemplate,
+		ID: newFromTemplateCommand, Title: "New from Template…", Category: "File", Keys: []string{"ctrl+shift+n"},
+		Keywords: []string{"template", "gallery", "starter", "invoice", "letter", "memo", "boilerplate", "meeting notes", "project plan"},
+		Run:      p.newFromTemplate,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID: "file.save-as-template", Title: "Save as Template…", Category: "File",

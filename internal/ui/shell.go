@@ -119,6 +119,7 @@ type Model struct {
 	hotExitArmed    bool
 	recoveryWarned  bool
 	historyWarned   bool
+	strandWarned    error
 	outsideHinted   bool
 	shared          map[string]any
 	vaultRefresh    vaultRefresh

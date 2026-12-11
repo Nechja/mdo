@@ -250,6 +250,14 @@ func (t trackedFS) Rename(oldPath, newPath string) error {
 	return err
 }
 
+func (t trackedFS) RenameNoReplace(oldPath, newPath string) error {
+	err := ports.RenameNoReplace(t.FS, oldPath, newPath)
+	if err == nil {
+		t.w.listings.moved(t.w.absolute(oldPath), t.w.absolute(newPath))
+	}
+	return err
+}
+
 func (t trackedFS) Remove(p string) error {
 	err := t.FS.Remove(p)
 	if err == nil {

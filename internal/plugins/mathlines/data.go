@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"mdoffice/internal/core/sheet"
+	"mdoffice/internal/core/templates"
 )
 
 const (
@@ -38,65 +39,56 @@ func blankSheetLines(columns, rows int) []string {
 
 type starter struct {
 	name, detail string
-	rows         [][]string
-	right        []int
+	body         string
 }
 
-var starters = []starter{
-	{name: "Blank", detail: "four columns with empty headings to type into"},
-	{name: "Budget", detail: "household costs, planned and actual, with a total", rows: [][]string{
-		{"Category", "Planned", "Actual", "Difference"},
-		{"Rent", "", "", "=B2-C2"},
-		{"Food", "", "", "=B3-C3"},
-		{"Transport", "", "", "=B4-C4"},
-		{"Fun", "", "", "=B5-C5"},
-		{"Total", "=SUM(B2:B5)", "=SUM(C2:C5)", "=SUM(D2:D5)"},
-	}, right: []int{1, 2, 3}},
-	{name: "Team Budget", detail: "office costs against the budget with a total", rows: [][]string{
-		{"Category", "Budget", "Actual", "Difference"},
-		{"Travel", "", "", "=B2-C2"},
-		{"Software", "", "", "=B3-C3"},
-		{"Equipment", "", "", "=B4-C4"},
-		{"Training", "", "", "=B5-C5"},
-		{"Catering", "", "", "=B6-C6"},
-		{"Other", "", "", "=B7-C7"},
-		{"Total", "=SUM(B2:B7)", "=SUM(C2:C7)", "=SUM(D2:D7)"},
-	}, right: []int{1, 2, 3}},
-	{name: "Gradebook", detail: "scores with a per-student average", rows: [][]string{
-		{"Name", "Quiz 1", "Quiz 2", "Test", "Average"},
-		{"", "", "", "", "=AVERAGE(B2:D2)"},
-		{"", "", "", "", "=AVERAGE(B3:D3)"},
-		{"", "", "", "", "=AVERAGE(B4:D4)"},
-	}, right: []int{1, 2, 3, 4}},
-	{name: "Inventory", detail: "items, quantities and their value", rows: [][]string{
-		{"Item", "Qty", "Price", "Value"},
-		{"", "", "", "=B2*C2"},
-		{"", "", "", "=B3*C3"},
-		{"", "", "", "=B4*C4"},
-	}, right: []int{1, 2, 3}},
+var starters = loadStarters()
+
+func loadStarters() []starter {
+	out := []starter{{name: "Blank", detail: "four columns with empty headings to type into"}}
+	for _, t := range templates.OfKind(templates.Builtins(), templates.Sheet) {
+		out = append(out, starter{name: t.Name, detail: t.Description, body: t.Body})
+	}
+	return out
 }
 
-func (s starter) firstCell() sheet.Ref {
-	if len(s.rows) < 2 {
-		return sheet.Ref{}
+func (s starter) content() string {
+	if s.body == "" {
+		return strings.Join(blankSheetLines(4, 5), "\n") + "\n"
 	}
-	for col, text := range s.rows[1] {
-		if text == "" {
-			return sheet.Ref{Col: col, Row: 1}
-		}
-	}
-	return sheet.Ref{Row: 1}
+	return s.body
 }
 
 func (s starter) lines() []string {
-	if s.rows == nil {
-		return blankSheetLines(4, 5)
+	lines := strings.Split(strings.TrimSuffix(s.content(), "\n"), "\n")
+	if spans := sheet.FindTables(lines); len(spans) > 0 {
+		return lines[spans[0].First:spans[0].End]
 	}
-	sh := sheet.FromRows(s.rows)
-	for _, column := range s.right {
-		_ = sh.SetAlignment(column, sheet.AlignRight)
+	return lines
+}
+
+func startCell(lines []string) (int, sheet.Ref, bool) {
+	spans := sheet.FindTables(lines)
+	if len(spans) == 0 {
+		return 0, sheet.Ref{}, false
 	}
-	return sh.Lines()
+	sh, err := sheet.ParseTable(lines[spans[0].First:spans[0].End])
+	if err != nil || sh.Rows() < 2 {
+		return spans[0].First, sheet.Ref{}, true
+	}
+	headed := false
+	for col := range sh.Columns() {
+		headed = headed || strings.TrimSpace(sh.Text(sheet.Ref{Col: col})) != ""
+	}
+	if !headed {
+		return spans[0].First, sheet.Ref{}, true
+	}
+	for col := range sh.Columns() {
+		if strings.TrimSpace(sh.Text(sheet.Ref{Col: col, Row: 1})) == "" {
+			return spans[0].First, sheet.Ref{Col: col, Row: 1}, true
+		}
+	}
+	return spans[0].First, sheet.Ref{Row: 1}, true
 }
 
 func delimiterOfPath(path string) rune {

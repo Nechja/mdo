@@ -120,7 +120,7 @@ func TestConfigUntouchedByPaletteMenusResizeAndQuit(t *testing.T) {
 	for _, menu := range []string{"f10", "alt+v", "alt+f"} {
 		tm.Press(menu)
 		tm.WaitForFunc("a menu opens", func(s *rig.Screen) bool { return menuOpenTitle(s) != "" })
-		tm.Press("right")
+		tm.Press("down", "right")
 		tm.Press("esc")
 		tm.WaitForFunc("the menu closes", func(s *rig.Screen) bool { return menuOpenTitle(s) == "" })
 	}

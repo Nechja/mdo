@@ -49,6 +49,21 @@ func ClickMenu(t testing.TB, tm *rig.Term, title string) {
 	tm.Click(len([]rune(line[:x]))+2, 0)
 }
 
+func ClickMenuItem(t testing.TB, tm *rig.Term, item string) {
+	t.Helper()
+	var at rig.Pos
+	tm.WaitForFunc("a menu row "+item, func(s *rig.Screen) bool {
+		found := false
+		for _, p := range s.FindAll(item) {
+			if p.X >= 2 && s.Cell(p.X-1, p.Y).Content == " " && s.Cell(p.X-2, p.Y).Content == "│" && (found == false || p.X > at.X) {
+				at, found = p, true
+			}
+		}
+		return found
+	})
+	tm.Click(at.X, at.Y)
+}
+
 func RunPalette(tm *rig.Term, query, label string) {
 	tm.Press("f1")
 	tm.WaitFor("Type a command")

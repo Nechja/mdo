@@ -77,8 +77,8 @@ var tourStops = []stop{
 	}, esc("Where should writing help run?")},
 	{"menu", func(tm *rig.Term) {
 		tm.Press("f10")
-		tm.WaitFor("New File")
-		tm.Press("right", "right", "right")
+		tm.WaitFor("Open Recent")
+		tm.Press("down", "right", "right", "right")
 		tm.WaitFor("Zen Mode")
 	}, esc("Zen Mode")},
 	{"grid", func(tm *rig.Term) {

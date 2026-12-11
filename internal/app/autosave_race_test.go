@@ -37,6 +37,14 @@ func (g *gatedFS) Rename(from, to string) error {
 	return g.FS.Rename(from, to)
 }
 
+func (g *gatedFS) RenameNoReplace(from, to string) error {
+	select {
+	case g.renamed <- struct{}{}:
+	default:
+	}
+	return g.FS.RenameNoReplace(from, to)
+}
+
 func (g *gatedFS) hold() {
 	g.mu.Lock()
 	g.gate, g.writing = make(chan struct{}), make(chan struct{})

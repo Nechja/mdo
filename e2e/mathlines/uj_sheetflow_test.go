@@ -103,7 +103,7 @@ func TestUJStartersNameTheirFileAndOfferATeamBudget(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("Cell A2")
 	tm.Press("ctrl+s")
-	tm.WaitFor("Gradebook.md")
+	tm.WaitFor("Grade Book.md")
 	tm.Press("esc")
 	quitDiscarding(t, tm)
 }

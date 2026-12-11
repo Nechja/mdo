@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path"
 	"time"
@@ -112,4 +113,16 @@ func CreateExclusive(fsys FS, file string, data []byte) error {
 		return errors.New("no exclusive file creation on this file system: " + file)
 	}
 	return c.CreateExclusive(file, data)
+}
+
+type NoReplaceRenamer interface {
+	RenameNoReplace(oldPath, newPath string) error
+}
+
+func RenameNoReplace(fsys FS, oldPath, newPath string) error {
+	r, ok := fsys.(NoReplaceRenamer)
+	if !ok {
+		return &fs.PathError{Op: "rename", Path: newPath, Err: fmt.Errorf("no safe rename on this file system: %w", errors.ErrUnsupported)}
+	}
+	return r.RenameNoReplace(oldPath, newPath)
 }

@@ -47,7 +47,6 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddCommand(plugin.Command{ID: newCommand, Title: "Insert Drawing…", Category: category, Run: p.promptNewDrawing})
 	h.AddMenuItems(plugin.MenuInsert, 60, plugin.CommandItem(newCommand))
 	h.AddCommand(plugin.Command{ID: newDocument, Title: "New Picture…", Category: category, Run: p.promptNewPicture})
-	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(newDocument))
 	h.AddMenuItems(plugin.MenuTools, 30, plugin.CommandItem(editCommand))
 	p.registerCanvasCommands()
 	h.AddDecorator(p.decorate)

@@ -164,7 +164,6 @@ func (p *Plugin) registerCommands() {
 
 func (p *Plugin) registerMenus() {
 	h := p.h
-	h.AddMenuItems(plugin.MenuFile, 12, plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdNewExample))
 	h.AddMenuItems(plugin.MenuEdit, 35, p.inDecks(plugin.CommandItem(cmdDeleteSlide)))
 	h.AddMenuItems(plugin.MenuFormat, 70, p.inDecks(plugin.Submenu("Slides",
 		plugin.CommandItem(cmdDeckStyle), plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground),

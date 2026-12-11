@@ -388,5 +388,9 @@ func renamed(env *Env, from, to string, files []string, links int) (Result, erro
 	}
 	hash := ContentHash(raw)
 	message := fmt.Sprintf("Renamed %s to %s; updated %d links in %d notes.", env.Workspace.Rel(from), env.Workspace.Rel(to), links, len(files))
+	var notMoved *app.HistoryNotMovedError
+	if errors.As(env.Workspace.HistoryMoveError(), &notMoved) {
+		message += " Its earlier versions could not move with it (" + notMoved.Err.Error() + "); they are still kept and still listed for the new name."
+	}
 	return written(env, to, hash, message, map[string]any{"old_path": env.Workspace.Rel(from), "updated_files": updated, "updated_links": links}), nil
 }

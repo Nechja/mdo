@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -16,13 +17,16 @@ import (
 )
 
 type versionLog struct {
-	mu       sync.Mutex
-	store    ports.History
-	latest   map[string]*history.Version
-	labelled map[string]bool
-	sealed   map[string]bool
-	anchors  map[string][]byte
-	failure  error
+	mu        sync.Mutex
+	store     ports.History
+	latest    map[string]*history.Version
+	labelled  map[string]bool
+	sealed    map[string]bool
+	anchors   map[string][]byte
+	failure   error
+	stranded  map[string][]string
+	strandErr error
+	exists    func(string) bool
 }
 
 func (w *Workspace) SessionStarted() time.Time { return w.started }
@@ -70,7 +74,7 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 	v := history.NewVersion(w.now(), reason, data)
 	decision := history.Decide(latest, v, w.started)
 	decision = history.Coalesce(decision, l.sealed[key], func() bool {
-		previous, err := l.store.Read(key, latest.ID)
+		previous, err := l.read(key, latest.ID)
 		anchor, anchored := l.anchors[key]
 		return err != nil || !anchored || history.RemovesMuch(previous, data) || history.RemovesMuch(anchor, data)
 	})
@@ -94,14 +98,14 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 	}
 	l.anchor(key, decision, reason, data)
 	if decision == history.Replace {
-		l.store.Remove(key, latest.ID)
+		l.remove(key, latest.ID)
 	}
 	if l.latest == nil {
 		l.latest = map[string]*history.Version{}
 	}
 	l.latest[key] = &v
 	for _, old := range history.Prune(l.list(key), v.At) {
-		l.store.Remove(key, old.ID)
+		l.remove(key, old.ID)
 	}
 	return nil
 }
@@ -175,6 +179,11 @@ func (w *Workspace) ClearVersions(folder string) int {
 	}
 	cleared := 0
 	for key := range keys {
+		for _, stray := range l.keysOf(key)[1:] {
+			l.store.Drop(stray)
+			l.forget(stray)
+		}
+		l.keepStrays(key, nil)
 		if l.store.Drop(key) == nil {
 			cleared++
 		}
@@ -184,14 +193,95 @@ func (w *Workspace) ClearVersions(folder string) int {
 }
 
 func (l *versionLog) list(key string) []history.Version {
-	stored, _ := l.store.List(key)
+	l.settle(key)
 	var out []history.Version
-	for _, s := range stored {
-		if v, ok := history.Parse(s.Name, s.Size); ok {
-			out = append(out, v)
+	for _, k := range l.keysOf(key) {
+		stored, _ := l.store.List(k)
+		for _, s := range stored {
+			if v, ok := history.Parse(s.Name, s.Size); ok {
+				out = append(out, v)
+			}
 		}
 	}
 	return history.Newest(out)
+}
+
+func (l *versionLog) keysOf(key string) []string {
+	keys := []string{key}
+	for _, old := range l.strays(key) {
+		keys = append(keys, history.Key(old))
+	}
+	return keys
+}
+
+func (l *versionLog) strays(key string) []string {
+	var out []string
+	for _, old := range append(slices.Clone(l.stranded[key]), l.store.Strays(key)...) {
+		if history.Key(old) != key && !slices.Contains(out, old) && !l.reclaimed(old) {
+			out = append(out, old)
+		}
+	}
+	return out
+}
+
+func (l *versionLog) reclaimed(old string) bool {
+	return l.exists != nil && l.exists(old)
+}
+
+func (w *Workspace) existsExactly(p string) bool {
+	entries, err := w.fs.ReadDir(path.Dir(p))
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(entries, func(e fs.FileInfo) bool { return e.Name() == path.Base(p) })
+}
+
+func (l *versionLog) keepStrays(key string, olds []string) {
+	if len(olds) == 0 {
+		delete(l.stranded, key)
+	} else {
+		if l.stranded == nil {
+			l.stranded = map[string][]string{}
+		}
+		l.stranded[key] = olds
+	}
+	if !slices.Equal(l.store.Strays(key), olds) {
+		l.store.SetStrays(key, olds)
+	}
+	if len(l.stranded) == 0 {
+		l.strandErr = nil
+	}
+}
+
+func (l *versionLog) settle(key string) {
+	if len(l.stranded[key]) == 0 && len(l.store.Strays(key)) == 0 {
+		return
+	}
+	var left []string
+	for _, old := range l.strays(key) {
+		if err := l.store.Move(history.Key(old), key); err != nil {
+			left = append(left, old)
+		}
+	}
+	l.keepStrays(key, left)
+}
+
+type HistoryNotMovedError struct {
+	Note string
+	Err  error
+}
+
+func (e *HistoryNotMovedError) Error() string {
+	return "the earlier versions of " + path.Base(e.Note) + " could not move with it: " + e.Err.Error()
+}
+
+func (e *HistoryNotMovedError) Unwrap() error { return e.Err }
+
+func (w *Workspace) HistoryMoveError() error {
+	l := &w.history
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.strandErr
 }
 
 func (w *Workspace) Versions(p string) []history.Version {
@@ -205,7 +295,30 @@ func (w *Workspace) Versions(p string) []history.Version {
 }
 
 func (w *Workspace) ReadVersion(p string, v history.Version) ([]byte, error) {
-	return w.history.store.Read(history.Key(w.absolute(p)), v.ID)
+	l := &w.history
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.read(history.Key(w.absolute(p)), v.ID)
+}
+
+func (l *versionLog) read(key, id string) ([]byte, error) {
+	var first error
+	for _, k := range l.keysOf(key) {
+		data, err := l.store.Read(k, id)
+		if err == nil {
+			return data, nil
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return nil, first
+}
+
+func (l *versionLog) remove(key, id string) {
+	for _, k := range l.keysOf(key) {
+		l.store.Remove(k, id)
+	}
 }
 
 func (w *Workspace) moveHistory(from, to string) {
@@ -216,7 +329,14 @@ func (w *Workspace) moveHistory(from, to string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	oldKey, newKey := history.Key(from), history.Key(to)
-	l.store.Move(oldKey, newKey)
+	olds := l.strays(oldKey)
+	l.keepStrays(oldKey, nil)
+	if err := l.store.Move(oldKey, newKey); err != nil {
+		olds = append(olds, from)
+		l.strandErr = &HistoryNotMovedError{Note: to, Err: err}
+	}
+	l.keepStrays(newKey, append(l.strays(newKey), olds...))
+	l.settle(newKey)
 	l.forget(oldKey)
 	l.forget(newKey)
 	if len(l.list(newKey)) > 0 {
