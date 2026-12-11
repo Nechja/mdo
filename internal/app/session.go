@@ -81,6 +81,7 @@ func MergeSession(disk, mine settings.Session, key string) settings.Session {
 	if settings.SetupGuideSettled(disk.SetupGuide) && !settings.SetupGuideSettled(out.SetupGuide) {
 		out.SetupGuide = disk.SetupGuide
 	}
+	out.Memory = settings.NewestMemory(mine.Memory, disk.Memory)
 	return out
 }
 

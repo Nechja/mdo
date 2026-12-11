@@ -33,6 +33,11 @@ import (
 var Version = "0.1.0"
 
 func Main(args []string, plugins []plugin.Plugin) int {
+	if len(args) > 0 && args[0] == "mcp" {
+		stdout := os.Stdout
+		os.Stdout = os.Stderr
+		return runMCP(args[1:], os.Stdin, stdout, os.Stderr)
+	}
 	return run(args, plugins, os.Stdout, os.Stderr)
 }
 

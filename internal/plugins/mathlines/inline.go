@@ -105,8 +105,8 @@ func (p *Plugin) hintSheet(d plugin.Document) {
 		return
 	}
 	p.h.SetStatusMessage(keys + " opens the sheet")
-	if !p.h.Options().Bool(sheetHintShown, false) && hasFormula(d, st.spans[table]) {
-		_ = p.h.SetOption(sheetHintShown, true)
+	if !p.h.Memory().Bool(sheetHintShown, false) && hasFormula(d, st.spans[table]) {
+		p.h.Remember(sheetHintShown, true)
 		p.h.Toast(plugin.ToastInfo, keys+" opens this table as a sheet, with its formulas worked out.")
 	}
 }

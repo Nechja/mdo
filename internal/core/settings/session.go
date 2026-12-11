@@ -1,5 +1,11 @@
 package settings
 
+import (
+	"reflect"
+	"slices"
+	"time"
+)
+
 const MaxRecent = 20
 
 type Session struct {
@@ -14,6 +20,53 @@ type Session struct {
 	FolderKindsSeen   []FolderKindSeen `toml:"folder_kind_seen,omitempty"`
 
 	SetupGuide string `toml:"setup_guide,omitempty"`
+
+	Memory []Remembered `toml:"memory,omitempty"`
+}
+
+type Remembered struct {
+	Plugin string    `toml:"plugin"`
+	Key    string    `toml:"key"`
+	At     time.Time `toml:"at"`
+	Value  any       `toml:"value"`
+}
+
+func (s *Session) Recalled(plugin, key string) (any, bool) {
+	if i := memoryIndex(s.Memory, plugin, key); i >= 0 {
+		return s.Memory[i].Value, true
+	}
+	return nil, false
+}
+
+func (s *Session) Remember(plugin, key string, value any, at time.Time) bool {
+	i := memoryIndex(s.Memory, plugin, key)
+	if i < 0 {
+		s.Memory = append(slices.Clip(s.Memory), Remembered{Plugin: plugin, Key: key, At: at, Value: value})
+		return true
+	}
+	if reflect.DeepEqual(s.Memory[i].Value, value) {
+		return false
+	}
+	s.Memory = slices.Clone(s.Memory)
+	s.Memory[i].Value, s.Memory[i].At = value, at
+	return true
+}
+
+func NewestMemory(mine, disk []Remembered) []Remembered {
+	out := slices.Clone(mine)
+	for _, r := range disk {
+		switch i := memoryIndex(out, r.Plugin, r.Key); {
+		case i < 0:
+			out = append(out, r)
+		case r.At.After(out[i].At):
+			out[i] = r
+		}
+	}
+	return out
+}
+
+func memoryIndex(list []Remembered, plugin, key string) int {
+	return slices.IndexFunc(list, func(r Remembered) bool { return r.Plugin == plugin && r.Key == key })
 }
 
 type FolderKindSeen struct {

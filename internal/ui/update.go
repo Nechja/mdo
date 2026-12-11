@@ -133,6 +133,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.hintOutsideLinks()
 		m.workspace.WarmFiles()
 		m.considerSetupGuide()
+		m.saveAdoptedMemory()
 	case postMsg:
 		for _, fn := range msg.fns {
 			fn()

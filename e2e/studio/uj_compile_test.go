@@ -116,8 +116,13 @@ func TestUJExportChooserFindsAndRemembersTheFormat(t *testing.T) {
 	exportOpenChooser(tm)
 	tm.WaitFor("Markup stripped")
 	tm.Press("esc")
-	if !strings.Contains(configFile(t, tm), `last_format = "export.text"`) {
-		t.Errorf("the format was not remembered:\n%s", configFile(t, tm))
+	session := filepath.Join(tm.ConfigDir(), "session.toml")
+	waitFile(tm, session, `value = "export.text"`)
+	if !strings.Contains(harness.ReadFile(t, session), `key = "last_format"`) {
+		t.Errorf("the format was not remembered:\n%s", harness.ReadFile(t, session))
+	}
+	if strings.Contains(configFile(t, tm), "last_format") {
+		t.Errorf("the last format belongs in session.toml:\n%s", configFile(t, tm))
 	}
 }
 

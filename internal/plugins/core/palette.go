@@ -18,9 +18,7 @@ const (
 )
 
 func (p *Plugin) loadRecentCommands() {
-	for _, id := range p.h.Options().Strings(recentCommandsOption, nil) {
-		p.recent = append(p.recent, id)
-	}
+	p.recent = append(p.recent, p.h.Memory().Strings(recentCommandsOption, nil)...)
 }
 
 func (p *Plugin) rememberCommand(id string) {
@@ -29,11 +27,7 @@ func (p *Plugin) rememberCommand(id string) {
 	if len(p.recent) > recentCommandsLimit {
 		p.recent = p.recent[:recentCommandsLimit]
 	}
-	stored := make([]any, len(p.recent))
-	for i, id := range p.recent {
-		stored[i] = id
-	}
-	_ = p.h.SetOption(recentCommandsOption, stored)
+	p.h.Remember(recentCommandsOption, slices.Clone(p.recent))
 }
 
 func commandLabel(c plugin.Command) string {

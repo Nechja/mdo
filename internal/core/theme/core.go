@@ -231,7 +231,7 @@ var looks = []look{
 			paint:   macGuyPaint([6]string{"#b0ffc4", "#5cff7f", "#a8e65a", "#5fd7af", "#e6f5b0", "#8fc49c"}, "#b6ffc8", "#ffb000", "#d0f5dc", "#46b066", "#2f7a44", "#ff6a3d", "#1d4a2a", "#3fdc66", "#061006", "#0f3a1c", "#b6ffc8", ""),
 		},
 		light: variant{
-			bg: "#eef5e4", fg: "#1f5a2c",
+			bg: "#eef5e4", fg: "#1a5026",
 			accents: []string{"#17602e", "#9a5a00", "#4f6b00", "#0f6b55", "#2f4a36", "#b23a12"},
 			code:    codeSeeds("#17602e", "#8a5200", "#9a5a00", "#6a8a70", "#2f4a36", "#4f6b00", "#3a5a40", "#9a5a00", "#0f6b55", "#17602e", "#4f6b00", "#2c4a36", "#b23a12", "#8a5200", "#17602e", "#b23a12", "#0b4a1f"),
 			paint:   macGuyPaint([6]string{"#0b4a1f", "#3d6e00", "#0f6b55", "#5a5a10", "#2c5f8a", "#6b4f2f"}, "#0b3a18", "#9a5a00", "#2c4a36", "#4a7a55", "#7a9a80", "#c0391b", "#bcdcae", "#1c4a26", "#eef5e4", "#cfe3c4", "#0b3a18", "#f8efd0"),

@@ -57,7 +57,7 @@ func New() *Plugin {
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{ID: ID, Name: "Mathlines", Description: "Spreadsheets: markdown tables with formulas, inline results and a grid view"}
+	return plugin.Manifest{ID: ID, Name: "Mathlines", Description: "Spreadsheets: markdown tables with formulas, inline results and a grid view", Remembers: []string{sheetHintShown}}
 }
 
 func (p *Plugin) Activate(h plugin.Host) {

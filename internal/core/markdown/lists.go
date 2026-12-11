@@ -222,6 +222,11 @@ func ToggledTaskMark(c byte) byte {
 	return 'x'
 }
 
+func TaskBox(line string) (int, bool) {
+	lp := splitLine(line)
+	return lp.taskStart, lp.taskStart >= 0
+}
+
 func OpenTask(line string) bool {
 	lp := splitLine(line)
 	return lp.taskStart >= 0 && !TaskDone(line[lp.taskStart+1])

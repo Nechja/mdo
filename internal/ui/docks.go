@@ -64,15 +64,10 @@ func tallestBottomDock(body int) int {
 }
 
 func (m *Model) pinRoomyDrawers() {
-	pinned := false
 	for dock := range m.docks {
 		if m.docks[dock].drawer && m.dockHasRoom(plugin.Dock(dock)) {
 			m.docks[dock].drawer, m.docks[dock].visible = false, true
-			pinned = true
 		}
-	}
-	if pinned {
-		m.persistDocks()
 	}
 }
 
@@ -414,8 +409,11 @@ func (m *Model) storeLayout(change func(s *settings.Settings)) {
 	next.Plugins = clonePlugins(m.settings.Plugins)
 	change(&next)
 	next.Validate()
+	if m.settingsSaved(next) {
+		return
+	}
 	m.settings = next
-	if err := m.opts.Store.SaveSettings(next); err != nil {
+	if err := m.saveSettings(next); err != nil {
 		m.opts.Logf("save layout: %v", err)
 	}
 }

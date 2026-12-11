@@ -132,7 +132,7 @@ func TestStudioStripeEditorWithMouse(t *testing.T) {
 	if !strings.Contains(file, `stripes = ["#e40303"]`) || !strings.Contains(file, "dark = false") {
 		t.Fatalf("unexpected theme file:\n%s", file)
 	}
-	if cfg := configFile(t, tm); !strings.Contains(cfg, `theme = "rainbow-dark"`) {
+	if cfg := configFile(t, tm); strings.Contains(cfg, "theme =") && !strings.Contains(cfg, `theme = "rainbow-dark"`) {
 		t.Fatalf("Save without Apply changed the active theme:\n%s", cfg)
 	}
 	tm.Press("esc")

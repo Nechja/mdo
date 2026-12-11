@@ -187,7 +187,7 @@ func (p *Plugin) folderKey(folder string) string {
 }
 
 func (p *Plugin) folderTable(key string) map[string]any {
-	value, _ := p.h.Options().Value(key)
+	value, _ := p.h.Memory().Value(key)
 	table, _ := value.(map[string]any)
 	return table
 }
@@ -230,9 +230,7 @@ func (p *Plugin) rememberFiles(key, folder string, files []string) {
 		table[k] = v
 	}
 	table[p.folderKey(folder)] = files
-	if err := p.h.SetOption(key, table); err != nil {
-		p.h.Logf("export: saving %s: %v", key, err)
-	}
+	p.h.Remember(key, table)
 }
 
 func (p *Plugin) pickChapters(folder string) {

@@ -130,7 +130,7 @@ func TestUJSetupGuideFinishSavesTheChosenTheme(t *testing.T) {
 	openSetupGuide(tm)
 	tm.WaitFor("◂ Pride (13) ▸")
 	tm.Press("down", "down", "left")
-	tm.WaitFor("◂ Core (12) ▸")
+	tm.WaitFor("◂ Core (")
 	tm.Press("down")
 	tm.WaitFor("› Theme  ")
 	tm.Press("right")

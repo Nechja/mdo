@@ -224,11 +224,11 @@ func TestPaletteRemembersRecentCommandsAcrossRestarts(t *testing.T) {
 		paletteClosed(tm)
 	}
 	expectRecents(tm)
-	config := chromeWaitConfig(t, tm, `recent_commands = ["view.toggle-line-numbers", "view.toggle-current-line"]`)
-	if !strings.Contains(config, "[plugins.core]") {
-		t.Fatalf("recent commands are stored under [plugins.core]:\n%s", config)
-	}
+	waitSessionHolds(t, tm, home, `key = "recent_commands"`, `value = ["view.toggle-line-numbers", "view.toggle-current-line"]`)
 	quit(t, tm)
+	if config := chromeConfig(t, tm); strings.Contains(config, "recent_commands") {
+		t.Fatalf("recent commands belong in session.toml, not config.toml:\n%s", config)
+	}
 
 	again := start(t, launch{home: home, dir: dir, args: []string{"README.md"}})
 	again.WaitFor("Markdown Office sample vault")

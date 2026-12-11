@@ -20,7 +20,8 @@ type Plugin struct {
 func New() *Plugin { return &Plugin{exported: map[string]bool{}} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{ID: ID, Name: "Export", Description: "Export documents to HTML, plain text and PDF"}
+	return plugin.Manifest{ID: ID, Name: "Export", Description: "Export documents to HTML, plain text and PDF",
+		Remembers: []string{optionLastFormat, optionLeftOut, optionSeen, optionCompileOrder}}
 }
 
 type formatKind int

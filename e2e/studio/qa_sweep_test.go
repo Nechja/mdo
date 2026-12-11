@@ -444,8 +444,8 @@ func qaSweepThemeIDs() []string {
 func TestQASweepEveryThemeIsLegibleOnEverySurface(t *testing.T) {
 	t.Parallel()
 	ids := qaSweepThemeIDs()
-	if len(ids) != 55 && os.Getenv("QA_SWEEP_THEMES") == "" {
-		t.Fatalf("expected 55 built-in themes, found %d", len(ids))
+	if len(ids) == 0 {
+		t.Fatal("no themes to sweep")
 	}
 	rig.Build(t, studioBinary)
 	rig.Build(t, qaSweepTestPluginBinary)

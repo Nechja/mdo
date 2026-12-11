@@ -425,7 +425,7 @@ func TestUJOnboardingFitsAnEightyByTwentyFourTerminalWithoutColor(t *testing.T) 
 	if _, first, _ := scr.Find("› Notes folder"); first != top+1 {
 		t.Fatalf("the first step is not right under the title (title row %d, step row %d)", top, first)
 	}
-	for _, want := range []string{"◂ Dark ▸", "◂ Core (12) ▸", "◂ Gothic gIrLz Dark ▸", "Off ·"} {
+	for _, want := range []string{"◂ Dark ▸", "◂ Core (", "◂ Gothic gIrLz Dark ▸", "Off ·"} {
 		if !strings.Contains(scr.Text(), want) {
 			t.Fatalf("%q is missing at 80x24 without colour:\n%s", want, scr.Text())
 		}

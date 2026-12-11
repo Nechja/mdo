@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -636,13 +637,26 @@ func (m *Model) updateSettings(change func(s *settings.Settings)) error {
 	next.Plugins = clonePlugins(m.settings.Plugins)
 	change(&next)
 	next.Validate()
+	if m.settingsSaved(next) {
+		return nil
+	}
 	m.settings = next
 	m.applySettings()
-	err := m.opts.Store.SaveSettings(next)
+	err := m.saveSettings(next)
 	if err != nil {
 		m.opts.Logf("save settings: %v", err)
 	}
 	m.registry.NotifySettings(next)
+	return err
+}
+
+func (m *Model) settingsSaved(next settings.Settings) bool {
+	return !m.settingsUnsaved && reflect.DeepEqual(next, m.settings)
+}
+
+func (m *Model) saveSettings(next settings.Settings) error {
+	err := m.opts.Store.SaveSettings(next)
+	m.settingsUnsaved = err != nil
 	return err
 }
 

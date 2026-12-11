@@ -35,6 +35,7 @@ Usage:
                          .mdo, .obsidian or .git, else the file's own folder
   mdo todo.md:12:4       open a file at line 12, column 4
   mdo +12 todo.md        the same, the way editors usually take it
+  mdo mcp [folder]       serve a notes folder to AI agents (see mdo mcp --help)
 
 Options:
   --theme NAME           start with this theme (see --list-themes)

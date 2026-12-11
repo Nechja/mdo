@@ -101,3 +101,15 @@ func CanWrite(fsys FS, path string) bool {
 	info, err := fsys.Stat(path)
 	return err == nil && info.Mode().Perm()&0o222 != 0
 }
+
+type ExclusiveCreator interface {
+	CreateExclusive(path string, data []byte) error
+}
+
+func CreateExclusive(fsys FS, file string, data []byte) error {
+	c, ok := fsys.(ExclusiveCreator)
+	if !ok {
+		return errors.New("no exclusive file creation on this file system: " + file)
+	}
+	return c.CreateExclusive(file, data)
+}

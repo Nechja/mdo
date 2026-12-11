@@ -137,7 +137,10 @@ func (m *Model) rememberSession(final bool) settings.Session {
 }
 
 func (m *Model) writeSession(mine settings.Session, key string) {
-	merge := func(disk settings.Session) settings.Session { return app.MergeSession(disk, mine, key) }
+	m.updateSessionFile(func(disk settings.Session) settings.Session { return app.MergeSession(disk, mine, key) })
+}
+
+func (m *Model) updateSessionFile(merge func(disk settings.Session) settings.Session) {
 	var err error
 	if locking, ok := m.opts.Store.(interface {
 		UpdateSession(func(settings.Session) settings.Session) error

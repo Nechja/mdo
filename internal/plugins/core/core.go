@@ -21,7 +21,7 @@ type Plugin struct {
 func New() *Plugin { return &Plugin{} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{ID: ID, Name: "Core", Description: "File, edit and view commands, the file tree and the status bar"}
+	return plugin.Manifest{ID: ID, Name: "Core", Description: "File, edit and view commands, the file tree and the status bar", Remembers: []string{recentCommandsOption}}
 }
 
 func (p *Plugin) Activate(h plugin.Host) {

@@ -531,6 +531,12 @@ func (h *host) CodeProject() bool { return h.m.folderFacts().code }
 
 func (h *host) RecordSetupGuide(state string) { h.m.recordSetupGuide(state) }
 
+func (h *host) Memory() plugin.Options {
+	return plugin.NewOptions(func(key string) (any, bool) { return h.m.session.Recalled(h.Owner, key) })
+}
+
+func (h *host) Remember(key string, value any) { h.m.remember(h.Owner, key, value) }
+
 func (h *host) SharedRepository() bool { return h.m.workspace.SharedHistory(h.m.workspace.Root()) }
 
 func (h *host) Settings() settings.Settings { return h.m.settings }

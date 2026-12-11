@@ -168,7 +168,7 @@ func (c *chooser) measure(maxW, maxH int) (w, h int) {
 }
 
 func (c *chooser) remembered() int {
-	last := c.p.stringOption(optionLastFormat, "")
+	last := c.p.h.Memory().String(optionLastFormat, "")
 	for i, ch := range c.choices {
 		if last != "" && ch.id() == last && !c.needsChrome(ch) {
 			return i
@@ -211,11 +211,7 @@ func (c *chooser) changeFolder() {
 }
 
 func (c *chooser) run(ch choice) {
-	if ch.id() != c.p.stringOption(optionLastFormat, "") {
-		if err := c.p.h.SetOption(optionLastFormat, ch.id()); err != nil {
-			c.p.h.Logf("export: saving %s: %v", optionLastFormat, err)
-		}
-	}
+	c.p.h.Remember(optionLastFormat, ch.id())
 	if ch.command != "" {
 		c.p.h.RunCommand(ch.command)
 		return

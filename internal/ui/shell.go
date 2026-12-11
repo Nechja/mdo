@@ -145,6 +145,8 @@ type Model struct {
 	recoveryOffers  []recoveryOffer
 	recoveryAsking  bool
 	startingUp      bool
+	memoryAdopted   bool
+	settingsUnsaved bool
 	replayPress     bool
 	primary         primarySelection
 	recentTabs      []*tab
@@ -218,6 +220,7 @@ func New(o Options) *Model {
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, o.Getenv))
 	m.theme = m.resolveInitialTheme()
 	m.session, _ = o.Store.LoadSession()
+	m.adoptRememberedOptions()
 	m.docks[plugin.DockLeft] = dockState{visible: m.settings.Sidebar.Visible, size: m.settings.Sidebar.Width}
 	m.docks[plugin.DockRight] = dockState{size: m.settings.UI.RightPanelWidth}
 	m.docks[plugin.DockBottom] = dockState{size: m.settings.UI.BottomPanelHeight}

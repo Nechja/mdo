@@ -28,6 +28,10 @@ type lineChange struct {
 }
 
 func (w *Workspace) Rename(oldPath, newPath string) (RenameResult, error) {
+	return w.rename(oldPath, newPath, true)
+}
+
+func (w *Workspace) rename(oldPath, newPath string, updateLinks bool) (RenameResult, error) {
 	oldPath, newPath = w.absolute(oldPath), w.absolute(newPath)
 	if oldPath == newPath {
 		return RenameResult{}, nil
@@ -59,6 +63,12 @@ func (w *Workspace) Rename(oldPath, newPath string) (RenameResult, error) {
 	plan := w.reindexMoves(moves)
 	w.moveRememberedFolders(oldPath, newPath)
 	w.rebindDocuments(oldPath, newPath)
+	if !updateLinks {
+		for _, file := range plan.files() {
+			w.indexFromDisk(file)
+		}
+		return RenameResult{}, nil
+	}
 	return w.rewriteLinks(plan)
 }
 

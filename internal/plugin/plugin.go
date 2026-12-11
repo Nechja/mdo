@@ -21,6 +21,7 @@ type Manifest struct {
 	Name              string
 	Description       string
 	DisabledByDefault bool
+	Remembers         []string
 }
 
 type Plugin interface {
@@ -155,6 +156,8 @@ type Environment interface {
 	VaultRoot() string
 	CodeProject() bool
 	RecordSetupGuide(state string)
+	Memory() Options
+	Remember(key string, value any)
 	SharedRepository() bool
 	Settings() settings.Settings
 	UpdateSettings(change func(s *settings.Settings)) error

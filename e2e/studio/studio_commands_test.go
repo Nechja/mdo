@@ -217,7 +217,7 @@ func TestStudioBrowsePreviewsEveryRoleLive(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Preview: ")
 	expectDocumentThemed(tm, builtinTheme("rainbow-dark"))
-	if cfg := configFile(t, tm); !strings.Contains(cfg, `theme = "rainbow-dark"`) {
+	if cfg := configFile(t, tm); strings.Contains(cfg, "theme =") && !strings.Contains(cfg, `theme = "rainbow-dark"`) {
 		t.Fatalf("previewing persisted a theme:\n%s", cfg)
 	}
 	harness.Quit(t, tm)

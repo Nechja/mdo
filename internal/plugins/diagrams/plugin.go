@@ -43,7 +43,7 @@ func New() *Plugin {
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{ID: ID, Name: AppName, Description: "Diagrams: mermaid blocks drawn and edited in the terminal"}
+	return plugin.Manifest{ID: ID, Name: AppName, Description: "Diagrams: mermaid blocks drawn and edited in the terminal", Remembers: []string{optionKeysHint}}
 }
 
 func (p *Plugin) Activate(h plugin.Host) {
@@ -180,14 +180,12 @@ const (
 )
 
 func (p *Plugin) firstTimeHint() {
-	if p.h.Options().Bool(optionKeysHint, false) {
+	if p.h.Memory().Bool(optionKeysHint, false) {
 		return
 	}
 	p.h.SetStatusMessage(keysHint)
 	p.hinting = true
-	if err := p.h.SetOption(optionKeysHint, true); err != nil {
-		p.h.Logf("diagrams: saving %s: %v", optionKeysHint, err)
-	}
+	p.h.Remember(optionKeysHint, true)
 }
 
 func (p *Plugin) endHint() {

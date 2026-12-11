@@ -141,6 +141,31 @@ func (f *FS) WriteFile(p string, data []byte) error {
 	return writeError(target, err)
 }
 
+func (f *FS) CreateExclusive(p string, data []byte) (err error) {
+	target := f.abs(p)
+	file, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, newFileMode)
+	if err != nil {
+		return writeError(target, err)
+	}
+	defer func() {
+		if err != nil {
+			file.Close()
+			os.Remove(target)
+		}
+	}()
+	if _, err = file.Write(data); err != nil {
+		return writeError(target, err)
+	}
+	if err = file.Sync(); err != nil {
+		return writeError(target, err)
+	}
+	if err = file.Close(); err != nil {
+		return writeError(target, err)
+	}
+	syncDir(filepath.Dir(target))
+	return nil
+}
+
 var beforeReplace = func(string) {}
 
 func (f *FS) WriteFileIf(p string, data []byte, unchanged func(current []byte) bool) error {

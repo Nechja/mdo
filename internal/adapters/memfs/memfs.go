@@ -105,6 +105,20 @@ func (f *FS) WriteFile(p string, data []byte) error {
 	return nil
 }
 
+func (f *FS) CreateExclusive(p string, data []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	k := key(p)
+	if k == "" || f.nodes[k] != nil {
+		return pathErr("create", p, fs.ErrExist)
+	}
+	if err := f.parentOK("create", p, k); err != nil {
+		return err
+	}
+	f.nodes[k] = &node{data: slices.Clone(data), mode: 0o644, mod: time.Now()}
+	return nil
+}
+
 func (f *FS) WriteFileIf(p string, data []byte, unchanged func(current []byte) bool) error {
 	current, err := f.ReadFile(p)
 	if err != nil {
