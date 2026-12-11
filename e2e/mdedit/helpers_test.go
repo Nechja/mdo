@@ -123,7 +123,7 @@ func (e *editor) save() string {
 	e.WaitFor("Type a command")
 	e.Press("esc")
 	e.WaitGone("Command Palette")
-	e.ExpectTitle(docName + " — MDO")
+	e.ExpectTitle(docName + " — " + e.Folder() + " — MDO")
 	return harness.ReadFile(e.t, e.path)
 }
 

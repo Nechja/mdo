@@ -240,6 +240,10 @@ func (p *Plugin) registerCommands() {
 		Keywords: []string{"ai", "llm", "ollama", "lm studio", "llama.cpp", "local model", "model server", "grammar", "writing help", "set up ai"},
 	})
 	h.AddCommand(plugin.Command{
+		ID: AgentCommand, Title: "Connect an AI Agent…", Category: "Tools", Run: p.openAgent,
+		Keywords: []string{"mcp", "agent", "ai agent", "claude", "claude code", "claude desktop", "antigravity", "agy", "connect"},
+	})
+	h.AddCommand(plugin.Command{
 		ID: DismissAllCommand, Title: "Dismiss All Grammar Issues", Category: "Tools",
 		Enabled: func() bool {
 			d := h.ActiveDocument()
@@ -282,5 +286,5 @@ func (p *Plugin) registerCommands() {
 	})
 	h.AddMenuItems(plugin.MenuTools, 15,
 		plugin.CommandItem(CheckCommand), plugin.CommandItem(CancelCommand), plugin.CommandItem(FixAllCommand), plugin.CommandItem(DismissAllCommand),
-		plugin.CommandItem(ToggleCommand), plugin.CommandItem(CheckOnSaveCommand), plugin.CommandItem(SetupCommand))
+		plugin.CommandItem(ToggleCommand), plugin.CommandItem(CheckOnSaveCommand), plugin.CommandItem(SetupCommand), plugin.CommandItem(AgentCommand))
 }

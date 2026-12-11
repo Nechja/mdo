@@ -74,6 +74,7 @@ type Services struct {
 	Printer    Printer
 	VaultFiles VaultFiles
 	Updates    Updates
+	Executable string
 }
 
 type PrivateWriter interface {

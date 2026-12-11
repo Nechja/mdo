@@ -274,7 +274,7 @@ func (r *qaSweepRun) tour() {
 	}
 	tm.Press("esc")
 	tm.WaitGone("Redo")
-	tm.Press("f10", "down", "down", "down", "right")
+	tm.Press("f10", "down", "down", "down", "down", "right")
 	tm.WaitFor("Open Recent")
 	tm.WaitForFunc("the recent files submenu", func(s *rig.Screen) bool {
 		_, row, ok := s.Find("Open Recent")

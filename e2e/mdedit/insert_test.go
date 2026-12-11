@@ -82,7 +82,7 @@ func TestInsertTableIntoAnEmptyDocumentIsOneUndoStep(t *testing.T) {
 	e.expectRows("| Column 1 | Column 2 | Column 3 |", "| -------- | -------- | -------- |", "|          |          |          |", "|          |          |          |")
 	e.Press("ctrl+z")
 	e.expectRows("", "", "")
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	e.discard()
 }
 
@@ -281,7 +281,7 @@ func TestInsertTableOfContentsNeedsHeadings(t *testing.T) {
 	e.palette("Insert Table of Contents")
 	e.WaitFor("This document has no headings to list")
 	e.expectRows("no headings here", "")
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	e.discard()
 }
 

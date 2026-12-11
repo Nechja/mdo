@@ -208,6 +208,8 @@ func (tm *Term) ConfigDir() string { return filepath.Join(tm.s.home, ".config", 
 
 func (tm *Term) Dir() string { return tm.s.dir }
 
+func (tm *Term) Folder() string { return filepath.Base(tm.s.dir) }
+
 func isolatedEnv(home string) (env, dirs []string) {
 	config := filepath.Join(home, ".config")
 	data := filepath.Join(home, ".local", "share")

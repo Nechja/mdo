@@ -69,6 +69,8 @@ func (h *host) VaultFiles() ports.VaultFiles { return h.m.opts.Services.VaultFil
 
 func (h *host) Updates() ports.Updates { return h.m.opts.Services.Updates }
 
+func (h *host) Executable() string { return h.m.opts.Services.Executable }
+
 func (h *host) Getenv(key string) string { return h.m.opts.Getenv(key) }
 
 func (h *host) Shared(key string, create func() any) any {

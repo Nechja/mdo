@@ -170,6 +170,10 @@ const quitHookDeadline = 2 * time.Second
 
 func (m *Model) finishQuit() {
 	m.workspace.DiscardAllRecovery()
+	m.wrapUp()
+}
+
+func (m *Model) wrapUp() {
 	m.saveSession()
 	hooks := m.registry.QuitHooks()
 	if len(hooks) == 0 || m.quitWaiting > 0 {

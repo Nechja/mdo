@@ -165,7 +165,7 @@ func TestTaskCheckboxTogglesByMouseClickAndByKey(t *testing.T) {
 	e.Click(e.x+3, e.y)
 	e.expectRow(0, "- [x] buy milk")
 	e.at(1, 1)
-	e.ExpectTitle("● doc.md — MDO")
+	e.ExpectTitle("● doc.md — " + e.Folder() + " — MDO")
 	e.Click(e.x+2, e.y+1)
 	e.expectRow(1, "- [ ] sent")
 	e.Click(e.x+6, e.y+2)

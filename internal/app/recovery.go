@@ -113,6 +113,29 @@ func (w *Workspace) WriteRecovery() (written []string) {
 
 func (w *Workspace) RecoveryError() error { return w.recoveryErr }
 
+func (w *Workspace) ReleaseRecovery() {
+	defer func() { recover() }()
+	w.FlushRecovery()
+	for _, d := range w.docs {
+		if d == nil || d.recoveryFile == "" {
+			continue
+		}
+		record := recoveryRecordFile(d.recoveryFile)
+		data, err := w.fs.ReadFile(record)
+		if err != nil {
+			continue
+		}
+		var r recoveryRecord
+		if json.Unmarshal(data, &r) != nil {
+			continue
+		}
+		r.PID, r.Session = 0, ""
+		if out, err := json.Marshal(r); err == nil {
+			_ = w.fs.WriteFile(record, out)
+		}
+	}
+}
+
 func (w *Workspace) SnapshotRecovery() (written []string) {
 	defer func() { recover() }()
 	if w.stateDir == "" {

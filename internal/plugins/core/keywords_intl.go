@@ -10,6 +10,8 @@ var intlKeywords = map[string][]string{
 	"file.save-as":                        {"enregistrer sous", "speichern unter", "guardar como"},
 	"file.close":                          {"fermer", "schließen", "cerrar"},
 	"file.quit":                           {"quitter", "beenden", "salir"},
+	"file.open-folder":                    {"ouvrir un dossier", "changer de dossier", "dossier", "ordner öffnen", "ordner wechseln", "ordner", "abrir carpeta", "cambiar de carpeta", "carpeta"},
+	"file.open-recent":                    {"dossiers récents", "fichiers récents", "récents", "zuletzt geöffnet", "letzte ordner", "recientes", "carpetas recientes"},
 	"file.new-from-template":              {"modèle", "modèles", "vorlage", "vorlagen", "plantilla", "plantillas"},
 	"help.tours":                          {"visite guidée", "tutoriel", "rundgang", "anleitung", "recorrido", "tutorial"},
 	"file.duplicate":                      {"dupliquer", "copier", "duplizieren", "kopieren", "duplicar", "copiar"},
@@ -56,6 +58,7 @@ var intlKeywords = map[string][]string{
 	"deck.new-presentation-from-document": {"vortrag", "exposé", "exposición", "charla"},
 	"pixels.new":                          {"zeichnung", "dessin", "dibujo"},
 	"updates.check":                       {"mise à jour", "mettre à jour", "dernière version", "aktualisieren", "aktualisierung", "neueste version", "actualizar", "actualización", "última versión"},
+	"grammar.connect-agent":               {"agent ia", "connecter", "relier", "ki-agent", "verbinden", "anbinden", "agente ia", "conectar"},
 	"git.back-up-now":                     {"sauvegarde", "datensicherung", "sicherung", "copia de seguridad", "respaldo"},
 }
 

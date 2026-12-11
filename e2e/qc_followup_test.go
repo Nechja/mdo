@@ -64,7 +64,7 @@ func TestQCTheProductIsCalledMDOEverywhereAUserLooks(t *testing.T) {
 	writeFile(t, dir+"/notes.md", "hello\n")
 	tm := start(t, launch{dir: dir, args: []string{"notes.md"}, cols: 120, rows: 36})
 	tm.WaitFor("hello")
-	tm.ExpectTitle("notes.md — MDO")
+	tm.ExpectTitle("notes.md — " + tm.Folder() + " — MDO")
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
 	tm.Type("about")

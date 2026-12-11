@@ -17,8 +17,8 @@ func items(ids ...string) []plugin.MenuItem {
 
 func (p *Plugin) registerMenus() {
 	h := p.h
-	h.AddMenuItems(plugin.MenuFile, 10, append([]plugin.MenuItem{plugin.Submenu("New", p.newMenu()...)}, items("file.open", "file.quick-open")...)...)
-	h.AddMenuItems(plugin.MenuFile, 10, plugin.DynamicSubmenu("Open Recent", p.recentFilesMenu))
+	h.AddMenuItems(plugin.MenuFile, 10, append([]plugin.MenuItem{plugin.Submenu("New", p.newMenu()...)}, items("file.open", openFolderCommand, "file.quick-open")...)...)
+	h.AddMenuItems(plugin.MenuFile, 10, plugin.DynamicSubmenu("Open Recent", p.recentMenu))
 	h.AddMenuItems(plugin.MenuFile, 12, items("file.save-as-template")...)
 	h.AddMenuItems(plugin.MenuFile, 20, items("file.save", "file.save-as", "file.save-all", "file.duplicate", "file.rename", "file.move", "file.reload")...)
 	h.AddMenuItems(plugin.MenuFile, 90, items("file.close", "file.reopen-closed-tab", "file.quit")...)

@@ -457,13 +457,13 @@ func TestMenuKeyboardNavigatesMenusAndItems(t *testing.T) {
 	menuSelected(tm, "Quit")
 	tm.Press("down")
 	menuSelected(tm, "New")
-	tm.Press("down", "down", "down")
+	tm.Press("down", "down", "down", "down")
 	rows := menuRows(t, menuSelected(tm, "Open Recent"))
-	if len(rows) < 12 || menuParseRow(rows[4]).title != "Daily Notes" || !menuParseRow(rows[5]).separator || menuParseRow(rows[6]).separator {
+	if len(rows) < 13 || menuParseRow(rows[5]).title != "Daily Notes" || !menuParseRow(rows[6]).separator || menuParseRow(rows[7]).separator {
 		t.Fatalf("the File menu must separate its first group from the next: %q", rows)
 	}
 	tm.Press("down", "down")
-	menuSelected(tm, menuParseRow(rows[6]).title)
+	menuSelected(tm, menuParseRow(rows[7]).title)
 	tm.Press("up", "up")
 	menuSelected(tm, "Open Recent")
 	tm.Press("end")
@@ -578,7 +578,7 @@ func TestMenuSubmenusOpenAndClose(t *testing.T) {
 
 	tm.Press("alt+f")
 	menuTitleOpen(t, tm, "File")
-	tm.Press("down", "down", "down")
+	tm.Press("down", "down", "down", "down")
 	menuSelected(tm, "Open Recent")
 	tm.Press("right")
 	scr := menuSelected(tm, "README.md")

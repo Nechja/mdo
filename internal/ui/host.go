@@ -356,6 +356,8 @@ func (h *host) SendableCommandKeys(id string) []string {
 
 func (h *host) Quit() { h.m.requestQuit() }
 
+func (h *host) OpenFolder(dir string) { h.m.openFolder(dir) }
+
 func (h *host) ZenMode() bool { return h.m.zen }
 
 func (h *host) SetZenMode(on bool) { h.m.zen = on }
@@ -690,6 +692,8 @@ func (h *host) DeletePath(path string) error {
 func (h *host) RelPath(path string) string { return h.m.workspace.Rel(path) }
 
 func (h *host) RecentFiles() []string { return h.m.session.RecentFiles }
+
+func (h *host) RecentFolders() []string { return h.m.session.RecentVaults }
 
 func (h *host) Version() string { return h.m.opts.Version }
 

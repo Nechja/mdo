@@ -102,7 +102,7 @@ func TestRCPastedTerminalControlsNeverReachTheFile(t *testing.T) {
 	qa3Eventually(t, "the paste saved", func() bool {
 		return readFile(t, filepath.Join(dir, "p.md")) == "ared bell cr\nnext\nstart\n"
 	})
-	tm.ExpectTitle("p.md — MDO")
+	tm.ExpectTitle("p.md — " + tm.Folder() + " — MDO")
 	quit(t, tm)
 }
 

@@ -52,7 +52,7 @@ func TestGoToHeadingPreviewsWhileBrowsingAndEscRestoresThePosition(t *testing.T)
 	e.WaitFor("   6 line 6")
 	e.Type("X")
 	e.WaitFor("linXe 5")
-	e.ExpectTitle("● doc.md — MDO")
+	e.ExpectTitle("● doc.md — " + e.Folder() + " — MDO")
 	e.discard()
 }
 

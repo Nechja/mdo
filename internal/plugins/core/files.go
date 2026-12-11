@@ -239,24 +239,3 @@ func headLines(b *buffer.Buffer) []string {
 	}
 	return lines
 }
-
-func (p *Plugin) recentFilesMenu() []plugin.MenuItem {
-	var items []plugin.MenuItem
-	for _, file := range p.h.RecentFiles() {
-		if len(items) == 10 {
-			break
-		}
-		if info, err := p.h.FS().Stat(file); err != nil || info.IsDir() {
-			continue
-		}
-		target := file
-		items = append(items, plugin.ActionItem(p.h.RelPath(file), func() {
-			_, err := p.h.OpenDocument(target)
-			p.fail("Open", err)
-		}))
-	}
-	if len(items) == 0 {
-		items = append(items, plugin.MenuItem{Title: "No recent files", Enabled: func() bool { return false }})
-	}
-	return items
-}

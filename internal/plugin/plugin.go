@@ -110,6 +110,7 @@ type Workbench interface {
 	AllCommandKeys(id string) []string
 	SendableCommandKeys(id string) []string
 	Quit()
+	OpenFolder(dir string)
 	ZenMode() bool
 	SetZenMode(on bool)
 	OpenMenu(title string)
@@ -180,6 +181,7 @@ type Environment interface {
 	Printer() ports.Printer
 	VaultFiles() ports.VaultFiles
 	Updates() ports.Updates
+	Executable() string
 	Getenv(key string) string
 	Shared(key string, create func() any) any
 	Files() []string
@@ -195,6 +197,7 @@ type Environment interface {
 	DeletePath(path string) error
 	RelPath(path string) string
 	RecentFiles() []string
+	RecentFolders() []string
 	Version() string
 	Config() ports.ConfigStore
 	CopyText(text string)

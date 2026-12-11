@@ -139,7 +139,7 @@ func TestLargeFileStaysResponsive(t *testing.T) {
 	e.status(25000, 5)
 	within(t, 3*time.Second, "saving", func() {
 		e.Press("ctrl+s")
-		e.ExpectTitle("doc.md — MDO")
+		e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	})
 	want := strings.Replace(doc, "- [ ] task 25000", "MID - [ ] task 25000", 1) + "typed at the very end\n"
 	info, err := os.Stat(e.path)
@@ -174,7 +174,7 @@ func TestLargeSelectAllAndReplace(t *testing.T) {
 		e.ExpectText("task 50000 with")
 		e.expectSelected(fmt.Sprintf("%d lines, %d chars", largeLines+1, len(largeDocument())))
 	})
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	quit(t, e.Term)
 }
 
@@ -281,7 +281,7 @@ func TestEveryPluginTogetherStaysInteractiveOnAFiftyThousandLineDocument(t *test
 	})
 	within(t, 3*time.Second, "saving", func() {
 		e.Press("ctrl+s")
-		e.ExpectTitle("doc.md — MDO")
+		e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	})
 	lines := strings.Split(doc, "\n")
 	lines[line-1] = typed + burst + strings.Repeat("\n", 20) + lines[line-1]
@@ -331,7 +331,7 @@ func TestFirstFrameDoesNotWaitForALargeVault(t *testing.T) {
 		tm.ExpectText("typed # Home")
 	})
 	tm.Press("ctrl+s")
-	tm.ExpectTitle("Home.md — MDO")
+	tm.ExpectTitle("Home.md — " + tm.Folder() + " — MDO")
 	if got := readFile(t, filepath.Join(dir, "Home.md")); !strings.HasPrefix(got, "typed # Home\n") {
 		t.Fatalf("saved note starts with %q", got[:min(len(got), 40)])
 	}

@@ -26,7 +26,7 @@ func TestFollowingALinkToACodeFileOpensItInsteadOfOfferingANote(t *testing.T) {
 	tm.Press("ctrl+]")
 	tm.WaitFor("func Serve() {}")
 	tm.ExpectNoText("Create note")
-	tm.ExpectTitle("handler.go — MDO")
+	tm.ExpectTitle("handler.go — " + tm.Folder() + " — MDO")
 }
 
 func TestFollowingAPathWithALineNumberOpensThatLine(t *testing.T) {

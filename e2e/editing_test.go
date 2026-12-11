@@ -71,7 +71,7 @@ func (e *editorRig) expectRow(y int, want string) *rig.Screen {
 func (e *editorRig) save() string {
 	e.t.Helper()
 	e.Press("ctrl+s")
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	return readFile(e.t, e.path)
 }
 
@@ -380,7 +380,7 @@ func TestEditUndoCoalescesTypedWords(t *testing.T) {
 	e.expectRow(0, "hello")
 	e.Press("ctrl+z")
 	e.expectRow(0, "")
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	e.Press("ctrl+z")
 	e.at(1, 1, 0, 0)
 	e.Press("ctrl+y")
@@ -486,7 +486,7 @@ func TestEditBracketedPasteMultiLineIsOneUndoStep(t *testing.T) {
 	e.expectRow(0, "start")
 	e.expectRow(1, "")
 	e.at(1, 6, 5, 0)
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	e.Press("ctrl+y")
 	e.expectRow(2, "  three [x](y)")
 	e.expectSaved("start one\n\ttwo\n  three [x](y)\n")
@@ -544,7 +544,7 @@ func TestEditPasteFiveThousandLines(t *testing.T) {
 		t.Fatalf("pasting 5000 lines took %v", took)
 	}
 	e.Press("ctrl+s")
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	if got, want := readFile(t, e.path), "head\n"+b.String(); got != want {
 		t.Fatalf("file has %d bytes, want %d", len(got), len(want))
 	}

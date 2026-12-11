@@ -78,8 +78,20 @@ func (m *Model) welcomeEntries() []welcomeEntry {
 	}
 }
 
+const welcomeFolderLimit = 3
+
 func (m *Model) welcomeRecents() []welcomeAction {
 	var out []welcomeAction
+	for _, f := range m.recentFolders() {
+		if len(out) == welcomeFolderLimit {
+			break
+		}
+		dir := f.Path
+		out = append(out, welcomeAction{
+			icon: m.icons.Glyph(icons.Folder), label: f.Name, detail: f.Short,
+			run: func() { m.openFolder(dir) },
+		})
+	}
 	for _, path := range m.session.RecentFiles {
 		if len(out) == welcomeRecentLimit {
 			break
@@ -89,7 +101,7 @@ func (m *Model) welcomeRecents() []welcomeAction {
 		}
 		target := path
 		out = append(out, welcomeAction{
-			icon: m.icons.Glyph(m.icons.ForFile(path)), label: m.workspace.Rel(path),
+			icon: m.icons.Glyph(m.icons.ForFile(path)), label: m.recentFileLabel(path),
 			run: func() {
 				if _, err := m.openPath(target); err != nil {
 					m.toast(plugin.ToastError, "Could not open "+m.workspace.Rel(target)+": "+m.pathProblem(err, m.workspace.Rel(target)))

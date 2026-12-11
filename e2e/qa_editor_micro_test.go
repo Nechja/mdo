@@ -58,7 +58,7 @@ func TestQAEditorPasteOfACopiedLineLandsAboveTheCursorLine(t *testing.T) {
 	e.Press("ctrl+z")
 	e.expectRow(1, "two words")
 	e.at(2, 8, 7, 1)
-	e.ExpectTitle("doc.md — MDO")
+	e.ExpectTitle("doc.md — " + e.Folder() + " — MDO")
 	e.Press("ctrl+y")
 	e.at(3, 8, 7, 2)
 	e.Press("ctrl+end", "ctrl+x")

@@ -55,6 +55,7 @@ type Model struct {
 	toastAvoid   draw.Rect
 	caretRow     draw.Rect
 	terminated   bool
+	relaunch     string
 	quitWaiting  int
 	frameSeq     uint64
 	colorless    bool

@@ -155,9 +155,11 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	program := tea.NewProgram(model, programOptions()...)
 	model.SetProgram(program)
 	stopSignals := forwardSignals(program)
-	defer stopSignals()
-	defer startProfile(os.Getenv("MDO_PPROF"))()
-	if _, err := program.Run(); err != nil {
+	stopProfile := startProfile(os.Getenv("MDO_PPROF"))
+	_, err = program.Run()
+	stopProfile()
+	stopSignals()
+	if err != nil {
 		model.KeepUnsaved()
 		reportCrash(stderr, model, err)
 		return 1
@@ -165,6 +167,17 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	if model.Terminated() {
 		reportKept(stderr, "mdo: stopped by a signal.", model)
 		return 1
+	}
+	if dir := model.Relaunch(); dir != "" {
+		workspace.ReleaseRecovery()
+		logger.Printf("open folder %s", dir)
+		lock.release()
+		closeLog()
+		code, err := relaunch(relaunchArgs(parsed, dir))
+		if err != nil {
+			reportKept(stderr, fmt.Sprintf("mdo: could not open %s: %v", dir, err), model)
+		}
+		return code
 	}
 	return 0
 }

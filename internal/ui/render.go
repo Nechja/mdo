@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -130,15 +131,20 @@ func teaCursorShape(s draw.CursorShape) tea.CursorShape {
 }
 
 func (m *Model) windowTitle() string {
+	dash := " " + m.icons.Glyph(icons.Dash) + " "
+	suffix := "MDO"
+	if m.workspace != nil && m.workspace.Root() != "" {
+		suffix = path.Base(m.workspace.Root()) + dash + suffix
+	}
 	t := m.currentTab()
 	if t == nil || t.welcome {
-		return "MDO"
+		return suffix
 	}
 	title := m.distinctName(t)
 	if t.doc.Modified() {
 		title = m.icons.Glyph(icons.Dirty) + " " + title
 	}
-	return title + " " + m.icons.Glyph(icons.Dash) + " MDO"
+	return title + dash + suffix
 }
 
 func (m *Model) zenWidth(screen int) int {

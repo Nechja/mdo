@@ -17,11 +17,12 @@ import (
 )
 
 const (
-	setupWidth   = 62
+	setupWidth   = 78
 	setupHeight  = 11
 	sampleText   = "She dont like apples."
 	spinnerSpeed = 120
 	currentHint  = "current"
+	agentHint    = "F2 AI agent"
 )
 
 type setupPage int
@@ -510,6 +511,10 @@ func (s *setup) HandleKey(e plugin.KeyEvent) bool {
 	}
 	switch s.page {
 	case pageBackend:
+		if e.Key == "f2" {
+			s.openAgent()
+			return true
+		}
 		if e.Key == "f5" || e.Text == "r" || e.Text == "R" {
 			if !s.detecting {
 				s.detect()
@@ -622,7 +627,19 @@ func (s *setup) drawBackend(c draw.Canvas, focused bool) {
 		s.footer(c, s.spinner()+" Scanning for local servers…")
 		return
 	}
-	s.footer(c, plural(len(s.servers), s.serverNoun())+" found · Enter select · F5 rescan · Esc close")
+	lead := plural(len(s.servers), s.serverNoun()) + " found · Enter select · F5 rescan · "
+	s.footer(c, lead+agentHint+" · Esc close")
+	x := 1 + draw.TextWidth(c.Icons().Label(lead))
+	c.OnMouse(draw.Rect{X: x, Y: h - 1, W: draw.TextWidth(agentHint), H: 1}, func(e draw.MouseEvent) {
+		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
+			s.openAgent()
+		}
+	})
+}
+
+func (s *setup) openAgent() {
+	s.handle.Close()
+	s.p.openAgent()
 }
 
 func (s *setup) drawServer(c draw.Canvas, focused bool) {
