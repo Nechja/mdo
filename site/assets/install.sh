@@ -23,10 +23,7 @@ done
 
 case "$(uname -s)" in
   Linux) OS=linux ;;
-  Darwin)
-    printf "Error: no macOS build yet.\n" >&2
-    exit 1
-    ;;
+  Darwin) OS=darwin ;;
   *)
     printf "Error: no mdo build for %s. On Windows use: irm %s/install.ps1 | iex\n" "$(uname -s)" "$DOMAIN" >&2
     exit 1
