@@ -84,7 +84,7 @@ func TestUJCopyToAFolderKeepsASyncFolderUpToDate(t *testing.T) {
 	tm := s.open("recetas.md", harness.Launch{Home: s.root, Cols: 140})
 	tm.WaitFor("# Recetas")
 	runPalette(tm, "Backup: Copy to a Folder")
-	tm.WaitFor("Google Drive, Dropbox or OneDrive")
+	tm.WaitFor("Mirror notes to a synced folder")
 	tm.Type(filepath.Join(s.root, "Nowhere"))
 	tm.WaitFor("There is no folder")
 	for range len(filepath.Join(s.root, "Nowhere")) {

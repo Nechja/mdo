@@ -125,7 +125,7 @@ func TestUJPaletteFindsPDFAndTheExportsFolder(t *testing.T) {
 	tm := exportStart(t, harness.Launch{Dir: dir, Env: []string{"MDO_OPENER=" + script}, Config: "[plugins.export]\nbrowser = \"" + ujFakeBrowser(t) + "\"\n"}, "Note.md")
 	harness.RunPalette(tm, "pdf", "Export as PDF…")
 	s := tm.WaitFor("← → paper")
-	if !s.Contains("Printed to PDF by Chrome") {
+	if !s.Contains("PDF via Chrome.") {
 		t.Fatalf("the chooser did not open on PDF:\n%s", s.Text())
 	}
 	tm.Press("esc")

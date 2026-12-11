@@ -53,7 +53,7 @@ func TestLargeVaultStaysResponsive(t *testing.T) {
 		tm.WaitFor("Typing stays instant with [[note-0042]] around.")
 	})
 	tm.Press("ctrl+t")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	within(t, "a rare full-text search", 3*time.Second, func() {
 		tm.Type("zebrafinch")
 		tm.WaitFor("6 lines in 6 notes")
@@ -76,9 +76,9 @@ func TestLargeVaultStaysResponsive(t *testing.T) {
 	tm.WaitFor("2 backlinks")
 	within(t, "the backlinks panel", 3*time.Second, func() {
 		tm.Press("alt+b")
-		tm.WaitFor("LINKED MENTIONS")
+		tm.WaitFor("Linked mentions")
 		tm.WaitFor("Note 1233")
-		tm.WaitGone("Searching your notes")
+		tm.WaitGone("Searching")
 	})
 	tm.ClickText("# Note 1234")
 	tm.Press("ctrl+end")
@@ -90,7 +90,7 @@ func TestLargeVaultStaysResponsive(t *testing.T) {
 	})
 	within(t, "the local graph", 2*time.Second, func() {
 		tm.Press("alt+r")
-		tm.WaitFor("LINKS TO 3")
+		tm.WaitFor("Links to (3)")
 	})
 	tm.Press("esc")
 	tm.WaitGone("Local Graph")

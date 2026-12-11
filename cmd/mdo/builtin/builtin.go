@@ -22,6 +22,7 @@ import (
 	"mdoffice/internal/plugins/settingsui"
 	"mdoffice/internal/plugins/spell"
 	"mdoffice/internal/plugins/themestudio"
+	"mdoffice/internal/plugins/updates"
 	"mdoffice/internal/plugins/wordcount"
 )
 
@@ -44,6 +45,7 @@ func Plugins() []plugin.Plugin {
 		themestudio.New(),
 		settingsui.New(),
 		export.New(),
+		updates.New(),
 		git.New(gitcli.NewPort()),
 		codeplugin.New(lsp.New(lsp.Options{})),
 	}

@@ -15,14 +15,14 @@ func finderOpen(t testing.TB, tm *rig.Term) *rig.Screen {
 	t.Helper()
 	tm.Press("ctrl+t")
 	tm.WaitFor("Find Anything")
-	return tm.WaitFor("RECENT NOTES")
+	return tm.WaitFor("Recent notes")
 }
 
 func assertFinderSearch(t *testing.T, themeID string) {
 	th := themeNamed(themeID)
 	tm := garden(t, harness.Launch{Config: bare(themeID)})
 	s := finderOpen(t, tm)
-	for _, want := range []string{"Search inside every note", "words · \"exact phrase\" · tag:#name · path:folder", "Enter open", "▪ Garden"} {
+	for _, want := range []string{"Search notes", "words · \"phrase\" · tag:#name · path:folder", "Enter open", "▪ Garden"} {
 		if !s.Contains(want) {
 			t.Errorf("the empty finder lacks %q:\n%s", want, s.Text())
 		}
@@ -86,7 +86,7 @@ func TestFinderUnderstandsTheQuerySyntax(t *testing.T) {
 	tm.Type(" scraps")
 	tm.WaitFor("1 line in 1 note")
 	clearQuery(tm)
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Type("path:projects notes")
 	s = tm.WaitFor("in 1 note")
 	if !s.Contains("Project notes about the Budget.") {
@@ -102,7 +102,7 @@ func TestFinderUnderstandsTheQuerySyntax(t *testing.T) {
 	clearQuery(tm)
 	tm.Type("\"does so\"")
 	s = tm.WaitFor("No results for")
-	if !s.Contains("Try fewer words, or press Tab") {
+	if !s.Contains("Tab switches mode.") {
 		t.Fatalf("the no-results state gives no way forward:\n%s", s.Text())
 	}
 	tm.SnapshotPNG("no-results")
@@ -120,35 +120,35 @@ func TestFinderSwitchesModesByTabPrefixAndClick(t *testing.T) {
 	finderOpen(t, tm)
 	selected := colorOf(themeNamed(darkTheme).Style(theme.PickerItemSelected).BG)
 	tm.Press("tab")
-	tm.WaitFor("Type a name. A new name offers to create the note.")
+	tm.WaitFor("New name creates a note")
 	tm.ExpectStyleAt("@ Notes", func(c rig.Cell) bool { return c.Bg == selected })
 	tm.Press("tab")
-	tm.WaitFor("Pick a tag to list the notes that carry it.")
+	tm.WaitFor("Find tag")
 	tm.Press("tab")
-	tm.WaitFor("Jump straight to a section of any note.")
+	tm.WaitFor("Find heading")
 	tm.Press("tab")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Press("shift+tab")
-	tm.WaitFor("Jump straight to a section of any note.")
+	tm.WaitFor("Find heading")
 	tm.Press("backspace")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Type("#")
 	tm.WaitFor("5 tags")
 	tm.Press("backspace")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Type("@")
-	tm.WaitFor("Type a name.")
+	tm.WaitFor("New name creates a note")
 	tm.Press("backspace")
 	tm.Type(">")
 	tm.WaitFor("headings")
 	tm.ClickText("# Tags")
 	tm.WaitFor("5 tags")
 	tm.ClickText("Text ")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Type("garden")
 	tm.WaitFor("4 lines in 4 notes")
 	tm.Press("tab")
-	s := tm.WaitFor("Type a name.")
+	s := tm.WaitFor("New name creates a note")
 	if !s.Contains("⌕ garden") && !s.Contains("garden") {
 		t.Fatalf("switching mode dropped the query:\n%s", s.Text())
 	}
@@ -159,7 +159,7 @@ func TestFinderFindsNotesByNameAndAliasAndCreatesMissingOnes(t *testing.T) {
 	t.Parallel()
 	tm := garden(t, harness.Launch{})
 	tm.Press("alt+n")
-	tm.WaitFor("Type a name.")
+	tm.WaitFor("New name creates a note")
 	tm.Type("allot")
 	s := tm.WaitFor("Allotment")
 	if !s.Contains("Garden") {
@@ -173,10 +173,10 @@ func TestFinderFindsNotesByNameAndAliasAndCreatesMissingOnes(t *testing.T) {
 	tm.WaitGone("Find Anything")
 	tm.WaitFor("projects/Notes.md")
 	tm.Press("alt+n")
-	tm.WaitFor("Type a name.")
+	tm.WaitFor("New name creates a note")
 	tm.Type("Wild Meadow")
 	s = tm.WaitFor("Create note “Wild Meadow”")
-	if !s.Contains("A new note will be created at") || !s.Contains("Wild Meadow.md") {
+	if !s.Contains("New note") || !s.Contains("Wild Meadow.md") {
 		t.Fatalf("the create row does not say where the note goes:\n%s", s.Text())
 	}
 	tm.SnapshotPNG("create")
@@ -212,13 +212,13 @@ func TestFinderTagsLeadToTheirNotesAndHeadingsJumpToSections(t *testing.T) {
 	tm.WaitFor("Compost.md ×")
 
 	runPalette(tm, "Search Headings")
-	tm.WaitFor("Jump straight to a section of any note.")
+	tm.WaitFor("Find heading")
 	tm.Type("ratio")
 	tm.Press("enter")
 	tm.WaitGone("Find Anything")
 	tm.WaitFor("Ln 10, Col 1")
 	tm.Press("alt+shift+h")
-	tm.WaitFor("Jump straight to a section of any note.")
+	tm.WaitFor("Find heading")
 	tm.Press("esc")
 	tm.WaitGone("Find Anything")
 	tm.Press("alt+shift+t")
@@ -260,7 +260,7 @@ func TestFinderOpensWithCtrlShiftFOnKittyAndKeepsOpenWithCtrlEnter(t *testing.T)
 	t.Parallel()
 	tm := garden(t, harness.Launch{Keyboard: rig.KeyboardKitty})
 	tm.Press("ctrl+shift+f")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Type("weekly")
 	tm.WaitFor("1 line in 1 note")
 	tm.Press("ctrl+enter")
@@ -287,7 +287,7 @@ func TestFinderMouseSelectsOpensAndScrolls(t *testing.T) {
 	tm.WaitFor("6 selected  Ln 3, Col 34")
 
 	tm.Press("ctrl+t")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Type(">")
 	s = tm.WaitFor("38 headings")
 	x, y = find(t, s, "≡ Compost")
@@ -318,7 +318,7 @@ func TestFinderInATinyAsciiTerminalAndAcrossResizes(t *testing.T) {
 	t.Parallel()
 	tm := garden(t, harness.Launch{Cols: 60, Rows: 16, Env: []string{"MDO_ICONS=ascii"}})
 	tm.Press("ctrl+t")
-	tm.WaitFor("RECENT NOTES")
+	tm.WaitFor("Recent notes")
 	tm.Type("weekly")
 	s := tm.WaitFor("Turn it weekly with a fork.")
 	if len(s.FindAll("Turn it weekly")) != 1 {

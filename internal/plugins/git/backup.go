@@ -253,11 +253,11 @@ func (p *Plugin) homeLike(root string) bool { return settings.HomeLike(root, p.h
 
 func (p *Plugin) refuseHome(root string) bool {
 	if p.homeLike(root) {
-		p.h.Toast(plugin.ToastWarn, "Pick a notes folder, not your whole home folder. "+p.shortPath(root)+" holds settings and keys that must not be backed up: open the folder that has your notes and set up backup there.")
+		p.h.Toast(plugin.ToastWarn, "Cannot back up home folder ("+p.shortPath(root)+"); open a notes folder instead.")
 		return true
 	}
 	if r := p.vault; r != nil && r.repo != nil && p.homeLike(r.repo.Root()) {
-		p.h.Toast(plugin.ToastWarn, "Pick a notes folder, not your whole home folder. "+p.shortPath(root)+" sits inside a git repository that covers "+p.shortPath(r.repo.Root())+", so backing it up could take your settings and keys too.")
+		p.h.Toast(plugin.ToastWarn, p.shortPath(root)+" is inside a git repo covering "+p.shortPath(r.repo.Root())+"; open a separate notes folder.")
 		return true
 	}
 	return false
@@ -650,11 +650,11 @@ func (p *Plugin) initVault(accepted string) {
 			p.auto.last = p.now()
 		}
 		if p.canCopyElsewhere() {
-			p.h.ToastWithAction(plugin.ToastSuccess, "Backup is set up: MDO saves the history of your notes inside this folder every few minutes.",
+			p.h.ToastWithAction(plugin.ToastSuccess, "Backup is set up inside this folder.",
 				plugin.ToastAction{Label: "Copy to Another Place…", Run: p.copyElsewhere})
 			return
 		}
-		p.h.Toast(plugin.ToastSuccess, "Backup is set up: MDO saves the history of your notes inside this folder every few minutes.")
+		p.h.Toast(plugin.ToastSuccess, "Backup is set up inside this folder.")
 	})
 }
 
@@ -669,7 +669,7 @@ func (p *Plugin) addBackupFolder(root string) {
 }
 
 const (
-	copyElsewhereLabel   = "Copy each backup to another place, such as a private repository you made:"
+	copyElsewhereLabel   = "Remote git URL for backups:"
 	copyElsewhereExample = "e.g. https://github.com/you/notes.git"
 )
 
@@ -728,7 +728,7 @@ func (p *Plugin) turnOffBackup() {
 		p.auto.timer, p.auto.armed = nil, false
 	}
 	p.auto.last = time.Time{}
-	p.h.Toast(plugin.ToastSuccess, "Backup is off for this folder. The versions saved so far stay in its history.")
+	p.h.Toast(plugin.ToastSuccess, "Backup is off for this folder. Existing history is kept.")
 }
 
 func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []byte) error, rel, exports string) error {

@@ -79,12 +79,12 @@ func (p *Plugin) Activate(h plugin.Host) {
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionFolder, Label: "Daily notes folder", Kind: plugin.OptionText, Default: defaultFolder,
-			Description: "Where daily notes live inside this folder. Empty means its top level."},
+			Description: "Subfolder for daily notes (empty = root)."},
 		plugin.OptionSpec{Key: optionFormat, Label: "Daily note file name", Kind: plugin.OptionText, Default: "",
-			Description: "A date format such as YYYY-MM-DD or DD-MM-YYYY dddd for the file name; empty follows Date format on the Editor page. New headings copy the last daily note's heading style, else use this format, else your language's long date.",
+			Description: "Filename date format (e.g. YYYY-MM-DD). Empty uses Editor date format.",
 			Preview:     p.previewFormat},
 		plugin.OptionSpec{Key: optionTemplate, Label: "Daily note template", Kind: plugin.OptionText, Default: "",
-			Description: "A note in the notes folder used for new daily notes; {{date}}, {{date:FORMAT}}, {{time}}, {{title}}, {{cursor}} and {{open_tasks}} are filled in."},
+			Description: "Template note for daily notes. Supports {{date}}, {{date:FORMAT}}, {{time}}, {{title}}, {{cursor}}, {{open_tasks}}."},
 	)
 }
 

@@ -140,12 +140,12 @@ func TestUJOnboardingEnterThroughDefaultsCreatesTheNotesFolderAndRemembersIt(t *
 			t.Fatalf("step %q is missing:\n%s", step, scr.Text())
 		}
 	}
-	tm.ExpectText("~/Notes (new folder)")
+	tm.ExpectText("~/Notes (new)")
 	notes := filepath.Join(home, "Notes")
 	expectNoFile(t, notes)
 	acceptEveryStep(tm)
 	tm.WaitFor("Start")
-	tm.ExpectText("Your notes folder is ~/Notes")
+	tm.ExpectText("Notes folder set to ~/Notes")
 	if info, err := os.Stat(notes); err != nil || !info.IsDir() {
 		t.Fatalf("~/Notes was not created: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestUJOnboardingChooseAnotherFolderWithCompletion(t *testing.T) {
 	tm.Press("left")
 	tm.WaitFor("Another folder…")
 	tm.Press("enter")
-	tm.WaitFor("Where Your Notes Live")
+	tm.WaitFor("Notes Folder")
 	tm.Type("~/Docu")
 	tm.Press("tab")
 	tm.WaitFor("~/Documents/")
@@ -254,7 +254,7 @@ func TestUJOnboardingChooseAnotherFolderWithCompletion(t *testing.T) {
 	tm.Press("tab")
 	tm.WaitFor("~/Documents/Papers/")
 	tm.Press("enter")
-	tm.WaitGone("Where Your Notes Live")
+	tm.WaitGone("Notes Folder")
 	tm.WaitFor("~/Documents/Papers")
 	tm.Press("end", "enter")
 	tm.WaitGone(guideTitle)
@@ -336,7 +336,7 @@ func TestUJOnboardingInANotesFolderWritesNothingIntoIt(t *testing.T) {
 	tm := startFresh(t, home, notes)
 	guideShown(tm)
 	tm.ExpectText("(this folder)")
-	tm.ExpectText("Use them: journal/ (YYYY-MM-DD)")
+	tm.ExpectText("journal/ (YYYY-MM-DD)")
 	acceptEveryStep(tm)
 	tm.WaitFor("Start")
 	quit(t, tm)
@@ -358,7 +358,7 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	tm := startFresh(t, home, home)
 	guideShown(tm)
 	tm.Press("down", "right", "down", "down", "down", "down", "right")
-	tm.WaitFor("Version history    ◂ Off: no earlier")
+	tm.WaitFor("Version history    ◂ Off ▸")
 	tm.Press("end", "enter")
 	tm.WaitGone(guideTitle)
 	tm.Press("f1")
@@ -367,11 +367,11 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	tm.WaitFor("Setup Guide…")
 	tm.Press("enter")
 	tm.WaitFor("─ Setup Guide ")
-	tm.ExpectText("~/Notes (your notes folder)")
+	tm.ExpectText("~/Notes (current)")
 	tm.ExpectText("Light or Dark      ◂ Light ▸")
 	tm.ExpectText("Theme              ◂ Gothic gIrLz Light ▸")
-	tm.ExpectText("Version history    ◂ Off: no earlier")
-	tm.ExpectNoText("Skip: Use the Defaults")
+	tm.ExpectText("Version history    ◂ Off ▸")
+	tm.ExpectNoText("Skip")
 	config := readFile(t, filepath.Join(home, ".config", "mdo", "config.toml"))
 	tm.Press("esc")
 	tm.WaitGone("─ Setup Guide ")
@@ -381,7 +381,7 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	tm.ClickText("Setup Guide…")
 	tm.WaitFor("─ Setup Guide ")
 	tm.Press("down", "down", "down", "down", "down", "right")
-	tm.WaitFor("Version history    ◂ On: keeps earlier")
+	tm.WaitFor("Version history    ◂ On ▸")
 	tm.ClickText("Finish")
 	tm.WaitGone("─ Setup Guide ")
 	quit(t, tm)
@@ -406,13 +406,13 @@ func TestUJOnboardingFitsAnEightyByTwentyFourTerminalWithoutColor(t *testing.T) 
 		l.env = []string{"NO_COLOR=1", "LC_ALL=es_ES.UTF-8", "MDO_HUNSPELL_DIRS=" + dictionaries}
 	})
 	scr := guideShown(tm)
-	tm.WaitFor("Español (from your system) · no dictionary")
+	tm.WaitFor("Español (system) · no dictionary")
 	scr = tm.Screen()
 	cols, rows := scr.Size()
 	if cols != 80 || rows != 24 {
 		t.Fatalf("screen is %dx%d", cols, rows)
 	}
-	for _, want := range append(guideSteps(), guideTitle, "Finish", "Skip: Use the Defaults", "› Notes folder") {
+	for _, want := range append(guideSteps(), guideTitle, "Finish", "Skip", "› Notes folder") {
 		x, y, ok := scr.Find(want)
 		if !ok || x+len([]rune(want)) > cols || y >= rows {
 			t.Fatalf("%q does not fit on 80x24:\n%s", want, scr.Text())
@@ -425,14 +425,14 @@ func TestUJOnboardingFitsAnEightyByTwentyFourTerminalWithoutColor(t *testing.T) 
 	if _, first, _ := scr.Find("› Notes folder"); first != top+1 {
 		t.Fatalf("the first step is not right under the title (title row %d, step row %d)", top, first)
 	}
-	for _, want := range []string{"◂ Dark ▸", "◂ Core (", "◂ Gothic gIrLz Dark ▸", "Off ·"} {
+	for _, want := range []string{"◂ Dark ▸", "◂ Core (", "◂ Gothic gIrLz Dark ▸", "Writing help (AI)    Off"} {
 		if !strings.Contains(scr.Text(), want) {
 			t.Fatalf("%q is missing at 80x24 without colour:\n%s", want, scr.Text())
 		}
 	}
 	tm.Press("down", "down", "down", "down")
 	tm.WaitFor("› Language")
-	tm.WaitFor("no spelling dictionary for Español")
+	tm.WaitFor("No spelling dictionary for Español")
 	tm.Press("esc")
 	tm.WaitGone(guideTitle)
 	quit(t, tm)

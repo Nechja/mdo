@@ -21,11 +21,11 @@ func qa2MultiVault(t testing.TB, extra string) string {
 func qa2FirstMultiMention(t testing.TB, tm *rig.Term) {
 	t.Helper()
 	tm.Press("alt+b")
-	tm.WaitFor("LINKED MENTIONS")
-	tm.WaitGone("Searching your notes")
+	tm.WaitFor("Linked mentions")
+	tm.WaitGone("Searching")
 	tm.Press("end", "up", "up")
 	tm.Press("right")
-	tm.WaitFor("Enter links this mention")
+	tm.WaitFor("Enter link")
 }
 
 func TestQA2LinkingTwoMentionsOnOneLineInAnOpenNoteLinksBoth(t *testing.T) {
@@ -63,9 +63,9 @@ func TestQA2UnlinkedMentionsLeaveTagsMathAndCommentsAlone(t *testing.T) {
 	tm := start(t, harness.Launch{Dir: dir, Cols: 130, Config: bare(darkTheme), Args: []string{".", "Garden.md"}})
 	tm.WaitFor("# Garden")
 	tm.Press("alt+b")
-	tm.WaitFor("LINKED MENTIONS")
-	s := tm.WaitGone("Searching your notes")
-	_, y := find(t, s, "UNLINKED MENTIONS")
+	tm.WaitFor("Linked mentions")
+	s := tm.WaitGone("Searching")
+	_, y := find(t, s, "Unlinked mentions")
 	if row := strings.TrimRight(s.Line(y), " │▐"); !strings.HasSuffix(row, " 3") {
 		t.Fatalf("want 3 unlinked mentions (2 in Compost, 1 in Multi), got %q:\n%s", row, s.Text())
 	}

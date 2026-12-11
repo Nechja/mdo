@@ -146,7 +146,7 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	workspace.RecoveryInBackground()
 	model = ui.New(ui.Options{
 		Workspace: workspace, Store: folderStore, Settings: cfg, Themes: themes, ThemeOverride: parsed.theme,
-		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv, Services: builtin.Services(os.Getenv),
+		Clipboard: clipboard.New(), FS: fsys, Plugins: plugins, Open: targets, Getenv: os.Getenv, Services: builtin.Services(os.Getenv, Version),
 		Version: Version, VaultReason: why, ConfigCreated: created, FolderNotice: folderNotice(folderWarnings), StateDir: paths.StateDir, SettingsPath: filepath.ToSlash(paths.ConfigFile()),
 		Logf: logger.Printf, Warnings: warnings, SessionKey: sessionKeyFor(workspace.Root(), len(sharing)),
 		DebugCommands: os.Getenv("MDO_DEBUG_COMMANDS") != "",

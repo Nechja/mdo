@@ -227,14 +227,14 @@ func (m *Model) welcomeTypeAhead(items []welcomeAction, selected int, text strin
 }
 
 func (m *Model) explainWelcomeTyping() {
-	text := "Nothing here is called \"" + strings.TrimSpace(m.welcome.typed) + "\"."
+	text := "No match for \"" + strings.TrimSpace(m.welcome.typed) + "\"."
 	if keys := m.keymap.Shown("file.quick-open", m.enhancedKeys); keys != "" {
-		text += " " + keys + " finds a file"
+		text += " " + keys + " open file"
 	}
 	if keys := m.keymap.Shown("view.command-palette", m.enhancedKeys); keys != "" {
-		text += ", " + keys + " a command"
+		text += " · " + keys + " commands"
 	}
-	m.setStatus(text + ".")
+	m.setStatus(text)
 }
 
 type welcomeDensity struct {
@@ -245,7 +245,7 @@ type welcomeDensity struct {
 }
 
 var welcomeDensities = []welcomeDensity{
-	{logoRows: 5, apps: true, headings: true, sectionGaps: true},
+	{logoRows: 4, apps: true, headings: true, sectionGaps: true},
 	{logoRows: 2, apps: true, headings: true, sectionGaps: true},
 	{logoRows: 1, apps: true, headings: true},
 	{apps: true},
@@ -253,7 +253,7 @@ var welcomeDensities = []welcomeDensity{
 }
 
 var welcomeDensitiesWithRecents = []welcomeDensity{
-	{logoRows: 5, apps: true, headings: true, sectionGaps: true},
+	{logoRows: 4, apps: true, headings: true, sectionGaps: true},
 	{logoRows: 2, apps: true, headings: true, sectionGaps: true},
 	{logoRows: 1, apps: true, headings: true},
 	{logoRows: 1, headings: true, sectionGaps: true},
@@ -373,11 +373,10 @@ func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
 	th := m.activeTheme()
 	bg := c.Style(theme.EditorBG)
 	title := c.StyleOn(theme.MDHeading1, theme.EditorBG).With(draw.Bold)
-	muted := c.StyleOn(theme.TextMuted, theme.EditorBG)
 	switch {
 	case rows == 0:
 		return y
-	case rows < 5:
+	case rows < 4:
 		c.Text(x, y, "MDO", title)
 		return y + rows
 	}
@@ -389,14 +388,9 @@ func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
 		c.Text(x+i*2, y, strings.Repeat(m.icons.Glyph(icons.Block), 2), draw.Style{FG: draw.FromThemeColor(col), BG: bg.BG})
 	}
 	c.Text(x, y+1, "MDO", title)
-	tagline := "Notes, sheets, slides and drawings, kept as ordinary files"
-	if draw.TextWidth(tagline) > width {
-		tagline = "Notes, sheets, slides and drawings"
-	}
-	c.TextTruncated(x, y+2, width, tagline, muted)
 	gradient := th.StripeGradient(width)
 	for i := 0; i < width && i < len(gradient); i++ {
-		c.Set(x+i, y+3, m.icons.Glyph(icons.Overline), 1, draw.Style{FG: draw.FromThemeColor(gradient[i]), BG: bg.BG})
+		c.Set(x+i, y+2, m.icons.Glyph(icons.Overline), 1, draw.Style{FG: draw.FromThemeColor(gradient[i]), BG: bg.BG})
 	}
 	return y + rows
 }

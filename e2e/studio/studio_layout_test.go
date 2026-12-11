@@ -97,7 +97,7 @@ func TestStudioInLightThemeWithASCIIIcons(t *testing.T) {
 			}
 		}
 	}
-	tm.ExpectStyleAt("Themes", func(c rig.Cell) bool {
+	tm.ExpectStyleAt("Preview: ", func(c rig.Cell) bool {
 		return c.Bg == rigColor(light.Style(theme.Dialog).BG) && c.Fg == rigColor(light.Style(theme.DialogTitle).FG)
 	})
 	tm.ExpectStyleAt("Heading 1", bgIs(light.Style(theme.EditorBG).BG))

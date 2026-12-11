@@ -184,7 +184,7 @@ func (b *backlinksPanel) buildRows() []backRow {
 	}
 	rows := []backRow{{kind: backSection, label: "Linked mentions", count: len(b.linked)}}
 	if len(b.linked) == 0 {
-		rows = append(rows, backRow{kind: backNote, label: "No other note links here yet"})
+		rows = append(rows, backRow{kind: backNote, label: "None"})
 	}
 	for i, link := range b.linked {
 		if i == 0 || b.linked[i-1].Source != link.Source {
@@ -195,9 +195,9 @@ func (b *backlinksPanel) buildRows() []backRow {
 	rows = append(rows, backRow{kind: backGap}, backRow{kind: backSection, label: "Unlinked mentions", count: len(b.mentions)})
 	switch {
 	case len(b.mentions) == 0 && b.scanning:
-		rows = append(rows, backRow{kind: backNote, label: b.p.h.Icons().Label("Searching your notes…")})
+		rows = append(rows, backRow{kind: backNote, label: b.p.h.Icons().Label("Searching…")})
 	case len(b.mentions) == 0:
-		rows = append(rows, backRow{kind: backNote, label: "No unlinked mentions"})
+		rows = append(rows, backRow{kind: backNote, label: "None"})
 	}
 	for i, m := range b.mentions {
 		if i == 0 || b.mentions[i-1].Source != m.Source {
@@ -346,14 +346,12 @@ func (b *backlinksPanel) Draw(c draw.Canvas, focused bool) {
 	surface := c.Style(theme.Sidebar)
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	if b.target == "" {
-		c.TextTruncated(1, 1, w-2, "Open a note in this folder", muted)
-		c.TextTruncated(1, 2, w-2, "to see what links to it.", muted)
+		c.TextTruncated(1, 0, w-2, "Open a note to see backlinks.", muted)
 		return
 	}
-	c.TextTruncated(1, 0, w-2, b.title, c.StyleOn(theme.SidebarItem, theme.Sidebar).With(draw.Bold))
-	listH := h - 1
+	listH := h
 	hint := ""
-	if row, ok := b.selectedRow(); ok && focused && h > 6 {
+	if row, ok := b.selectedRow(); ok && focused && h > 5 {
 		hint = b.hintFor(row)
 		listH--
 	}
@@ -363,12 +361,12 @@ func (b *backlinksPanel) Draw(c draw.Canvas, focused bool) {
 	if bar.Needed() {
 		rowW--
 	}
-	list := c.Sub(draw.Rect{Y: 1, W: rowW, H: listH})
+	list := c.Sub(draw.Rect{W: rowW, H: listH})
 	for y := 0; y < listH && b.offset+y < len(b.rows); y++ {
 		b.drawRow(list, y, b.offset+y, surface, focused)
 	}
 	if bar.Needed() {
-		bar.Draw(c, draw.Rect{X: rowW, Y: 1, W: 1, H: listH}, func(offset int) { b.offset = offset })
+		bar.Draw(c, draw.Rect{X: rowW, W: 1, H: listH}, func(offset int) { b.offset = offset })
 	}
 	if hint != "" {
 		c.TextTruncated(1, h-1, w-2, hint, muted)
@@ -379,11 +377,11 @@ func (b *backlinksPanel) hintFor(row backRow) string {
 	arrow := b.p.h.Icons().Glyph(chevron)
 	switch {
 	case row.kind == backEntry && row.unlinked && b.onButton:
-		return "Enter links this mention"
+		return "Enter link"
 	case row.kind == backEntry && row.unlinked:
-		return b.p.h.Icons().Label("Enter opens · ") + arrow + " Link"
+		return b.p.h.Icons().Label("Enter open · ") + arrow + " Link"
 	}
-	return "Enter opens the note"
+	return "Enter open"
 }
 
 func (b *backlinksPanel) drawRow(c draw.Canvas, y, index int, surface draw.Style, focused bool) {
@@ -402,7 +400,7 @@ func (b *backlinksPanel) drawRow(c draw.Canvas, y, index int, surface draw.Style
 	switch row.kind {
 	case backSection:
 		count := itoa(row.count)
-		c.TextTruncated(1, y, w-3-len(count), strings.ToUpper(row.label), muted.With(draw.Bold))
+		c.TextTruncated(1, y, w-3-len(count), row.label, muted.With(draw.Bold))
 		c.TextRight(w-1, y, count, muted)
 	case backNote:
 		c.TextTruncated(2, y, w-3, row.label, muted)

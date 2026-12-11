@@ -83,15 +83,15 @@ func TestUJGuideOffersALocalModelServerAndUsesItOnFinish(t *testing.T) {
 		t.Fatalf("the AI step must default to Off with a choice beside it: %q\n%s", row, s.Text())
 	}
 	tm.Press("right")
-	s = tm.WaitFor("Use Ollama on this computer")
-	tm.WaitFor("Your text stays on this computer")
+	s = tm.WaitFor("Ollama (local)")
+	tm.WaitFor("on Ollama locally.")
 	if strings.Contains(s.Text(), "Use LM Studio") {
 		t.Fatalf("the guide offered a server on another computer:\n%s", s.Text())
 	}
 	tm.Press("right")
 	tm.WaitFor("◂ Off ▸")
 	tm.Press("left")
-	tm.WaitFor("◂ Use Ollama on this computer ▸")
+	tm.WaitFor("◂ Ollama (local) ▸")
 	tm.Press("end", "enter")
 	tm.WaitGone(guideTitle)
 	waitFile(t, tm, configFile(tm), `model = "mistral:7b"`)
@@ -116,17 +116,20 @@ func TestUJGuideLeavesWritingHelpOffWhenNoLocalServerAnswers(t *testing.T) {
 	tm.WaitFor("# Note")
 	before := grammarSettings(t, tm)
 	openGuide(tm)
-	s := tm.WaitFor("Off · set up later in Tools ▸ AI Setup…")
+	s := tm.WaitForFunc("the AI step to settle on Off", func(s *rig.Screen) bool {
+		row := aiStepRow(t, s)
+		return strings.Contains(row, "Off") && !strings.Contains(row, "scanning")
+	})
 	row := aiStepRow(t, s)
 	if strings.Contains(row, "◂") || strings.HasSuffix(strings.TrimRight(row, " │"), " ▸") {
 		t.Fatalf("with nothing found the AI step must be a single row, not a choice: %q", row)
 	}
 	tm.Press("end", "up")
 	tm.WaitFor("› Writing help (AI)")
-	tm.WaitFor("No AI server is running on this computer")
+	tm.WaitFor("No local server found")
 	tm.Press("right", "left", "space")
-	s = tm.WaitFor("Off · set up later in Tools ▸ AI Setup…")
-	if strings.Contains(s.Text(), "Use ") {
+	s = tm.WaitFor("No local server found")
+	if strings.Contains(aiStepRow(t, s), "(local)") {
 		t.Fatalf("a server was offered although none answered:\n%s", s.Text())
 	}
 	tm.Press("enter", "enter")
@@ -137,10 +140,10 @@ func TestUJGuideLeavesWritingHelpOffWhenNoLocalServerAnswers(t *testing.T) {
 			t.Fatalf("the guide changed grammar.%s from %v to %v", k, v, after[k])
 		}
 	}
-	tm.WaitFor("All set.")
+	tm.WaitFor("Setup saved")
 
 	palette(tm, setupCommand)
-	tm.WaitFor("Where should writing help run?")
+	tm.WaitFor("Built-in rules")
 	tm.WaitFor(setupTitle)
 	tm.Press("esc")
 	tm.WaitGone(setupTitle)

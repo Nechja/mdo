@@ -116,7 +116,7 @@ func TestUJSharedRepoSetTitleAsksBeforeAddingMdo(t *testing.T) {
 		tm.Type("t")
 		tm.WaitFor("Title page:")
 		tm.Type("s")
-		tm.WaitFor("Title for the title page")
+		tm.WaitFor("Compiled title page")
 		tm.Type(title)
 		tm.Press("enter")
 		if sc := tm.WaitFor("Only for Me"); !sc.Contains("shared repository") {

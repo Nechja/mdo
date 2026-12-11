@@ -31,10 +31,10 @@ type modeSpec struct {
 }
 
 var finderModes = [modeCount]modeSpec{
-	modeText:     {"Text", "", "Search inside every note", "words · \"exact phrase\" · tag:#name · path:folder · task:open"},
-	modeNotes:    {"Notes", "@", "Jump to a note by name or alias", "Type a name. A new name offers to create the note."},
-	modeTags:     {"Tags", "#", "Find a tag", "Pick a tag to list the notes that carry it."},
-	modeHeadings: {"Headings", ">", "Find a heading in any note", "Jump straight to a section of any note."},
+	modeText:     {"Text", "", "Search notes", "words · \"phrase\" · tag:#name · path:folder · task:open"},
+	modeNotes:    {"Notes", "@", "Find or create note", "New name creates a note"},
+	modeTags:     {"Tags", "#", "Find tag", ""},
+	modeHeadings: {"Headings", ">", "Find heading", ""},
 }
 
 const (

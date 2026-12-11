@@ -302,7 +302,7 @@ func TestQAPrefsDropdownStaysInsideAShortDialog(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{Cols: 80, Rows: 11})
 	tm.Press("right", "down", "down")
-	tm.WaitFor("How the text cursor is drawn")
+	tm.WaitFor("Editor cursor style")
 	tm.Press("enter")
 	s := tm.WaitFor("Underline")
 	for _, option := range []string{"Bar", "Block", "Underline"} {
@@ -346,7 +346,7 @@ func TestQAPrefsPageDownCommitsAnEditAndMovesOn(t *testing.T) {
 	tm.WaitGone("Enter save")
 	prefsRowHas(tm, "● Sidebar width", "‹ 31 ›")
 	prefsWaitConfig(tm, "width = 31")
-	tm.WaitFor("Applies at once")
+	tm.WaitFor("Saved immediately")
 }
 
 func TestQAPrefsKeyboardPageFindsCommandsByTheirKey(t *testing.T) {

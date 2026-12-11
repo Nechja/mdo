@@ -73,6 +73,7 @@ type Services struct {
 	Opener     Opener
 	Printer    Printer
 	VaultFiles VaultFiles
+	Updates    Updates
 }
 
 type PrivateWriter interface {

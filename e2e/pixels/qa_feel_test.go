@@ -144,7 +144,7 @@ func TestQAExportAsksBeforeReplacingAnExistingPNG(t *testing.T) {
 	tm := openCanvas(t, artNote, harness.Launch{})
 	export := func() {
 		tm.Press("O")
-		tm.WaitFor("Scale: how many image pixels per drawing pixel")
+		tm.WaitFor("Scale (px per drawing pixel)")
 		tm.Press("enter")
 	}
 	export()

@@ -109,8 +109,8 @@ var crashCases = []crashCase{
 	{id: "links", name: "Links", command: "Show Local Graph",
 		open: func(tm *rig.Term) string {
 			tm.Press("alt+b")
-			tm.WaitFor("LINKED MENTIONS")
-			return "LINKED MENTIONS"
+			tm.WaitFor("Linked mentions")
+			return "Linked mentions"
 		}},
 	{id: "spell", name: "Spelling", command: "Manage Dictionary",
 		open: func(tm *rig.Term) string {
@@ -128,8 +128,8 @@ var crashCases = []crashCase{
 		open: func(tm *rig.Term) string {
 			tm.WaitForFunc("the grammar issue to be underlined", dottedUnder("an good", true))
 			suitePalette(tm, "AI Setup…")
-			tm.WaitFor("Where should writing help run?")
-			return "Where should writing help run?"
+			tm.WaitFor("Built-in rules")
+			return "Built-in rules"
 		},
 		after: func(t *testing.T, tm *rig.Term) {
 			tm.WaitForFunc("the grammar underline to go", dottedUnder("an good", false))

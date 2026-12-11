@@ -39,7 +39,7 @@ func (p *Plugin) peek(q symbolQuery, c cc.Candidate) {
 	w := min(peekMaxWidth, max(20, sw-4))
 	h := min(peekHeightFor(lines, c.Pos.Line), max(4, sh*2/3))
 	v.handle = p.h.OpenOverlay(plugin.Overlay{
-		Component: v, Title: p.rel(c.Path) + ":" + strconv.Itoa(c.Pos.Line+1) + " — Enter opens · Esc closes",
+		Component: v, Title: p.rel(c.Path) + ":" + strconv.Itoa(c.Pos.Line+1),
 		Width: w, Height: h, Anchor: plugin.AnchorCursor, DismissOutside: true,
 	})
 }

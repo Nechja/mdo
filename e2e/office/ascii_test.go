@@ -60,7 +60,7 @@ func TestTheAsciiIconSetKeepsEverySurfaceAscii(t *testing.T) {
 		}, "Replace   All"},
 		{"the note finder", func() {
 			tm.Press("alt+n")
-			tm.WaitFor("Jump to a note by name or alias")
+			tm.WaitFor("Find or create note")
 		}, "Find Anything"},
 		{"the local graph", func() {
 			tm.Press("alt+r")
@@ -81,8 +81,8 @@ func TestTheAsciiIconSetKeepsEverySurfaceAscii(t *testing.T) {
 		}, "Export Budget.md"},
 		{"the grammar setup", func() {
 			tm.Press("f6")
-			tm.WaitFor("Where should writing help run?")
-		}, "Where should writing help run?"},
+			tm.WaitFor("Built-in rules")
+		}, "Built-in rules"},
 		{"Theme Studio", func() {
 			asciiPalette(tm, "open studio", "Theme: Open Studio...")
 			tm.WaitFor("Theme Studio")
@@ -106,11 +106,11 @@ func TestTheAsciiIconSetKeepsEverySurfaceAscii(t *testing.T) {
 	tm.Press("alt+p")
 	tm.WaitGone("Not in the dictionary")
 	tm.Press("alt+b")
-	tm.WaitFor("LINKED MENTIONS")
+	tm.WaitFor("Linked mentions")
 	expectASCII(t, tm, "the backlinks panel")
 	tm.Press("esc")
 	tm.Press("alt+b")
-	tm.WaitGone("LINKED MENTIONS")
+	tm.WaitGone("Linked mentions")
 
 	goToLine(tm, "7")
 	tm.Press("alt+a")

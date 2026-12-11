@@ -299,7 +299,7 @@ func TestUJPreferencesCommandFocusesItsRow(t *testing.T) {
 	tm := start(t, launch{dir: dir, args: []string{"Home.md"}, cols: 140, rows: 44})
 	tm.WaitFor("# Home")
 	qa2RunCommand(tm, "Preferences: Wrap column…")
-	tm.WaitFor("Wrap at this column")
+	tm.WaitFor("Wrap column (0 = window edge).")
 	tm.Press("enter")
 	tm.Press("ctrl+a")
 	tm.Type("72")

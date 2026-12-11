@@ -199,10 +199,10 @@ func (p *Plugin) endHint() {
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(plugin.OptionSpec{
 		Key: optionPreviews, Label: "Diagrams in Write", Kind: plugin.OptionBool, Default: true,
-		Description: "Draw each mermaid block as a diagram beside its text while writing.",
+		Description: "Render mermaid blocks inline while writing.",
 	}, plugin.OptionSpec{
 		Key: optionFoldSource, Label: "Fold diagram text in Write", Kind: plugin.OptionBool, Default: true,
-		Description: "Show just the diagram and fold away its mermaid text. The Unfold key, or moving into it, shows it.",
+		Description: "Fold mermaid source behind the diagram (move cursor in or unfold to edit).",
 	})
 }
 

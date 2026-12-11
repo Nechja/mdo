@@ -165,10 +165,10 @@ func TestQA2ImportErrorsReadAsSentencesNotOSErrors(t *testing.T) {
 		"folder.toml":  "Import: folder.toml is a folder",
 	} {
 		tm.Press("i")
-		tm.WaitFor("Path of a theme .toml file")
+		tm.WaitFor("Path to theme .toml file")
 		tm.Type(file)
 		tm.Press("enter")
-		tm.WaitGone("Path of a theme .toml file")
+		tm.WaitGone("Path to theme .toml file")
 		tm.WaitFor(message)
 		for _, raw := range []string{"no such file", "open /", "read /", "is a directory"} {
 			tm.ExpectNoText(raw)

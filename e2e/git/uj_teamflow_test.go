@@ -421,8 +421,8 @@ func TestUJCopyBackupIntoARepositoryMadeWithAReadme(t *testing.T) {
 	tm := s.open("a.md", harness.Launch{Cols: 140, Config: gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n" + backedUp(s.dir)})
 	waitStatus(tm, "Backed up")
 	copyBackupTo(tm, remote)
-	sc := tm.WaitFor("Keep Its Files Too?", 20*time.Second)
-	for _, want := range []string{"README.md", "LICENSE", "yours is kept"} {
+	sc := tm.WaitFor("Keep Remote Files?", 20*time.Second)
+	for _, want := range []string{"README.md", "LICENSE", "your files win"} {
 		if !sc.Contains(want) {
 			t.Fatalf("confirm lacks %q:\n%s", want, sc.Text())
 		}
@@ -461,7 +461,7 @@ func TestUJCopyBackupLeavesNoStalePlaceBehind(t *testing.T) {
 	tm.WaitFor("Could not copy your notes there", 20*time.Second)
 	waitGit(t, "no place left behind", func() bool { return strings.TrimSpace(s.git("remote")) == "" }, tm)
 	copyBackupTo(tm, remote)
-	tm.WaitFor("Keep Its Files Too?", 20*time.Second)
+	tm.WaitFor("Keep Remote Files?", 20*time.Second)
 	clickLast(tm, "Cancel")
 	waitGit(t, "no place left after cancel", func() bool { return strings.TrimSpace(s.git("remote")) == "" }, tm)
 	s.gitIn(s.root, "init", "-q", "--bare", missing)

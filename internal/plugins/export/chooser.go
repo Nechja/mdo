@@ -233,19 +233,19 @@ func (c *chooser) describe(ch choice) (text string, warning bool) {
 	f := ch.format
 	switch f.kind {
 	case formatHTML:
-		return "One file in light colours on white paper.", false
+		return "Light HTML file.", false
 	case formatThemeHTML:
-		return "One self-contained file styled with " + c.themed + ".", false
+		return "HTML styled with " + c.themed + ".", false
 	case formatNeutralHTML:
-		return "Plain black text on white, no theme colours.", false
+		return "Plain black-on-white HTML.", false
 	case formatText:
-		return fmt.Sprintf("Markup stripped, wrapped at %d columns.", c.p.wrapWidth()), false
+		return fmt.Sprintf("Plain text, wrapped at %d columns.", c.p.wrapWidth()), false
 	case formatPDF:
-		return "Printed to PDF by Chrome, ready to share.", false
+		return "PDF via Chrome.", false
 	case formatCopyHTML:
-		return "Puts the HTML markup on the clipboard.", false
+		return "Copy HTML to clipboard.", false
 	}
-	return "Puts the plain text on the clipboard.", false
+	return "Copy plain text to clipboard.", false
 }
 
 func (c *chooser) Draw(cv draw.Canvas, focused bool) {

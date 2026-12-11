@@ -21,5 +21,5 @@ func TestQCSetupMarksTheConfiguredServerCurrentWhenItsURLLacksV1(t *testing.T) {
 	}
 	tm.Press("enter")
 	tm.WaitFor("Model on " + f.host())
-	tm.ExpectNoText("Custom model server")
+	tm.ExpectNoText("Server URL")
 }

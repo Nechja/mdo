@@ -113,7 +113,7 @@ func (m *Model) folderKey() string { return filepath.Clean(m.workspace.Root()) }
 func (m *Model) hideFolderSetUp() {
 	m.session.FolderSetupHidden = append(m.session.FolderSetupHidden, m.folderKey())
 	m.saveSessionSoon()
-	m.toast(plugin.ToastInfo, "Folder set-up hidden here · it stays in the Command Palette")
+	m.toast(plugin.ToastInfo, "Folder setup hidden (still in Command Palette)")
 }
 
 const (
@@ -125,9 +125,9 @@ func (m *Model) noticeFolderKind() {
 	if m.settings.Notes.FolderKind != "" || m.workspace.Root() == "" {
 		return
 	}
-	kind, message, keep, label := settings.FolderKindNotes, "This folder now looks like a notes folder: it has more notes and sheets than source files", keepCodeCommand, "Keep as Code"
+	kind, message, keep, label := settings.FolderKindNotes, "Folder now looks like a notes folder", keepCodeCommand, "Keep as Code"
 	if m.folderFacts().code {
-		kind, message, keep, label = settings.FolderKindCode, "This folder now looks like a code project: it has more source files than notes", keepNotesCommand, "Keep as Notes"
+		kind, message, keep, label = settings.FolderKindCode, "Folder now looks like a code project", keepNotesCommand, "Keep as Notes"
 	}
 	seen, known := m.session.FolderKindSeen(m.folderKey())
 	if known && seen == kind {

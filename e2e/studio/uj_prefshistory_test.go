@@ -24,7 +24,7 @@ func TestUJPrefsPrivacyFindsOneHistorySwitchThatSaysWhereItApplies(t *testing.T)
 	}
 	tm.Press("down")
 	tm.WaitFor("kept 30 days")
-	tm.WaitFor("until you clear them.")
+	tm.WaitFor("until cleared.")
 }
 
 func TestUJPrefsFolderSettingsSayWhatEachFolderIsFor(t *testing.T) {

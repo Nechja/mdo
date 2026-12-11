@@ -69,7 +69,7 @@ func TestQA3IconDrawnWithTheMouseExportedAndEmbeddedInANoteAndASlide(t *testing.
 	expectPixel(t, tm, g, 12, 8, black)
 
 	tm.Press("O")
-	tm.WaitFor("Scale: how many image pixels per drawing pixel")
+	tm.WaitFor("Scale (px per drawing pixel)")
 	tm.Press("enter")
 	tm.WaitFor("Exported Icon.png")
 	if w, h := pngSize(t, filepath.Join(tm.Dir(), "Icon.png")); w != 128 || h != 128 {

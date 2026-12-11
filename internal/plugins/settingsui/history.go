@@ -23,11 +23,11 @@ const historyEnabledKey = "history.enabled"
 
 var fieldVersions = map[string]versionsOrder{historyEnabledKey: versionsSwitch}
 
-const historyOffLoses = "With it off, text replaced by a reload, a merge, git or another program cannot be brought back, and Undo only works until the note is closed."
+const historyOffLoses = "Overwritten text from reloads, merges, or external edits cannot be recovered; Undo only lasts while open."
 
 func (d *dialog) confirmHistoryOff(turnOff func()) {
 	d.h.Confirm(plugin.ConfirmOptions{
-		Title: "Turn Off Version History", Message: "Stop keeping earlier versions of your notes? " + historyOffLoses,
+		Title: "Turn Off Version History", Message: "Stop keeping earlier versions? " + historyOffLoses,
 		Buttons: []plugin.Button{{Label: "Turn Off", Danger: true}, {Label: "Keep History", Default: true}},
 		OnChoice: func(i int) {
 			if i == 0 {
@@ -37,19 +37,19 @@ func (d *dialog) confirmHistoryOff(turnOff func()) {
 	})
 }
 
-const backupUnavailable = "Not available here: this folder is already backed up, git is missing, or the folder is part of a code repository with its own history."
+const backupUnavailable = "Unavailable: already backed up, git missing, or inside a code repository."
 
 func (d *dialog) addHistoryRows(add func(title string, r *row)) {
-	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Open History Folder"), help: "Show the folder where MDO keeps earlier versions of your notes. " + history.Retention(),
-		unavailable: "Version history has no folder here.",
+	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Open History Folder"), help: "Open local version history folder. " + history.Retention(),
+		unavailable: "No history folder here.",
 		enabled:     func() bool { return d.h.LocalHistoryDir() != "" },
 		run:         d.openHistoryFolder, versions: versionsHistoryButton})
-	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Clear History for This Folder…"), help: "Delete the earlier versions MDO kept of the notes in this folder, for privacy or space. Your notes stay as they are.",
-		unavailable: "Version history has no folder here.",
+	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Clear History for This Folder…"), help: "Delete saved earlier versions for this folder (for privacy or space). Current notes are untouched.",
+		unavailable: "No history folder here.",
 		enabled:     func() bool { return d.h.LocalHistoryDir() != "" },
 		run:         d.clearHistory, versions: versionsHistoryButton})
 	if d.commandTitleOf(backupCommand) != "" {
-		add(pageFolder, &row{kind: rowInfo, label: "Backup", help: "Also back up the notes in this folder with git. MDO keeps earlier versions either way.",
+		add(pageFolder, &row{kind: rowInfo, label: "Backup", help: "Back up notes in this folder with git (in addition to local history).",
 			unavailable: backupUnavailable,
 			enabled:     func() bool { return d.h.CommandEnabled(turnOffBackupCommand) || d.h.CommandEnabled(backupCommand) },
 			text:        d.backupState,

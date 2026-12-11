@@ -98,15 +98,15 @@ func TestQADrawerToggledShutStaysHiddenWhenTheWindowWidens(t *testing.T) {
 	}
 	tm.Resize(60, 16)
 	tm.Press("alt+b")
-	tm.WaitFor("LINKED MENTIONS")
+	tm.WaitFor("Linked mentions")
 	tm.Press("esc")
-	tm.ExpectNoText("LINKED MENTIONS")
+	tm.ExpectNoText("Linked mentions")
 	tm.Resize(120, 16)
 	scr = tm.WaitForFunc("the wide window again", func(s *rig.Screen) bool {
 		cols, _ := s.Size()
 		return cols == 120 && strings.Contains(statusLine(s), "Ln 1, Col 1")
 	})
-	if scr.Contains("LINKED MENTIONS") {
+	if scr.Contains("Linked mentions") {
 		t.Fatalf("a peeked drawer of a hidden dock must not become a dock:\n%s", scr.Text())
 	}
 	tm.Press("ctrl+\\")

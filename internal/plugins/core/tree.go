@@ -740,8 +740,8 @@ func (p *Plugin) toggleHidden() {
 	}
 	p.tree.refresh()
 	if show {
-		p.h.SetStatusMessage("Showing hidden files and folders (.git and ignored folders stay hidden)")
+		p.h.SetStatusMessage("Showing hidden files (.git and ignored stay hidden)")
 	} else {
-		p.h.SetStatusMessage("Hidden files and folders are hidden")
+		p.h.SetStatusMessage("Hiding hidden files")
 	}
 }

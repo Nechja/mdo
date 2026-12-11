@@ -541,13 +541,13 @@ func TestNarrowWindowOpensDocksAsDrawersBesideTheEditor(t *testing.T) {
 		t.Fatalf("the sidebar opens as a drawer and the document is laid out beside it:\n%s", s.Text())
 	}
 	tm.Press("alt+b")
-	s = tm.WaitFor("LINKED MENTIONS")
+	s = tm.WaitFor("Linked mentions")
 	tm.SnapshotPNG("right-drawer")
 	if s.Contains("▪ README.md") || !strings.Contains(s.Line(dockHeaderRow), "# Roadmap") {
 		t.Fatalf("one drawer at a time, the other side shows the document again:\n%s", s.Text())
 	}
 	tm.Press("esc")
-	s = tm.ExpectNoText("LINKED MENTIONS")
+	s = tm.ExpectNoText("Linked mentions")
 	if !strings.Contains(s.Line(4), "See [[README]] for the overview and") {
 		t.Fatalf("esc closes the drawer and the document did not reflow:\n%s", s.Text())
 	}

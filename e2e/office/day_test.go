@@ -145,7 +145,7 @@ func TestADayAtTheOfficeByKeyboard(t *testing.T) {
 	tm.WaitFor("Exported ")
 
 	tm.Press("alt+n")
-	tm.WaitFor("Jump to a note by name or alias")
+	tm.WaitFor("Find or create note")
 	tm.Type("road")
 	tm.Press("enter")
 	tm.WaitFor("# Roadmap")
@@ -286,9 +286,9 @@ func TestADayAtTheOfficeInASmallTerminal(t *testing.T) {
 			tm.WaitFor("| Month")
 
 			tm.Press("alt+b")
-			tm.WaitFor("LINKED MENTIONS")
+			tm.WaitFor("Linked mentions")
 			tm.Press("esc")
-			tm.WaitGone("LINKED MENTIONS")
+			tm.WaitGone("Linked mentions")
 
 			tm.Press("ctrl+f")
 			tm.Type("jan")

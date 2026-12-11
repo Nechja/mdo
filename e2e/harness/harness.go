@@ -25,6 +25,7 @@ type Launch struct {
 	NoConfig bool
 	Crash    bool
 	Cmd      string
+	Bin      string
 }
 
 func e2eDir() string {
@@ -110,8 +111,12 @@ func Start(t testing.TB, l Launch) *rig.Term {
 	if cmd == "" {
 		cmd = "./cmd/mdo"
 	}
+	bin := l.Bin
+	if bin == "" {
+		bin = rig.Build(t, cmd)
+	}
 	return rig.Start(t, rig.Options{
-		Cmd: rig.Build(t, cmd), Args: l.Args, Dir: l.Dir, Home: l.Home,
+		Cmd: bin, Args: l.Args, Dir: l.Dir, Home: l.Home,
 		Env:  append([]string{"MDO_CLIPBOARD=memory"}, l.Env...),
 		Cols: l.Cols, Rows: l.Rows, Keyboard: l.Keyboard, AllowCrash: l.Crash,
 	})

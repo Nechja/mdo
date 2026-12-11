@@ -507,11 +507,11 @@ func (d *dialog) detailText(c draw.Canvas, p palette) (string, draw.Style) {
 	case d.unsaved != "":
 		return d.unsaved, bad
 	case d.zone == zoneSearch && r == nil:
-		return "Search every page by name, shortcut or setting key.", p.muted
+		return "Search by name, shortcut, or key.", p.muted
 	case r == nil:
-		return "Changes apply at once and are saved.", p.muted
+		return "Changes save immediately.", p.muted
 	case r.kind == rowField && r.field.key == themeKey && d.sessionTheme():
-		return "F8 changed the theme for this session only. Press Enter to keep it.", p.accent
+		return "F8 previewed this theme for this session. Press Enter to save.", p.accent
 	case (r.kind == rowButton || r.kind == rowInfo) && r.enabled != nil && !r.enabled():
 		return r.unavailable, p.muted
 	case r.kind == rowPlugin && d.pluginRemark(r) != "required":

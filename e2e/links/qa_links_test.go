@@ -222,7 +222,7 @@ func TestLocalGraphIsOnlyAsTallAsItsNeighbourhoodAndCountsNotes(t *testing.T) {
 	t.Parallel()
 	tm := garden(t, harness.Launch{})
 	s := graphOpen(t, tm)
-	if !s.Contains("LINKED FROM 2 NOTES") || !s.Contains("LINKS TO 7 NOTES") {
+	if !s.Contains("Linked from (2)") || !s.Contains("Links to (7)") {
 		t.Fatalf("the captions do not say what they count:\n%s", s.Text())
 	}
 	height := func(s *rig.Screen) int {
@@ -235,8 +235,8 @@ func TestLocalGraphIsOnlyAsTallAsItsNeighbourhoodAndCountsNotes(t *testing.T) {
 	}
 	tm.Press("right")
 	tm.Press("space")
-	s = tm.WaitFor("LINKED FROM 1 NOTE ")
-	if !s.Contains("LINKS TO 0 NOTES") {
+	s = tm.WaitFor("Linked from (1)")
+	if !s.Contains("Links to (0)") {
 		t.Fatalf("the recentred graph has the wrong captions:\n%s", s.Text())
 	}
 	if got := height(s); got != 5 {
@@ -318,7 +318,7 @@ func TestUnlinkedMentionsSkipCodeSpansAndFences(t *testing.T) {
 	panelOpen(t, tm)
 	s := tm.WaitFor("Compost outsid")
 	tm.WaitForFunc("exactly one unlinked mention", func(s *rig.Screen) bool {
-		x, y, ok := s.Find("UNLINKED MENTIONS")
+		x, y, ok := s.Find("Unlinked mentions")
 		return ok && strings.HasSuffix(strings.TrimRight(s.Line(y)[x:], " "), " 1")
 	})
 	if s.Contains("fenced") {

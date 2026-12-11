@@ -91,7 +91,7 @@ func TestUJCompileOrdersTicksAndTitlesAThesis(t *testing.T) {
 	tm.Type("t")
 	tm.WaitFor("Title page: no title found")
 	tm.Type("s")
-	tm.WaitFor("Title for the title page")
+	tm.WaitFor("Compiled title page")
 	tm.Type("Böden im Wandel")
 	tm.Press("enter")
 	tm.WaitGone("no title found")

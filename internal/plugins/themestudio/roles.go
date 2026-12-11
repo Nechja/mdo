@@ -189,7 +189,7 @@ func (rs *roleScreen) draw(c draw.Canvas, focused bool) {
 	title := c.StyleOn(theme.DialogTitle, theme.Dialog)
 	muted := c.StyleOn(theme.TextMuted, theme.Dialog)
 	used := c.TextTruncated(1, 0, w-2, rs.role.String(), title)
-	c.TextTruncated(2+used, 0, w-3-used, roleGroup(rs.role)+" role", muted)
+	c.TextTruncated(2+used, 0, w-3-used, roleGroup(rs.role), muted)
 	if rs.e.resolved != nil {
 		sample := " The quick brown fox "
 		c.TextTruncated(1, 1, w-2, sample, roleSample(rs.e.resolved, rs.role))

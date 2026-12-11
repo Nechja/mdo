@@ -237,7 +237,7 @@ func (s *setup) showChoices() {
 		off.Hint = currentHint
 	}
 	s.entries = append(s.entries, backendChoice{kind: choiceHeader}, backendChoice{kind: choiceCustom}, backendChoice{kind: choiceRules}, backendChoice{kind: choiceOff})
-	rows = append(rows, widget.Row{Label: "Other choices", Header: true}, custom, rules, off)
+	rows = append(rows, widget.Row{Label: "Other", Header: true}, custom, rules, off)
 	alignLabels(rows)
 	selected := s.choices.Selected()
 	untouched := selected == s.offered
@@ -617,10 +617,9 @@ func (s *setup) footer(c draw.Canvas, text string) {
 
 func (s *setup) drawBackend(c draw.Canvas, focused bool) {
 	w, h := c.Size()
-	s.heading(c, "Where should writing help run?")
-	s.choices.Draw(c.Sub(draw.Rect{Y: 1, W: w, H: h - 2}), focused)
+	s.choices.Draw(c.Sub(draw.Rect{W: w, H: h - 1}), focused)
 	if s.detecting {
-		s.footer(c, s.spinner()+" Looking for local model servers…")
+		s.footer(c, s.spinner()+" Scanning for local servers…")
 		return
 	}
 	s.footer(c, plural(len(s.servers), s.serverNoun())+" found · Enter select · F5 rescan · Esc close")
@@ -629,8 +628,8 @@ func (s *setup) drawBackend(c draw.Canvas, focused bool) {
 func (s *setup) drawServer(c draw.Canvas, focused bool) {
 	w, h := c.Size()
 	muted := c.StyleOn(theme.TextMuted, theme.Dialog)
-	s.heading(c, "Custom model server")
-	c.TextTruncated(1, 1, w-2, "Server URL, e.g. http://gpu-box:11434 (/v1 is added if missing)", muted)
+	s.heading(c, "Custom server")
+	c.TextTruncated(1, 1, w-2, "Server URL (/v1 added if missing)", muted)
 	s.url.Draw(c.Sub(draw.Rect{X: 1, Y: 2, W: w - 2, H: 1}), focused && s.field == fieldURL)
 	c.TextTruncated(1, 3, w-2, "API key (optional)", muted)
 	s.drawSecret(c.Sub(draw.Rect{X: 1, Y: 4, W: w - 2, H: 1}), focused && s.field == fieldKey)
@@ -653,9 +652,9 @@ func (s *setup) serverNote() string {
 	case base == "":
 		return ""
 	case isLoopback(base):
-		return "This computer: text stays on this machine."
+		return "Local: text stays on this machine."
 	}
-	return "Another computer: text is sent to " + hostOf(base) + "."
+	return "Remote: text sent to " + hostOf(base) + "."
 }
 
 func (s *setup) drawSecret(c draw.Canvas, focused bool) {
@@ -733,9 +732,9 @@ func (s *setup) drawTest(c draw.Canvas, focused bool) {
 	area := c.Sub(draw.Rect{Y: 5, W: w, H: max(0, h-7)})
 	switch {
 	case s.asking:
-		area.TextTruncated(1, 0, w-2, "Waiting for your permission to send the sample…", muted)
+		area.TextTruncated(1, 0, w-2, "Waiting for confirmation…", muted)
 	case s.testing:
-		area.TextTruncated(1, 0, w-2, c.Icons().Label(s.spinner()+" Testing the connection…"), muted)
+		area.TextTruncated(1, 0, w-2, c.Icons().Label(s.spinner()+" Testing…"), muted)
 	case s.tested && s.testOK:
 		for y, line := range widget.WrapText(c.Icon(icons.Success)+" "+s.testMessage, w-2) {
 			if y < area.Height() {
@@ -766,9 +765,9 @@ func (s *setup) allLocal() bool {
 
 func (s *setup) serversHeading() string {
 	if s.allLocal() {
-		return "Model servers on this computer"
+		return "Local servers"
 	}
-	return "Model servers"
+	return "Servers"
 }
 
 func (s *setup) serverNoun() string {

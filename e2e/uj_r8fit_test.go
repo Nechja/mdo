@@ -207,9 +207,9 @@ func TestR8FitTypingOnWelcomeThenEnterMakesNoStrayNote(t *testing.T) {
 			tm := start(t, launch{cols: 80, rows: 24})
 			tm.WaitFor("Color Theme…")
 			tm.Type(typed)
-			tm.WaitFor("Nothing here is called")
+			tm.WaitFor("No match for")
 			tm.Press("enter")
-			tm.WaitFor("finds a file")
+			tm.WaitFor("open file")
 			s := tm.WaitStable(300e6)
 			if strings.Contains(s.Line(tabRow), "Untitled") {
 				t.Fatalf("Enter after typing made a note:\n%s", s.Text())

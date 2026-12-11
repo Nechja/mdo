@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 
 	"mdoffice/internal/ports"
@@ -34,6 +35,16 @@ func (noVaultFiles) IsLink(string) bool { return false }
 
 func (noVaultFiles) Exists(string) bool { return false }
 
+type noUpdates struct{}
+
+func (noUpdates) Latest(context.Context) (ports.Release, error) {
+	return ports.Release{}, errUnavailable
+}
+
+func (noUpdates) Plan() ports.UpdatePlan { return ports.UpdatePlan{Route: ports.UpdateByCommand} }
+
+func (noUpdates) Install(context.Context) error { return errUnavailable }
+
 func withDefaults(s ports.Services) ports.Services {
 	if s.Opener == nil {
 		s.Opener = noOpener{}
@@ -44,6 +55,9 @@ func withDefaults(s ports.Services) ports.Services {
 	if s.VaultFiles == nil {
 		s.VaultFiles = noVaultFiles{}
 	}
+	if s.Updates == nil {
+		s.Updates = noUpdates{}
+	}
 	return s
 }
 
@@ -52,6 +66,8 @@ func (h *host) Opener() ports.Opener { return h.m.opts.Services.Opener }
 func (h *host) Printer() ports.Printer { return h.m.opts.Services.Printer }
 
 func (h *host) VaultFiles() ports.VaultFiles { return h.m.opts.Services.VaultFiles }
+
+func (h *host) Updates() ports.Updates { return h.m.opts.Services.Updates }
 
 func (h *host) Getenv(key string) string { return h.m.opts.Getenv(key) }
 

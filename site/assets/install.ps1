@@ -33,6 +33,7 @@ try {
 
   New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
   Move-Item -Force $exe (Join-Path $BinDir 'mdo.exe')
+  New-Item -ItemType File -Force -Path (Join-Path $BinDir '.mdo-installed-by-script') | Out-Null
   Write-Host "Installed $(Join-Path $BinDir 'mdo.exe')"
 
   $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')

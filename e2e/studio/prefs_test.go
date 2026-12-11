@@ -444,7 +444,7 @@ func TestPrefsTinyTerminalAndResizeWhileOpen(t *testing.T) {
 	}
 	tm.SnapshotPNG("tiny")
 	tm.Press("right", "down", "down", "down")
-	tm.WaitFor("Let the text cursor blink")
+	tm.WaitFor("Blink the editor cursor")
 	tm.Press("space")
 	prefsWaitConfig(tm, "cursor_blink = false")
 	tm.Press("down", "down", "down", "down", "down", "down", "down", "down")
@@ -483,7 +483,7 @@ func TestPrefsLightThemeAsciiIconsAndCellColours(t *testing.T) {
 	tm.ExpectCellFg(x, y, rigColor(light.Style(theme.PickerItem).FG))
 
 	tm.Press("right", "down", "down", "down")
-	tm.WaitFor("Let the text cursor blink")
+	tm.WaitFor("Blink the editor cursor")
 	s = tm.Screen()
 	x, y = find(t, s, "Blinking cursor")
 	tm.ExpectCellBg(x, y, rigColor(light.Style(theme.PickerItemSelected).BG))

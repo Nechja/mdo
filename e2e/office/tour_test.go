@@ -45,7 +45,7 @@ var tourStops = []stop{
 	}, esc("Type a command")},
 	{"finder", func(tm *rig.Term) {
 		tm.Press("alt+n")
-		tm.WaitFor("Jump to a note by name or alias")
+		tm.WaitFor("Find or create note")
 	}, esc("Find Anything")},
 	{"graph", func(tm *rig.Term) {
 		tm.Press("alt+r")
@@ -73,8 +73,8 @@ var tourStops = []stop{
 	}, esc("Export Budget.md")},
 	{"grammar-setup", func(tm *rig.Term) {
 		tm.Press("f6")
-		tm.WaitFor("Where should writing help run?")
-	}, esc("Where should writing help run?")},
+		tm.WaitFor("Built-in rules")
+	}, esc("Built-in rules")},
 	{"menu", func(tm *rig.Term) {
 		tm.Press("f10")
 		tm.WaitFor("Open Recent")

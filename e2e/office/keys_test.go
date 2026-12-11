@@ -39,7 +39,7 @@ func TestSharedKeysGoToTheNoteFinderInWriteAndToTheSheetInTheGrid(t *testing.T) 
 	t.Parallel()
 	tm := openBudget(t, office{})
 	tm.Press("alt+n")
-	tm.WaitFor("Jump to a note by name or alias")
+	tm.WaitFor("Find or create note")
 	tm.Press("esc")
 	tm.WaitGone("Find Anything")
 	tm.Press("alt+r")
@@ -95,7 +95,7 @@ func TestSharedKeysGoToTheNoteFinderInWriteAndToTheSheetInTheGrid(t *testing.T) 
 	tm.WaitGone("Cell B2")
 	tm.WaitFor("| Month | Income |")
 	tm.Press("alt+n")
-	tm.WaitFor("Jump to a note by name or alias")
+	tm.WaitFor("Find or create note")
 }
 
 func TestMenusAndPaletteShowTheBindingThatWorksWhereYouAre(t *testing.T) {
@@ -164,7 +164,7 @@ func TestSlidesGetTheirOwnKeyNextToTheNoteFinder(t *testing.T) {
 		t.Fatalf("Alt+Shift+N adds one slide after the current one:\n%s", got)
 	}
 	tm.Press("alt+n")
-	tm.WaitFor("Jump to a note by name or alias")
+	tm.WaitFor("Find or create note")
 }
 
 func TestFormattingKeysStayOutOfTheFindBarAndTheGrid(t *testing.T) {
@@ -244,7 +244,7 @@ func TestGlobalCommandsAndChordsWorkFromInsideTheFindBar(t *testing.T) {
 		t.Fatalf("saving keeps the find bar open:\n%s", s.Text())
 	}
 	tm.Press("alt+n")
-	tm.WaitFor("Jump to a note by name or alias")
+	tm.WaitFor("Find or create note")
 	tm.Press("esc")
 	tm.WaitGone("Find Anything")
 	tm.Press("ctrl+q")

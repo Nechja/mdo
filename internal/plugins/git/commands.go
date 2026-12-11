@@ -30,24 +30,24 @@ var defaultAutoSkip = []string{"*.pdf"}
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(
 		plugin.OptionSpec{Key: optionAutoCommit, Label: "Also back up with git", Kind: plugin.OptionBool, Default: false,
-			Description: "MDO keeps earlier versions of every note either way. This also saves your changed notes and pictures in a git history every few minutes and when MDO quits, in the backed-up folders below. Backup: Set Up Backup… adds a folder; Backup: Turn Off Backup removes it."},
+			Description: "Commit changed notes and images periodically and on quit for the folders below."},
 		plugin.OptionSpec{Key: optionBackupFolders, Label: "Backed-up folders", Kind: plugin.OptionList, Default: []string{},
-			Description: "Only these folders are backed up and copied. Other folders and repositories you open are left alone."},
+			Description: "Folders included in git backup."},
 		plugin.OptionSpec{Key: optionPushAfter, Label: "Also copy each backup to another place", Kind: plugin.OptionBool, Default: false,
-			Description: "After each backup, copy it to the place set with Backup: Copy Backup to Another Place… Never overwrites what is there."},
+			Description: "Push each backup to its configured remote (never force-overwrites)."},
 		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Back up every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
-			Description: "How long after the first save a backup is made. 0 backs up a few seconds after each save."},
+			Description: "Delay after first save before committing (0 = a few seconds after each save)."},
 		plugin.OptionSpec{Key: optionAutoSkip, Label: "Leave these new files out", Kind: plugin.OptionList, Default: defaultAutoSkip,
-			Description: "New files matching these patterns are not backed up, e.g. *.pdf or drafts/. The exports folder, hidden folders and files that are not text or pictures always stay out."},
+			Description: "Glob patterns skipped by backup (e.g. *.pdf, drafts/). Exports and hidden folders are always skipped."},
 		plugin.OptionSpec{Key: optionShowTools, Label: "Show Git tools", Kind: plugin.OptionBool, Default: false, Hidden: p.toolsShownAnyway,
-			Description: "Show branches, staging, the Git status and file badges in a notes folder MDO backs up too. Without it, such a folder only shows the Backup menu."},
+			Description: "Show full Git UI (branches, staging, badges) in backed-up notes folders."},
 		plugin.OptionSpec{Key: optionFetchMinutes, Label: "Check for teammates' changes every (minutes)", Kind: plugin.OptionInt, Default: 0, Min: 0, Max: 1440,
-			Description: "In a repository with a remote, fetch in the background this often and show how many new commits wait with ↓ in the status bar. Nothing in your files changes until you pull. 0 never checks."},
+			Description: "Background fetch interval in minutes (0 = off). Never modifies local files."},
 		plugin.OptionSpec{Key: optionPullOnOpen, Label: "Pull when the folder opens", Kind: plugin.OptionBool, Default: false,
-			Description: "Run a fast-forward-only pull when mdo opens a folder that is a git repository."},
+			Description: "Fast-forward pull on opening a git repository."},
 		plugin.OptionSpec{Key: optionCommitAll, Label: "Commit with nothing staged", Kind: plugin.OptionChoice, Default: commitAllAsk,
 			Choices:     []string{commitAllAsk, commitAllAlways, commitAllNever},
-			Description: "What Commit does when nothing is staged: ask, commit all changes, or refuse."},
+			Description: "Behavior when committing with nothing staged: ask, commit all, or refuse."},
 	)
 }
 

@@ -1,8 +1,6 @@
 package links
 
 import (
-	"strings"
-
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
@@ -230,12 +228,12 @@ func (g *graphView) Draw(c draw.Canvas, focused bool) {
 func (g *graphView) drawCaptions(c draw.Canvas, geo graphGeometry, muted draw.Style) {
 	m := g.model
 	caption := muted.With(draw.Bold)
-	c.TextTruncated(geo.columnX(-1), 0, geo.nodeW+graphJoint-1, "LINKED FROM "+strings.ToUpper(plural(m.linkedBy, "note")), caption)
-	c.TextTruncated(geo.columnX(0), 0, geo.nodeW+graphJoint-1, "THIS NOTE", caption)
-	c.TextTruncated(geo.columnX(1), 0, geo.nodeW, "LINKS TO "+strings.ToUpper(plural(m.linksTo, "note")), caption)
+	c.TextTruncated(geo.columnX(-1), 0, geo.nodeW+graphJoint-1, "Linked from ("+itoa(m.linkedBy)+")", caption)
+	c.TextTruncated(geo.columnX(0), 0, geo.nodeW+graphJoint-1, "This note", caption)
+	c.TextTruncated(geo.columnX(1), 0, geo.nodeW, "Links to ("+itoa(m.linksTo)+")", caption)
 	if g.depth == 2 {
-		c.TextTruncated(geo.columnX(-2), 0, geo.nodeW+graphJoint-1, "TWO STEPS BEFORE", caption)
-		c.TextTruncated(geo.columnX(2), 0, geo.nodeW, "TWO STEPS AFTER", caption)
+		c.TextTruncated(geo.columnX(-2), 0, geo.nodeW+graphJoint-1, "2 hops in", caption)
+		c.TextTruncated(geo.columnX(2), 0, geo.nodeW, "2 hops out", caption)
 	}
 }
 

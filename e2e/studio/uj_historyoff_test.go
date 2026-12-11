@@ -14,7 +14,7 @@ func TestUJTurningHistoryOffSaysWhatIsLostFirst(t *testing.T) {
 	prefsRowHas(tm, "Keep version history in every folder", "[✓]")
 	tm.Press("space")
 	s := tm.WaitFor("Turn Off Version History")
-	if !s.Contains("Undo only works until the note is closed") || !s.Contains("a merge, git or another program") {
+	if !s.Contains("Undo only lasts while open") || !s.Contains("reloads, merges") {
 		t.Fatalf("turning history off does not say what is lost:\n%s", s.Text())
 	}
 	tm.Press("enter")

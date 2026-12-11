@@ -14,7 +14,7 @@ import (
 func exportArt(t *testing.T, tm *rig.Term) []byte {
 	t.Helper()
 	tm.Press("O")
-	tm.WaitFor("Scale: how many image pixels per drawing pixel")
+	tm.WaitFor("Scale (px per drawing pixel)")
 	tm.Press("enter")
 	s := tm.WaitForFunc("the export to finish or ask", func(s *rig.Screen) bool {
 		return s.Contains("Exported Art.png") || s.Contains("Replace File?")
@@ -37,7 +37,7 @@ func TestQA6ImportingAnExportedPNGGivesBackTheSameDrawingAndTheSameFile(t *testi
 	tm := openCanvas(t, artNote, harness.Launch{Cols: 120, Rows: 36, Config: "[autosave]\nmode = \"off\"\n"})
 	first := exportArt(t, tm)
 	tm.Press("I")
-	tm.WaitFor("Path of a PNG, relative to the notes folder")
+	tm.WaitFor("PNG path (replaces drawing)")
 	tm.Type("Art.png")
 	tm.Press("enter")
 	s := tm.WaitFor("Target size in pixels")
@@ -45,7 +45,7 @@ func TestQA6ImportingAnExportedPNGGivesBackTheSameDrawingAndTheSameFile(t *testi
 		t.Fatalf("an image exported at ×8 is offered back at its own pixel size:\n%s", s.Text())
 	}
 	tm.Press("enter")
-	tm.WaitFor("The most colours the palette may get")
+	tm.WaitFor("Max palette colours")
 	tm.Press("enter")
 	tm.WaitFor("Imported Art.png as 8×6")
 	s = tm.WaitFor("r red")

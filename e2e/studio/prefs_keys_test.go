@@ -356,14 +356,14 @@ func TestPrefsGrammarPageRunsTheSetupCommand(t *testing.T) {
 	prefsSearch(tm, "run grammar setup", "Run grammar setup…")
 	tm.Press("enter")
 	tm.WaitGone(prefsFooterHint)
-	s := tm.WaitFor("Where should writing help run?")
+	s := tm.WaitFor("Built-in rules")
 	for _, want := range []string{"Writing help (AI)", "Built-in rules", "Custom server…"} {
 		if !s.Contains(want) {
 			t.Fatalf("the grammar setup dialog lacks %q:\n%s", want, s.Text())
 		}
 	}
 	tm.Press("esc")
-	tm.WaitGone("Where should writing help run?")
+	tm.WaitGone("Built-in rules")
 	tm.ExpectNoText(prefsFooterHint)
 	harness.Quit(t, tm)
 }
@@ -383,7 +383,7 @@ func TestPrefsGrammarSetupIsDisabledWithoutTheGrammarPlugin(t *testing.T) {
 	tm.WaitFor("No grammar plugin is active")
 	tm.Press("enter")
 	tm.ExpectText(prefsFooterHint)
-	tm.ExpectNoText("Where should writing help run?")
+	tm.ExpectNoText("Writing help (AI)")
 	tm.ExpectNoText("Grammar: off")
 	prefsPage(tm, "Plugins", "Word Count")
 	prefsRowHas(tm, "● Grammar", "[ ]")

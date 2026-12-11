@@ -32,7 +32,7 @@ func TestUJBackupRefusesTheHomeFolder(t *testing.T) {
 	tm := s.start(harness.Launch{Home: s.dir, Args: []string{".", "a.md"}})
 	tm.WaitFor("# A")
 	runPalette(tm, "Backup: Set Up Backup")
-	tm.WaitFor("Pick a notes folder, not your whole home")
+	tm.WaitFor("Cannot back up home folder")
 	if _, err := os.Stat(filepath.Join(s.dir, ".git")); err == nil {
 		t.Fatal("backup set up a repository in the home folder")
 	}
@@ -170,7 +170,7 @@ func TestUJBackupRefusesANotesFolderInsideAHomeRepository(t *testing.T) {
 	tm.WaitFor("# A")
 	waitStatus(tm, "main")
 	runPalette(tm, "Backup: Set Up Backup")
-	tm.WaitFor("Pick a notes folder, not your whole home")
+	tm.WaitFor("separate notes folder")
 	if out, err := s.gitTry("rev-parse", "--verify", "HEAD"); err == nil {
 		t.Fatalf("committed in the home repository: %s", out)
 	}

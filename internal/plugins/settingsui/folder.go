@@ -47,11 +47,11 @@ func setUpUnavailable(h plugin.Host) string {
 	case homeFolder(h):
 		return homeRefusal
 	case folderKept(h):
-		return "This folder is set up: the settings below are kept in its .mdo file."
+		return "Folder settings are stored in .mdo."
 	case !plugin.FolderWritable(h):
-		return "MDO cannot write to this folder, so its settings stay in your own settings file."
+		return "Folder is read-only; settings stay in your config file."
 	}
-	return "This folder is part of a code project, so its settings stay in your own settings file. Keep your notes in a folder of their own to set one up."
+	return "Code project; settings stay in your config file."
 }
 
 func homeShort(h plugin.Host, dir string) string {
@@ -61,21 +61,21 @@ func homeShort(h plugin.Host, dir string) string {
 	return dir
 }
 
-const homeRefusal = "Pick a notes folder, not your whole home folder: open the folder that has your notes and set it up there."
+const homeRefusal = "Open a notes folder instead of your home folder."
 
 func (d *dialog) addFolderRows(add func(title string, r *row)) {
-	add(pageFolder, &row{kind: rowInfo, label: "Folder", help: "The folder mdo opened. Settings on this page belong to it.",
+	add(pageFolder, &row{kind: rowInfo, label: "Folder", help: "Currently open folder.",
 		text: func() string { return homeShort(d.h, d.h.VaultRoot()) }})
-	add(pageFolder, &row{kind: rowInfo, label: "Saved in", help: "Where the settings on this page are kept. Your theme, editor, spelling and autosave stay in your own settings file.",
+	add(pageFolder, &row{kind: rowInfo, label: "Saved in", help: "Where folder settings are saved. Theme, editor, spelling, and autosave stay in user config.",
 		text: d.folderSavedIn})
 	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Set Up This Folder"), help: setUpHelp(d.h),
 		unavailable: setUpUnavailable(d.h),
 		enabled:     func() bool { return canSetUp(d.h) },
 		run:         d.setUpFolder})
 	add(pageFolder, &row{kind: rowInfo, label: "Notes or code",
-		help:        "Code projects show the language server, trust and line-ending items and keep their settings out of the folder. MDO decides from build files such as go.mod or package.json and from how much of the folder is source code. Press Enter to say: this is a notes folder, or this is a code project.",
+		help:        "Auto-detected from build files and source ratio. Code projects enable LSP and keep settings outside the folder. Enter to override.",
 		text:        func() string { return folderKindText(d.h) },
-		unavailable: "MDO cannot keep a .mdo file here, so it judges this folder from its files.",
+		unavailable: "Cannot write .mdo here; inferred from files.",
 		enabled:     func() bool { return canMarkKind(d.h) },
 		run:         func() { askKind(d.h, d.fail) }})
 	d.addHistoryRows(add)

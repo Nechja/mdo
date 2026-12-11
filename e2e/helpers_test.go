@@ -23,6 +23,7 @@ type launch struct {
 	noConfig bool
 	crash    bool
 	cmd      string
+	bin      string
 }
 
 var (
@@ -37,6 +38,6 @@ func start(t testing.TB, l launch) *rig.Term {
 	t.Helper()
 	return harness.Start(t, harness.Launch{
 		Args: l.args, Env: l.env, Cols: l.cols, Rows: l.rows, Config: l.config, Home: l.home, Dir: l.dir,
-		Keyboard: l.keyboard, Motion: l.motion, Empty: l.empty, NoConfig: l.noConfig, Crash: l.crash, Cmd: l.cmd,
+		Keyboard: l.keyboard, Motion: l.motion, Empty: l.empty, NoConfig: l.noConfig, Crash: l.crash, Cmd: l.cmd, Bin: l.bin,
 	})
 }

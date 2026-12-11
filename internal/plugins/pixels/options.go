@@ -13,10 +13,10 @@ const (
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(plugin.OptionSpec{
 		Key: optionDecorations, Label: "Pictures in Write", Kind: plugin.OptionBool, Default: true,
-		Description: "Draw each pixels block as a picture beside its text while writing.",
+		Description: "Render pixels blocks inline while writing.",
 	}, plugin.OptionSpec{
 		Key: optionFoldSource, Label: "Fold picture text in Write", Kind: plugin.OptionBool, Default: true,
-		Description: "Show just the picture and fold away its palette and pixel rows. The Unfold key, or moving into it, shows them.",
+		Description: "Fold pixels source behind the image (move cursor in or unfold to edit).",
 	})
 }
 

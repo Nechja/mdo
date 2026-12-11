@@ -86,6 +86,7 @@ gunzip -c "$TMP_DIR/mdo.gz" > "$TMP_DIR/mdo"
 mkdir -p "$BIN_DIR"
 chmod 0755 "$TMP_DIR/mdo"
 mv -f "$TMP_DIR/mdo" "$BIN_DIR/mdo"
+: > "$BIN_DIR/.mdo-installed-by-script"
 printf "Installed %s/mdo\n" "$BIN_DIR"
 
 case ":$PATH:" in

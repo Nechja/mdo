@@ -12,7 +12,7 @@ func graphOpen(t testing.TB, tm *rig.Term) *rig.Screen {
 	t.Helper()
 	tm.Press("alt+r")
 	tm.WaitFor("Local Graph")
-	return tm.WaitFor("THIS NOTE")
+	return tm.WaitFor("This note")
 }
 
 func selectedIn(themeID string) func(rig.Cell) bool {
@@ -34,7 +34,7 @@ func nodeIs(tm *rig.Term, label string, pred func(rig.Cell) bool) {
 func assertGraph(t *testing.T, themeID string) {
 	tm := garden(t, harness.Launch{Config: bare(themeID)})
 	s := graphOpen(t, tm)
-	for _, want := range []string{"LINKED FROM 2", "LINKS TO 7", "日本語ノート", "🌱 Seedlings", "Compost", "Greenhouse", "projects/Notes", "Tab depth 2"} {
+	for _, want := range []string{"Linked from (2)", "Links to (7)", "日本語ノート", "🌱 Seedlings", "Compost", "Greenhouse", "projects/Notes", "Tab depth 2"} {
 		if !s.Contains(want) {
 			t.Errorf("the graph lacks %q:\n%s", want, s.Text())
 		}
@@ -46,17 +46,17 @@ func assertGraph(t *testing.T, themeID string) {
 	nodeIs(tm, "Compost", func(c rig.Cell) bool { return c.Fg != broken })
 	tm.SnapshotPNG("depth1")
 	tm.Press("tab")
-	s = tm.WaitFor("TWO STEPS")
+	s = tm.WaitFor("2 hops")
 	if !s.Contains("Tab depth 1") {
 		t.Errorf("the hint does not offer the way back to depth 1:\n%s", s.Text())
 	}
 	tm.SnapshotPNG("depth2")
 	tm.Press("1")
-	tm.WaitGone("TWO STEPS")
+	tm.WaitGone("2 hops")
 	tm.Press("2")
-	tm.WaitFor("TWO STEPS")
+	tm.WaitFor("2 hops")
 	tm.Press("tab")
-	tm.WaitGone("TWO STEPS")
+	tm.WaitGone("2 hops")
 	tm.Press("esc")
 	tm.WaitGone("Local Graph")
 	tm.Type("z")
@@ -97,7 +97,7 @@ func TestLocalGraphNavigatesWithArrowsAndOpensNotes(t *testing.T) {
 	tm.Press("right", "up", "up", "up")
 	nodeIs(tm, "Compost", selected)
 	tm.Press("space")
-	tm.WaitFor("LINKED FROM 1")
+	tm.WaitFor("Linked from (1)")
 	nodeIs(tm, " Compost ", selected)
 	tm.SnapshotPNG("recentred")
 	tm.Press("enter")
@@ -120,7 +120,7 @@ func TestLocalGraphMouseSelectsAndOpens(t *testing.T) {
 	tm := garden(t, harness.Launch{})
 	clickMenu(t, tm, "Go")
 	tm.ClickText("Show Local Graph")
-	s := tm.WaitFor("THIS NOTE")
+	s := tm.WaitFor("This note")
 	selected := selectedIn(darkTheme)
 	x, y := find(t, s, "🌱 Seedlings")
 	tm.Click(x+4, y)
@@ -131,7 +131,7 @@ func TestLocalGraphMouseSelectsAndOpens(t *testing.T) {
 	tm.WaitGone("Local Graph")
 	tm.WaitFor("Project notes about the Budget.")
 	runPalette(tm, "Show Local Graph")
-	tm.WaitFor("LINKED FROM 1")
+	tm.WaitFor("Linked from (1)")
 	tm.Press("esc")
 	tm.WaitGone("Local Graph")
 }
@@ -142,7 +142,7 @@ func TestLocalGraphFollowsEditsAndSurvivesTinyTerminals(t *testing.T) {
 	tm.Press("ctrl+end")
 	tm.Type("Off to the [[Garden]].")
 	graphOpen(t, tm)
-	s := tm.WaitFor("LINKS TO 1")
+	s := tm.WaitFor("Links to (1)")
 	if !s.Contains("Garden") {
 		t.Fatalf("the unsaved link is missing from the graph:\n%s", s.Text())
 	}
@@ -150,11 +150,11 @@ func TestLocalGraphFollowsEditsAndSurvivesTinyTerminals(t *testing.T) {
 	tm.Resize(120, 36)
 	tm.WaitFor("Arrows move")
 	tm.Press("tab")
-	tm.WaitFor("TWO STEPS AFTER")
+	tm.WaitFor("2 hops out")
 	tm.WaitFor("Compost")
 	tm.SnapshotPNG("grown")
 	tm.Resize(60, 16)
-	tm.WaitFor("THIS NOTE")
+	tm.WaitFor("This note")
 	tm.Press("right", "enter")
 	tm.WaitGone("Local Graph")
 	tm.WaitFor("# Garden.md")

@@ -107,7 +107,7 @@ func TestUJSetupRowCanBeHiddenForThisFolder(t *testing.T) {
 	tm.WaitFor("Set Up This Folder…")
 	tm.ClickText("Delete hides this")
 	tm.WaitGone("Set Up This Folder…")
-	tm.WaitFor("Folder set-up hidden here")
+	tm.WaitFor("Folder setup hidden")
 	quit(t, tm)
 	again := start(t, launch{home: tm.Home(), dir: dir, cols: 140, rows: 44})
 	again.WaitFor("(the folder you started mdo in)")
@@ -120,7 +120,7 @@ func TestUJSetupRowCanBeHiddenForThisFolder(t *testing.T) {
 	x, y, _ := s.Find("Set Up This Folder…")
 	elsewhere.MouseMove(x, y)
 	elsewhere.Press("delete")
-	elsewhere.WaitFor("Folder set-up hidden here")
+	elsewhere.WaitFor("Folder setup hidden")
 	elsewhere.ExpectNoText("Set Up This Folder…")
 	quit(t, elsewhere)
 }

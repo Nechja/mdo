@@ -32,17 +32,17 @@ var defaultViewGlobs = []string{
 func (p *Plugin) declareOptions() {
 	specs := []plugin.OptionSpec{
 		{Key: optionServers, Label: "Language servers", Kind: plugin.OptionBool, Default: true,
-			Description: "Start gopls, rust-analyzer, pyright, typescript-language-server or clangd when they are on PATH."},
+			Description: "Auto-start gopls, rust-analyzer, pyright, typescript-language-server, or clangd from PATH."},
 		{Key: optionTrustAll, Label: "Trust every project", Kind: plugin.OptionBool, Default: false,
-			Description: "Start language servers without asking. Servers can run code from the project (build scripts, proc macros, go list), so leave this off for code you have not reviewed."},
+			Description: "Start language servers without prompting (may execute project build code)."},
 		{Key: optionViewGlobs, Label: "Open in view mode", Kind: plugin.OptionList, Default: defaultViewGlobs,
-			Description: "Files matching these patterns open read-only (vendored and generated code)."},
+			Description: "Glob patterns opened read-only (vendored/generated files)."},
 		{Key: optionContext, Label: "Search context lines", Kind: plugin.OptionInt, Default: 1, Min: 0, Max: 5,
-			Description: "Lines shown around each project search result."},
+			Description: "Context lines shown around project search matches."},
 	}
 	for _, l := range serverLanguages {
 		specs = append(specs, plugin.OptionSpec{Key: l.key, Label: l.label + " server", Kind: plugin.OptionText, Default: "",
-			Description: "Command line for the " + l.label + " language server. Empty finds one on PATH; off disables it."})
+			Description: l.label + " language server command (empty = PATH, off = disabled)."})
 	}
 	p.h.DeclareOptions(specs...)
 }

@@ -126,8 +126,8 @@ func (p *Plugin) confirmStarterFiles(r *repoState, target copyTarget) {
 		names[i] = path.Base(f)
 	}
 	p.h.Confirm(plugin.ConfirmOptions{
-		Title:   "Keep Its Files Too?",
-		Message: "That place already has " + strings.Join(names, ", ") + " from when it was created. Keep those next to your notes and copy your notes there? Where both have a file with the same name, yours is kept.",
+		Title:   "Keep Remote Files?",
+		Message: "Remote already has " + strings.Join(names, ", ") + ". Keep them and copy your notes (your files win on conflict)?",
 		Buttons: []plugin.Button{{Label: "Keep Both and Copy", Default: true}, {Label: "Cancel"}},
 		OnChoice: func(i int) {
 			if i != 0 {
@@ -302,7 +302,7 @@ func (c *folderCopy) choose() {
 	}
 	p.h.Prompt(plugin.PromptOptions{
 		Title:       "Copy to a Folder",
-		Label:       "Keep a copy of your notes in a folder that goes off this computer, such as your Google Drive, Dropbox or OneDrive folder. Leave it empty to stop copying.",
+		Label:       "Mirror notes to a synced folder (Dropbox, Drive, OneDrive). Empty stops copying.",
 		Initial:     initial,
 		Placeholder: "e.g. ~/Dropbox",
 		Validate:    func(value string) string { _, problem := c.destination(value); return problem },
@@ -327,10 +327,10 @@ func (c *folderCopy) destination(typed string) (string, string) {
 	}
 	root := filepath.Clean(p.h.VaultRoot())
 	if _, inside := below(root, chosen); inside {
-		return "", "That folder is inside your notes folder. Pick one outside it."
+		return "", "Pick a folder outside your notes folder."
 	}
 	if _, inside := below(chosen, root); inside {
-		return "", "Your notes are already inside " + p.shortPath(chosen) + ", so that folder holds them already."
+		return "", "Notes are already inside " + p.shortPath(chosen) + "."
 	}
 	return filepath.Join(chosen, filepath.Base(root)), ""
 }
@@ -351,7 +351,7 @@ func (c *folderCopy) accept(typed string) {
 			p.h.Toast(plugin.ToastWarn, "Could not stop copying: "+plugin.ErrorReason(err))
 			return
 		}
-		p.h.Toast(plugin.ToastSuccess, "Your notes are no longer copied to a folder. The copy made so far stays where it is.")
+		p.h.Toast(plugin.ToastSuccess, "Stopped copying notes. Existing copy is untouched.")
 		return
 	}
 	if err := c.setPlace(root, dest); err != nil {

@@ -28,7 +28,7 @@ type noteSkip struct {
 func (p *Plugin) declareOptions() {
 	p.h.DeclareOptions(plugin.OptionSpec{
 		Key: folderOption, Label: "Check spelling in this folder", Kind: plugin.OptionChoice, Default: "on", Choices: []string{"on", "off"},
-		Description: "Turn off for a folder of notes in a language without a dictionary. A note can also say spellcheck: false at the top.",
+		Description: "Disable spellcheck for this folder (or set spellcheck: false per note).",
 	})
 }
 
@@ -105,11 +105,11 @@ func (p *Plugin) skipReason(d plugin.Document) string {
 func (p *Plugin) skipMessage(d plugin.Document) string {
 	switch {
 	case p.folderOff:
-		return "Spelling is off in this folder. Tools › Check Spelling in This Folder turns it back on."
+		return "Spelling off for this folder (re-enable via Tools › Check Spelling in This Folder)."
 	case p.noteSettings(d).off:
-		return "Spelling is off for this note: it says spellcheck: false at the top. Tools › Check Spelling in This Note turns it back on."
+		return "Spelling off for this note (spellcheck: false). Re-enable via Tools › Check Spelling in This Note."
 	}
-	return "This note is in " + languageName(p.otherLanguage(d)) + " (lang: at the top), and spelling checks " + languageName(p.checker.Language()) + ", so the note is left unchecked."
+	return "Note language is " + languageName(p.otherLanguage(d)) + " (lang:), spellcheck is " + languageName(p.checker.Language()) + "; skipped."
 }
 
 func (p *Plugin) checks(d plugin.Document) bool { return p.ready() && p.skipReason(d) == "" }
@@ -121,7 +121,7 @@ func (p *Plugin) setFolderCheck(on bool) {
 		value = "off"
 	}
 	if !plugin.CanKeepFolderSettings(h) {
-		h.Toast(plugin.ToastInfo, "This folder can't keep its own settings, so spelling can only be turned off everywhere, with Check Spelling as You Type.")
+		h.Toast(plugin.ToastInfo, "Folder cannot store settings; toggle Check Spelling as You Type instead.")
 		return
 	}
 	file := h.VaultRoot() + "/" + settings.FolderFile

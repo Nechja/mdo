@@ -145,10 +145,9 @@ func (p *Plugin) openBlock(d plugin.Document, lines []string, b px.Block) {
 	}
 	start := b.Start
 	p.h.Confirm(plugin.ConfirmOptions{
-		Title: "Fix the Drawing?",
-		Message: "This drawing has " + plural(count, "problem") + ", starting at " + firstProblem(err, b) + ".\n\n" +
-			"Fixing rewrites its text so it can be painted: pixels that are not in the palette turn transparent, " +
-			"rows are padded to the size, and header lines that cannot be read are dropped. Undo brings the text back.",
+		Title: "Fix Drawing?",
+		Message: plural(count, "problem") + ", starting at " + firstProblem(err, b) + ".\n\n" +
+			"Rewrites the block: unknown pixels become transparent, rows pad to size, invalid headers drop (undoable).",
 		Buttons: []plugin.Button{{Label: "Fix and Paint", Default: true}, {Label: "Cancel"}},
 		OnChoice: func(choice int) {
 			if choice == 0 {

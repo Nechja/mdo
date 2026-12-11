@@ -44,7 +44,7 @@ func TestQA2FinderNeverShowsOlderResultsAfterNewerOnesWhileTypingFast(t *testing
 	tm.WaitFor("# Hub")
 	for round, split := range []int{len(qa2Probe), 3, 11} {
 		tm.Press("ctrl+t")
-		tm.WaitFor("RECENT NOTES")
+		tm.WaitFor("Recent notes")
 		shown := []int{}
 		record := func(s *rig.Screen) int {
 			m := qa2Summary.FindStringSubmatch(s.Text())
@@ -112,14 +112,14 @@ func TestQA2FinderOpenedWhileTheVaultIsIndexingFillsInWithoutRetyping(t *testing
 	tm.WaitFor("# Hub")
 	tm.Press("ctrl+t")
 	s := tm.WaitFor("Find Anything")
-	if s.Contains("No notes in this folder yet") {
+	if s.Contains("No notes") {
 		t.Fatalf("a vault that is still being read is not empty:\n%s", s.Text())
 	}
 	tm.WaitForFunc("the recent notes once the index is ready", func(s *rig.Screen) bool {
-		if s.Contains("No notes in this folder yet") {
+		if s.Contains("No notes") {
 			t.Fatalf("a vault that is still being read is not empty:\n%s", s.Text())
 		}
-		return s.Contains("RECENT NOTES") && s.Contains("▪ Hub")
+		return s.Contains("Recent notes") && s.Contains("▪ Hub")
 	}, 30*time.Second)
 	tm.Type("p07")
 	tm.WaitFor("P07")
@@ -139,7 +139,7 @@ func TestQA2FinderEscOrAClickOutsideLeavesTheEditorExactlyAsItWas(t *testing.T) 
 		tm.Wheel(30, 8, 2)
 		before := tm.WaitStable(qa2Quiet)
 		tm.Press("ctrl+t")
-		tm.WaitFor("RECENT NOTES")
+		tm.WaitFor("Recent notes")
 		tm.Type("section")
 		s := tm.WaitFor("16 lines in 1 note")
 		tm.Press("down", "down", "alt+down")

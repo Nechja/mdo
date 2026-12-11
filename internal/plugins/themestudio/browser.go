@@ -56,7 +56,7 @@ func (b *browser) reload(selectID string) {
 		hasMine = hasMine || g.Collection == theme.CollectionMine
 	}
 	if !hasMine {
-		b.rows = append(b.rows, entry{header: theme.CollectionMine}, entry{note: "None yet. Press N to make your own flag."})
+		b.rows = append(b.rows, entry{header: theme.CollectionMine}, entry{note: "None yet (N to create)"})
 	}
 	for i, row := range b.rows {
 		if row.theme != nil && row.theme.ID == selectID {
@@ -131,11 +131,9 @@ const stripeBarWidth = 8
 
 func (b *browser) draw(c draw.Canvas, focused bool) {
 	w, h := c.Size()
-	title := c.StyleOn(theme.DialogTitle, theme.Dialog)
-	c.TextTruncated(1, 0, w-2, "Themes", title)
 	b.width = w
 	buttonsH := b.buttons.height(w - 2)
-	b.list.draw(c.Sub(draw.Rect{Y: 1, W: w, H: h - 2 - buttonsH}), b.drawRow)
+	b.list.draw(c.Sub(draw.Rect{W: w, H: h - 1 - buttonsH}), b.drawRow)
 	b.buttons.draw(c.Sub(draw.Rect{X: 1, Y: h - buttonsH, W: w - 2, H: buttonsH}), focused && b.onButton)
 }
 
@@ -201,7 +199,7 @@ func (b *browser) promptName(title, label, initial, keepID string, accept func(n
 }
 
 func (b *browser) newTheme() {
-	b.promptName("New Theme", "Name your theme. You can change everything else afterwards.", "", "", func(name string) {
+	b.promptName("New Theme", "Theme name", "", "", func(name string) {
 		b.pickBase(func(base *theme.Theme) {
 			b.pickAppearance(base.Dark, func(dark bool) {
 				b.s.openEditor(theme.Definition{
@@ -361,9 +359,9 @@ func (b *browser) remove() {
 		})
 		return
 	}
-	message := "Delete the theme " + t.Name + " and its file " + t.ID + ".toml?"
+	message := "Delete " + t.Name + " (" + t.ID + ".toml)?"
 	if t.ID == b.s.p.activeID {
-		message += "\nIt is the active theme, so the default theme takes over."
+		message += "\nActive theme will revert to default."
 	}
 	b.s.h.Confirm(plugin.ConfirmOptions{
 		Title: "Delete Theme", Message: message,
@@ -399,10 +397,10 @@ func (b *browser) export() {
 
 func (b *browser) importTheme() {
 	b.s.h.Prompt(plugin.PromptOptions{
-		Title: "Import Theme", Label: "Path of a theme .toml file (relative paths start at the notes folder).", Placeholder: "~/Downloads/my-flag.toml",
+		Title: "Import Theme", Label: "Path to theme .toml file", Placeholder: "~/Downloads/my-flag.toml",
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {
-				return "Enter the path of a .toml file"
+				return "Enter a .toml path"
 			}
 			return ""
 		},
@@ -416,7 +414,7 @@ func (b *browser) importTheme() {
 				return
 			}
 			b.s.h.Confirm(plugin.ConfirmOptions{
-				Title: "Replace Theme", Message: "A theme with the id " + plan.id + " already exists. Replace it with the imported file?",
+				Title: "Replace Theme", Message: "Theme " + plan.id + " already exists. Replace it?",
 				Buttons: []plugin.Button{{Label: "Replace", Danger: true}, {Label: "Cancel", Default: true}},
 				OnChoice: func(choice int) {
 					if choice == 0 {

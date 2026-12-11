@@ -179,6 +179,7 @@ type Environment interface {
 	Opener() ports.Opener
 	Printer() ports.Printer
 	VaultFiles() ports.VaultFiles
+	Updates() ports.Updates
 	Getenv(key string) string
 	Shared(key string, create func() any) any
 	Files() []string

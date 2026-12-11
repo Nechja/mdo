@@ -207,13 +207,13 @@ func TestQA2ThePNGImportMakesTheSizeItOffers(t *testing.T) {
 	tm.Press("alt+u")
 	tm.WaitFor("Zoom ")
 	tm.Press("I")
-	tm.WaitFor("Path of a PNG")
+	tm.WaitFor("PNG path")
 	tm.Type("wide.png")
 	tm.Press("enter")
-	tm.WaitFor("The image is 2000×300")
+	tm.WaitFor("source: 2000×300")
 	tm.WaitFor("256x38")
 	tm.Press("enter")
-	tm.WaitFor("The most colours")
+	tm.WaitFor("Max palette colours")
 	tm.Press("enter")
 	tm.WaitFor("Imported wide.png as 256×38")
 	tm.WaitFor("256×38 px")
@@ -369,8 +369,8 @@ func TestQA2ResizeKeepsThePictureAtEachOfTheNineAnchorsWithOneUndo(t *testing.T)
 }
 
 var anchorWords = [9]string{
-	"the top left", "the top", "the top right", "the left", "the centre", "the right",
-	"the bottom left", "the bottom", "the bottom right",
+	"Top left", "Top", "Top right", "Left", "Centre", "Right",
+	"Bottom left", "Bottom", "Bottom right",
 }
 
 func savedCanvasNow(t testing.TB, tm *rig.Term) *px.Canvas {

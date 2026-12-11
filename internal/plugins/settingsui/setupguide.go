@@ -136,7 +136,7 @@ func measureGuide(maxW, maxH int) (w, h int) {
 
 func newGuide(h plugin.Host, first bool) *guide {
 	g := &guide{h: h, first: first}
-	g.buttons.Items = []plugin.Button{{Label: "Skip: Use the Defaults"}, {Label: "Finish", Default: true}}
+	g.buttons.Items = []plugin.Button{{Label: "Skip"}, {Label: "Finish", Default: true}}
 	if !first {
 		g.buttons.Items[0].Label = "Cancel"
 	}
@@ -159,8 +159,8 @@ func newGuide(h plugin.Host, first bool) *guide {
 	g.choices[stepLanguage] = g.languageChoices()
 	g.picked[stepLanguage] = max(0, slices.Index(settings.Languages, h.Settings().Spell.Language))
 	g.choices[stepHistory] = []guideChoice{
-		{value: choiceOn, label: "On: keeps earlier versions of each note", help: "MDO keeps earlier versions of each note on this computer, so you can go back to one with Compare with Previous Version… in the Edit menu."},
-		{value: choiceOff, label: "Off: no earlier versions are kept", help: "Only the latest version of each note is kept. You can turn this on later in Preferences."},
+		{value: choiceOn, label: "On", help: "Keeps earlier versions locally (Edit ▸ Compare with Previous Version…)."},
+		{value: choiceOff, label: "Off", help: "Keep only the latest version. Changeable in Preferences."},
 	}
 	if !h.Settings().History.Enabled {
 		g.picked[stepHistory] = 1
@@ -210,10 +210,10 @@ func (g *guide) exists(dir string) bool {
 }
 
 func (g *guide) folderChoice(dir, why string) guideChoice {
-	c := guideChoice{value: dir, label: plugin.ShortPath(g.h, dir), note: why, help: "MDO opens this folder when you start it from your home folder."}
+	c := guideChoice{value: dir, label: plugin.ShortPath(g.h, dir), note: why, help: "Opened when starting MDO from your home folder."}
 	if !g.exists(dir) {
-		c.note = "new folder"
-		c.help = "MDO creates this folder when you press Finish, and opens it when you start MDO from your home folder."
+		c.note = "new"
+		c.help = "Created on Finish. Opened when starting MDO from your home folder."
 	}
 	return c
 }
@@ -226,13 +226,13 @@ func (g *guide) folderChoices() []guideChoice {
 		}
 		out = append(out, g.folderChoice(dir, why))
 	}
-	add(g.configuredRoot(), "your notes folder")
+	add(g.configuredRoot(), "current")
 	if g.holdsNotes() {
 		add(g.openRoot(), "this folder")
 	}
 	add(g.suggestedRoot(), "")
 	add(g.other, "")
-	return append(out, guideChoice{value: choiceAnother, label: "Another folder…", help: "Press Enter to type the folder where your notes are. Tab completes folder names."})
+	return append(out, guideChoice{value: choiceAnother, label: "Another folder…", help: "Enter a folder path (Tab completes)."})
 }
 
 func (g *guide) defaultFolder() int {
@@ -255,8 +255,8 @@ func (g *guide) chosenRoot() string {
 
 func shadeChoices() []guideChoice {
 	return []guideChoice{
-		{value: choiceDark, label: "Dark", help: "Light text on a dark background."},
-		{value: choiceLight, label: "Light", help: "Dark text on a light background, like paper."},
+		{value: choiceDark, label: "Dark", help: "Dark background."},
+		{value: choiceLight, label: "Light", help: "Light background."},
 	}
 }
 
@@ -289,19 +289,19 @@ func (g *guide) themeGroups(dark bool) []theme.Group {
 }
 
 var groupHelp = map[string]string{
-	theme.CollectionCore:          "MDO's own themes, each with its own colours and mood.",
-	theme.CollectionPride:         "Pride flag colours, one theme per flag.",
-	theme.CollectionClassic:       "Quiet, familiar themes.",
-	theme.CollectionAccessibility: "Strong contrast that is easier to read.",
-	theme.CollectionMine:          "Themes you made in Theme Studio.",
+	theme.CollectionCore:          "Built-in MDO themes.",
+	theme.CollectionPride:         "Pride flag themes.",
+	theme.CollectionClassic:       "Classic themes.",
+	theme.CollectionAccessibility: "High-contrast themes.",
+	theme.CollectionMine:          "Custom themes from Theme Studio.",
 }
 
 func groupChoice(group theme.Group) guideChoice {
 	help, ok := groupHelp[group.Collection]
 	if !ok {
-		help = "Themes from the " + group.Collection + " collection."
+		help = group.Collection + " collection."
 	}
-	return guideChoice{value: group.Collection, label: group.Collection, note: strconv.Itoa(len(group.Themes)), help: help + " More themes and your own are in View ▸ Appearance."}
+	return guideChoice{value: group.Collection, label: group.Collection, note: strconv.Itoa(len(group.Themes)), help: help + " More in View ▸ Appearance."}
 }
 
 func (g *guide) refreshThemes(prefer *theme.Theme) {
@@ -331,7 +331,7 @@ func (g *guide) refreshThemeList(prefer *theme.Theme) {
 		return
 	}
 	for i, t := range g.groups[min(g.picked[stepGroup], len(g.groups)-1)].Themes {
-		g.choices[stepTheme] = append(g.choices[stepTheme], guideChoice{value: t.ID, label: t.Name, help: "This is how MDO looks with " + t.Name + ". Change it any time in View ▸ Appearance."})
+		g.choices[stepTheme] = append(g.choices[stepTheme], guideChoice{value: t.ID, label: t.Name, help: "Change anytime in View ▸ Appearance."})
 		if prefer != nil && t.ID == prefer.ID {
 			g.picked[stepTheme] = i
 		}
@@ -368,19 +368,19 @@ func (g *guide) findLocalAI() {
 
 func (g *guide) refreshAI() {
 	was := g.value(stepAI)
-	off := guideChoice{value: choiceOff, label: "Off", help: "The guide does not set up an AI model. You can do it later in " + aiSetupHint}
+	off := guideChoice{value: choiceOff, label: "Off", help: "Configure later in " + aiSetupHint}
 	switch {
 	case g.looking:
-		off.label = "Off · looking for an AI server on this computer…"
+		off.label = "Off (scanning…)"
 	case len(g.servers) == 0 || g.ai.Use == nil:
-		off.label = "Off · set up later in " + aiSetupHint
-		off.help = "No AI server is running on this computer. Ollama, LM Studio and llama.cpp work when they run on this computer; set one up later in " + aiSetupHint
+		off.label = "Off"
+		off.help = "No local server found (Ollama, LM Studio, llama.cpp). Set up later in " + aiSetupHint
 	}
 	list := []guideChoice{off}
 	if !g.looking && g.ai.Use != nil {
 		for _, server := range g.servers {
-			list = append(list, guideChoice{value: server.BaseURL, label: "Use " + server.Name + " on this computer",
-				help: "Grammar checks use " + server.Model + " on " + server.Name + ". Your text stays on this computer. Change it later in " + aiSetupHint})
+			list = append(list, guideChoice{value: server.BaseURL, label: server.Name + " (local)",
+				help: "Uses " + server.Model + " on " + server.Name + " locally. Change later in " + aiSetupHint})
 		}
 	}
 	g.choices[stepAI], g.picked[stepAI] = list, 0
@@ -407,10 +407,10 @@ func (g *guide) languageChoices() []guideChoice {
 		}
 		lang := corespell.LocaleLanguage(g.h.Getenv)
 		c := guideChoice{value: l, label: fromSystem(corespell.NativeName(lang)),
-			help: "Spelling and dates follow the language your computer uses."}
+			help: "Spelling and dates follow your system language."}
 		if !corespell.Spellable(lang) {
 			c.label += " · no dictionary"
-			c.help = "There is no spelling dictionary for " + corespell.NativeName(lang) + " on this computer, so spelling is not checked. Dates still follow your system."
+			c.help = "No spelling dictionary for " + corespell.NativeName(lang) + ". Dates still follow your system."
 		}
 		out[i] = c
 	}
@@ -419,9 +419,9 @@ func (g *guide) languageChoices() []guideChoice {
 
 func fromSystem(name string) string {
 	if strings.HasSuffix(name, ")") {
-		return strings.TrimSuffix(name, ")") + ", from your system)"
+		return strings.TrimSuffix(name, ")") + ", system)"
 	}
-	return name + " (from your system)"
+	return name + " (system)"
 }
 
 func (g *guide) sameFolder() bool {
@@ -430,16 +430,16 @@ func (g *guide) sameFolder() bool {
 }
 
 func (g *guide) copyChoices() []guideChoice {
-	out := []guideChoice{{value: choiceNotNow, label: "Not now", help: "You can do this later: Copy to a Folder… in the Command Palette (F1)."}}
+	out := []guideChoice{{value: choiceNotNow, label: "Off", help: "Available later via Copy to a Folder… in Command Palette (F1)."}}
 	if !g.sameFolder() {
-		out[0].help = "Once MDO has opened your notes folder, choose Copy to a Folder… in the Command Palette (F1)."
+		out[0].help = "Once your notes folder is open, use Copy to a Folder… in Command Palette (F1)."
 		return out
 	}
 	if g.h.CommandEnabled(copyFolderCommand) {
-		out = append(out, guideChoice{value: choiceCopy, label: "Copy to a folder…", help: "Keeps a copy of your notes in a folder such as Dropbox, Google Drive or OneDrive. MDO asks which folder after you press Finish."})
+		out = append(out, guideChoice{value: choiceCopy, label: "Copy to a folder…", help: "Mirror notes to Dropbox, Google Drive, or OneDrive. Chosen after Finish."})
 	}
 	if g.h.CommandEnabled(setUpBackup) {
-		out = append(out, guideChoice{value: choiceMore, label: "More…", help: "Other ways to keep a copy of your work. MDO shows them after you press Finish."})
+		out = append(out, guideChoice{value: choiceMore, label: "More…", help: "More backup options, shown after Finish."})
 	}
 	return out
 }
@@ -447,16 +447,16 @@ func (g *guide) copyChoices() []guideChoice {
 func (g *guide) dailyChoices() []guideChoice {
 	if g.sameFolder() {
 		if s := suggest(g.h); s.hasDaily {
-			found := "Use them: " + folderLabel(s.daily.Folder) + " (" + s.daily.Format + ")"
+			found := folderLabel(s.daily.Folder) + " (" + s.daily.Format + ")"
 			return []guideChoice{
-				{value: choiceOn, label: found, help: "MDO found dated notes here. Open Today's Note (Alt+Shift+D) adds today's in the same place."},
-				{value: choiceOff, label: "Not now", help: "Nothing changes. Open Today's Note still works with its usual folder."},
+				{value: choiceOn, label: found, help: "Use existing daily notes folder (Open Today's Note: Alt+Shift+D)."},
+				{value: choiceOff, label: "Off", help: "Leave unchanged. Open Today's Note uses its default folder."},
 			}
 		}
 	}
 	return []guideChoice{
-		{value: choiceOff, label: "Not now", help: "You can start a daily note any time with Open Today's Note (Alt+Shift+D)."},
-		{value: choiceOn, label: "Turn on daily notes", help: "One note per day, kept in " + defaultDailyDir + "/ and named by date. Open it with Open Today's Note (Alt+Shift+D)."},
+		{value: choiceOff, label: "Off", help: "Open a daily note anytime with Alt+Shift+D."},
+		{value: choiceOn, label: "On", help: "Daily notes in " + defaultDailyDir + "/ named by date (Alt+Shift+D)."},
 	}
 }
 
@@ -541,8 +541,8 @@ func (g *guide) askFolder() {
 		initial = plugin.ShortPath(g.h, g.other)
 	}
 	g.h.Prompt(plugin.PromptOptions{
-		Title:       "Where Your Notes Live",
-		Label:       "Type the folder that holds your notes. Tab completes folder names; a folder that does not exist yet is created when you press Finish.",
+		Title:       "Notes Folder",
+		Label:       "Folder path (Tab completes; created on Finish)",
 		Initial:     initial,
 		Placeholder: "e.g. ~/Documents/Notes",
 		Validate:    func(v string) string { _, problem := g.typedFolder(v); return problem },
@@ -591,7 +591,7 @@ func (g *guide) skip() {
 	g.h.PreviewTheme(nil)
 	if g.first {
 		g.h.RecordSetupGuide(settings.SetupGuideSkipped)
-		g.h.SetStatusMessage("Setup skipped. Setup Guide… in the Help menu brings it back.")
+		g.h.SetStatusMessage("Setup skipped (reopen from Help ▸ Setup Guide…).")
 	}
 }
 
@@ -649,9 +649,9 @@ func (g *guide) finish() {
 		g.h.Toast(plugin.ToastError, problem)
 	}
 	if root != "" && root != g.openRoot() && g.applies(stepFolder) {
-		g.h.Toast(plugin.ToastSuccess, "Your notes folder is "+plugin.ShortPath(g.h, root)+". MDO opens it the next time you start MDO from your home folder.")
+		g.h.Toast(plugin.ToastSuccess, "Notes folder set to "+plugin.ShortPath(g.h, root)+" (opens on next launch from home)")
 	} else if len(problems) == 0 {
-		g.h.SetStatusMessage("All set. Setup Guide… in the Help menu changes these later.")
+		g.h.SetStatusMessage("Setup saved (Help ▸ Setup Guide… to change later).")
 	}
 	switch next {
 	case choiceCopy:
@@ -712,9 +712,9 @@ func (g *guide) Draw(c draw.Canvas, focused bool) {
 func (g *guide) helpText() string {
 	if g.at >= int(guideSteps) {
 		if g.first {
-			return "Finish saves these choices. Skip keeps MDO's own defaults and changes nothing."
+			return "Finish saves choices; Skip keeps defaults."
 		}
-		return "Finish saves what you changed. Cancel changes nothing."
+		return "Finish saves changes; Cancel discards them."
 	}
 	s := guideStep(g.at)
 	list := g.choices[s]

@@ -39,7 +39,7 @@ func setupSession(t testing.TB, alive *fakeModelServer, s session) *rig.Term {
 
 func openSetup(tm *rig.Term) *rig.Screen {
 	palette(tm, setupCommand)
-	return tm.WaitFor("Where should writing help run?")
+	return tm.WaitFor("Built-in rules")
 }
 
 func TestSetupDetectsLocalServersPicksAModelTestsAndSaves(t *testing.T) {
@@ -49,7 +49,7 @@ func TestSetupDetectsLocalServersPicksAModelTestsAndSaves(t *testing.T) {
 	waitStatus(tm, "Grammar: off")
 	f.holdLists()
 	openSetup(tm)
-	s := tm.WaitFor("Looking for local model servers…")
+	s := tm.WaitFor("Scanning for local servers…")
 	tm.SnapshotPNG("detecting")
 	find(t, s, "looking…")
 	for _, row := range []string{"Ollama", "LM Studio", "llama.cpp", "Custom server…", "Built-in rules", "Turn off"} {
@@ -131,7 +131,7 @@ func TestSetupDetectsLocalServersPicksAModelTestsAndSaves(t *testing.T) {
 		t.Fatalf("the configured model is not preselected")
 	}
 	tm.Press("esc")
-	tm.WaitFor("Where should writing help run?")
+	tm.WaitFor("Built-in rules")
 	tm.Press("esc")
 	tm.WaitGone(setupTitle)
 	harness.Quit(t, tm)
@@ -145,13 +145,13 @@ func TestSetupCustomServerWithAPIKey(t *testing.T) {
 	openSetup(tm)
 	tm.WaitFor("0 local servers found")
 	tm.ClickText("Custom server…")
-	s := tm.WaitFor("Custom model server")
+	s := tm.WaitFor("Server URL")
 	tm.SnapshotPNG("custom")
 	find(t, s, "API key (optional)")
-	find(t, s, "This computer: text stays on this machine.")
+	find(t, s, "Local: text stays on this machine.")
 	tm.Press("ctrl+a")
 	tm.Type("http://192.168.1.20:11434/v1")
-	tm.WaitFor("Another computer: text is sent to 192.168.1.20:11434.")
+	tm.WaitFor("Remote: text sent to 192.168.1.20:11434.")
 	tm.Press("ctrl+a", "backspace", "enter")
 	tm.WaitFor("Enter a server URL such as")
 	tm.Type(f.base())
@@ -167,7 +167,7 @@ func TestSetupCustomServerWithAPIKey(t *testing.T) {
 	tm.SnapshotPNG("auth-error")
 	find(t, s, "F5 retry")
 	tm.Press("esc")
-	tm.WaitFor("Custom model server")
+	tm.WaitFor("Server URL")
 	tm.Press("ctrl+a")
 	tm.Type("s3cret-key")
 	tm.Press("tab")
@@ -204,7 +204,7 @@ func TestSetupErrorStatesExplainWhatToDo(t *testing.T) {
 	openSetup(tm)
 	tm.WaitFor("1 local server found")
 	tm.Press("home", "down", "down", "down", "enter")
-	tm.WaitFor("Custom model server")
+	tm.WaitFor("Server URL")
 	tm.Press("ctrl+a")
 	tm.Type("http://" + dead + "/v1")
 	tm.Press("enter")
@@ -226,9 +226,9 @@ func TestSetupErrorStatesExplainWhatToDo(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitFor("Model on " + dead)
 	tm.Press("esc")
-	tm.WaitFor("Custom model server")
+	tm.WaitFor("Server URL")
 	tm.Press("esc")
-	tm.WaitFor("Where should writing help run?")
+	tm.WaitFor("Built-in rules")
 
 	tm.Press("home", "enter")
 	tm.WaitFor("Model on Ollama")
@@ -290,7 +290,7 @@ func TestSetupBuiltInRulesAndTurnOffFromTheStatusBar(t *testing.T) {
 	waitFile(t, tm, configFile(tm), "[grammar]\nenabled = false")
 
 	tm.Press("f6")
-	tm.WaitFor("Where should writing help run?")
+	tm.WaitFor("Built-in rules")
 	tm.Press("esc")
 	tm.WaitGone(setupTitle)
 	menu(t, tm, "Tools", "Grammar Checking")

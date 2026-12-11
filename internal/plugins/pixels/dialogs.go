@@ -17,7 +17,7 @@ import (
 
 const (
 	colourDialogWidth    = 46
-	colourDialogHeight   = 3
+	colourDialogHeight   = 2
 	resizeDialogWidth    = 46
 	resizeDialogHeight   = 7
 	defaultExportScale   = 8
@@ -67,18 +67,17 @@ func (d *colourDialog) Draw(c draw.Canvas, focused bool) {
 	muted := c.StyleOn(theme.TextMuted, theme.Dialog)
 	w := c.Width()
 	c.Fill(c.Bounds(), surface)
-	c.TextTruncated(1, 0, w-2, "A hex such as #E40303 or a name like olive", muted)
-	swatch := draw.Rect{X: w - 9, Y: 1, W: 8, H: 1}
-	d.input.Draw(c.Sub(draw.Rect{Y: 1, W: w - 10, H: 1}), focused)
+	swatch := draw.Rect{X: w - 9, Y: 0, W: 8, H: 1}
+	d.input.Draw(c.Sub(draw.Rect{Y: 0, W: w - 10, H: 1}), focused)
 	colour, valid := d.colour()
 	if !valid {
 		c.TextCentered(swatch, "?", muted)
-		c.TextTruncated(1, 2, w-2, "Not a colour yet", c.StyleOn(theme.GutterError, theme.Dialog))
+		c.TextTruncated(1, 1, w-2, "Invalid colour", c.StyleOn(theme.GutterError, theme.Dialog))
 		return
 	}
 	c.Fill(swatch, draw.Style{BG: rgb(colour)})
 	c.TextCentered(swatch, px.Hex(colour), draw.Style{FG: rgb(contrastOn(colour, c.Theme().MinContrast(theme.TierBody))), BG: rgb(colour)})
-	c.TextTruncated(1, 2, w-2, c.Icons().Label("Enter accept · Esc cancel"), muted)
+	c.TextTruncated(1, 1, w-2, c.Icons().Label("Enter accept · Esc cancel"), muted)
 }
 
 func (d *colourDialog) HandleKey(e plugin.KeyEvent) bool {
@@ -206,9 +205,8 @@ func (d *resizeDialog) Draw(c draw.Canvas, focused bool) {
 		c.Fill(cell, st)
 		c.Text(cell.X+1, cell.Y, glyph, st)
 	}
-	c.Text(19, 3, "The picture stays at", muted)
-	c.Text(19, 4, anchorNames[d.anchor], text)
-	hint, st := "Tab moves, arrows pick anchor, Enter resizes", muted
+	c.Text(19, 3, anchorNames[d.anchor], text)
+	hint, st := c.Icons().Label("Tab field · Arrows anchor · Enter resize"), muted
 	if _, _, problem := d.size(); problem != "" {
 		hint, st = problem, c.StyleOn(theme.GutterError, theme.Dialog)
 	}
@@ -216,8 +214,8 @@ func (d *resizeDialog) Draw(c draw.Canvas, focused bool) {
 }
 
 var anchorNames = [9]string{
-	"the top left", "the top", "the top right", "the left", "the centre", "the right",
-	"the bottom left", "the bottom", "the bottom right",
+	"Top left", "Top", "Top right", "Left", "Centre", "Right",
+	"Bottom left", "Bottom", "Bottom right",
 }
 
 func (d *resizeDialog) moveAnchor(dx, dy int) {
@@ -393,7 +391,7 @@ func (v *canvasView) exportPath() string {
 
 func (v *canvasView) promptExport() {
 	v.p.h.Prompt(plugin.PromptOptions{
-		Title: "Export PNG", Label: "Scale: how many image pixels per drawing pixel", Initial: strconv.Itoa(defaultExportScale),
+		Title: "Export PNG", Label: "Scale (px per drawing pixel)", Initial: strconv.Itoa(defaultExportScale),
 		Validate: func(value string) string {
 			if scale, ok := parseSide(value); !ok || scale < 1 || scale > maxExportScale {
 				return fmt.Sprintf("A whole number from 1 to %d", maxExportScale)
@@ -464,7 +462,7 @@ func (v *canvasView) resolvePath(value string) string {
 func (v *canvasView) promptImport() {
 	fs := v.p.h.FS()
 	v.p.h.Prompt(plugin.PromptOptions{
-		Title: "Import PNG", Label: "Path of a PNG, relative to the notes folder. It replaces this drawing.", Placeholder: "assets/sprite.png",
+		Title: "Import PNG", Label: "PNG path (replaces drawing)", Placeholder: "assets/sprite.png",
 		Complete: v.pngFiles,
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {
@@ -521,9 +519,9 @@ func (v *canvasView) promptImportSize(source importSource) {
 	info := source.info
 	nativeWidth, nativeHeight := info.Width/max(1, info.Scale), info.Height/max(1, info.Scale)
 	width, height := px.FitSize(info.Width, info.Height, min(nativeWidth, maxCanvasSide), min(nativeHeight, maxCanvasSide))
-	label := fmt.Sprintf("Target size in pixels. The image is %s and keeps its shape inside that size.", v.sizeLabel(info.Width, info.Height))
+	label := fmt.Sprintf("Target size in pixels (source: %s)", v.sizeLabel(info.Width, info.Height))
 	if info.Scale > 1 {
-		label = fmt.Sprintf("Target size in pixels. The image is %s: %s pixels drawn %d times larger.", v.sizeLabel(info.Width, info.Height), v.sizeLabel(nativeWidth, nativeHeight), info.Scale)
+		label = fmt.Sprintf("Target size in pixels (source: %s, %s at %d×)", v.sizeLabel(info.Width, info.Height), v.sizeLabel(nativeWidth, nativeHeight), info.Scale)
 	}
 	v.p.h.Prompt(plugin.PromptOptions{
 		Title:   "Import PNG",
@@ -546,7 +544,7 @@ func (v *canvasView) promptImportSize(source importSource) {
 
 func (v *canvasView) promptImportColours(source importSource, width, height int) {
 	v.p.h.Prompt(plugin.PromptOptions{
-		Title: "Import PNG", Label: "The most colours the palette may get", Initial: strconv.Itoa(min(max(defaultImportColours, source.info.Colours), px.MaxPaletteSize-1)),
+		Title: "Import PNG", Label: "Max palette colours", Initial: strconv.Itoa(min(max(defaultImportColours, source.info.Colours), px.MaxPaletteSize-1)),
 		Validate: func(value string) string {
 			if colours, ok := parseSide(value); !ok || colours < 1 || colours > px.MaxPaletteSize-1 {
 				return fmt.Sprintf("A whole number from 1 to %d", px.MaxPaletteSize-1)

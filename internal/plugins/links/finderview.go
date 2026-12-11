@@ -164,17 +164,17 @@ func (f *finder) emptyMessage() (title, advice string) {
 	case !f.loaded || (f.running && f.input.Value() != f.answered):
 		return f.p.h.Icons().Label("Searching…"), ""
 	case f.p.sync.generation == 0 || query == "" && f.p.activeNoteInVault():
-		return f.p.h.Icons().Label("Reading your notes…"), "Results appear as soon as the notes are read."
+		return f.p.h.Icons().Label("Indexing notes…"), ""
 	case query == "" && f.mode == modeTags:
-		return "No tags in these notes yet", "Write #tag in a note to create one."
+		return "No tags", "Add #tag in a note."
 	case query == "":
-		return "No notes in this folder yet", ""
+		return "No notes", ""
 	case f.mode == modeTags:
 		return "No tags match “" + query + "”", ""
 	case f.mode == modeHeadings:
 		return "No headings match “" + query + "”", ""
 	}
-	return "No results for “" + query + "”", "Try fewer words, or press Tab to search note names."
+	return "No results for “" + query + "”", "Tab switches mode."
 }
 
 func (f *finder) drawList(c draw.Canvas) {
@@ -273,7 +273,7 @@ func (f *finder) drawRow(c draw.Canvas, y, index int, base draw.Style) {
 	x, right := 1, w-1
 	switch row.kind {
 	case findSection:
-		c.TextTruncated(x, y, right-x, strings.ToUpper(row.label), muted.With(draw.Bold))
+		c.TextTruncated(x, y, right-x, row.label, muted.With(draw.Bold))
 		return
 	case findMore:
 		c.TextTruncated(x+finderGutter+2, y, right-x-finderGutter-2, row.label, muted)
@@ -324,7 +324,7 @@ func (f *finder) drawPreview(c draw.Canvas) {
 	case row.kind == findTag:
 		f.drawTagPreview(c, row, text, muted)
 	case row.kind == findCreate:
-		c.TextTruncated(2, 1, w-4, "A new note will be created at", muted)
+		c.TextTruncated(2, 1, w-4, "New note", muted)
 		c.TextTruncated(2, 2, w-4, f.p.h.RelPath(row.path), text.With(draw.Bold))
 	default:
 		f.drawNotePreview(c, row, h)

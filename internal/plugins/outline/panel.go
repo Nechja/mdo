@@ -279,7 +279,7 @@ func (o *panel) emptyMessage() []string {
 	case !o.p.hasDoc:
 		return []string{"No document open"}
 	case len(o.p.headings) == 0 && o.p.scanned:
-		return []string{"No headings yet", "", "Start a line with # to", "add one."}
+		return []string{"No headings"}
 	case len(o.p.headings) == 0:
 		return []string{o.p.h.Icons().Label("Reading headings…")}
 	}

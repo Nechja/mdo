@@ -147,9 +147,9 @@ func TestStudioImportsThemes(t *testing.T) {
 	openStudio(tm)
 
 	tm.Press("i")
-	tm.WaitFor("Path of a theme .toml file")
+	tm.WaitFor("Path to theme .toml file")
 	tm.Press("enter")
-	tm.WaitFor("Enter the path of a .toml file")
+	tm.WaitFor("Enter a .toml path")
 	tm.Type("missing.toml")
 	tm.Press("enter")
 	tm.WaitFor("Import: ")
@@ -161,10 +161,10 @@ func TestStudioImportsThemes(t *testing.T) {
 		"badbase.toml": "Import: ",
 	} {
 		tm.Press("i")
-		tm.WaitFor("Path of a theme .toml file")
+		tm.WaitFor("Path to theme .toml file")
 		tm.Type(file)
 		tm.Press("enter")
-		tm.WaitGone("Path of a theme .toml file")
+		tm.WaitGone("Path to theme .toml file")
 		tm.WaitFor(message)
 	}
 	for _, id := range []string{"oops", "paper", "lost"} {
@@ -175,7 +175,7 @@ func TestStudioImportsThemes(t *testing.T) {
 	tm.ExpectNoText("Lost")
 
 	clickLeft(t, tm, "Import")
-	tm.WaitFor("Path of a theme .toml file")
+	tm.WaitFor("Path to theme .toml file")
 	tm.Type(filepath.Join(vault, "good.toml"))
 	tm.Press("enter")
 	tm.WaitFor("Imported the theme Harbor")
@@ -189,20 +189,20 @@ func TestStudioImportsThemes(t *testing.T) {
 	tm.WaitFor("✓ Harbor")
 
 	tm.Press("i")
-	tm.WaitFor("Path of a theme .toml file")
+	tm.WaitFor("Path to theme .toml file")
 	tm.Type("second.toml")
 	tm.Press("enter")
-	tm.WaitFor("A theme with the id harbor already exists")
+	tm.WaitFor("Theme harbor already exists")
 	tm.Press("esc")
 	tm.WaitGone("already exists")
 	if file := harness.ReadFile(t, themeFile(tm, "harbor")); !strings.Contains(file, `name = "Harbor"`) {
 		t.Fatalf("a cancelled replace changed the file:\n%s", file)
 	}
 	tm.Press("i")
-	tm.WaitFor("Path of a theme .toml file")
+	tm.WaitFor("Path to theme .toml file")
 	tm.Type("second.toml")
 	tm.Press("enter")
-	tm.WaitFor("A theme with the id harbor already exists")
+	tm.WaitFor("Theme harbor already exists")
 	tm.Press("left", "enter")
 	tm.WaitFor("Imported the theme Harbor Two")
 	tm.Press("esc")

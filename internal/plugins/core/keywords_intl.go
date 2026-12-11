@@ -55,6 +55,7 @@ var intlKeywords = map[string][]string{
 	"mdedit.insert-citation":              {"zitat", "quelle", "literatur", "citer", "cita", "fuente", "referencia"},
 	"deck.new-presentation-from-document": {"vortrag", "exposé", "exposición", "charla"},
 	"pixels.new":                          {"zeichnung", "dessin", "dibujo"},
+	"updates.check":                       {"mise à jour", "mettre à jour", "dernière version", "aktualisieren", "aktualisierung", "neueste version", "actualizar", "actualización", "última versión"},
 	"git.back-up-now":                     {"sauvegarde", "datensicherung", "sicherung", "copia de seguridad", "respaldo"},
 }
 

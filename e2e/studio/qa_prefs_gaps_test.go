@@ -155,7 +155,7 @@ func TestQAPrefsVaultFolderRowSaysItAppliesOnRestart(t *testing.T) {
 	tm.Type(filepath.Join(root, "projects"))
 	tm.Press("enter")
 	prefsWaitConfig(tm, `root = "`+filepath.Join(root, "projects"))
-	tm.ExpectText("Applies on restart")
+	tm.ExpectText("applies on restart")
 	tm.ExpectText("▸ journal")
 	prefsClose(tm)
 	harness.Quit(t, tm)

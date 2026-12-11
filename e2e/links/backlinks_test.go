@@ -13,15 +13,15 @@ import (
 func panelOpen(t testing.TB, tm *rig.Term) *rig.Screen {
 	t.Helper()
 	tm.Press("alt+b")
-	tm.WaitFor("LINKED MENTIONS")
-	return tm.WaitGone("Searching your notes")
+	tm.WaitFor("Linked mentions")
+	return tm.WaitGone("Searching")
 }
 
 func TestBacklinksPanelListsLinkedAndUnlinkedMentions(t *testing.T) {
 	t.Parallel()
 	tm := garden(t, harness.Launch{Cols: 130})
 	s := panelOpen(t, tm)
-	for _, want := range []string{"LINKED MENTIONS", "UNLINKED MENTIONS", "日本語ノート", "🌱 Seedlings", "[[Garden]]", "The garden loves it", "Plot.", "  Link"} {
+	for _, want := range []string{"Linked mentions", "Unlinked mentions", "日本語ノート", "🌱 Seedlings", "[[Garden]]", "The garden loves it", "Plot.", "  Link"} {
 		if !s.Contains(want) {
 			t.Errorf("the panel lacks %q:\n%s", want, s.Text())
 		}
@@ -37,7 +37,7 @@ func TestBacklinksPanelListsLinkedAndUnlinkedMentions(t *testing.T) {
 	}
 	tm.SnapshotPNG("panel")
 	tm.Press("alt+b")
-	tm.WaitGone("LINKED MENTIONS")
+	tm.WaitGone("Linked mentions")
 	tm.Type("x")
 	tm.WaitFor("Garden.md ●")
 }
@@ -49,17 +49,17 @@ func TestBacklinksToggleFromMenuPaletteAndStatusBar(t *testing.T) {
 	tm.WaitFor("Backlinks")
 	tm.SnapshotPNG("view-menu")
 	tm.ClickText("Backlinks")
-	tm.WaitFor("LINKED MENTIONS")
+	tm.WaitFor("Linked mentions")
 	clickMenu(t, tm, "View")
 	tm.WaitFor("✓ Backlinks")
 	tm.Press("esc")
 	tm.WaitGone("✓ Backlinks")
 	runPalette(tm, "Backlinks")
-	tm.WaitGone("LINKED MENTIONS")
+	tm.WaitGone("Linked mentions")
 	tm.ClickText("2 backlinks")
-	tm.WaitFor("LINKED MENTIONS")
+	tm.WaitFor("Linked mentions")
 	tm.ClickText("2 backlinks")
-	tm.WaitGone("LINKED MENTIONS")
+	tm.WaitGone("Linked mentions")
 }
 
 func TestBacklinksFollowTheActiveTabAndOpenEntries(t *testing.T) {
@@ -98,7 +98,7 @@ func TestBacklinksUpdateWhileTypingInAnUnsavedNote(t *testing.T) {
 	tm.WaitFor("Open File")
 	tm.Type("Island.md")
 	tm.Press("enter")
-	tm.WaitFor("No other note links here yet")
+	tm.WaitFor("None")
 	tm.Press("ctrl+end")
 	tm.Type("Visit the [[Garden]] and the allotment.")
 	tm.Press("alt+,")
@@ -119,9 +119,9 @@ func TestLinkItRewritesAMentionOnDisk(t *testing.T) {
 	before := harness.ReadFile(t, compost)
 	panelOpen(t, tm)
 	tm.Press("end")
-	tm.WaitFor("Enter opens · › Link")
+	tm.WaitFor("Enter open · › Link")
 	tm.Press("right")
-	tm.WaitFor("Enter links this mention")
+	tm.WaitFor("Enter link")
 	focused := colorOf(themeNamed(darkTheme).Style(theme.ButtonFocused).BG)
 	tm.WaitForFunc("the Link button to take the focus", func(s *rig.Screen) bool {
 		x, y, ok := s.Find("Plot.  Link")
@@ -129,7 +129,7 @@ func TestLinkItRewritesAMentionOnDisk(t *testing.T) {
 	})
 	tm.SnapshotPNG("button-focused")
 	tm.Press("left")
-	tm.WaitFor("Enter opens · › Link")
+	tm.WaitFor("Enter open · › Link")
 	tm.Press("right", "enter")
 	tm.WaitFor("Linked the mention in Compost")
 	tm.WaitFor("[[Garden|Plot]]")
@@ -141,7 +141,7 @@ func TestLinkItRewritesAMentionOnDisk(t *testing.T) {
 	x, y := find(t, s, "loves it…  Link")
 	tm.Click(x+len("loves it…  Li"), y)
 	tm.WaitFor("4 backlinks")
-	tm.WaitFor("No unlinked mentions")
+	tm.WaitFor("None")
 	want = strings.Replace(want, "The garden loves", "The [[garden]] loves", 1)
 	if got := harness.ReadFile(t, compost); got != want {
 		t.Fatalf("Compost.md is %q, want %q", got, want)
@@ -221,21 +221,21 @@ func TestBacklinksPanelInATinyTerminalAndAcrossResizes(t *testing.T) {
 	tm := garden(t, harness.Launch{Cols: 60, Rows: 16, Env: []string{"MDO_ICONS=ascii"}})
 	tm.Press("alt+b")
 	tm.Resize(100, 30)
-	s := tm.WaitFor("UNLINKED MENTIONS")
+	s := tm.WaitFor("Unlinked mentions")
 	tm.WaitFor("so does the Plot.")
-	if !s.Contains("LINKED MENTIONS") {
+	if !s.Contains("Linked mentions") {
 		t.Fatalf("the panel lost its sections:\n%s", s.Text())
 	}
 	tm.SnapshotPNG("resized")
 	tm.Resize(64, 16)
-	tm.WaitFor("LINKED MENTIONS")
+	tm.WaitFor("Linked mentions")
 	tm.SnapshotPNG("tiny")
 	tm.Press("end")
-	tm.WaitFor("Enter opens")
+	tm.WaitFor("Enter open")
 	tm.Press("enter")
 	tm.WaitFor("Turn it weekly")
 	tm.Resize(60, 16)
-	tm.WaitGone("LINKED MENTIONS")
+	tm.WaitGone("Linked mentions")
 	tm.ClickText("Plot.")
 	tm.Type("x")
 	tm.WaitFor("so does the xPlot.")

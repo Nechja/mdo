@@ -20,7 +20,7 @@ func qaStudioEditEmber(t testing.TB, l harness.Launch) *rig.Term {
 	tm := start(t, l)
 	tm.WaitFor("Markdown Office")
 	runFromPalette(tm, "Theme: Open Studio")
-	tm.WaitFor("Themes")
+	tm.WaitFor("Theme Studio")
 	tm.Press("end")
 	tm.WaitFor("E edit")
 	tm.Press("e")

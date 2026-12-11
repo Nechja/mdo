@@ -61,7 +61,7 @@ func TestUJFolderSafetyNoSetUpInACodeRepo(t *testing.T) {
 		tm.Type("Set Up This")
 		tm.WaitFor("Set Up This Folder")
 		tm.Press("enter")
-		tm.WaitFor("code project")
+		tm.WaitFor("Code project")
 		tm.Press("esc", "esc")
 		if _, err := os.Stat(filepath.Join(dir, ".mdo")); err == nil {
 			t.Fatalf("Preferences wrote .mdo into the code repo at %s", dir)

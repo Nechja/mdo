@@ -281,7 +281,7 @@ func TestFileOutsideTheVaultStillFollowsLinksIntoIt(t *testing.T) {
 	tm.Press("alt+,")
 	tm.WaitFor("# Loose")
 	tm.Press("alt+b")
-	tm.WaitFor("Open a note in this folder")
+	tm.WaitFor("Open a note to see backlinks.")
 	tm.Press("alt+r")
 	tm.WaitFor("This file is not in the notes folder")
 	tm.Press("ctrl+t")

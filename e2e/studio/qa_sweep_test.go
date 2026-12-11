@@ -231,7 +231,7 @@ func (r *qaSweepRun) tour() {
 	tm.WaitGone("of 6")
 
 	tm.Press("ctrl+t")
-	tm.WaitFor("Search inside every note")
+	tm.WaitFor("Search notes")
 	tm.Type("road")
 	tm.WaitFor("# Roadmap")
 	s = r.shot("finder", nil)
@@ -296,8 +296,8 @@ func (r *qaSweepRun) tour() {
 	tm.Press("alt+p")
 	tm.WaitFor("Not in the dictionary")
 	tm.Press("alt+b")
-	tm.WaitFor("LINKED MENTIONS")
-	tm.WaitGone("Searching your notes")
+	tm.WaitFor("Linked mentions")
+	tm.WaitGone("Searching")
 	s = r.shot("panels", nil)
 	_, pyy := find(t, s, "Problems")
 	bx, byy := find(t, s, "Backlinks")
@@ -310,7 +310,7 @@ func (r *qaSweepRun) tour() {
 	tm.Press("alt+p")
 	tm.WaitGone("Not in the dictionary")
 	tm.Press("alt+b")
-	tm.WaitGone("LINKED MENTIONS")
+	tm.WaitGone("Linked mentions")
 
 	tm.Press("ctrl+home")
 	tm.Type("x")

@@ -21,7 +21,7 @@ func TestQA5TestingARemoteServerAsksBeforeSendingTheSample(t *testing.T) {
 	openSetup(tm)
 	tm.WaitFor("1 local server found")
 	tm.ClickText("Custom server…")
-	tm.WaitFor("Custom model server")
+	tm.WaitFor("Server URL")
 	tm.Press("ctrl+a")
 	tm.Type(qa5Remote)
 	tm.Press("enter")
@@ -100,7 +100,7 @@ func TestQA5TheThinkingOptionWarnsThatSomeModelsFail(t *testing.T) {
 	tm.ClickText("Grammar")
 	tm.WaitFor("Let the model think first")
 	tm.ClickText("Let the model think first")
-	tm.WaitFor("some models fail")
+	tm.WaitFor("some models time out")
 }
 
 func TestQA5AutosaveDoesNotSendTheNoteToTheModelButCtrlSDoes(t *testing.T) {

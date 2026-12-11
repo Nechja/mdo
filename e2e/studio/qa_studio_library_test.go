@@ -168,7 +168,7 @@ func TestQAStudioImportListsEveryProblem(t *testing.T) {
 	tm.WaitFor(headingText)
 	openStudio(tm)
 	tm.Press("i")
-	tm.WaitFor("Path of a theme .toml file")
+	tm.WaitFor("Path to theme .toml file")
 	tm.Type("roles.toml")
 	tm.Press("enter")
 	tm.WaitFor("Cannot Import rolesy")
@@ -209,7 +209,7 @@ func TestQAStudioExportedTomlRoundTripsByteForByte(t *testing.T) {
 
 	harness.WriteFile(t, filepath.Join(vault, "copy.toml"), first)
 	tm.Press("i")
-	tm.WaitFor("Path of a theme .toml file")
+	tm.WaitFor("Path to theme .toml file")
 	tm.Type("copy.toml")
 	tm.Press("enter")
 	tm.WaitFor("Replace Theme")

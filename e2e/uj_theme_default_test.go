@@ -193,7 +193,7 @@ func TestUJAISetupIsInTheToolsMenuAndThePalette(t *testing.T) {
 	}
 	tm.ClickText("AI Setup…")
 	tm.WaitFor("Writing help (AI)")
-	tm.WaitFor("Where should writing help run?")
+	tm.WaitFor("Built-in rules")
 	tm.Press("esc")
 	tm.WaitGone("Writing help (AI)")
 
@@ -210,7 +210,7 @@ func TestUJAISetupIsInTheToolsMenuAndThePalette(t *testing.T) {
 	tm.Type("ai setup")
 	tm.WaitFor("AI Setup…")
 	tm.Press("enter")
-	tm.WaitFor("Where should writing help run?")
+	tm.WaitFor("Built-in rules")
 	tm.Press("esc")
 	tm.WaitGone("Writing help (AI)")
 
@@ -219,7 +219,7 @@ func TestUJAISetupIsInTheToolsMenuAndThePalette(t *testing.T) {
 	tm.Type("check grammar")
 	tm.WaitFor("Check Grammar")
 	tm.Press("enter")
-	tm.WaitFor("Where should writing help run?")
+	tm.WaitFor("Built-in rules")
 	tm.Press("esc")
 	tm.WaitGone("Writing help (AI)")
 	quit(t, tm)

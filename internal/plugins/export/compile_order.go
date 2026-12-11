@@ -89,7 +89,7 @@ func (c *compilation) title() string {
 func (c *compilation) askTitle() {
 	p := c.p
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "Set Title", Label: "Title for the title page of compiled notes (kept in this folder's settings)", Initial: p.stringOption(optionCompileTitle, ""),
+		Title: "Set Title", Label: "Compiled title page (saved in folder settings)", Initial: p.stringOption(optionCompileTitle, ""),
 		OnAccept: func(value string) {
 			value = strings.TrimSpace(value)
 			if !plugin.CanKeepFolderSettings(p.h) || p.folderFileExists() {
@@ -102,8 +102,8 @@ func (c *compilation) askTitle() {
 				return
 			}
 			p.h.Confirm(plugin.ConfirmOptions{
-				Title:   "Keep the Title in This Folder",
-				Message: "Keep the title in a .mdo file in this folder? .mdo will be added to this shared repository, so everyone who works in it gets these settings. Only for Me keeps it in your own settings.",
+				Title:   "Save Title in Folder?",
+				Message: "Save title in .mdo? This adds .mdo to the shared repository. Choose Only for Me to keep it in your user config.",
 				Buttons: []plugin.Button{{Label: "Add .mdo"}, {Label: "Only for Me"}, {Label: "Cancel", Default: true}},
 				OnChoice: func(i int) {
 					switch i {

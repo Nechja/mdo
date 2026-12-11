@@ -90,13 +90,13 @@ func TestWriteShowsParseProblemsOnTheirLines(t *testing.T) {
 		t.Fatalf("the unknown pixel is not underlined: %s (annotation at %d)", cell, zx)
 	}
 	tm.Press("alt+u")
-	s = tm.WaitFor("Fix the Drawing?")
-	tm.WaitFor("This drawing has 6 problems, starting at line 10:")
+	s = tm.WaitFor("Fix Drawing?")
+	tm.WaitFor("6 problems, starting at line 10:")
 	if s.Contains("Zoom ") {
 		t.Fatalf("a broken drawing opened in the canvas without asking")
 	}
 	tm.Press("esc")
-	tm.WaitGone("Fix the Drawing?")
+	tm.WaitGone("Fix Drawing?")
 	if s := tm.Screen(); s.Contains("Zoom ") || s.Contains("Art.md ●") {
 		t.Fatalf("declining the fix changed something:\n%s", s.Text())
 	}

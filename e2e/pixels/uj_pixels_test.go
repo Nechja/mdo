@@ -48,9 +48,9 @@ func TestUJQuestionMarkListsTheCanvasKeys(t *testing.T) {
 	tm.WaitFor("Add Colour…")
 	tm.Press("enter")
 	tm.WaitGone("Pixels Keys")
-	tm.WaitFor("a name like olive")
+	tm.WaitFor("Add Colour")
 	tm.Press("esc")
-	tm.WaitGone("a name like olive")
+	tm.WaitGone("Add Colour")
 	tm.WaitFor("8×6 px")
 
 	clickMenu(t, tm, "Pixels")

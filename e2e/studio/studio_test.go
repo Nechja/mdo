@@ -20,7 +20,7 @@ func openStudio(tm *rig.Term) {
 
 func newTheme(tm *rig.Term, name, base string) {
 	runFromPalette(tm, "Theme: New Theme")
-	tm.WaitFor("Name your theme")
+	tm.WaitFor("Theme name")
 	tm.Type(name)
 	tm.Press("enter")
 	tm.WaitFor("Start from which theme?")
@@ -149,14 +149,14 @@ func TestStudioCustomFlagLifecycle(t *testing.T) {
 	openStudio(tm)
 	tm.WaitFor("Preview: Sunset Flag")
 	tm.Press("delete")
-	tm.WaitFor("It is the active theme")
+	tm.WaitFor("Active theme will revert")
 	tm.Press("esc")
-	tm.WaitGone("It is the active theme")
+	tm.WaitGone("Active theme will revert")
 	if _, err := os.Stat(themeFile(tm, "sunset-flag")); err != nil {
 		t.Fatalf("cancelling the confirmation deleted the file: %v", err)
 	}
 	tm.Press("delete")
-	tm.WaitFor("It is the active theme")
+	tm.WaitFor("Active theme will revert")
 	tm.Press("left", "enter")
 	tm.WaitFor("Deleted the theme Sunset Flag")
 	tm.WaitFor("Deleted the theme Sunset Flag")

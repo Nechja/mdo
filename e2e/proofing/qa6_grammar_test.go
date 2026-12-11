@@ -46,7 +46,7 @@ func TestQA6SetupStopsCallingServersLocalOnceAnotherComputerIsListed(t *testing.
 	tm.WaitFor("# Model")
 	openSetup(tm)
 	s := tm.WaitFor("1 server found")
-	find(t, s, "Model servers")
+	find(t, s, "Servers")
 	if s.Contains("local server") || s.Contains("on this computer") {
 		t.Fatalf("a server on another computer is described as local:\n%s", s.Text())
 	}
@@ -59,5 +59,5 @@ func TestQA6SetupWithOnlyThisComputersServersSaysSo(t *testing.T) {
 	tm.WaitFor("# Model")
 	openSetup(tm)
 	s := tm.WaitFor("0 local servers found")
-	find(t, s, "Model servers on this computer")
+	find(t, s, "Local servers")
 }

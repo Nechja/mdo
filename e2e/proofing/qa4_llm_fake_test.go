@@ -61,7 +61,7 @@ func TestQA4GrammarSetupTakesABareServerAddressAndHidesEmbeddingModels(t *testin
 	openSetup(tm)
 	tm.WaitFor("1 local server found")
 	tm.ClickText("Custom server…")
-	tm.WaitFor("Custom model server")
+	tm.WaitFor("Server URL")
 	tm.Press("ctrl+a")
 	tm.Type(f.srv.URL)
 	tm.Press("enter")
