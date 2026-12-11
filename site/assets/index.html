@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mdo</title>
+<style>
+body{font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-width:68rem;margin:3rem auto;padding:0 1rem;background:#0b0e14;color:#d8dee9}
+img{width:100%;border:1px solid #222;border-radius:6px}
+pre{background:#151a23;padding:.9rem 1rem;overflow-x:auto;border-radius:6px}
+h1{margin:0 0 1rem}
+small{color:#7a8496}
+</style>
+</head>
+<body>
+<h1>mdo</h1>
+<img src="/screenshot.png" alt="mdo editing a markdown note in the terminal">
+<p>Linux</p>
+<pre>curl -fsSL https://mdo.nechja.io/install.sh | sh</pre>
+<p>Windows (PowerShell)</p>
+<pre>irm https://mdo.nechja.io/install.ps1 | iex</pre>
+<small id="version"></small>
+<script>fetch("/latest.json").then(r=>r.json()).then(j=>{document.getElementById("version").textContent=j.version})</script>
+</body>
+</html>

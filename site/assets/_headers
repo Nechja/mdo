@@ -1,0 +1,13 @@
+/install.sh
+  Cache-Control: public, max-age=60, must-revalidate
+  Content-Type: text/x-shellscript; charset=utf-8
+/latest.json
+  Cache-Control: public, max-age=60, must-revalidate
+/SHA256SUMS
+  Cache-Control: public, max-age=60, must-revalidate
+/mdo-*
+  Cache-Control: public, max-age=60, must-revalidate
+  Content-Disposition: attachment
+/install.ps1
+  Cache-Control: public, max-age=60, must-revalidate
+  Content-Type: text/plain; charset=utf-8

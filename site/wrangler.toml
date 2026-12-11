@@ -1,0 +1,10 @@
+name = "mdo"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+routes = [
+  { pattern = "mdo.nechja.io", custom_domain = true }
+]
+
+[assets]
+directory = "./dist"
