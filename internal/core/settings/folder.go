@@ -22,6 +22,7 @@ const (
 	FolderKind      = "folder.kind"
 	FolderSpell     = "spell.check"
 	FolderLanguage  = "export.language"
+	FolderTitle     = "export.title"
 )
 
 type folderKey struct {
@@ -43,6 +44,7 @@ var folderKeys = []folderKey{
 	{name: FolderKind, choices: FolderKinds},
 	{name: FolderSpell, plugin: "spell", option: "check", choices: []string{"on", "off"}},
 	{name: FolderLanguage, plugin: "export", option: "language", text: true},
+	{name: FolderTitle, plugin: "export", option: "title", text: true},
 }
 
 func FolderKeys() []string {

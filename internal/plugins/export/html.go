@@ -3,6 +3,7 @@ package export
 import (
 	"encoding/base64"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -32,7 +33,11 @@ func RenderHTML(doc *document, look Look) string {
 	if doc.author != "" {
 		fmt.Fprintf(&w.b, "<meta name=\"author\" content=\"%s\">\n", esc(doc.author))
 	}
-	fmt.Fprintf(&w.b, "<title>%s</title>\n<style>\n%s</style>\n</head>\n<body>\n", esc(doc.title), look.CSS())
+	css := look.CSS()
+	if look.PageNumbers && doc.titlePage {
+		css += coverUnnumbered
+	}
+	fmt.Fprintf(&w.b, "<title>%s</title>\n<style>\n%s</style>\n</head>\n<body>\n", esc(doc.title), css)
 	if stripes := look.stripes(); len(stripes) > 0 {
 		w.b.WriteString("<div class=\"stripes\" aria-hidden=\"true\">")
 		for _, s := range stripes {
@@ -67,13 +72,66 @@ func (w *htmlWriter) body(doc *document) {
 		fmt.Fprintf(&w.b, "<p class=\"doc-meta\">%s</p>\n", esc(byline))
 	}
 	w.contents(doc)
+	if doc.chapterNotes {
+		w.chapters(doc)
+		return
+	}
 	w.blocks(doc.blocks)
-	if len(doc.footnotes) == 0 {
+	w.footnotes(doc.footnotes)
+}
+
+var footnoteRef = regexp.MustCompile(`<sup class="fn"><a[^>]* href="#fn-(\d+)"`)
+
+func (w *htmlWriter) chapters(doc *document) {
+	byNumber := map[int]footnote{}
+	for _, note := range doc.footnotes {
+		byNumber[note.number] = note
+	}
+	listed := map[int]bool{}
+	chapter := func(blocks []node) {
+		sub := &htmlWriter{noteRefs: w.noteRefs}
+		sub.blocks(blocks)
+		html := sub.b.String()
+		w.b.WriteString(html)
+		var notes []footnote
+		for _, m := range footnoteRef.FindAllStringSubmatch(html, -1) {
+			n, _ := strconv.Atoi(m[1])
+			if note, ok := byNumber[n]; ok && !listed[n] {
+				listed[n] = true
+				notes = append(notes, note)
+			}
+		}
+		w.footnotes(notes)
+	}
+	start := 0
+	for i, b := range doc.blocks {
+		if b.kind == nodePageBreak {
+			chapter(doc.blocks[start:i])
+			w.block(b)
+			start = i + 1
+		}
+	}
+	chapter(doc.blocks[start:])
+	var rest []footnote
+	for _, note := range doc.footnotes {
+		if !listed[note.number] {
+			rest = append(rest, note)
+		}
+	}
+	w.footnotes(rest)
+}
+
+func (w *htmlWriter) footnotes(notes []footnote) {
+	if len(notes) == 0 {
 		return
 	}
 	w.b.WriteString("<section class=\"footnotes\">\n<ol>\n")
-	for _, note := range doc.footnotes {
-		fmt.Fprintf(&w.b, "<li id=\"fn-%d\">", note.number)
+	for i, note := range notes {
+		if note.number == i+1 {
+			fmt.Fprintf(&w.b, "<li id=\"fn-%d\">", note.number)
+		} else {
+			fmt.Fprintf(&w.b, "<li id=\"fn-%d\" value=\"%d\">", note.number, note.number)
+		}
 		back := fmt.Sprintf("<a class=\"back\" href=\"#fnref-%d\" aria-label=\"Back to text\">↩</a>", note.number)
 		if len(note.blocks) == 1 && note.blocks[0].kind == nodeParagraph {
 			w.spans(note.blocks[0].text)
@@ -130,6 +188,18 @@ func (w *htmlWriter) block(n node) {
 		w.b.WriteString("<hr>\n")
 	case nodePageBreak:
 		w.b.WriteString("<div class=\"page-break\"></div>\n")
+	case nodeFigure:
+		fmt.Fprintf(&w.b, "<figure class=\"numbered\" id=\"%s\">", esc(n.id))
+		w.spans(n.text)
+		w.b.WriteString("<figcaption>")
+		if n.callout != "" {
+			w.b.WriteString("<span class=\"figure-number\">" + esc(n.callout) + "</span>")
+			if len(n.caption) > 0 {
+				w.b.WriteString(": ")
+			}
+		}
+		w.spans(n.caption)
+		w.b.WriteString("</figcaption></figure>\n")
 	case nodeAnchor:
 		fmt.Fprintf(&w.b, "<div class=\"note-start\" id=\"%s\"></div>\n", esc(n.id))
 

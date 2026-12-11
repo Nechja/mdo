@@ -92,7 +92,7 @@ func (p *Plugin) slideCommand(id, title string, enabled func() bool, run func(d 
 
 var commandKeywords = map[string][]string{
 	cmdDeckStyle:    {"theme", "look", "colours", "colors"},
-	cmdFromDocument: {"convert", "slides", "deck", "presentation"},
+	cmdFromDocument: {"convert", "slides", "deck", "presentation", "make slides", "make a deck", "add to existing deck", "append slides", "folien"},
 	cmdPresent:      {"slides", "deck", "slideshow", "presentation"},
 	cmdSlideElement: {"speaker notes", "notes"},
 }

@@ -89,9 +89,9 @@ func (s *Sheet) ShortTotalAt(ref Ref) (ShortTotal, bool) {
 	if !ok {
 		return ShortTotal{}, false
 	}
-	end, gap, summarises := ref.Row, func(i int) Ref { return Ref{Col: ref.Col, Row: i} }, s.summarisesRowsAbove
-	if summary.across {
-		end, gap, summarises = ref.Col, func(i int) Ref { return Ref{Col: i, Row: ref.Row} }, s.summarisesColumnsLeft
+	end, gap, summarises := s.gapOf(ref, summary)
+	if !summary.across {
+		end = s.sameKindUntil(ref, summary, end)
 	}
 	if summary.last >= end-1 {
 		return ShortTotal{}, false
@@ -107,6 +107,53 @@ func (s *Sheet) ShortTotalAt(ref Ref) (ShortTotal, bool) {
 		first, last = Ref{Col: summary.first, Row: ref.Row}, Ref{Col: summary.last, Row: ref.Row}
 	}
 	return ShortTotal{Cell: ref, Range: first.String() + ":" + last.String(), From: summary.last + 1, Through: end - 1, Across: summary.across}, true
+}
+
+func (s *Sheet) gapOf(ref Ref, summary columnSummary) (int, func(i int) Ref, func(Ref) bool) {
+	if summary.across {
+		return ref.Col, func(i int) Ref { return Ref{Col: i, Row: ref.Row} }, s.summarisesColumnsLeft
+	}
+	return ref.Row, func(i int) Ref { return Ref{Col: ref.Col, Row: i} }, s.summarisesRowsAbove
+}
+
+func (s *Sheet) sameKindUntil(total Ref, summary columnSummary, end int) int {
+	var itemColumns []int
+	for col := 0; col < s.columns; col++ {
+		if col == total.Col || s.Text(Ref{Col: col, Row: total.Row}) != "" {
+			continue
+		}
+		filled := true
+		for row := summary.first; row <= summary.last && filled; row++ {
+			filled = s.Text(Ref{Col: col, Row: row}) != ""
+		}
+		if filled {
+			itemColumns = append(itemColumns, col)
+		}
+	}
+	if len(itemColumns) == 0 {
+		return end
+	}
+	for row := summary.last + 1; row < end; row++ {
+		if !slices.ContainsFunc(itemColumns, func(col int) bool { return s.Text(Ref{Col: col, Row: row}) != "" }) {
+			return row
+		}
+	}
+	return end
+}
+
+func (s *Sheet) LeftOutNumbers(ref Ref) int {
+	summary, ok := s.summaryAt(ref)
+	if !ok {
+		return 0
+	}
+	end, gap, summarises := s.gapOf(ref, summary)
+	count := 0
+	for i := summary.last + 1; i < end; i++ {
+		if at := gap(i); s.Value(at).Kind == KindNumber && !summarises(at) {
+			count++
+		}
+	}
+	return count
 }
 
 func (s *Sheet) ExtendTotal(t ShortTotal) error {

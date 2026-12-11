@@ -89,6 +89,14 @@ type Repo interface {
 	FetchRemote(ctx context.Context, remote string) error
 	TreeFiles(ctx context.Context, rev string) ([]string, error)
 	MergeUnrelated(ctx context.Context, rev, message, name, email string) error
+	Unmerge(ctx context.Context, path string, base, ours, theirs []byte) error
+	MergeUpstream(ctx context.Context, message string) error
+	ReplaceUpstream(ctx context.Context, u Upstream) error
+	Stash(ctx context.Context, message string) error
+	Stashes(ctx context.Context) ([]Stash, error)
+	ApplyStash(ctx context.Context, ref string) error
+	CommitBefore(ctx context.Context, date string) (string, error)
+	ExcludeLocally(ctx context.Context, pattern string) error
 	WatchPaths() []string
 	StaleLock(maxAge time.Duration) (string, bool)
 	RemoveStaleLock(maxAge time.Duration) error
@@ -103,6 +111,7 @@ type Upstream struct {
 	Ahead     int
 	Behind    int
 	Rewritten bool
+	Replaced  bool
 	Lost      int
 	Mine      int
 }

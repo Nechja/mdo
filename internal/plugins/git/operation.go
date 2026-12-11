@@ -167,6 +167,9 @@ func (p *Plugin) operationStep(r *repoState, step gitstate.RebaseStep, label str
 		p.reloadAll(r)
 		after := repo.Operation(contextBackground())
 		r.operation = after
+		if before.Active() && !after.Active() && r.held != nil {
+			p.later(func() { p.reapplyHeld(r) })
+		}
 		switch {
 		case step == gitstate.RebaseAbort && err == nil:
 			p.panel.message.Clear()

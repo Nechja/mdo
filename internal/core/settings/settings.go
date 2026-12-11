@@ -133,6 +133,24 @@ type Vault struct {
 	Ignore []string `toml:"ignore"`
 
 	FollowOutsideSymlinks bool `toml:"follow_outside_symlinks"`
+
+	ShowHidden string `toml:"show_hidden"`
+}
+
+const (
+	HiddenAuto = "auto"
+	HiddenShow = "show"
+	HiddenHide = "hide"
+)
+
+func (v Vault) HiddenShown(code bool) bool {
+	switch v.ShowHidden {
+	case HiddenShow:
+		return true
+	case HiddenHide:
+		return false
+	}
+	return code
 }
 
 type History struct {
@@ -202,7 +220,7 @@ func Default() Settings {
 			Enabled: false, Provider: GrammarRules, BaseURL: DefaultGrammarBaseURL,
 			Model: "llama3.2", TimeoutSeconds: 30, CheckOnSave: false,
 		},
-		Vault:       Vault{Ignore: []string{".git/**", "node_modules/**", ".obsidian/**", ".trash/**"}},
+		Vault:       Vault{Ignore: []string{".git/**", "node_modules/**", ".obsidian/**", ".trash/**"}, ShowHidden: HiddenAuto},
 		Notes:       Notes{},
 		History:     History{Enabled: true},
 		Keybindings: map[string][]string{},
@@ -305,6 +323,14 @@ func (s *Settings) Validate() []string {
 		}
 	}
 	s.Vault.Ignore = ignore
+	switch s.Vault.ShowHidden {
+	case HiddenAuto, HiddenShow, HiddenHide:
+	case "":
+		s.Vault.ShowHidden = HiddenAuto
+	default:
+		note("vault.show_hidden = %q is not auto, show or hide; using auto", s.Vault.ShowHidden)
+		s.Vault.ShowHidden = HiddenAuto
+	}
 
 	if s.Keybindings == nil {
 		s.Keybindings = map[string][]string{}

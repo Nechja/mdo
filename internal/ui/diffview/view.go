@@ -106,9 +106,9 @@ func New(o Options) *View {
 }
 
 func (v *View) Replace(o Options) {
-	queued := v.queued
+	queued, atEnd := v.queued, v.atEnd && o.AtEnd && o.Title == v.o.Title
 	next := New(o)
-	next.width, next.height = v.width, v.height
+	next.width, next.height, next.atEnd = v.width, v.height, atEnd
 	*v = *next
 	if len(queued) > 0 {
 		v.rebuild()
@@ -118,8 +118,8 @@ func (v *View) Replace(o Options) {
 	}
 }
 
-func (v *View) Placeholder(title, position, text string) {
-	v.o.Title, v.o.Position, v.notice, v.queued = title, position, text, nil
+func (v *View) Placeholder(title, position, text string, atEnd bool) {
+	v.o.Title, v.o.Position, v.o.AtEnd, v.notice, v.queued = title, position, atEnd, text, nil
 	v.m, v.rows, v.firsts, v.built = nil, nil, nil, false
 	v.top, v.xoff, v.change, v.pending, v.reveal, v.moved = 0, 0, -1, -1, false, false
 }

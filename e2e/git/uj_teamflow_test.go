@@ -116,7 +116,7 @@ func TestUJPullNeverSavesAndOpenNotesGoThroughTheChangedFlow(t *testing.T) {
 	tm.WaitFor("my unsaved line")
 }
 
-func TestUJDivergedPullOffersMergeAndARejectedPushOffersSync(t *testing.T) {
+func TestUJRejectedPushOffersSyncWhichMergesAndPushes(t *testing.T) {
 	t.Parallel()
 	s := newTeam(t, "Noor", map[string]string{"plan.md": "# Plan\n"})
 	s.mateCommits("their note", map[string]string{"theirs.md": "theirs\n"})
@@ -130,11 +130,6 @@ func TestUJDivergedPullOffersMergeAndARejectedPushOffersSync(t *testing.T) {
 		t.Fatalf("still sends people to a terminal:\n%s", sc.Text())
 	}
 	clickLast(tm, "Sync")
-	tm.WaitFor("both have new")
-	if strings.Contains(tm.Screen().Text(), "terminal") {
-		t.Fatalf("diverged advice mentions a terminal:\n%s", tm.Screen().Text())
-	}
-	clickLast(tm, "Merge Their Changes")
 	waitGit(t, "merged and pushed", func() bool {
 		log := remoteLog(s)
 		return strings.Contains(log, "my note") && strings.Contains(log, "their note")
@@ -336,10 +331,8 @@ func TestUJAfterAPullUndoWarnsAndVersionsNameTheTeammate(t *testing.T) {
 		t.Fatalf("Keep It undid the change:\n%s", tm.Screen().Text())
 	}
 	runPalette(tm, "Edit: Compare with Previous Version")
-	sc := tm.WaitFor("before Tomás’s changes (pulled)")
-	if !sc.Contains("· Shared notes · Ada Tester") {
-		t.Fatalf("git versions do not name the author:\n%s", sc.Text())
-	}
+	tm.WaitFor("before Tomás’s changes (pulled)")
+	tm.WaitFor("· Shared notes · Ada Tester", 10*time.Second)
 }
 
 func TestUJPullOnOpenSaysWhatCameIn(t *testing.T) {

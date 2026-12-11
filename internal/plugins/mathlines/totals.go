@@ -74,8 +74,8 @@ func shortKeyOf(sh *sheet.Sheet, table int, ref sheet.Ref) shortKey {
 	return shortKey{table, ref.Col, sh.Text(ref)}
 }
 
-func shortTotalsOf(set *tableSet) (formulas map[shortKey]bool, short map[shortKey]sheet.ShortTotal) {
-	formulas, short = map[shortKey]bool{}, map[shortKey]sheet.ShortTotal{}
+func shortTotalsOf(set *tableSet) (formulas map[shortKey]int, short map[shortKey]sheet.ShortTotal) {
+	formulas, short = map[shortKey]int{}, map[shortKey]sheet.ShortTotal{}
 	for _, table := range set.indexes() {
 		sh := set.book.Sheet(table)
 		for row := 1; row < sh.Rows(); row++ {
@@ -85,9 +85,8 @@ func shortTotalsOf(set *tableSet) (formulas map[shortKey]bool, short map[shortKe
 					continue
 				}
 				key := shortKeyOf(sh, table, ref)
-				t, isShort := sh.ShortTotalAt(ref)
-				formulas[key] = formulas[key] || isShort
-				if isShort {
+				formulas[key] = max(formulas[key], sh.LeftOutNumbers(ref))
+				if t, isShort := sh.ShortTotalAt(ref); isShort {
 					short[key] = t
 				}
 			}
@@ -103,11 +102,12 @@ func (p *Plugin) noticeShortTotals(d plugin.Document, set *tableSet) {
 	flagged := map[shortKey]bool{}
 	var fresh []shortKey
 	for key := range current {
-		wasShort, existed := seen[key]
-		if known && existed && !wasShort {
+		leftOut, existed := seen[key]
+		grew := known && existed && formulas[key] > leftOut
+		if grew {
 			fresh = append(fresh, key)
 		}
-		if p.shortFlagged[d.ID()][key] || known && existed && !wasShort {
+		if p.shortFlagged[d.ID()][key] || grew {
 			flagged[key] = true
 		}
 	}

@@ -2,10 +2,54 @@ package sheet
 
 import (
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 type RowBlock struct{ First, Last int }
+
+func MovedRows(moved map[int]int) []RowBlock {
+	var blocks []RowBlock
+	for _, row := range slices.Sorted(maps.Keys(moved)) {
+		if n := len(blocks); n > 0 && blocks[n-1].Last == row-1 {
+			blocks[n-1].Last = row
+			continue
+		}
+		blocks = append(blocks, RowBlock{row, row})
+	}
+	return blocks
+}
+
+func RowsWords(blocks []RowBlock) string {
+	var parts []string
+	rows := 0
+	for _, b := range blocks {
+		rows += b.Last - b.First + 1
+		if b.First == b.Last {
+			parts = append(parts, strconv.Itoa(b.First+1))
+			continue
+		}
+		parts = append(parts, strconv.Itoa(b.First+1)+"-"+strconv.Itoa(b.Last+1))
+	}
+	noun := "rows "
+	if rows == 1 {
+		noun = "row "
+	}
+	if len(parts) == 1 {
+		return noun + parts[0]
+	}
+	return noun + strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}
+
+func SortedWords(moved map[int]int, column int, descending bool) string {
+	order := "ascending"
+	if descending {
+		order = "descending"
+	}
+	return fmt.Sprintf("Sorted %s by column %s, %s", RowsWords(MovedRows(moved)), ColumnName(column), order)
+}
 
 type SortBreaks struct{ Cell Ref }
 
@@ -55,7 +99,20 @@ func (s *Sheet) FixedRow(row int) bool {
 			input = true
 		}
 	}
-	return summary && !input || s.blankRow(row)
+	return summary && !input || s.blankRow(row) || s.differentKind(row)
+}
+
+func (s *Sheet) differentKind(row int) bool {
+	for total := row + 1; total < len(s.cells); total++ {
+		for col := 0; col < s.columns; col++ {
+			ref := Ref{Col: col, Row: total}
+			summary, ok := s.columnSummaryAt(ref)
+			if ok && summary.last < row && row >= s.sameKindUntil(ref, summary, total) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Sheet) blankRow(row int) bool {

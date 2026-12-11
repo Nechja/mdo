@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mdoffice/internal/core/locale"
 	"mdoffice/internal/core/sheet"
 	"mdoffice/internal/plugin"
 )
@@ -12,14 +13,15 @@ const shownCellChanges = 2
 
 func (p *Plugin) registerCompareNotes() {
 	remove := plugin.CompareNotesOf(p.h).Add(func(before, after string) string {
-		return cellChanges(before, after, p.maxDecimals, p.arrow())
+		return cellChanges(before, after, p.maxDecimals, p.arrow(), p.locale)
 	})
 	p.h.AddDeactivateHook(remove)
 }
 
-func cellChanges(before, after string, decimals int, arrow string) string {
-	old := parseTables(strings.Split(before, "\n"), decimals)
-	now := parseTables(strings.Split(after, "\n"), decimals)
+func cellChanges(before, after string, decimals int, arrow string, l locale.Locale) string {
+	oldLines, nowLines := strings.Split(before, "\n"), strings.Split(after, "\n")
+	old := parseTables(oldLines, decimals, sheet.WithNumbers(sheet.DocumentNumbers(oldLines, l)))
+	now := parseTables(nowLines, decimals, sheet.WithNumbers(sheet.DocumentNumbers(nowLines, l)))
 	oldTables, nowTables := old.indexes(), now.indexes()
 	var changes []string
 	for i := 0; i < min(len(oldTables), len(nowTables)); i++ {

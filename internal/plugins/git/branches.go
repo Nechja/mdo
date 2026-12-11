@@ -229,18 +229,21 @@ func (p *Plugin) history(r *repoState, rel string) {
 		for i, c := range commits {
 			items[i] = plugin.PickItem{Label: c.Subject, Detail: c.Short + " · " + c.Author, Hint: gitstate.Ago(p.now(), c.When), FilterText: c.Subject + " " + c.Author + " " + c.Short, Data: c}
 		}
-		placeholder := "Filter commits · Enter shows the changes · Alt+C copies the hash"
+		placeholder := "Filter · Enter changes · Alt+P patch · Alt+C copies the hash"
 		if rel != "" {
 			placeholder = "Filter commits · Alt+C copies the hash"
 		}
 		p.h.Pick(plugin.PickOptions{
 			Title: title, Placeholder: placeholder, Items: items, Actions: p.historyLinks(rel),
 			EmptyText: "No commits yet",
-			Keys:      []plugin.PickKey{{Key: "alt+c", Run: func(item plugin.PickItem) { p.copyHash(item.Data.(gitstate.Commit)) }}},
+			Keys: []plugin.PickKey{
+				{Key: "alt+c", Run: func(item plugin.PickItem) { p.copyHash(item.Data.(gitstate.Commit)) }},
+				{Key: "alt+p", Run: func(item plugin.PickItem) { p.openCommit(r, item.Data.(gitstate.Commit)) }},
+			},
 			OnAccept: func(item plugin.PickItem) {
 				c := item.Data.(gitstate.Commit)
 				if rel == "" {
-					p.openCommit(r, c)
+					p.openCommitChanges(r, c)
 					return
 				}
 				p.commitActions(r, c, rel)

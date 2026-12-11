@@ -34,6 +34,7 @@ type AutosaveJob struct {
 	doc      *Document
 	path     string
 	data     []byte
+	encoding textEncoding
 	version  uint64
 	expected diskSnapshot
 }
@@ -64,7 +65,7 @@ func (w *Workspace) BeginAutosave(d *Document) (AutosaveJob, bool) {
 	}
 	d.autosaving = true
 	w.autosaves.Add(1)
-	return AutosaveJob{doc: d, path: d.path, data: data, version: d.buf.Version(), expected: d.disk}, true
+	return AutosaveJob{doc: d, path: d.path, data: data, encoding: d.encoding, version: d.buf.Version(), expected: d.disk}, true
 }
 
 func (w *Workspace) RunAutosave(job AutosaveJob) (result AutosaveResult) {
@@ -80,7 +81,7 @@ func (w *Workspace) RunAutosave(job AutosaveJob) (result AutosaveResult) {
 		result.conflict = true
 		return result
 	}
-	if result.err = w.fs.WriteFile(job.path, job.data); result.err != nil {
+	if result.err = w.fs.WriteFile(job.path, encodeText(job.data, job.encoding)); result.err != nil {
 		return result
 	}
 	result.info, _ = w.fs.Stat(job.path)

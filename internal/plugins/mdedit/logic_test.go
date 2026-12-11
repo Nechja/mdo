@@ -7,6 +7,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/markdown"
+	"mdoffice/internal/core/sheet"
 )
 
 func bufferOf(text string) *buffer.Buffer {
@@ -322,15 +323,15 @@ func TestSortRowsIsNumericAwareStableAndFollowsTheCursorRow(t *testing.T) {
 		return strings.Join(cells, " ")
 	}
 	tb := table()
-	if row := sortRows(tb, 1, 1, false); column(tb, 1) != "9 10 1,000 x" || row != 2 {
+	if row, _ := sortRows(tb, 1, 1, false, sheet.NumberStyle{}); column(tb, 1) != "9 10 1,000 x" || row != 2 {
 		t.Fatalf("ascending by the numeric column: %q, the cursor row went to %d", column(tb, 1), row)
 	}
 	tb = table()
-	if row := sortRows(tb, 4, 1, true); column(tb, 1) != "x 1,000 10 9" || row != 1 {
+	if row, _ := sortRows(tb, 4, 1, true, sheet.NumberStyle{}); column(tb, 1) != "x 1,000 10 9" || row != 1 {
 		t.Fatalf("descending: %q, the cursor row went to %d", column(tb, 1), row)
 	}
 	tb = table()
-	if row := sortRows(tb, 0, 0, false); column(tb, 0) != "a b c d" || row != 0 {
+	if row, _ := sortRows(tb, 0, 0, false, sheet.NumberStyle{}); column(tb, 0) != "a b c d" || row != 0 {
 		t.Fatalf("by text from the header row: %q row %d", column(tb, 0), row)
 	}
 }

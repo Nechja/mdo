@@ -96,7 +96,8 @@ func (p *Plugin) exportSlides(d plugin.Document, e slideExport) {
 		p.h.Toast(plugin.ToastWarn, "Not exporting to "+p.h.RelPath(target)+": "+reason(err))
 		return
 	}
-	write := func() { p.writeSlides(lines, th, name, target, root, st.dir, e) }
+	expand := p.expandSlides(st.path, st.dir)
+	write := func() { p.writeSlides(lines, expand, th, name, target, root, st.dir, e) }
 	if p.h.VaultFiles().Exists(target) && !p.ownExport(target) {
 		p.h.Confirm(plugin.ConfirmOptions{
 			Title: "Replace File?", Message: path.Base(target) + " already exists and was not exported from this presentation.",
@@ -137,7 +138,7 @@ func (p *Plugin) ownExport(target string) bool {
 	return err == nil && strings.Contains(string(data[:min(len(data), 1024)]), `<meta name="generator" content="MDO Deck">`)
 }
 
-func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root, dir string, e slideExport) {
+func (p *Plugin) writeSlides(lines []string, expand func([]string) []string, th *theme.Theme, name, target, root, dir string, e slideExport) {
 	fs := p.h.FS()
 	format := e.format
 	done := p.h.Busy("Exporting slides to " + format)
@@ -150,7 +151,7 @@ func (p *Plugin) writeSlides(lines []string, th *theme.Theme, name, target, root
 		if err := p.checkWrite(target); err != nil {
 			return 0, err
 		}
-		deck := slide.Parse(lines)
+		deck := slide.ParseExpanded(lines, p.numbers(), expand)
 		data, err := e.encode(slide.ExportHTML(deck, th, name, embed))
 		if err != nil {
 			return 0, err

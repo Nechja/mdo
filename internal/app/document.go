@@ -72,6 +72,7 @@ type Document struct {
 	md  *markdown.Cache
 
 	finalNewline      bool
+	encoding          textEncoding
 	disk              diskSnapshot
 	externallyChanged bool
 	divergedFromDisk  bool

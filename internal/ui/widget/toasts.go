@@ -21,6 +21,7 @@ const (
 	shortToastRunes     = 40
 	actionToastLifetime = 10 * time.Second
 	infoActionLifetime  = 5 * time.Second
+	successLifetime     = 4 * time.Second
 	bulkUndoLifetime    = 30 * time.Second
 )
 
@@ -162,6 +163,14 @@ func (t *Toasts) Dismiss(place any, now time.Time) {
 	}
 }
 
+func (t *Toasts) DismissHintsFrom(source string, now time.Time) {
+	for _, item := range t.items {
+		if item.source == source && item.level == plugin.ToastInfo && item.run == nil && !item.leaving(now) {
+			item.expires = now
+		}
+	}
+}
+
 func (t *Toasts) DismissProblemsFrom(source string, now time.Time) {
 	for _, item := range t.items {
 		if item.source == source && (item.level == plugin.ToastError || item.level == plugin.ToastWarn) && !item.leaving(now) {
@@ -176,7 +185,9 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	case next.run == nil:
 	case next.undoes:
 		lifetime = max(lifetime, bulkUndoLifetime)
-	case next.level == plugin.ToastInfo || next.level == plugin.ToastSuccess:
+	case next.level == plugin.ToastSuccess:
+		lifetime = max(lifetime, successLifetime)
+	case next.level == plugin.ToastInfo:
 		lifetime = max(lifetime, infoActionLifetime)
 	default:
 		lifetime = max(lifetime, actionToastLifetime)
@@ -200,7 +211,7 @@ func (t *Toasts) push(next *toast, now time.Time) {
 	for len(t.items) > toastCapacity {
 		i := slices.IndexFunc(t.items, func(item *toast) bool { return item.leaving(now) })
 		if i < 0 {
-			i = slices.IndexFunc(t.items, func(item *toast) bool { return item != next && !item.alarming() })
+			i = slices.IndexFunc(t.items, func(item *toast) bool { return item != next && next.mayEvict(item) })
 		}
 		if i < 0 {
 			break
@@ -211,6 +222,10 @@ func (t *Toasts) push(next *toast, now time.Time) {
 
 func (t *toast) alarming() bool {
 	return t.level == plugin.ToastWarn || t.level == plugin.ToastError || t.undoes
+}
+
+func (t *toast) mayEvict(older *toast) bool {
+	return !older.alarming() && (older.run == nil || t.run != nil)
 }
 
 func (t *Toasts) Advance(now time.Time) (active bool) {

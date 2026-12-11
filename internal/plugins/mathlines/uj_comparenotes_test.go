@@ -1,6 +1,10 @@
 package mathlines
 
-import "testing"
+import (
+	"testing"
+
+	"mdoffice/internal/core/locale"
+)
 
 const savedBudget = `# Team
 
@@ -22,12 +26,12 @@ const editedBudget = `# Team
 `
 
 func TestUJCompareNotesNameChangedCellsByRowAndColumn(t *testing.T) {
-	got := cellChanges(savedBudget, editedBudget, 2, "→")
+	got := cellChanges(savedBudget, editedBudget, 2, "→", locale.Locale{})
 	want := "Software added · Training Actual 300 → 1100 · 2 more"
 	if got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
-	if got := cellChanges(savedBudget, savedBudget, 2, "→"); got != "" {
+	if got := cellChanges(savedBudget, savedBudget, 2, "→", locale.Locale{}); got != "" {
 		t.Fatalf("no changes, no note: %q", got)
 	}
 }
@@ -53,7 +57,7 @@ const teamNow = `# Team Budget
 `
 
 func TestUJCompareWithAnotherNoteNamesTheChangedValues(t *testing.T) {
-	got := cellChanges(wk49, teamNow, 2, "→")
+	got := cellChanges(wk49, teamNow, 2, "→", locale.Locale{})
 	want := "Printing added · Total Budget 1000 → 800 · 2 more"
 	if got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)

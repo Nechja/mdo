@@ -31,6 +31,19 @@ type affixed struct {
 	compound  string
 	forbidden string
 	iconv     *strings.Replacer
+	joins     compounding
+}
+
+type compounding struct {
+	flag, begin, middle, end string
+	min                      int
+	rules                    [][]ruleStep
+}
+
+type ruleStep struct {
+	flag  string
+	many  bool
+	maybe bool
 }
 
 type hunspellFormat struct {
@@ -52,6 +65,7 @@ func parseHunspell(aff, dic []byte) (*affixed, []string, error) {
 	format := hunspellFormat{flags: "char"}
 	conds := map[string]*regexp.Regexp{}
 	var iconv []string
+	ruleHeaderUsed := false
 	lines := strings.Split(decode(aff), "\n")
 	for i := 0; i < len(lines); i++ {
 		fields := strings.Fields(lines[i])
@@ -75,6 +89,26 @@ func parseHunspell(aff, dic []byte) (*affixed, []string, error) {
 			a.compound = fields[1]
 		case "FORBIDDENWORD":
 			a.forbidden = fields[1]
+		case "COMPOUNDFLAG":
+			a.joins.flag = fields[1]
+		case "COMPOUNDBEGIN":
+			a.joins.begin = fields[1]
+		case "COMPOUNDMIDDLE":
+			a.joins.middle = fields[1]
+		case "COMPOUNDEND", "COMPOUNDLAST":
+			a.joins.end = fields[1]
+		case "COMPOUNDMIN":
+			if n, err := strconv.Atoi(fields[1]); err == nil && n > 0 {
+				a.joins.min = n
+			}
+		case "COMPOUNDRULE":
+			if _, err := strconv.Atoi(fields[1]); err == nil && len(a.joins.rules) == 0 && !ruleHeaderUsed {
+				ruleHeaderUsed = true
+				continue
+			}
+			if rule := parseRule(fields[1]); len(rule) > 0 {
+				a.joins.rules = append(a.joins.rules, rule)
+			}
 		case "ICONV":
 			if len(fields) >= 3 {
 				iconv = append(iconv, fields[1], fields[2])
@@ -316,7 +350,142 @@ func (a *affixed) accepts(word string, pat int) bool {
 	if a.iconv != nil {
 		low = a.iconv.Replace(low)
 	}
-	return a.stem(low, pat) || a.suffixed(low, pat, "") || a.prefixed(low, pat)
+	return a.stem(low, pat) || a.suffixed(low, pat, "") || a.prefixed(low, pat) || a.compounded(low)
+}
+
+const maxCompoundParts = 6
+
+func parseRule(text string) []ruleStep {
+	var steps []ruleStep
+	for i := 0; i < len(text); {
+		var flag string
+		if text[i] == '(' {
+			end := strings.IndexByte(text[i:], ')')
+			if end < 0 {
+				return nil
+			}
+			flag, i = text[i+1:i+end], i+end+1
+		} else {
+			_, size := utf8.DecodeRuneInString(text[i:])
+			flag, i = text[i:i+size], i+size
+		}
+		step := ruleStep{flag: flag}
+		if i < len(text) && text[i] == '*' {
+			step.many, i = true, i+1
+		} else if i < len(text) && text[i] == '?' {
+			step.maybe, i = true, i+1
+		}
+		steps = append(steps, step)
+	}
+	return steps
+}
+
+func (c compounding) active() bool {
+	return c.flag != "" || c.begin != "" || c.end != "" || len(c.rules) > 0
+}
+
+func (a *affixed) compounded(low string) bool {
+	if !a.joins.active() {
+		return false
+	}
+	return a.splitInto(low, nil)
+}
+
+func (a *affixed) splitInto(rest string, parts []string) bool {
+	least := a.joins.min
+	if least == 0 {
+		least = 3
+	}
+	if len(parts) == maxCompoundParts {
+		return false
+	}
+	runes := 0
+	for i, r := range rest {
+		if runes++; runes < least {
+			continue
+		}
+		end := i + utf8.RuneLen(r)
+		part := rest[:end]
+		if end == len(rest) {
+			return len(parts) > 0 && a.joinable(append(parts, part))
+		}
+		if len(a.words[part]) > 0 && utf8.RuneCountInString(rest[end:]) >= least && a.splitInto(rest[end:], append(parts, part)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *affixed) joinable(parts []string) bool {
+	last := len(parts) - 1
+	byFlags := true
+	for i, part := range parts {
+		ok := a.partHas(part, a.joins.flag, i == last)
+		ok = ok || i == 0 && a.partHas(part, a.joins.begin, false)
+		ok = ok || i > 0 && i < last && a.partHas(part, a.joins.middle, false)
+		ok = ok || i == last && a.partHas(part, a.joins.end, true)
+		if !ok {
+			byFlags = false
+			break
+		}
+	}
+	if byFlags {
+		return true
+	}
+	for _, rule := range a.joins.rules {
+		if a.followsRule(rule, parts) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *affixed) followsRule(rule []ruleStep, parts []string) bool {
+	if len(rule) == 0 {
+		return len(parts) == 0
+	}
+	step := rule[0]
+	if (step.many || step.maybe) && a.followsRule(rule[1:], parts) {
+		return true
+	}
+	if len(parts) == 0 || !a.partHas(parts[0], step.flag, false) {
+		return false
+	}
+	if step.many {
+		return a.followsRule(rule, parts[1:])
+	}
+	return a.followsRule(rule[1:], parts[1:])
+}
+
+func (a *affixed) partHas(part, flag string, last bool) bool {
+	if flag == "" {
+		return false
+	}
+	for _, e := range a.words[part] {
+		if a.has(e, flag) {
+			return true
+		}
+	}
+	if !last {
+		return false
+	}
+	for i := len(part); i >= 1; i-- {
+		if i < len(part) && !utf8.RuneStart(part[i]) {
+			continue
+		}
+		for _, r := range a.suffixes[part[i:]] {
+			base := part[:i] + r.strip
+			if r.cond != nil && !r.cond.MatchString(base) {
+				continue
+			}
+			for _, e := range a.words[base] {
+				if a.has(e, r.flag) && a.has(e, flag) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (a *affixed) suffixed(low string, pat int, outer string) bool {
@@ -397,10 +566,14 @@ func LoadHunspell(lang Language, aff, dic []byte) error {
 	if err != nil {
 		return err
 	}
-	everyday, _ := cached(listCache, everydayStem+"|", func() (*wordList, error) {
-		return buildList(everydayWords, nil), nil
-	})
-	d := &dictionary{lists: []*wordList{buildList(strings.Join(stems, "\n"), nil), everyday}, prefixes: map[string]struct{}{}, affixed: a}
+	lists := []*wordList{buildList(strings.Join(stems, "\n"), nil)}
+	if lang.English() {
+		everyday, _ := cached(listCache, everydayStem+"|", func() (*wordList, error) {
+			return buildList(everydayWords, nil), nil
+		})
+		lists = append(lists, everyday)
+	}
+	d := &dictionary{lists: lists, prefixes: map[string]struct{}{}, affixed: a}
 	cacheMu.Lock()
 	defer cacheMu.Unlock()
 	h := &handle{lang: lang}

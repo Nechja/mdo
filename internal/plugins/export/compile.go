@@ -19,13 +19,16 @@ import (
 )
 
 const (
-	compileWidth       = 58
-	compileFooterLines = 4
+	compileWidth       = 66
+	compileFooterLines = 5
 	optionCompileTOC   = "compile_toc"
 	optionCompileCover = "compile_title_page"
+	optionCompileNotes = "compile_chapter_notes"
+	optionCompileTitle = "title"
 	optionOutsideLinks = "outside_links"
 	optionLeftOut      = "compile_left_out"
 	optionSeen         = "compile_seen"
+	optionCompileOrder = "compile_order"
 )
 
 type compileEntry struct {
@@ -33,6 +36,7 @@ type compileEntry struct {
 	folder bool
 	deck   bool
 	depth  int
+	kind   string
 }
 
 type compilation struct {
@@ -79,7 +83,7 @@ func (p *Plugin) folderName(folder string) string {
 
 func (p *Plugin) folderNotes(folder string) []string {
 	var notes []string
-	for _, e := range p.folderEntries(folder, 0, false) {
+	for _, e := range p.folderEntries(folder, 0, false, nil) {
 		if !e.folder {
 			notes = append(notes, e.file)
 		}
@@ -87,31 +91,49 @@ func (p *Plugin) folderNotes(folder string) []string {
 	return notes
 }
 
-func (p *Plugin) folderEntries(folder string, depth int, decks bool) []compileEntry {
+func (p *Plugin) folderEntries(folder string, depth int, decks bool, order map[string]int) []compileEntry {
 	entries, err := p.h.ListDir(folder)
 	if err != nil {
 		return nil
 	}
-	var files, slides, folders []compileEntry
+	var files, slides, folders, references [][]compileEntry
 	for _, e := range entries {
 		file := filepath.ToSlash(filepath.Clean(e.Path))
 		switch {
 		case e.IsDir && file != p.exportsDir():
-			inside := p.folderEntries(file, depth+1, decks)
+			inside := p.folderEntries(file, depth+1, decks, order)
 			if len(inside) > 0 {
-				folders = append(folders, compileEntry{file: file, folder: true, depth: depth})
-				folders = append(folders, inside...)
+				folders = append(folders, append([]compileEntry{{file: file, folder: true, depth: depth}}, inside...))
 			}
 		case !e.IsDir && vault.IsNote(file) && decks && p.isDeck(file):
-			slides = append(slides, compileEntry{file: file, deck: true, depth: depth})
+			slides = append(slides, []compileEntry{{file: file, deck: true, depth: depth}})
 		case !e.IsDir && vault.IsNote(file):
-			files = append(files, compileEntry{file: file, depth: depth})
+			entry := compileEntry{file: file, depth: depth}
+			if decks {
+				entry.kind = p.noteKind(file)
+			}
+			if entry.kind == kindReferences {
+				references = append(references, []compileEntry{entry})
+			} else {
+				files = append(files, []compileEntry{entry})
+			}
 		}
 	}
-	byStem := func(a, b compileEntry) int { return naturalCompare(noteStem(a.file), noteStem(b.file)) }
+	byStem := func(a, b []compileEntry) int { return naturalCompare(noteStem(a[0].file), noteStem(b[0].file)) }
 	slices.SortStableFunc(files, byStem)
 	slices.SortStableFunc(slides, byStem)
-	return append(append(files, slides...), folders...)
+	slices.SortStableFunc(references, byStem)
+	groups := slices.Concat(files, slides, folders, references)
+	if len(order) > 0 {
+		rank := func(g []compileEntry) int {
+			if at, ok := order[g[0].file]; ok {
+				return at
+			}
+			return len(order)
+		}
+		slices.SortStableFunc(groups, func(a, b []compileEntry) int { return cmp.Compare(rank(a), rank(b)) })
+	}
+	return slices.Concat(groups...)
 }
 
 func noteStem(file string) string {
@@ -199,6 +221,7 @@ func (c *compilation) remember() {
 	}
 	c.p.rememberFiles(optionLeftOut, c.folder, left)
 	c.p.rememberFiles(optionSeen, c.folder, seen)
+	c.p.rememberFiles(optionCompileOrder, c.folder, seen)
 }
 
 func (p *Plugin) rememberFiles(key, folder string, files []string) {
@@ -214,11 +237,18 @@ func (p *Plugin) rememberFiles(key, folder string, files []string) {
 
 func (p *Plugin) pickChapters(folder string) {
 	folder = filepath.ToSlash(folder)
-	c := &compilation{p: p, folder: folder, entries: p.folderEntries(folder, 0, true), list: widget.NewList()}
+	c := &compilation{p: p, folder: folder, entries: p.folderEntries(folder, 0, true, p.rememberedOrder(folder)), list: widget.NewList()}
 	c.skip = p.rememberedFiles(optionLeftOut, folder)
 	seen := p.rememberedFiles(optionSeen, folder)
+	daily := p.dailyFolder()
 	for _, e := range c.entries {
-		if e.deck && !seen[e.file] {
+		if seen[e.file] {
+			continue
+		}
+		switch {
+		case e.deck, e.kind == kindTable, e.kind == kindDraft:
+			c.skip[e.file] = true
+		case e.kind == kindDaily && folder != daily && !strings.HasPrefix(folder, daily+"/"):
 			c.skip[e.file] = true
 		}
 	}
@@ -276,6 +306,9 @@ func (c *compilation) rows() []widget.Row {
 		if e.deck {
 			rows[i].Hint = "slides"
 		}
+		if e.kind != "" {
+			rows[i].Hint = e.kind
+		}
 	}
 	return rows
 }
@@ -325,15 +358,23 @@ func (c *compilation) Draw(cv draw.Canvas, focused bool) {
 	listH := max(1, min(len(c.entries), h-compileFooterLines))
 	c.list.Draw(cv.Sub(draw.Rect{W: w, H: listH}), focused)
 	muted := cv.StyleOn(theme.TextMuted, theme.Dialog)
+	warn := surface.WithFG(cv.Style(theme.GutterWarning).FG)
+	notes := "at end"
+	if c.setting(optionCompileNotes) {
+		notes = "per chapter"
+	}
 	lines := []string{
-		"t  Title page: " + onOff(c.setting(optionCompileCover)) + "   c  Contents: " + onOff(c.setting(optionCompileTOC)),
-		"Space include/leave out · Enter choose format · Esc cancel",
+		"t  Title page: " + onOff(c.setting(optionCompileCover)) + "   c  Contents: " + onOff(c.setting(optionCompileTOC)) + "   n  Notes: " + notes,
+		"Space tick · Alt+↑↓ move · Enter choose format · Esc cancel",
 	}
 	if c.warning != "" {
-		cv.TextTruncated(1, h-3, w-2, c.warning, surface.WithFG(cv.Style(theme.GutterWarning).FG))
+		cv.TextTruncated(1, h-4, w-2, c.warning, warn)
 	} else if h >= listH+compileFooterLines {
 		n := len(c.chosen())
-		cv.TextTruncated(1, h-3, w-2, fmt.Sprintf("%d %s in this order", n, plural(n, "note")), muted)
+		cv.TextTruncated(1, h-4, w-2, fmt.Sprintf("%d %s in this order", n, plural(n, "note")), muted)
+	}
+	if c.setting(optionCompileCover) && c.title() == "" && h-3 >= listH {
+		cv.TextTruncated(1, h-3, w-2, "Title page: no title found · s  Set Title…", warn)
 	}
 	for i, line := range lines {
 		if y := h - 2 + i; y >= listH {
@@ -346,10 +387,18 @@ func (c *compilation) HandleKey(e plugin.KeyEvent) bool {
 	switch {
 	case e.Key == "space" || e.Text == " ":
 		c.toggle()
+	case e.Key == "alt+up":
+		c.move(-1)
+	case e.Key == "alt+down":
+		c.move(1)
 	case e.Text == "t":
 		c.flip(optionCompileCover)
 	case e.Text == "c":
 		c.flip(optionCompileTOC)
+	case e.Text == "n":
+		c.flip(optionCompileNotes)
+	case e.Text == "s":
+		c.askTitle()
 	default:
 		return c.list.HandleKey(e)
 	}
@@ -389,14 +438,18 @@ func (p *Plugin) folderSource(folder string, notes []string) source {
 		} else {
 			src.lines = append(src.lines, "", pageBreak)
 		}
-		e.chain = map[string]bool{note: true}
+		e.Chain = map[string]bool{note: true}
 		e.notes = append(e.notes, note)
 		src.lines = append(src.lines, "", sourceLine(note), "")
-		src.lines = append(src.lines, e.expand(note, note, body, 0)...)
+		src.lines = append(src.lines, e.Expand(note, note, body, 0)...)
 	}
 	for _, note := range e.notes {
 		src.members[note] = true
 	}
+	if title := strings.TrimSpace(p.stringOption(optionCompileTitle, "")); title != "" {
+		src.title, src.subtitle = title, title
+	}
+	src.chapterNotes = p.boolOption(optionCompileNotes, false)
 	return src
 }
 

@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"mdoffice/internal/core/filename"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
@@ -62,12 +63,18 @@ func (p *Plugin) registerFileTree() {
 	})
 	p.command("files.new-file", "New File in Folder…", "Files", func() { p.tree.promptCreate(false) })
 	p.command("files.new-folder", "New Folder…", "Files", func() { p.tree.promptCreate(true) })
-	p.command("files.rename", "Rename…", "Files", p.tree.promptRename)
+	p.h.AddCommand(plugin.Command{ID: "files.rename", Title: "Rename…", Category: "Files", Run: p.tree.promptRename,
+		Preferred: func() bool { return !p.canRelocateActive() }})
 	p.command("files.delete", "Delete…", "Files", p.tree.confirmDelete)
 	p.command("files.restore", "Restore from Trash…", "Files", p.restoreFromTrash)
 	p.command("files.refresh", "Refresh File Tree", "Files", p.tree.refresh)
 	p.command("files.expand-all", "Expand All Folders", "Files", p.tree.expandAll)
 	p.command("files.collapse-all", "Collapse All Folders", "Files", p.tree.collapseAll)
+	p.h.AddCommand(plugin.Command{
+		ID: "files.show-hidden", Title: "Show Hidden Files", Category: "Files",
+		Keywords: []string{"dotfiles", "dot files", "dot folders", "hidden folders", "invisible"},
+		Checked:  p.hiddenShown, Run: p.toggleHidden,
+	})
 	p.h.AddContextMenu(plugin.ContextSidebar, func(ctx plugin.ContextInfo) []plugin.MenuItem {
 		out := items("files.new-file", "files.new-folder", "files.restore")
 		if ctx.Path != "" {
@@ -77,7 +84,7 @@ func (p *Plugin) registerFileTree() {
 			out = append(out, plugin.CommandItem("files.delete"),
 				plugin.Separator(), plugin.ActionItem("Copy Path", func() { p.h.CopyText(target) }))
 		}
-		return append(out, plugin.Separator(), plugin.CommandItem("files.expand-all"), plugin.CommandItem("files.collapse-all"), plugin.CommandItem("files.refresh"))
+		return append(out, plugin.Separator(), plugin.CommandItem("files.expand-all"), plugin.CommandItem("files.collapse-all"), plugin.CommandItem("files.show-hidden"), plugin.CommandItem("files.refresh"))
 	})
 }
 
@@ -686,7 +693,7 @@ func (t *fileTree) drawRow(c draw.Canvas, y, width, index int, focused bool, act
 		c.TextMax(width-1-draw.TextWidth(badge.Letter), y, draw.TextWidth(badge.Letter), badge.Letter, mark)
 		st.FG = mark.FG
 	}
-	c.TextTruncated(x, y, nameW, row.Name, st)
+	c.TextMax(x, y, nameW, draw.TruncateName(row.Name, nameW, ic.Glyph(icons.Ellipsis)), st)
 }
 
 func (t *fileTree) mouse(e draw.MouseEvent) {
@@ -713,5 +720,28 @@ func (t *fileTree) mouse(e draw.MouseEvent) {
 			}
 			t.p.h.ShowContextMenu(info, e.ScreenX, e.ScreenY)
 		}
+	}
+}
+
+func (p *Plugin) hiddenShown() bool {
+	return p.h.Settings().Vault.HiddenShown(plugin.CodeFolder(p.h))
+}
+
+func (p *Plugin) toggleHidden() {
+	show := !p.hiddenShown()
+	err := p.h.UpdateSettings(func(s *settings.Settings) {
+		s.Vault.ShowHidden = settings.HiddenHide
+		if show {
+			s.Vault.ShowHidden = settings.HiddenShow
+		}
+	})
+	if err != nil {
+		p.h.Toast(plugin.ToastError, "Could not save the setting: "+plugin.ErrorReason(err))
+	}
+	p.tree.refresh()
+	if show {
+		p.h.SetStatusMessage("Showing hidden files and folders (.git and ignored folders stay hidden)")
+	} else {
+		p.h.SetStatusMessage("Hidden files and folders are hidden")
 	}
 }

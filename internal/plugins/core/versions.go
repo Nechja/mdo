@@ -12,7 +12,7 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-var versionKeywords = []string{"compare", "changes", "what changed", "diff", "versions", "history", "track changes", "restore", "older", "backup", "older draft", "undo a delete", "undo a merge"}
+var versionKeywords = []string{"compare", "changes", "what changed", "diff", "versions", "history", "track changes", "restore", "older", "backup", "older draft", "undo a delete", "undo a merge", "undo a pull"}
 
 const (
 	versionTextLimit = 120
@@ -348,28 +348,47 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version, query strin
 		}
 		return texts, nil
 	}, func(texts []string, _ error) {
-		unchanged := func(v *version) bool { return slices.Equal(gitstate.SplitText([]byte(v.text)).Lines, current) }
 		for i, v := range loading {
 			v.text, v.loaded = texts[i], true
 		}
-		var kept []*version
-		for _, v := range rows {
-			saves := slices.DeleteFunc(append([]*version{v}, v.others...), unchanged)
-			if len(saves) == 0 {
-				continue
-			}
-			head := saves[0]
-			head.parent, head.others, head.saves, head.start = nil, saves[1:], len(saves), saves[len(saves)-1].began()
-			for _, save := range head.others {
-				save.parent = head
-			}
-			kept = append(kept, head)
-		}
-		rows = kept
+		rows = keepChanged(rows, current)
 		countChanges(rows, !d.Markdown().IsMarkdown())
 		picker.SetItems(items(picker.Query()))
 		picker.SetBusy(false)
 	})
+}
+
+func keepChanged(rows []*version, current []string) []*version {
+	var committed [][]string
+	for _, v := range rows {
+		if !v.local && v.loaded && v.text != "" {
+			committed = append(committed, gitstate.SplitText([]byte(v.text)).Lines)
+		}
+	}
+	redundant := func(v *version) bool {
+		if v.reason.Pulled() {
+			return false
+		}
+		lines := gitstate.SplitText([]byte(v.text)).Lines
+		if slices.Equal(lines, current) {
+			return true
+		}
+		return v.local && slices.ContainsFunc(committed, func(c []string) bool { return slices.Equal(c, lines) })
+	}
+	var kept []*version
+	for _, v := range rows {
+		saves := slices.DeleteFunc(append([]*version{v}, v.others...), redundant)
+		if len(saves) == 0 {
+			continue
+		}
+		head := saves[0]
+		head.parent, head.others, head.saves, head.start = nil, saves[1:], len(saves), saves[len(saves)-1].began()
+		for _, save := range head.others {
+			save.parent = head
+		}
+		kept = append(kept, head)
+	}
+	return kept
 }
 
 func versionLines(text string) []string {

@@ -22,7 +22,6 @@ const (
 func (p *Plugin) registerMerge() {
 	p.registerOperations()
 	p.h.AddCommand(plugin.Command{ID: "git.merge-branch", Title: "Merge Branch Into Current…", Category: category, Keywords: []string{"merge", "branch", "combine", "bring in", "integrate"}, Enabled: p.gitTools, Run: p.mergeBranchPicker})
-	p.h.AddMenuItems(menuGit, 40, plugin.MenuItem{Command: "git.merge-branch", Visible: p.gitTools})
 }
 
 func (p *Plugin) mergeBranchPicker() {
@@ -71,9 +70,13 @@ func (p *Plugin) mergeBranch(r *repoState, into string, ref gitstate.Ref) {
 	p.saveRepoDocs(r)
 	repo := r.repo
 	var out string
+	var stopped []string
 	r.run("Merging "+ref.Name+"…", localTimeout, func(ctx context.Context) error {
 		var err error
 		out, err = repo.Merge(ctx, ref)
+		if err != nil && repo.MergeInProgress() {
+			stopped = unmergedPaths(ctx, repo)
+		}
 		return err
 	}, func(err error) {
 		p.reloadAll(r)
@@ -84,6 +87,9 @@ func (p *Plugin) mergeBranch(r *repoState, into string, ref gitstate.Ref) {
 			p.h.Toast(plugin.ToastSuccess, "Merged "+ref.Name+" into "+into+".")
 		case repo.MergeInProgress():
 			p.h.Toast(plugin.ToastWarn, "The merge stopped at conflicts. Resolve them, then use Commit Merge, or Abort Merge to undo it.")
+			if len(stopped) > 0 {
+				p.openFirstConflict(r, stopped[0])
+			}
 		default:
 			p.fail(r, "merge", err)
 		}
@@ -108,7 +114,11 @@ func (p *Plugin) conflictLineFrom(d plugin.Document) int {
 func (p *Plugin) operationState(r *repoState, op gitstate.Operation) {
 	merging := op.Kind == gitstate.OpMerge
 	started := merging && !r.inMerge()
+	ended := r.operation.Active() && !op.Active()
 	r.operation = op
+	if ended && r.held != nil {
+		p.later(func() { p.reapplyHeld(r) })
+	}
 	if started {
 		p.prefillMergeMessage(r)
 	}
@@ -156,7 +166,18 @@ func (p *Plugin) finishMerge() {
 		return
 	}
 	p.prefillMergeMessage(r)
-	p.panel.commit()
+	p.h.Prompt(plugin.PromptOptions{
+		Title: "Commit Merge", Label: "Message", Initial: p.panel.message.Value(), Placeholder: "Merge message",
+		Validate: needMessage,
+		OnAccept: func(v string) { p.runCommit(r, gitstate.CommitOptions{Message: v}) },
+	})
+}
+
+func needMessage(v string) string {
+	if strings.TrimSpace(v) == "" {
+		return "Type a commit message"
+	}
+	return ""
 }
 
 func (p *Plugin) offerResolved(r *repoState) {
@@ -219,7 +240,7 @@ func conflictsLeft(r *repoState) int {
 
 func (p *Plugin) resolveOnSave(ds *docState) {
 	r := ds.repo
-	if r == nil || r.repo == nil || ds.rel == "" || !r.operation.Active() || r.busy() {
+	if r == nil || r.repo == nil || ds.rel == "" || r.busy() {
 		return
 	}
 	if e, ok := r.status.Lookup(ds.rel); !ok || !e.Conflict() || !ds.hadMarkers {
@@ -240,6 +261,14 @@ func (p *Plugin) stageResolved(r *repoState, paths ...string) {
 		}
 	}
 	repo := r.repo
+	if !r.operation.Active() && !repo.OperationInProgress() {
+		r.run("Marking resolved…", localTimeout, func(ctx context.Context) error { return repo.Unstage(ctx, paths...) }, func(err error) {
+			if err != nil {
+				p.fail(r, "reset", err)
+			}
+		})
+		return
+	}
 	r.run("Staging…", localTimeout, func(ctx context.Context) error { return repo.Stage(ctx, paths...) }, func(err error) {
 		if err != nil {
 			p.fail(r, "add", err)

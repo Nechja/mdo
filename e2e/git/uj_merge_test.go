@@ -85,7 +85,7 @@ func TestUJCommitMergeFromThePalette(t *testing.T) {
 	tm.Press("ctrl+s")
 	runPalette(tm, "Git: Mark Resolved")
 	tm.WaitFor("All conflicts resolved")
-	runPalette(tm, "Git: Commit Merge")
+	commitMerge(tm)
 	waitGit(t, "the merge committed", func() bool { return !mergeHead(s) }, tm)
 	if got := s.git("log", "-1", "--format=%s"); !strings.Contains(got, "Merge branch 'topic'") {
 		t.Fatalf("merge commit message %q", got)

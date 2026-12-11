@@ -118,7 +118,7 @@ func custom() settings.Settings {
 	c.Spell = settings.Spell{Enabled: false, Language: "en_GB"}
 	c.Grammar = settings.Grammar{Enabled: true, Provider: settings.GrammarOpenAI, BaseURL: "http://10.0.0.5:1234/v1",
 		Model: "qwen2.5:7b", APIKey: `sk-"quoted"\back`, TimeoutSeconds: 12, CheckOnSave: true}
-	c.Vault = settings.Vault{Root: "/home/u/notes", Ignore: []string{"archive/**"}}
+	c.Vault = settings.Vault{Root: "/home/u/notes", Ignore: []string{"archive/**"}, ShowHidden: settings.HiddenShow}
 	c.Notes = settings.Notes{Folder: "inbox", Template: "templates/note.md"}
 	c.Keybindings = map[string][]string{"file.save": {"ctrl+s", "f2"}, "edit.redo": {}}
 	c.Plugins = map[string]settings.Plugin{

@@ -15,7 +15,7 @@ func TestUJPatchOutlineListsEachFileOnce(t *testing.T) {
 	runPalette(tm, "Git: Repository History")
 	tm.WaitFor("Alt+C copies")
 	tm.Type("Review me")
-	tm.Press("enter")
+	tm.Press("alt+p")
 	tm.WaitFor("+   return 2")
 	tm.Press("alt+m")
 	sc := tm.WaitFor("Go to File or Hunk")

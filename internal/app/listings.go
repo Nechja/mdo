@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -205,6 +206,22 @@ type trackedFS struct {
 func (w *Workspace) TrackedFS(fsys ports.FS) ports.FS { return trackedFS{FS: fsys, w: w} }
 
 func (t trackedFS) CanWrite(p string) bool { return ports.CanWrite(t.FS, p) }
+
+func (t trackedFS) MkdirPrivate(p string) error {
+	f, ok := t.FS.(ports.PrivateWriter)
+	if !ok {
+		return errors.New("no private folders on this file system: " + p)
+	}
+	return f.MkdirPrivate(p)
+}
+
+func (t trackedFS) WritePrivate(p string, data []byte) error {
+	f, ok := t.FS.(ports.PrivateWriter)
+	if !ok {
+		return errors.New("no private files on this file system: " + p)
+	}
+	return f.WritePrivate(p, data)
+}
 
 func (t trackedFS) WriteFile(p string, data []byte) error {
 	err := t.FS.WriteFile(p, data)

@@ -48,10 +48,10 @@ func (p *Plugin) askTalkLength(d plugin.Document) {
 		initial = strconv.Itoa(int((planned + time.Minute - 1) / time.Minute))
 	}
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "Set Talk Length", Label: "Talk length in minutes; the N timer shows time left and pace (empty removes it)", Initial: initial,
+		Title: "Set Talk Length", Label: "Talk length, like 20, 20 min, 1h or 1:30; the N timer shows time left and pace (empty removes it)", Initial: initial,
 		Validate: func(value string) string {
 			if _, ok := talkMinutes(value); !ok {
-				return "Type the number of minutes, like 20"
+				return "Type a length like 20, 20 min, 1h or 1:30"
 			}
 			return ""
 		},

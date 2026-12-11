@@ -186,6 +186,10 @@ func (r *resultsPanel) HandleKey(e plugin.KeyEvent) bool {
 		r.p.stepResults(-1)
 		return true
 	}
+	if r.mode == modeSearch && e.Key == "esc" {
+		r.p.h.HidePanel(resultsPanelID)
+		return true
+	}
 	if r.mode == modeReferences {
 		switch e.Key {
 		case "alt+left":

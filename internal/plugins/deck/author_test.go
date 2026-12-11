@@ -1,6 +1,7 @@
 package deck
 
 import (
+	"mdoffice/internal/core/locale"
 	"slices"
 	"strings"
 	"testing"
@@ -105,7 +106,7 @@ func TestDirectiveCompletionContext(t *testing.T) {
 func TestExampleDeckIsCleanAndCoversEverySyntax(t *testing.T) {
 	lines := strings.Split(strings.TrimSuffix(exampleDeck, "\n"), "\n")
 	d := slide.Parse(lines)
-	meta, spans := slide.Outline(lines)
+	meta, spans := slide.Outline(lines, locale.Locale{})
 	if !meta.Deck || meta.Theme != "rainbow" || !meta.Paginate {
 		t.Fatalf("front matter not read: %+v", meta)
 	}

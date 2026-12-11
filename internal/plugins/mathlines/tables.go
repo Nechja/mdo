@@ -250,7 +250,18 @@ func cellError(sh *sheet.Sheet, ref sheet.Ref) (code, message string, ok bool) {
 		}
 		return code, message, true
 	}
+	if input, text, posing := sh.TextPosingAsNumber(ref); posing {
+		return code, input.String() + " holds the text '" + text + "', not a number" + numberHint(sh, text), true
+	}
 	return code, errorExplanations[value.ErrorCode()], true
+}
+
+func numberHint(sh *sheet.Sheet, text string) string {
+	swapped := sheet.ParseLiteral(sheet.LocalNumber(text, true))
+	if sh.DecimalComma() || swapped.Kind != sheet.KindNumber || swapped.Layout == sheet.LayoutDate {
+		return ""
+	}
+	return " · write " + sheet.LocalNumber(text, true) + " for a number"
 }
 
 func capitalize(s string) string {

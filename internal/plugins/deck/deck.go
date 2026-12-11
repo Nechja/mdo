@@ -2,6 +2,8 @@ package deck
 
 import (
 	"fmt"
+	"mdoffice/internal/core/locale"
+	"mdoffice/internal/core/sheet"
 	"slices"
 	"sort"
 	"strconv"
@@ -57,6 +59,7 @@ type Plugin struct {
 	decks           map[int]bool
 	diagrams        map[string]*drawnDiagram
 	drawing         int
+	embeds          map[string][]string
 }
 
 type titlePlaceholder struct {
@@ -74,22 +77,24 @@ type saidStatus struct {
 
 type docState struct {
 	dir       string
+	path      string
 	version   uint64
 	lines     []string
 	meta      slide.Meta
 	slides    []markdown.Slide
 	styles    []slide.Style
+	numbers   locale.Locale
 	queued    bool
 	scanning  bool
 	presented bool
 }
 
 type parsedKey struct {
-	text  string
-	first bool
-	align slide.Align
-	comma bool
-	build string
+	text    string
+	first   bool
+	align   slide.Align
+	numbers sheet.NumberStyle
+	build   string
 }
 
 type pageKey struct {
@@ -105,7 +110,7 @@ type pageKey struct {
 }
 
 func New() *Plugin {
-	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}, pictureStates: map[string]*pictureState{}, exported: map[string]bool{}, decks: map[int]bool{}, diagrams: map[string]*drawnDiagram{}}
+	return &Plugin{docs: map[int]*docState{}, parsed: map[parsedKey]*slide.Slide{}, pages: map[pageKey]*slide.Page{}, payloads: map[uint32][]byte{}, pictureStates: map[string]*pictureState{}, exported: map[string]bool{}, decks: map[int]bool{}, diagrams: map[string]*drawnDiagram{}, embeds: map[string][]string{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -128,8 +133,11 @@ func (p *Plugin) Activate(h plugin.Host) {
 		case plugin.DocumentChanged:
 			p.unsayAfterChange(e.Doc)
 			p.documentChanged(e.Doc, e.Change)
+		case plugin.DocumentSaved:
+			p.forgetEmbeds()
 		}
 	})
+	h.AddVaultListener(p.forgetEmbeds)
 	h.AddKeyInterceptor(titleKeyPriority, p.typeOverTitle)
 	h.AddPasteInterceptor(p.pasteOverTitle)
 	p.registerCommands()
@@ -154,7 +162,7 @@ func snapshot(b *buffer.Buffer) []string {
 
 func (p *Plugin) compute(d plugin.Document) *docState {
 	b := d.Buffer()
-	st := &docState{version: b.Version(), lines: snapshot(b), dir: documentDir(d)}
+	st := &docState{version: b.Version(), lines: snapshot(b), dir: documentDir(d), path: d.Path(), numbers: p.numbers()}
 	st.outline()
 	p.docs[d.ID()] = st
 	return st
@@ -176,7 +184,7 @@ func (p *Plugin) outlined(d plugin.Document) *docState {
 		return p.compute(d)
 	}
 	if st == nil {
-		st = &docState{dir: documentDir(d), version: b.Version() - 1, lines: snapshot(b), meta: slide.Meta{Paginate: true}, slides: []markdown.Slide{{Last: b.LineCount() - 1}}}
+		st = &docState{dir: documentDir(d), path: d.Path(), numbers: p.numbers(), version: b.Version() - 1, lines: snapshot(b), meta: slide.Meta{Paginate: true}, slides: []markdown.Slide{{Last: b.LineCount() - 1}}}
 		p.docs[d.ID()] = st
 	}
 	p.queue(st)
@@ -256,7 +264,7 @@ func (p *Plugin) rescanStale() {
 func (p *Plugin) rescan(d plugin.Document, st *docState) {
 	b := d.Buffer()
 	id := d.ID()
-	next := &docState{dir: documentDir(d), version: b.Version(), lines: snapshot(b)}
+	next := &docState{dir: documentDir(d), path: d.Path(), version: b.Version(), lines: snapshot(b), numbers: p.numbers()}
 	st.scanning = true
 	plugin.Async(p.h, func() (*docState, error) {
 		next.outline()
@@ -276,7 +284,7 @@ func (p *Plugin) rescan(d plugin.Document, st *docState) {
 }
 
 func (st *docState) outline() {
-	st.meta, st.slides = slide.Outline(st.lines)
+	st.meta, st.slides = slide.Outline(st.lines, st.numbers)
 	st.styles = slide.StyleCascade(st.lines, st.slides, st.meta)
 }
 
@@ -318,12 +326,12 @@ func (p *Plugin) parsedSlide(st *docState, index int, preview bool) *slide.Slide
 	if index < 0 || index >= len(st.slides) {
 		return nil
 	}
-	body := slide.Body(st.lines, st.slides[index])
+	body := p.withEmbeds(st, slide.Body(st.lines, st.slides[index]))
 	if preview && len(body) > longSlide {
 		body = body[:longSlide]
 	}
 	inherited := st.inherited(index)
-	key := parsedKey{text: strings.Join(body, "\n"), first: index == 0, align: st.meta.Align, comma: st.meta.DecimalComma, build: inherited.Value(slide.KeyBuild)}
+	key := parsedKey{text: strings.Join(body, "\n"), first: index == 0, align: st.meta.Align, numbers: st.meta.Numbers, build: inherited.Value(slide.KeyBuild)}
 	s, ok := p.parsed[key]
 	if !ok {
 		if len(p.parsed) >= parsedLimit {
@@ -524,4 +532,11 @@ func (p *Plugin) report(action string, err error) {
 	if err != nil {
 		p.h.Toast(plugin.ToastError, action+": "+err.Error())
 	}
+}
+
+func (p *Plugin) numbers() locale.Locale {
+	if p.h == nil {
+		return locale.Locale{}
+	}
+	return locale.FromEnv(p.h.Getenv, "LC_NUMERIC")
 }

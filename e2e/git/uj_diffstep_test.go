@@ -92,6 +92,8 @@ func TestUJRapidNextFileFromCompareWithBranchStepsEveryPress(t *testing.T) {
 		t.Fatalf("three presses should land on file 4:\n%s", sc.Text())
 	}
 	tm.Type("]]")
+	tm.WaitFor("End of review · ] starts over")
+	tm.Type("]")
 	tm.WaitFor("a.ts · main → feature")
 	expectUntouched(t, s, edited)
 	if got := s.git("status", "--porcelain"); got != "" {

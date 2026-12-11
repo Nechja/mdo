@@ -8,7 +8,6 @@ import (
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
-	"mdoffice/internal/ui/diffview"
 	"mdoffice/internal/ui/draw"
 	"mdoffice/internal/ui/widget"
 )
@@ -55,6 +54,80 @@ type panel struct {
 	hoverRow   int
 	reveal     bool
 	lastBranch string
+	onButtons  bool
+	button     int
+}
+
+type panelButton struct {
+	label string
+	run   func()
+}
+
+func (k *panel) buttons(r *repoState) []panelButton {
+	var out []panelButton
+	if k.messageShown() {
+		out = append(out, panelButton{k.commitLabel(r), k.commit}, panelButton{"Amend", k.toggleAmend})
+	}
+	return append(out, panelButton{"Branch", k.p.branchPicker}, panelButton{"Sync", k.p.sync}, panelButton{"Pull", k.p.pull}, panelButton{"Push", k.p.push})
+}
+
+func (k *panel) focusedButton(label string) bool {
+	if !k.onButtons || !k.focused {
+		return false
+	}
+	all := k.buttons(k.repo())
+	return k.button >= 0 && k.button < len(all) && all[k.button].label == label
+}
+
+func (k *panel) cycle(forward bool) {
+	zone := 2
+	switch {
+	case k.typing():
+		zone = 0
+	case k.onButtons:
+		zone = 1
+	}
+	step := 1
+	if !forward {
+		step = 2
+	}
+	for range 3 {
+		zone = (zone + step) % 3
+		if zone == 0 && !k.messageShown() || zone == 2 && len(k.rows) == 0 {
+			continue
+		}
+		break
+	}
+	k.onMessage, k.onButtons = zone == 0, zone == 1
+	if k.onButtons {
+		k.button = 0
+	}
+	if zone == 2 {
+		k.selected = max(k.selected, 0)
+	}
+}
+
+func (k *panel) buttonKey(e plugin.KeyEvent) bool {
+	all := k.buttons(k.repo())
+	switch e.Key {
+	case "left":
+		k.button = max(0, k.button-1)
+	case "right":
+		k.button = min(len(all)-1, k.button+1)
+	case "enter", "space", " ":
+		if k.button >= 0 && k.button < len(all) {
+			all[k.button].run()
+		}
+	case "up":
+		k.onButtons, k.onMessage = false, k.messageShown()
+	case "down":
+		k.onButtons = false
+	case "esc":
+		k.onButtons = false
+	default:
+		return false
+	}
+	return true
 }
 
 const panelHeaderRows = 3
@@ -115,7 +188,7 @@ func (k *panel) addGroup(g group, entries []gitstate.Entry) {
 }
 
 func (k *panel) focusMessage() {
-	k.onMessage = true
+	k.onMessage, k.onButtons = true, false
 	if k.p.registered {
 		k.p.h.ShowPanel(panelID)
 		k.p.h.FocusPanel(panelID)
@@ -184,8 +257,11 @@ func (k *panel) HandleKey(e plugin.KeyEvent) bool {
 		k.commit()
 		return true
 	case "tab", "shift+tab":
-		k.onMessage = !k.onMessage || len(k.rows) == 0
+		k.cycle(e.Key == "tab")
 		return true
+	}
+	if k.onButtons {
+		return k.buttonKey(e)
 	}
 	if k.typing() {
 		switch e.Key {
@@ -453,7 +529,7 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 		k.message.Draw(c.Sub(draw.Rect{X: 1, W: w - 2, H: 1}), focused && k.typing())
 		c.OnMouse(draw.Rect{W: w, H: 1}, func(e draw.MouseEvent) {
 			if e.Action == draw.MousePress {
-				k.onMessage = true
+				k.onMessage, k.onButtons = true, false
 			}
 		})
 		k.drawActions(c, 1, w, r)
@@ -475,9 +551,12 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 	k.drawList(list, focused && !k.typing(), muted)
 }
 
-var panelKeyHints = []string{"Space stage", "D discard", "O open", "Alt+Enter commit"}
+var panelKeyHints = []string{"Space stage", "D discard", "O open", "Alt+Enter commit", "Tab buttons"}
 
 func (k *panel) keyHints() []string {
+	if k.onButtons {
+		return []string{"←→ choose", "Enter press", "Tab list"}
+	}
 	rw, ok := k.rowAt(k.selected)
 	r := k.repo()
 	if !ok || rw.group != groupCompare || r == nil || r.compare == nil {
@@ -547,6 +626,9 @@ func (k *panel) commitLabel(r *repoState) string {
 
 func (k *panel) drawActions(c draw.Canvas, y, w int, r *repoState) {
 	button := c.Style(theme.ButtonFocused)
+	if k.onButtons && k.focused && !k.focusedButton(k.commitLabel(r)) {
+		button = c.Style(theme.Button)
+	}
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	label := " " + k.commitLabel(r) + " "
 	bw := c.Text(1, y, label, button)
@@ -560,7 +642,11 @@ func (k *panel) drawActions(c draw.Canvas, y, w int, r *repoState) {
 		box = "[" + c.Icon(icons.Check) + "]"
 	}
 	ax := 2 + bw
-	aw := c.TextMax(ax, y, max(0, w-ax-1), box+" Amend", c.StyleOn(theme.Text, theme.Sidebar))
+	amendStyle := c.StyleOn(theme.Text, theme.Sidebar)
+	if k.focusedButton("Amend") {
+		amendStyle = c.Style(theme.ButtonFocused)
+	}
+	aw := c.TextMax(ax, y, max(0, w-ax-1), box+" Amend", amendStyle)
 	c.OnMouse(draw.Rect{X: ax, Y: y, W: aw, H: 1}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
 			k.toggleAmend()
@@ -580,7 +666,11 @@ func (k *panel) drawActions(c draw.Canvas, y, w int, r *repoState) {
 func (k *panel) drawBranch(c draw.Canvas, y, w int, r *repoState) {
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	text := k.p.statusText()
-	tw := c.TextTruncated(1, y, max(0, w-2), text, muted)
+	branchStyle := muted
+	if k.focusedButton("Branch") {
+		branchStyle = c.Style(theme.ButtonFocused)
+	}
+	tw := c.TextTruncated(1, y, max(0, w-2-len("Sync Pull Push ")), text, branchStyle)
 	c.OnMouse(draw.Rect{X: 1, Y: y, W: tw, H: 1}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
 			k.p.branchPicker()
@@ -589,7 +679,7 @@ func (k *panel) drawBranch(c draw.Canvas, y, w int, r *repoState) {
 	actions := []struct {
 		label string
 		run   func()
-	}{{"Pull", k.p.pull}, {"Push", k.p.push}}
+	}{{"Sync", k.p.sync}, {"Pull", k.p.pull}, {"Push", k.p.push}}
 	x := w - 1
 	for i := len(actions) - 1; i >= 0; i-- {
 		a := actions[i]
@@ -597,7 +687,11 @@ func (k *panel) drawBranch(c draw.Canvas, y, w int, r *repoState) {
 		if x <= 1+tw {
 			return
 		}
-		c.Text(x, y, a.label, c.StyleOn(theme.MDLinkText, theme.Sidebar))
+		st := c.StyleOn(theme.MDLinkText, theme.Sidebar)
+		if k.focusedButton(a.label) {
+			st = c.Style(theme.ButtonFocused)
+		}
+		c.Text(x, y, a.label, st)
 		run := a.run
 		c.OnMouse(draw.Rect{X: x, Y: y, W: draw.TextWidth(a.label), H: 1}, func(e draw.MouseEvent) {
 			if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
@@ -734,9 +828,9 @@ func (k *panel) drawRow(c draw.Canvas, y, width, index int, focused bool) {
 	if state == gitstate.Deleted {
 		nameStyle = nameStyle.With(draw.Strike)
 	}
-	x += c.TextTruncated(x, y, max(0, right-x), name, nameStyle)
+	x += c.TextMax(x, y, max(0, right-x), draw.TruncateName(name, max(0, right-x), c.Icon(icons.Ellipsis)), nameStyle)
 	if dir != "" && x+2 < right {
-		c.TextTruncated(x+1, y, max(0, right-x-1), diffview.TruncateLeft(dir, right-x-1), muted)
+		c.TextTruncated(x+1, y, max(0, right-x-1), draw.TruncatePath(dir, right-x-1, c.Icon(icons.Ellipsis)), muted)
 	}
 	c.Text(width-2, y, letter, letterStyle)
 	if selected || index == k.hoverRow {
@@ -793,6 +887,9 @@ func (k *panel) runAction(index, action int) {
 }
 
 func (k *panel) mouse(e draw.MouseEvent) {
+	if e.Action == draw.MousePress {
+		k.onButtons = false
+	}
 	index := k.top + e.Y
 	switch e.Action {
 	case draw.MouseWheel:
@@ -860,6 +957,12 @@ func (k *panel) rowMenu(index int) []plugin.MenuItem {
 		items = append(items, plugin.ActionItem("Stage", func() { k.stageToggle(index) }))
 		if rw.group != groupConflicts {
 			items = append(items, plugin.ActionItem("Discard Changes…", func() { k.discard(index) }))
+		} else if !rw.header {
+			r, rel := k.repo(), rw.entry.Path
+			items = append(items,
+				plugin.ActionItem("Keep Yours for Whole File", func() { k.p.acceptFileAt(r, rel, sideYours) }),
+				plugin.ActionItem("Use Theirs for Whole File", func() { k.p.acceptFileAt(r, rel, sideTheirs) }),
+			)
 		}
 	}
 	if !rw.header {

@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -34,6 +35,8 @@ var pictureExts = map[string]bool{
 	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".svg": true, ".webp": true, ".bmp": true, ".avif": true,
 }
 
+var setUpBackupKeywords = []string{"back up", "backup", "git", "github", "version control", "cloud", "nube", "respaldo", "respaldar", "copia de seguridad", "sicherung", "datensicherung", "sauvegarde", "sauvegarder"}
+
 var backupIgnore = []string{
 	".*",
 	"!.gitignore",
@@ -51,6 +54,7 @@ func (p *Plugin) registerBackup() {
 		Text: p.backupText, OnClick: p.autoCommitNow,
 	})
 	p.migrateBackup()
+	p.registerCopyFolder()
 	p.auto.on = p.boolOption(optionAutoCommit, false)
 	p.h.AddSettingsListener(func(settings.Settings) {
 		p.autoCommitToggled()
@@ -338,6 +342,36 @@ func (p *Plugin) offerSetUp(text string) {
 type backupFilter struct {
 	skip    *ignore.Matcher
 	private []string
+	text    func(rel string) bool
+}
+
+var internalFiles = ignore.Globs(backupIgnore)
+
+const (
+	textSniff   = 8000
+	textMaxSize = 5 << 20
+)
+
+func textFiles(root string, fsys interface {
+	Stat(string) (fs.FileInfo, error)
+	ReadFile(string) ([]byte, error)
+}) func(rel string) bool {
+	return func(rel string) bool {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		info, err := fsys.Stat(full)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > textMaxSize {
+			return false
+		}
+		data, err := fsys.ReadFile(full)
+		if err != nil {
+			return false
+		}
+		return looksLikeText(data)
+	}
+}
+
+func looksLikeText(data []byte) bool {
+	return !bytes.Contains(data[:min(len(data), textSniff)], []byte{0})
 }
 
 func (p *Plugin) backupFilter() backupFilter {
@@ -345,8 +379,8 @@ func (p *Plugin) backupFilter() backupFilter {
 	for _, pattern := range p.autoSkip() {
 		skip = append(skip, strings.ToLower(pattern))
 	}
-	f := backupFilter{skip: ignore.Globs(skip)}
 	root := filepath.Clean(p.h.VaultRoot())
+	f := backupFilter{skip: ignore.Globs(skip), text: textFiles(root, p.h.FS())}
 	for _, dir := range []string{p.h.StateDir(), filepath.Dir(filepath.FromSlash(p.h.SettingsPath()))} {
 		if dir == "" || dir == "." {
 			continue
@@ -372,21 +406,41 @@ func (f backupFilter) leftOut(rel string, isDir bool) bool {
 	return f.skip.Covers(strings.ToLower(rel), isDir)
 }
 
-func (f backupFilter) kind(rel string) (note, picture bool) {
-	if f.leftOut(rel, false) {
-		return false, false
+type fileKind int
+
+const (
+	kindNone fileKind = iota
+	kindNote
+	kindPicture
+	kindText
+)
+
+func (f backupFilter) kind(rel string) fileKind {
+	if f.leftOut(rel, false) || internalFiles.Covers(rel, false) {
+		return kindNone
 	}
 	ext := strings.ToLower(path.Ext(rel))
-	return noteExts[ext], pictureExts[ext]
+	switch {
+	case noteExts[ext]:
+		return kindNote
+	case pictureExts[ext]:
+		return kindPicture
+	case f.text != nil && f.text(rel):
+		return kindText
+	}
+	return kindNone
 }
 
-func (f backupFilter) keeps(rel string) bool {
-	note, picture := f.kind(rel)
-	return note || picture
+func (f backupFilter) keeps(rel string) bool { return f.kind(rel) != kindNone }
+
+func (f backupFilter) unseen(rel string) bool {
+	return internalFiles.Covers(rel, false) || backupFilter{private: f.private}.leftOut(rel, false)
 }
 
 type backupCount struct {
 	notes, pictures int
+	texts           int
+	left            []string
 	remotes         int
 	history         authorship
 	unread          bool
@@ -411,12 +465,17 @@ func countBackup(root string, f backupFilter) backupCount {
 			}
 			return nil
 		}
-		note, picture := f.kind(rel)
-		if note {
+		switch f.kind(rel) {
+		case kindNote:
 			c.notes++
-		}
-		if picture {
+		case kindPicture:
 			c.pictures++
+		case kindText:
+			c.texts++
+		default:
+			if !f.unseen(rel) {
+				c.left = append(c.left, rel)
+			}
 		}
 		return nil
 	})
@@ -500,9 +559,12 @@ func codeRepoReason(nested bool, repoName, branch string) string {
 
 func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
 	where := p.shortPath(root)
-	what := plural(c.notes, "note") + ", " + plural(c.pictures, "picture") + " in " + where
-	message := what + " will be backed up. Hidden folders, exports and other files stay out."
-	if c.notes == 0 && c.pictures == 0 {
+	what := plural(c.notes, "note") + ", " + plural(c.pictures, "picture")
+	if c.texts > 0 {
+		what += ", " + plural(c.texts, "other text file")
+	}
+	message := what + " in " + where + " will be backed up." + leftOutNames(c.left) + " Hidden folders and exports stay out."
+	if c.notes == 0 && c.pictures == 0 && c.texts == 0 {
 		message = "There are no notes in " + where + " yet. Back up the notes you write here?"
 	}
 	accepted := ""
@@ -524,6 +586,20 @@ func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
 			}
 		},
 	})
+}
+
+const namedLeftOut = 4
+
+func leftOutNames(left []string) string {
+	if len(left) == 0 {
+		return ""
+	}
+	names := left[:min(len(left), namedLeftOut)]
+	text := " Left out: " + strings.Join(names, ", ")
+	if more := len(left) - len(names); more > 0 {
+		text += " and " + itoa(more) + " more"
+	}
+	return text + "."
 }
 
 type backupResult struct {

@@ -127,7 +127,7 @@ func TestQA7TheUnderlineFixIsOfferedOnlyWhereThereIsAnUnderline(t *testing.T) {
 	tm.Type("underline into slide")
 	tm.ExpectNoText("Turn Heading Underline", 500*time.Millisecond)
 	tm.Press("esc")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 	goToLine(tm, 3)
 	runPalette(tm, "underline into slide", "Deck: Turn Heading Underline into Slide Break")
 	tm.WaitGone("heading underline, not a slide break")

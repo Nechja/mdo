@@ -117,7 +117,7 @@ func TestMenuSubmenuOpenCloseAndEscape(t *testing.T) {
 	}
 }
 
-func TestMenuMnemonicUniqueActivatesAndSharedCycles(t *testing.T) {
+func TestMenuMnemonicUniqueSelectsAndSharedCycles(t *testing.T) {
 	probe := &menuProbe{}
 	m := NewMenu(probe.entries(), probe.done)
 	m.HandleKey(key("end"))
@@ -135,8 +135,12 @@ func TestMenuMnemonicUniqueActivatesAndSharedCycles(t *testing.T) {
 		t.Fatal("unknown mnemonic consumed")
 	}
 	m.HandleKey(typed("q"))
+	if len(probe.ran) != 0 || probe.closed != 0 {
+		t.Fatalf("a unique mnemonic only selects, ran %v", probe.ran)
+	}
+	m.HandleKey(key("enter"))
 	if fmt.Sprint(probe.ran) != "[Quit]" {
-		t.Fatalf("unique mnemonic ran %v", probe.ran)
+		t.Fatalf("enter after the mnemonic ran %v", probe.ran)
 	}
 }
 

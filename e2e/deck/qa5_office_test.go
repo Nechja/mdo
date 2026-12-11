@@ -60,7 +60,7 @@ func TestQA5SlideCommandsThatRewriteSlidesNeedADeckInWriteOrDeck(t *testing.T) {
 		tm.Type("slide")
 		s := tm.WaitFor("Deck: Slide Overview")
 		tm.Press("esc")
-		tm.WaitGone("Type a command")
+		tm.WaitGone("Command Palette")
 		for _, name := range []string{"Deck: Duplicate Slide", "Deck: Delete Slide", "Deck: Move Slide Up", "Deck: Move Slide Down"} {
 			if s.Contains(name) {
 				t.Fatalf("%s offers %q on a note that is not a deck:\n%s", where, name, s.Text())

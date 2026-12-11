@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/dailyguess"
 	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/filename"
 	"mdoffice/internal/core/notetmpl"
@@ -58,6 +59,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		done()
 	})
 	h.Post(p.offerObsidianSettings)
+	plugin.OpenTasksOf(h).List = p.openTaskLines
 	h.AddCommand(plugin.Command{ID: "daily.today", Title: "Open Today's Note", Category: "File", Keys: []string{"alt+shift+d"}, Keywords: []string{"daily", "journal", "today"},
 		Run: p.openTodayOrOffer})
 	h.AddCommand(plugin.Command{ID: "daily.yesterday", Title: "Open Yesterday's Note", Category: "File",
@@ -91,9 +93,9 @@ func (p *Plugin) previewFormat(value string) (string, bool) {
 	if value != "" && !usableLayout(datefmt.Layout(value)) {
 		return "Not a usable date format. Try YYYY-MM-DD or DD-MM-YYYY dddd.", false
 	}
-	layout := dailyLayout(value, p.h.Settings().DateFormat)
+	name := p.nameWith(p.today(), dailyFormat(value, p.h.Settings().DateFormat))
 	heading := p.headingStyle(p.today(), value).Render(p.today(), p.locale().Language)
-	return "Today's note: " + path.Join(p.folder(), p.today().Format(layout)+".md") + ", headed " + heading, true
+	return "Today's note: " + path.Join(p.folder(), name+".md") + ", headed " + heading, true
 }
 
 func (p *Plugin) text(key, fallback string) string {
@@ -152,23 +154,25 @@ func caseOnDisk(folder string, folders func(dir string) []string) string {
 	return strings.Join(parts, "/")
 }
 
-const isoLayout = "2006-01-02"
+const isoFormat = "YYYY-MM-DD"
 
 var sampleDay = time.Date(2001, 2, 3, 4, 5, 6, 0, time.Local)
 
 func (p *Plugin) format() string {
-	return dailyLayout(p.text(optionFormat, ""), p.h.Settings().DateFormat)
+	return dailyFormat(p.text(optionFormat, ""), p.h.Settings().DateFormat)
 }
 
-func dailyLayout(custom, dateFormat string) string {
-	if layout := datefmt.Layout(custom); custom != "" && usableLayout(layout) {
-		return layout
+func dailyFormat(custom, dateFormat string) string {
+	if custom != "" && usableLayout(datefmt.Layout(custom)) {
+		return custom
 	}
 	if layout := datefmt.Layout(dateFormat); usableLayout(layout) && !strings.Contains(sampleDay.Format(layout), "/") {
-		return layout
+		return dateFormat
 	}
-	return isoLayout
+	return isoFormat
 }
+
+func sameFormat(a, b string) bool { return datefmt.Layout(a) == datefmt.Layout(b) }
 
 func usableLayout(layout string) bool {
 	return sampleDay.Format(layout) != layout && filename.Unportable(sampleDay.Format(layout), "note") == ""
@@ -180,7 +184,13 @@ func (p *Plugin) today() time.Time {
 }
 
 func (p *Plugin) fileFor(day time.Time) string {
-	return path.Join(p.notesRoot(), p.folder(), day.Format(p.format())+".md")
+	root := p.notesRoot()
+	if root == p.h.VaultRoot() {
+		if _, files := p.notes(); files[day] != "" {
+			return files[day]
+		}
+	}
+	return path.Join(root, p.folder(), p.nameFor(day)+".md")
 }
 
 func (p *Plugin) open(day time.Time) {
@@ -308,15 +318,19 @@ func (p *Plugin) dropUntouched() {
 }
 
 func (p *Plugin) dayOf(file string) (time.Time, bool) {
-	return dayIn(path.Join(p.h.VaultRoot(), p.folder())+"/", p.format(), file)
+	return p.dayIn(path.Join(p.h.VaultRoot(), p.folder())+"/", file)
 }
 
-func dayIn(prefix, layout, file string) (time.Time, bool) {
+func (p *Plugin) dayIn(prefix, file string) (time.Time, bool) {
 	if !strings.HasPrefix(file, prefix) || !strings.HasSuffix(file, ".md") {
 		return time.Time{}, false
 	}
-	day, err := time.ParseInLocation(layout, strings.TrimSuffix(strings.TrimPrefix(file, prefix), ".md"), time.Local)
-	return day, err == nil
+	name := strings.TrimSuffix(strings.TrimPrefix(file, prefix), ".md")
+	if day, ok := datefmt.ParseIn(name, p.format(), p.locale().Language, time.Local); ok {
+		return day, true
+	}
+	day, _, ok := dailyguess.DayOf(name, p.h.Getenv)
+	return day, ok
 }
 
 func (p *Plugin) step(direction int) {
@@ -353,11 +367,15 @@ func (p *Plugin) openEarlier(day time.Time) {
 func (p *Plugin) notes() ([]time.Time, map[time.Time]string) {
 	var days []time.Time
 	files := map[time.Time]string{}
-	prefix, layout := path.Join(p.h.VaultRoot(), p.folder())+"/", p.format()
+	prefix := path.Join(p.h.VaultRoot(), p.folder()) + "/"
 	for _, file := range p.h.Files() {
-		if day, ok := dayIn(prefix, layout, file); ok {
-			days = append(days, day)
-			files[day] = file
+		if day, ok := p.dayIn(prefix, file); ok {
+			if _, twice := files[day]; !twice {
+				days = append(days, day)
+				files[day] = file
+			} else if p.inFormat(file) {
+				files[day] = file
+			}
 		}
 	}
 	sort.Slice(days, func(i, j int) bool { return days[i].Before(days[j]) })

@@ -16,7 +16,7 @@ func palette(tm *rig.Term, query, row string) {
 	tm.Type(query)
 	tm.WaitFor(row)
 	tm.Press("enter")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 }
 
 func cell(tm *rig.Term, ref string, values ...string) {
@@ -309,7 +309,7 @@ func TestADayAtTheOfficeInASmallTerminal(t *testing.T) {
 			tm.Type("new slide")
 			tm.WaitFor("Deck: New Slide")
 			tm.Press("esc")
-			tm.WaitGone("Type a command")
+			tm.WaitGone("Command Palette")
 
 			tm.Press("shift+f9")
 			tm.WaitFor("Preferences")

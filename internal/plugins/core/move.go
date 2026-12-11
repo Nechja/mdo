@@ -95,7 +95,8 @@ func (p *Plugin) moveActive() {
 	here := p.folderLabel(path.Dir(from))
 	p.h.Prompt(plugin.PromptOptions{
 		Title: "Move File", Label: "Move " + path.Base(from) + " from " + here + " to which folder? Tab completes; a new name makes the folder. Links to it are updated.",
-		Placeholder: "projects/",
+		Initial:     p.folderValue(path.Dir(from)),
+		Placeholder: "folder/",
 		Complete:    p.completeFolder,
 		Validate: func(value string) string {
 			return p.placeProblem(from, path.Join(p.folderPath(value), path.Base(from)))
@@ -128,6 +129,13 @@ func (p *Plugin) folderPath(value string) string {
 		return p.h.VaultRoot()
 	}
 	return path.Join(p.h.VaultRoot(), value)
+}
+
+func (p *Plugin) folderValue(dir string) string {
+	if dir == p.h.VaultRoot() {
+		return ""
+	}
+	return p.h.RelPath(dir) + "/"
 }
 
 func (p *Plugin) folderLabel(dir string) string {

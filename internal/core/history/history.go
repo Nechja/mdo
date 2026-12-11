@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"mdoffice/internal/core/gitstate"
@@ -53,6 +54,11 @@ const pulledPrefix = "before-pulled."
 
 func BeforePulled(author string) Reason {
 	return Reason(pulledPrefix + hex.EncodeToString([]byte(clip(author))))
+}
+
+func (r Reason) Pulled() bool {
+	_, ok := pulled(r)
+	return ok
 }
 
 func pulled(r Reason) (string, bool) {
@@ -197,26 +203,61 @@ func Decide(latest *Version, next Version, session time.Time) Decision {
 }
 
 const (
-	LargeRemoval      = 200
-	smallestShareCut  = 16
-	largeSharePercent = 30
+	smallestLoss     = 8
+	substantialLoss  = 24
+	largeLossPercent = 30
 )
 
-func Removed(before, after []byte) int {
-	prefix := 0
-	for prefix < len(before) && prefix < len(after) && before[prefix] == after[prefix] {
-		prefix++
+func Lost(before, after []byte) int {
+	left := map[string]int{}
+	for _, w := range words(after) {
+		left[w]++
 	}
-	suffix := 0
-	for suffix < len(before)-prefix && suffix < len(after)-prefix && before[len(before)-1-suffix] == after[len(after)-1-suffix] {
-		suffix++
+	lost := 0
+	for _, w := range words(before) {
+		if left[w] > 0 {
+			left[w]--
+			continue
+		}
+		lost += len(w)
 	}
-	return len(before) - prefix - suffix
+	return lost
+}
+
+func words(data []byte) []string {
+	var out []string
+	start := -1
+	for i, r := range string(data) {
+		inWord := unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)
+		single := inWord && unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Thai)
+		if start >= 0 && (!inWord || single) {
+			out = append(out, string(data[start:i]))
+			start = -1
+		}
+		switch {
+		case single:
+			out = append(out, string(r))
+		case inWord && start < 0:
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, string(data[start:]))
+	}
+	return out
+}
+
+func total(ws []string) int {
+	n := 0
+	for _, w := range ws {
+		n += len(w)
+	}
+	return n
 }
 
 func RemovesMuch(before, after []byte) bool {
-	removed := Removed(before, after)
-	return removed > LargeRemoval || removed >= smallestShareCut && removed*100 > len(before)*largeSharePercent
+	lost := Lost(before, after)
+	return lost > substantialLoss || lost >= smallestLoss && lost*100 > total(words(before))*largeLossPercent
 }
 
 func Coalesce(decision Decision, sealed bool, removesMuch func() bool) Decision {

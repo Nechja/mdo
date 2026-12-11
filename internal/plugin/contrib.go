@@ -27,6 +27,7 @@ type Command struct {
 	View      string
 	Hidden    bool
 	Enabled   func() bool
+	Reason    func() string
 	Checked   func() bool
 	Preferred func() bool
 	Run       func()
@@ -387,6 +388,7 @@ type PickItem struct {
 	FilterText string
 	Positions  []int
 	Current    bool
+	Dimmed     bool
 	Boost      int
 	Data       any
 }

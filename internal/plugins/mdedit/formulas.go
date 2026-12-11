@@ -2,9 +2,9 @@ package mdedit
 
 import (
 	"slices"
-	"strings"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/locale"
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/sheet"
 )
@@ -40,18 +40,12 @@ func cloneRows(rows [][]string) [][]string {
 	return out
 }
 
-func decimalComma(b *buffer.Buffer) bool {
-	if strings.TrimSpace(b.Line(0)) != "---" {
-		return false
+func (p *Plugin) numbers(b *buffer.Buffer) sheet.NumberStyle {
+	lines := make([]string, b.LineCount())
+	for i := range lines {
+		lines[i] = b.Line(i)
 	}
-	front := []string{"---"}
-	for i := 1; i < b.LineCount(); i++ {
-		front = append(front, b.Line(i))
-		if line := strings.TrimSpace(b.Line(i)); line == "---" || line == "..." {
-			break
-		}
-	}
-	return sheet.DocumentDecimalComma(front)
+	return sheet.DocumentNumbers(lines, locale.FromEnv(p.h.Getenv, "LC_NUMERIC"))
 }
 
 func hasFormula(sh *sheet.Sheet) bool {
@@ -65,8 +59,8 @@ func hasFormula(sh *sheet.Sheet) bool {
 	return false
 }
 
-func keepFormulas(t *markdown.Table, before [][]string, comma bool, edit func(sh *sheet.Sheet) error) {
-	options := sheet.WithDecimalComma(comma)
+func keepFormulas(t *markdown.Table, before [][]string, numbers sheet.NumberStyle, edit func(sh *sheet.Sheet) error) {
+	options := sheet.WithNumbers(numbers)
 	rewritten := sheet.FromRows(before, options)
 	if !hasFormula(rewritten) || edit(rewritten) != nil {
 		return
@@ -85,14 +79,14 @@ func keepFormulas(t *markdown.Table, before [][]string, comma bool, edit func(sh
 	}
 }
 
-func sortSheetRows(t *markdown.Table, row, col int, descending bool) (int, bool) {
-	sh := sheet.FromRows(t.Rows)
+func sortSheetRows(t *markdown.Table, row, col int, descending bool, numbers sheet.NumberStyle) (int, map[int]int, bool) {
+	sh := sheet.FromRows(t.Rows, sheet.WithNumbers(numbers))
 	if !hasFormula(sh) {
-		return row, false
+		return row, nil, false
 	}
 	moved, err := sh.SortWithin(col, descending, sh.SortBlocks())
 	if err != nil || len(moved) == 0 {
-		return row, true
+		return row, nil, true
 	}
 	rows := slices.Clone(t.Rows)
 	for from, to := range moved {
@@ -106,7 +100,7 @@ func sortSheetRows(t *markdown.Table, row, col int, descending bool) (int, bool)
 		}
 	}
 	if to, ok := moved[row]; ok {
-		return to, true
+		return to, moved, true
 	}
-	return row, true
+	return row, moved, true
 }

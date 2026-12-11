@@ -47,7 +47,12 @@ type paletteEntry struct {
 	command plugin.Command
 	hint    string
 	section string
+	reason  string
 }
+
+type unavailableCommand string
+
+const unavailablePenalty = 4 * intentBonus
 
 const settingCommandPrefix = "settingsui.setting."
 
@@ -56,12 +61,19 @@ func searchedOnly(c plugin.Command) bool { return strings.HasPrefix(c.ID, settin
 func (p *Plugin) paletteEntries() []paletteEntry {
 	byID := map[string]plugin.Command{}
 	var ordered []plugin.Command
+	var unavailable []paletteEntry
 	for _, c := range p.h.Commands() {
-		if c.Hidden || c.ID == "view.command-palette" || !p.h.CommandEnabled(c.ID) {
+		if c.Hidden || c.ID == "view.command-palette" {
 			continue
 		}
 		if words := extraKeywords(c.ID); len(words) > 0 {
 			c.Keywords = append(slices.Clone(c.Keywords), words...)
+		}
+		if !p.h.CommandEnabled(c.ID) {
+			if reason := p.h.CommandUnavailable(c.ID); reason != "" {
+				unavailable = append(unavailable, paletteEntry{c, p.h.CommandKeys(c.ID), "Not available", reason})
+			}
+			continue
 		}
 		byID[c.ID] = c
 		ordered = append(ordered, c)
@@ -71,16 +83,16 @@ func (p *Plugin) paletteEntries() []paletteEntry {
 	for _, id := range p.recent {
 		if c, ok := byID[id]; ok && !searchedOnly(c) {
 			used[id] = true
-			entries = append(entries, paletteEntry{c, p.h.CommandKeys(id), "Recently used"})
+			entries = append(entries, paletteEntry{c, p.h.CommandKeys(id), "Recently used", ""})
 		}
 	}
 	slices.SortStableFunc(ordered, func(a, b plugin.Command) int { return strings.Compare(commandLabel(a), commandLabel(b)) })
 	for _, c := range ordered {
 		if !used[c.ID] {
-			entries = append(entries, paletteEntry{c, p.h.CommandKeys(c.ID), "Commands"})
+			entries = append(entries, paletteEntry{c, p.h.CommandKeys(c.ID), "Commands", ""})
 		}
 	}
-	return entries
+	return append(entries, unavailable...)
 }
 
 func (p *Plugin) paletteContext() paletteContext {
@@ -109,6 +121,9 @@ func paletteItems(entries []paletteEntry, query string, context paletteContext) 
 	intents := context.intendedCommands(query, titles)
 	items := make([]plugin.PickItem, 0, len(entries))
 	for _, e := range entries {
+		if e.reason != "" && query == "" {
+			continue
+		}
 		item, meant := paletteItem(e, terms, intents, context)
 		if searchedOnly(e.command) && !meant && (len(query) < intentMinPrefix || !wordStarts(commandLabel(e.command)+" "+strings.Join(e.command.Keywords, " "), words(query)) || !startsAWord(e.command.Title+" "+strings.Join(e.command.Keywords, " "), words(query))) {
 			continue
@@ -118,6 +133,10 @@ func paletteItems(entries []paletteEntry, query string, context paletteContext) 
 		}
 		if context.git && (e.command.Category == "Git" || e.command.Category == "Backup") {
 			item.Boost += tierStep
+		}
+		if e.reason != "" {
+			item.Hint, item.Dimmed, item.Data = e.reason, true, unavailableCommand(e.reason)
+			item.Boost -= unavailablePenalty
 		}
 		items = append(items, item)
 	}
@@ -146,6 +165,9 @@ func synonymBoost(c plugin.Command, terms []string) (int, bool) {
 	if slices.ContainsFunc(c.Keywords, func(k string) bool { return slices.Equal(words(k), words(query)) }) {
 		boost += tierStep
 	}
+	if slices.Equal(words(c.Title), words(query)) {
+		boost += 2 * tierStep
+	}
 	return boost, true
 }
 
@@ -155,7 +177,7 @@ func paletteItem(e paletteEntry, terms []string, intents []string, context palet
 	var matched []string
 	for _, keyword := range c.Keywords {
 		if startsAWord(keyword, terms) {
-			matched = append(matched, keyword)
+			matched = append(matched, fuzzy.Fold(keyword))
 		}
 	}
 	rank := slices.Index(intents, c.ID)
@@ -338,6 +360,8 @@ func (p *Plugin) commandPalette() {
 				p.fail("Open", err)
 			case paletteTemplate:
 				p.createFromTemplate(string(data))
+			case unavailableCommand:
+				p.h.SetStatusMessage(item.Label + ": " + string(data))
 			case string:
 				p.rememberCommand(data)
 				if data == comparePrevious && context.dated(query) {

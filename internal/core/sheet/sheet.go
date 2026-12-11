@@ -67,6 +67,7 @@ type Sheet struct {
 	clock        func() time.Time
 	maxDecimals  int
 	decimalComma bool
+	group        string
 	tab          int
 	external     func(name string) (*Sheet, ErrorCode)
 

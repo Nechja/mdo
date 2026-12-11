@@ -441,8 +441,19 @@ func (r *Repo) Merge(ctx context.Context, ref gitstate.Ref) (string, error) {
 	if ref.Remote {
 		full, message = "refs/remotes/"+ref.Name, "Merge remote-tracking branch '"+ref.Name+"'"
 	}
-	out, err := r.run(ctx, "merge", "--no-edit", "-m", message, full)
+	out, err := r.run(ctx, "merge", "--no-edit", "-m", message, r.shortest(ctx, full, ref.Name))
 	return string(out), err
+}
+
+func (r *Repo) shortest(ctx context.Context, full, short string) string {
+	if !validRev(short) {
+		return full
+	}
+	out, err := r.read(ctx, "rev-parse", "--symbolic-full-name", short)
+	if err != nil || strings.TrimSpace(string(out)) != full {
+		return full
+	}
+	return short
 }
 
 func (r *Repo) MergeInProgress() bool {

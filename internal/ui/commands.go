@@ -90,8 +90,10 @@ func (m *Model) registerEditorCommands() {
 		switch action {
 		case editor.Undo:
 			cmd.Enabled = func() bool { return m.activeDoc() != nil && m.activeDoc().Buffer().CanUndo() }
+			cmd.Reason = func() string { return m.historyReason("Nothing to undo") }
 		case editor.Redo:
 			cmd.Enabled = func() bool { return m.activeDoc() != nil && m.activeDoc().Buffer().CanRedo() }
+			cmd.Reason = func() string { return m.historyReason("Nothing to redo") }
 		case editor.Fold, editor.Unfold, editor.FoldAll, editor.UnfoldAll:
 			cmd.Enabled = func() bool { return m.activeDoc() != nil && m.registry.HasFoldProviders() }
 		case editor.ClearSelection:
@@ -101,15 +103,15 @@ func (m *Model) registerEditorCommands() {
 		h.AddCommand(cmd)
 	}
 	h.AddCommand(plugin.Command{
-		ID: "editor.cut", Title: "Cut", Category: "Editor", Keys: []string{"ctrl+x", "shift+delete"}, Scope: plugin.ScopeEditor,
+		ID: "editor.cut", Title: "Cut", Category: "Editor", Keys: []string{"ctrl+x", "shift+delete"}, Keywords: []string{"cut to clipboard"}, Scope: plugin.ScopeEditor,
 		Run: func() { m.copyText(m.activeEditor().CutText()) },
 	})
 	h.AddCommand(plugin.Command{
-		ID: "editor.copy", Title: "Copy", Category: "Editor", Keys: []string{"ctrl+c", "ctrl+insert"}, Scope: plugin.ScopeEditor,
+		ID: "editor.copy", Title: "Copy", Category: "Editor", Keys: []string{"ctrl+c", "ctrl+insert"}, Keywords: []string{"clipboard", "copy to clipboard"}, Scope: plugin.ScopeEditor,
 		Run: func() { m.copyText(m.activeEditor().CopyText()) },
 	})
 	h.AddCommand(plugin.Command{
-		ID: "editor.paste", Title: "Paste", Category: "Editor", Keys: []string{"ctrl+v", "shift+insert"}, Scope: plugin.ScopeEditor,
+		ID: "editor.paste", Title: "Paste", Category: "Editor", Keys: []string{"ctrl+v", "shift+insert"}, Keywords: []string{"paste from clipboard"}, Scope: plugin.ScopeEditor,
 		Run: func() {
 			if text := m.clipboardText(); text != "" && !m.registry.InterceptPaste(m.activeDoc(), text) {
 				m.activeEditor().Paste(text)
@@ -157,6 +159,18 @@ func (m *Model) injectDebugFault() {
 	if !m.registry.InjectFault(m.opts.DebugFaultIn) {
 		m.setStatus("Debug: plugin " + m.opts.DebugFaultIn + " is not running")
 	}
+}
+
+func (m *Model) historyReason(empty string) string {
+	if m.activeEditor() == nil {
+		return "Open a file first"
+	}
+	return empty
+}
+
+func (m *Model) editorCommandBehindPanel(id string) bool {
+	cmd, ok := m.registry.Command(id)
+	return ok && cmd.Scope == plugin.ScopeEditor && m.focus.kind != focusEditor && m.activeEditor() != nil && m.registry.CommandEnabled(id)
 }
 
 func (m *Model) execEditor(a editor.Action) {

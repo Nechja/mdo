@@ -59,7 +59,7 @@ func (p *Plugin) registerSearch() {
 	p.nav.searchSoon = p.h.Debounce(searchDebounce, p.searchNow)
 	p.h.AddCommand(plugin.Command{
 		ID: "code.find-in-project", Title: "Find in Project…", Category: "Search",
-		Keys: []string{"alt+shift+f", "ctrl+shift+f"}, Scope: plugin.ScopeEditor,
+		Keys:     []string{"alt+shift+f", "ctrl+shift+f"},
 		Keywords: []string{"grep", "ripgrep", "find in files", "search in files", "search everywhere"},
 		Enabled:  p.projectSearchWanted, Run: p.openSearch,
 	})
@@ -69,7 +69,9 @@ func (p *Plugin) registerSearch() {
 	p.h.AddMenuItems(plugin.MenuEdit, 40, plugin.MenuItem{Command: "code.search-project", Title: "Search Project Files…", Visible: p.codeProject})
 }
 
-func (p *Plugin) projectSearchWanted() bool { return p.codeActive() }
+func (p *Plugin) projectSearchWanted() bool {
+	return p.codeActive() || p.h.ActiveDocument() == nil && p.codeProject()
+}
 
 func (p *Plugin) searchSoon() { p.nav.searchSoon() }
 

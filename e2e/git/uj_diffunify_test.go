@@ -133,6 +133,8 @@ func TestUJMergeInProgressOffersCommitToFinish(t *testing.T) {
 	runPalette(tm, "Git: Mark Resolved")
 	tm.WaitFor("All conflicts resolved")
 	tm.ClickText("Commit to finish")
+	tm.WaitFor("Commit Merge")
+	tm.Press("enter")
 	waitGit(t, "the merge committed", func() bool {
 		_, err := os.Stat(filepath.Join(s.dir, ".git", "MERGE_HEAD"))
 		return os.IsNotExist(err) && strings.Contains(s.git("log", "-1", "--format=%s"), "Merge branch 'topic'")

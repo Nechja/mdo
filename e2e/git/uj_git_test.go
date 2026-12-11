@@ -20,12 +20,17 @@ func TestUJGitMenuAndPaletteSayGitOnce(t *testing.T) {
 	if sc.Contains("Git: ") {
 		t.Fatalf("Git menu repeats the prefix:\n%s", sc.Text())
 	}
+	tm.Press("esc")
+	tm.WaitGone("Commit…")
+	openGitSubmenu(t, tm, "Changes")
+	sc = tm.WaitFor("Revert Change")
 	for _, want := range []string{"Stage Change", "Revert Change", "Alt+Shift+S"} {
 		if !sc.Contains(want) {
 			t.Fatalf("Git menu lacks %q:\n%s", want, sc.Text())
 		}
 	}
-	tm.Press("esc")
+	tm.Press("esc", "esc")
+	tm.WaitGone("Commit…")
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
 	tm.Type("Git: Pull")
@@ -63,10 +68,18 @@ func TestUJRepositoryHistoryOpensTheCommitAndCopiesTheHash(t *testing.T) {
 	tm.Type("Add the b")
 	tm.WaitFor("Add the b note")
 	tm.Press("enter")
-	sc := tm.WaitFor("+brand new line")
-	if !sc.Contains("b.md") {
+	sc := tm.WaitFor("brand new line")
+	if !sc.Contains("b.md") || sc.Contains("+brand new line") {
 		t.Fatalf("commit view:\n%s", sc.Text())
 	}
+	tm.Press("esc")
+	tm.WaitGone("brand new line")
+	runPalette(tm, "Git: Repository History")
+	tm.WaitFor("Alt+P patch")
+	tm.Type("Add the b")
+	tm.WaitFor("Add the b note")
+	tm.Press("alt+p")
+	tm.WaitFor("+brand new line")
 	runPalette(tm, "Git: Repository History")
 	tm.WaitFor("Alt+C copies")
 	tm.Press("alt+c")

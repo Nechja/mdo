@@ -110,6 +110,14 @@ func (w *textWriter) block(n node, first, rest string) {
 	switch n.kind {
 	case nodeParagraph:
 		w.separated(first, rest, func() { w.emit(first, rest, textOf(n.text)) })
+	case nodeFigure:
+		caption := textOf(n.caption)
+		if n.callout != "" && caption != "" {
+			caption = n.callout + ": " + caption
+		} else if n.callout != "" {
+			caption = n.callout
+		}
+		w.separated(first, rest, func() { w.emit(first, rest, caption) })
 	case nodeHeading:
 		if strings.TrimSpace(textOf(n.text)+first) != "" {
 			w.separated(first, rest, func() { w.heading(n, first, rest) })

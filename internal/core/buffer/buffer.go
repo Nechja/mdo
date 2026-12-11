@@ -169,40 +169,70 @@ func (b *Buffer) Options() Options { return b.opts }
 
 func (b *Buffer) SetOptions(o Options) { b.opts = b.indent.apply(o.normalized()) }
 
-type indentStyle uint8
+type indentKind uint8
 
 const (
-	indentUnknown indentStyle = iota
+	indentUnknown indentKind = iota
 	indentTabs
 	indentSpaces
 )
 
+type indentStyle struct {
+	kind  indentKind
+	width int
+}
+
 const indentSampleLines = 5000
 
 func (s indentStyle) apply(o Options) Options {
-	if s != indentUnknown {
-		o.UseTabs = s == indentTabs
+	if s.kind != indentUnknown {
+		o.UseTabs = s.kind == indentTabs
+	}
+	if s.kind == indentSpaces && s.width > 0 {
+		o.IndentWidth = s.width
 	}
 	return o
 }
 
 func detectIndent(lines []string) indentStyle {
 	tabs, spaces := 0, 0
+	steps := map[int]int{}
+	previous := -1
 	for _, line := range lines[:min(len(lines), indentSampleLines)] {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
 		switch {
 		case strings.HasPrefix(line, "\t"):
 			tabs++
-		case strings.HasPrefix(line, "  ") && strings.TrimLeft(line, " ") != "":
+			previous = -1
+			continue
+		case strings.HasPrefix(line, "  "):
 			spaces++
 		}
+		n := len(line) - len(strings.TrimLeft(line, " "))
+		if previous >= 0 && n > previous {
+			steps[n-previous]++
+		}
+		previous = n
 	}
+	var style indentStyle
 	switch {
 	case tabs > spaces:
-		return indentTabs
+		style.kind = indentTabs
 	case spaces > tabs:
-		return indentSpaces
+		style.kind = indentSpaces
 	}
-	return indentUnknown
+	best := 0
+	if spaces < 2 {
+		return style
+	}
+	for _, width := range []int{2, 4, 8} {
+		if steps[width] > best {
+			best, style.width = steps[width], width
+		}
+	}
+	return style
 }
 
 func (b *Buffer) LineEnding() LineEnding { return b.eol }

@@ -81,7 +81,7 @@ func TestUJCommitPatchHasAFileOutlineAndJumpsToTheSource(t *testing.T) {
 	runPalette(tm, "Git: Repository History")
 	tm.WaitFor("Alt+C copies")
 	tm.Type("Review me")
-	tm.Press("enter")
+	tm.Press("alt+p")
 	sc := tm.WaitFor("+   return 2")
 	if strings.Contains(statusLine(sc), "Slide") {
 		t.Fatalf("a patch is not a slide deck: %q", statusLine(sc))
@@ -114,7 +114,7 @@ func TestUJPatchLinesKeepSyntaxColoursAndEnterOpensTheFile(t *testing.T) {
 	runPalette(tm, "Git: Repository History")
 	tm.WaitFor("Alt+C copies")
 	tm.Type("Review me")
-	tm.Press("enter")
+	tm.Press("alt+p")
 	sc := tm.WaitFor("+   return 2")
 	x, y, _ := sc.Find("+   return 2")
 	word, num := sc.Cell(x+5, y), sc.Cell(x+12, y)

@@ -1,6 +1,7 @@
 package deck
 
 import (
+	"mdoffice/internal/core/locale"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func (h thumbHost) Icons() icons.Set    { return h.ic }
 
 func stateOf(source string) *docState {
 	st := &docState{lines: strings.Split(source, "\n")}
-	st.meta, st.slides = slide.Outline(st.lines)
+	st.meta, st.slides = slide.Outline(st.lines, locale.Locale{})
 	return st
 }
 

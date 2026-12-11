@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"mdoffice/internal/core/ignore"
 	"mdoffice/internal/core/vault"
@@ -180,8 +181,54 @@ func (w *Workspace) dropDeleted(p string) {
 
 func (w *Workspace) List(dir string) ([]Entry, error) { return w.DirLister()(dir) }
 
+func (w *Workspace) SetShowHidden(on bool) (changed bool) {
+	if w.showHidden.Swap(on) == on {
+		return false
+	}
+	w.listings.changed()
+	return true
+}
+
+func (w *Workspace) ShowsHidden() bool { return w.showHidden.Load() }
+
+func (w *Workspace) listingKey() string {
+	key := ignoreKey(w.settings().Vault.Ignore)
+	if w.showHidden.Load() {
+		key += "\x01hidden"
+	}
+	return key
+}
+
+func hiddenPath(rel string) bool {
+	return strings.HasPrefix(rel, ".") || strings.Contains(rel, "/.")
+}
+
 func (w *Workspace) DirLister() func(dir string) ([]Entry, error) {
-	visible, key, fsys, now, walk := w.visibility(), ignoreKey(w.settings().Vault.Ignore), w.fs, w.now, w.FileLister()
+	visible, key, fsys, now, walk := w.visibility(), w.listingKey(), w.fs, w.now, w.FileLister()
+	if w.showHidden.Load() {
+		shown, root, ceilings := visible, w.root, w.ceilings
+		var mu sync.Mutex
+		var ignored *ignore.Tree
+		visible = func(p string) bool {
+			if !shown(p) {
+				return false
+			}
+			rel, ok := w.relative(p)
+			if !ok || !hiddenPath(rel) {
+				return true
+			}
+			info, err := fsys.Stat(p)
+			if err != nil {
+				return false
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if ignored == nil {
+				ignored = ignore.NewTree(root, ignore.RepoTop(root, fsys.ReadFile, ceilings), fsys.ReadFile)
+			}
+			return !ignored.Ignored(p, info.IsDir())
+		}
+	}
 	return func(dir string) ([]Entry, error) {
 		dir = w.absolute(dir)
 		info, err := fsys.Stat(dir)
@@ -230,12 +277,12 @@ func sortEntries(entries []Entry) {
 func (w *Workspace) Files() []string { return w.CachedFileLister()() }
 
 func (w *Workspace) CachedFileLister() func() []string {
-	key, now, walk := ignoreKey(w.settings().Vault.Ignore), w.now(), w.FileLister()
+	key, now, walk := w.listingKey(), w.now(), w.FileLister()
 	return func() []string { return slices.Clone(w.listings.fileList(key, now, walk)) }
 }
 
 func (w *Workspace) FreshFileLister() func() ([]string, func() []string) {
-	key, now, walk := ignoreKey(w.settings().Vault.Ignore), w.now(), w.FileLister()
+	key, now, walk := w.listingKey(), w.now(), w.FileLister()
 	return func() ([]string, func() []string) {
 		files, wait := w.listings.fresher(key, now, walk)
 		return slices.Clone(files), wait
@@ -245,7 +292,7 @@ func (w *Workspace) FreshFileLister() func() ([]string, func() []string) {
 func (w *Workspace) FolderChanges() uint64 { return w.listings.changes() }
 
 func (w *Workspace) WarmFiles() {
-	w.listings.warm(ignoreKey(w.settings().Vault.Ignore), w.FileLister())
+	w.listings.warm(w.listingKey(), w.FileLister())
 }
 
 func (w *Workspace) FileLister() func() []string {
@@ -277,6 +324,7 @@ func (w *Workspace) FileLister() func() []string {
 
 func (w *Workspace) visibility() func(p string) bool {
 	rules := ignore.Globs(w.settings().Vault.Ignore)
+	hidden := w.showHidden.Load()
 	return func(p string) bool {
 		rel, ok := w.relative(p)
 		if !ok {
@@ -284,7 +332,7 @@ func (w *Workspace) visibility() func(p string) bool {
 		}
 		segments := strings.Split(rel, "/")
 		for _, s := range segments {
-			if strings.HasPrefix(s, ".") {
+			if strings.HasPrefix(s, ".") && (!hidden || s == ".git") {
 				return false
 			}
 		}

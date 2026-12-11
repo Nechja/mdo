@@ -65,8 +65,8 @@ func (p *Plugin) gridCommands() []gridCommand {
 		{id: gridID("insert-total-row"), title: "Insert Total Row", keywords: []string{"sum", "total", "autosum", "add up", "subtotal", "sum column", "column total"}, run: (*gridView).insertTotalRow},
 		{id: gridID("extend-total"), title: "Extend Total to Include Missing Rows", keywords: []string{"sum", "total", "range", "missing row"}, run: (*gridView).extendTotal,
 			enabled: func(g *gridView) bool { _, ok := g.shortTotalHere(); return ok }, refusal: "This cell's total already covers the rows above"},
-		{id: gridID("insert-column-left"), title: "Insert Column Left", keys: []string{"alt+insert"}, run: func(g *gridView) { g.insertColumn(false) }},
-		{id: gridID("insert-column-right"), title: "Insert Column Right", keys: []string{"alt+c"}, run: func(g *gridView) { g.insertColumn(true) }},
+		{id: gridID("insert-column-left"), title: "Insert Column Left", keys: []string{"alt+insert"}, keywords: []string{"add column"}, run: func(g *gridView) { g.insertColumn(false) }},
+		{id: gridID("insert-column-right"), title: "Insert Column Right", keys: []string{"alt+c"}, keywords: []string{"add column", "new column"}, run: func(g *gridView) { g.insertColumn(true) }},
 		{id: gridID("delete-row"), title: "Delete Row", keys: []string{"alt+delete"}, run: (*gridView).deleteRows},
 		{id: gridID("delete-column"), title: "Delete Column", keys: []string{"alt+backspace"}, run: (*gridView).deleteColumns},
 		{id: gridID("move-row-up"), title: "Move Row Up", keys: []string{"alt+up"}, run: func(g *gridView) { g.moveRow(-1) },
@@ -77,8 +77,8 @@ func (p *Plugin) gridCommands() []gridCommand {
 			enabled: func(g *gridView) bool { return g.cur.Col > 0 }, refusal: "This is already the first column"},
 		{id: gridID("move-column-right"), title: "Move Column Right", keys: []string{"alt+right"}, run: func(g *gridView) { g.moveColumn(1) },
 			enabled: func(g *gridView) bool { return g.cur.Col < g.sh.Columns()-1 }, refusal: "This is already the last column"},
-		{id: gridID("sort-ascending"), title: "Sort Rows by Column, Ascending", keys: []string{"alt+shift+up"}, run: func(g *gridView) { g.sortBy(false) }},
-		{id: gridID("sort-descending"), title: "Sort Rows by Column, Descending", keys: []string{"alt+shift+down"}, run: func(g *gridView) { g.sortBy(true) }},
+		{id: gridID("sort-ascending"), title: "Sort Rows by Column, Ascending", keys: []string{"alt+shift+up"}, keywords: []string{"prioritise", "prioritize", "rank", "order"}, run: func(g *gridView) { g.sortBy(false) }},
+		{id: gridID("sort-descending"), title: "Sort Rows by Column, Descending", keys: []string{"alt+shift+down"}, keywords: []string{"prioritise", "prioritize", "rank", "order"}, run: func(g *gridView) { g.sortBy(true) }},
 		{id: gridID("align-cycle"), title: "Cycle Column Alignment", keys: []string{"alt+l"}, run: (*gridView).cycleAlignment},
 		{id: gridID("align-default"), title: "Align Column: Automatic", run: align(sheet.AlignNone), checked: aligned(sheet.AlignNone)},
 		{id: gridID("align-left"), title: "Align Column: Left", run: align(sheet.AlignLeft), checked: aligned(sheet.AlignLeft)},
@@ -143,6 +143,8 @@ func (p *Plugin) registerCommands() {
 	h.AddCommand(plugin.Command{ID: commandImportNew, Title: "Import CSV/TSV as a New Document…", Category: category, Keywords: []string{"import data", "csv", "tsv", "excel", "data file"}, Run: func() { p.promptImport(true) }})
 	h.AddCommand(plugin.Command{ID: commandExportValue, Title: "Export Sheet to CSV (Values)…", Category: category, Enabled: p.hasCurrentSheet, Run: func() { p.promptExport(sheet.ExportValues) }})
 	h.AddCommand(plugin.Command{ID: commandExportRaw, Title: "Export Sheet to CSV (Formulas)…", Category: category, Enabled: p.hasCurrentSheet, Run: func() { p.promptExport(sheet.ExportFormulas) }})
+	p.registerScale()
+	p.registerFollow()
 	p.commands = p.gridCommands()
 	for _, command := range p.commands {
 		p.registerGridCommand(command)
@@ -214,7 +216,7 @@ func (g *gridView) Menu() (string, []plugin.MenuItem) {
 		plugin.Submenu("Delete", gridItems("delete-row", "delete-column")...),
 		plugin.Submenu("Move", gridItems("move-row-up", "move-row-down", "move-column-left", "move-column-right")...),
 		plugin.Submenu("Sort", gridItems("sort-ascending", "sort-descending")...),
-		plugin.Submenu("Column", append(alignmentItems(), append([]plugin.MenuItem{plugin.Separator()}, gridItems("widen-column", "narrow-column", "auto-fit-column")...)...)...),
+		plugin.Submenu("Column", append(alignmentItems(), append([]plugin.MenuItem{plugin.Separator()}, append(gridItems("widen-column", "narrow-column", "auto-fit-column", ""), plugin.CommandItem(commandScale))...)...)...),
 		plugin.Separator(),
 		plugin.DynamicSubmenu("Sheets", g.sheetItems),
 		plugin.Submenu("Import and Export", items(commandImportHere, commandImportNew, "", commandExportValue, commandExportRaw)...),
@@ -235,7 +237,7 @@ func (g *gridView) cellMenu() []plugin.MenuItem {
 
 func (g *gridView) columnMenu() []plugin.MenuItem {
 	menu := gridItems("sort-ascending", "sort-descending", "", "insert-column-left", "insert-column-right", "delete-column", "", "move-column-left", "move-column-right", "")
-	menu = append(menu, plugin.Submenu("Align", alignmentItems()...))
+	menu = append(menu, plugin.Submenu("Align", alignmentItems()...), plugin.CommandItem(commandScale))
 	return append(menu, gridItems("auto-fit-column", "widen-column", "narrow-column", "", "copy", "clear")...)
 }
 

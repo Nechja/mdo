@@ -22,7 +22,7 @@ func TestUJRemovesMuchSpotsReplacedParagraphsNotTypos(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := RemovesMuch(c.before, c.after); got != c.want {
-			t.Errorf("%s: RemovesMuch = %v, want %v (removed %d)", c.name, got, c.want, Removed(c.before, c.after))
+			t.Errorf("%s: RemovesMuch = %v, want %v (lost %d)", c.name, got, c.want, Lost(c.before, c.after))
 		}
 	}
 }
@@ -41,5 +41,25 @@ func TestUJCoalesceNeverReplacesAcrossASealOrABigCut(t *testing.T) {
 	}
 	if Coalesce(Skip, true, always) != Skip || Coalesce(Add, false, always) != Add {
 		t.Fatal("Coalesce changed a decision that was not a replace")
+	}
+}
+
+func TestUJLostCountsWordsThatDisappearNotWhereTheyMoved(t *testing.T) {
+	cases := []struct {
+		name   string
+		before string
+		after  string
+		want   bool
+	}{
+		{"edits at both ends", "Intro line here.\n\nMiddle stays the same for a long while.\n\nOutro.\n", "An intro line here.\n\nMiddle stays the same for a long while.\n\nOutro, again.\n", false},
+		{"a paragraph deleted", "Keep this.\n\nThe ferry leaves at seven and the harbour master waves.\n\nKeep that.\n", "Keep this.\n\nKeep that.\n", true},
+		{"japanese typing", "今日は雨でした。", "今日は雨でした。明日は晴れ", false},
+		{"japanese sentence cut", "今日は雨でした。明日は晴れるでしょう。週末は海へ行きます。", "今日は雨でした。", true},
+		{"paragraphs swapped", "First thought.\n\nSecond thought.\n", "Second thought.\n\nFirst thought.\n", false},
+	}
+	for _, c := range cases {
+		if got := RemovesMuch([]byte(c.before), []byte(c.after)); got != c.want {
+			t.Errorf("%s: RemovesMuch = %v, want %v (lost %d)", c.name, got, c.want, Lost([]byte(c.before), []byte(c.after)))
+		}
 	}
 }

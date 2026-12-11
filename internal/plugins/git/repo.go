@@ -42,6 +42,10 @@ type repoState struct {
 	unmarked         map[string]bool
 	history          authorship
 	starter          bool
+	held             *dirtySync
+	jumpTo           string
+	exportsKept      bool
+	heldPush         bool
 }
 
 const statusTimeout = 2 * time.Minute

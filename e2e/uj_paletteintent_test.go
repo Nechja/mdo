@@ -13,18 +13,21 @@ func paletteList(t testing.TB, tm *rig.Term, query string) []string {
 	tm.WaitFor(palettePrompt)
 	tm.Type(query)
 	scr := tm.WaitStable(200e6)
-	_, y, ok := scr.Find("⌕ " + query)
+	x, y, ok := scr.Find("⌕ " + query)
 	if !ok {
 		t.Fatalf("palette query %q not shown:\n%s", query, scr.Text())
 	}
 	var rows []string
 	for row := y + 2; row < y+12; row++ {
-		line := scr.Line(row)
-		start, end := strings.Index(line, "│"), strings.LastIndex(line, "│")
-		if start < 0 || end <= start {
+		line := []rune(scr.Line(row))
+		if x > len(line) || x < 2 || line[x-2] != '│' {
 			break
 		}
-		label, _, _ := strings.Cut(strings.TrimSpace(line[start+len("│"):end]), "  ")
+		inside, _, ok := strings.Cut(string(line[x-1:]), "│")
+		if !ok {
+			break
+		}
+		label, _, _ := strings.Cut(strings.TrimSpace(inside), "  ")
 		if label == "" {
 			break
 		}

@@ -96,8 +96,16 @@ func (l *clients) askTrust(root string, again bool) {
 		l.writeList(askedFile, l.askedList())
 	}
 	l.p.h.ToastWithAction(plugin.ToastWarn,
-		"Language servers can run code from this project. Trust "+l.display(folder)+"?",
+		"Language servers can run code from this project. Trust "+l.display(folder)+"? "+l.trustTwin(),
 		plugin.ToastAction{Label: "Trust", Run: func() { l.grant(folder) }, ClickOnly: true})
+}
+
+func (l *clients) trustTwin() string {
+	palette := l.p.h.CommandKeys("view.command-palette")
+	if palette == "" {
+		return "(Command Palette › Trust This Project)"
+	}
+	return "(" + palette + " › Trust This Project)"
 }
 
 func (l *clients) display(folder string) string {

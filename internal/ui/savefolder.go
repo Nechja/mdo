@@ -102,6 +102,25 @@ func (m *Model) docsSaveName(t *tab, title string) (string, bool) {
 	return rel + "/" + nameLikeSiblings(title, m.siblingNames(rel), m.now()), true
 }
 
+func (m *Model) rememberSaveFolder(path string) {
+	rel := filepath.ToSlash(m.workspace.Rel(filepath.Dir(path)))
+	if rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		rel = ""
+	}
+	m.lastSaveFolder = rel
+}
+
+func (m *Model) lastFolderSaveName(title string) (string, bool) {
+	rel := m.lastSaveFolder
+	if rel == "" {
+		return "", false
+	}
+	if info, err := m.opts.FS.Stat(m.absPath(rel)); err != nil || !info.IsDir() {
+		return "", false
+	}
+	return rel + "/" + nameLikeSiblings(title, m.siblingNames(rel), m.now()), true
+}
+
 var folderGuides = map[string]bool{"readme": true, "index": true}
 
 func withoutGuides(names []string) []string {

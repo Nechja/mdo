@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"mdoffice/internal/core/locale"
 	"net/url"
 	"os"
 	"path"
@@ -83,18 +84,20 @@ func (p *Plugin) snapshot(src source, f format) job {
 		j.look = Look{Theme: p.lightTheme(), Neutral: true}
 	case formatPDF:
 		j.look = pdfLook(p.lightTheme(), p.stringOption(optionPDFStyle, pdfNeutral))
+		j.look.PageNumbers = true
 	}
 	j.look.Paper = p.paperSize()
 	linkExt := p.linkExtension()
 	j.opts = Options{
 		Name: j.name, Title: src.title, LinkExt: linkExt, PixelScale: p.intOption("pixel_scale", 8, 1, 64), KeepBreaks: p.keepBreaks(),
 		Language: p.defaultLanguage(), Resolve: p.resolver(src, linkExt), TOC: p.boolOption("toc", false), Missing: p.missing(src), Picture: p.pictureCheck(src, j.notes), Locate: p.locator(src), WebPicture: func() { j.notes.web = true },
+		Numbers: locale.FromEnv(p.h.Getenv, "LC_NUMERIC"),
 	}
 	if src.members != nil {
 		j.opts.Within = p.within(src.members)
 		j.opts.WithinFile = withinFolder(src.dir, src.members)
 		j.opts.PlainLinks = p.stringOption(optionOutsideLinks, outsideText) == outsideText
-		j.opts.TOC, j.opts.TitlePage = src.toc, src.titlePage
+		j.opts.TOC, j.opts.TitlePage, j.opts.ChapterNotes = src.toc, src.titlePage, src.chapterNotes
 		j.opts.Author, j.opts.Date, j.opts.NoteTitles = src.author, src.date, src.titles
 		if src.lang != "" {
 			j.opts.Language = src.lang

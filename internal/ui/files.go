@@ -27,6 +27,7 @@ var (
 	errNotOpen         = errors.New("document is not open")
 	errUnknownView     = errors.New("unknown document view")
 	errViewUnavailable = errors.New("this view is not available here")
+	errEditHeld        = errors.New("an edit is still open in the view: the new text is offered once it is done")
 )
 
 func (m *Model) workspaceEvent(e app.Event) {
@@ -220,6 +221,8 @@ func (m *Model) promptSaveAs(t *tab, then func()) {
 	initial := title + ".md"
 	if t.doc.Virtual() == "" && !t.doc.Untitled() {
 		initial = m.workspace.Rel(t.doc.Path())
+	} else if last, ok := m.lastFolderSaveName(title); ok {
+		initial = last + ".md"
 	} else if docs, ok := m.docsSaveName(t, title); ok {
 		initial = docs + ".md"
 	}
@@ -275,7 +278,11 @@ func (m *Model) completePath(value string) []string {
 
 func (m *Model) saveAsChecked(t *tab, path string, then func()) {
 	write := func() {
-		if m.saveTabAs(t, path) == nil && then != nil {
+		if m.saveTabAs(t, path) != nil {
+			return
+		}
+		m.rememberSaveFolder(path)
+		if then != nil {
 			then()
 		}
 	}
@@ -680,6 +687,7 @@ func (m *Model) applySettings() {
 	if f, ok := m.opts.FS.(outsideLinkFollower); ok && f.FollowOutsideLinks(m.settings.Vault.FollowOutsideSymlinks) {
 		m.queue(m.scanVaultCmd())
 	}
+	m.syncHidden()
 }
 
 type outsideLinkFollower interface {
@@ -825,11 +833,27 @@ func (m *Model) promptExternalChange(d *app.Document) {
 	m.externalPrompts[d.ID()] = true
 	m.status = statusMessage{}
 	_, retargeted := d.Retargeted()
-	merge := (d.Buffer().Modified() || d.SavedEditsAtRisk()) && !m.viewHoldsAnEdit(d) && !retargeted && !gitstate.UnmergedFrom(m.hostFor(shellOwner)).Has(d.Path())
+	unmerged := gitstate.UnmergedFrom(m.hostFor(shellOwner))
+	inConflict := func() bool { return !retargeted && (unmerged.Has(d.Path()) || m.workspace.DiskHasConflictMarkers(d)) }
+	conflicted := inConflict()
+	merge := (d.Buffer().Modified() || d.SavedEditsAtRisk()) && !m.viewHoldsAnEdit(d) && !retargeted && !conflicted
+	buttons := externalChangeButtons(merge, d.PutBackByGit())
+	keep := 2
+	if merge {
+		keep = 3
+	}
+	unkept := !m.workspace.KeepsVersions()
+	if conflicted || unkept {
+		buttons[keep].Danger = true
+	}
+	message := m.externalChangeMessage(d)
+	if unkept {
+		message += " Local History is off, so the version you do not keep is gone for good."
+	}
 	m.confirm(shellOwner, plugin.ConfirmOptions{
 		Title:   "File changed on disk",
-		Message: m.externalChangeMessage(d),
-		Buttons: externalChangeButtons(merge, d.PutBackByGit()),
+		Message: message,
+		Buttons: buttons,
 		OnChoice: func(index int) {
 			delete(m.externalPrompts, d.ID())
 			if !merge && index >= 0 {
@@ -851,11 +875,32 @@ func (m *Model) promptExternalChange(d *app.Document) {
 			case 2:
 				m.promptSaveMineAs(d)
 			case 3:
+				if inConflict() {
+					m.keepMineInsideConflict(d)
+					return
+				}
 				m.workspace.KeepLocal(d)
 				m.setStatus("Kept your version of " + d.Name())
 			}
 		},
 	})
+}
+
+func (m *Model) keepMineInsideConflict(d *app.Document) {
+	blocks, err := m.workspace.KeepMineInsideConflict(d)
+	if err != nil {
+		m.toast(plugin.ToastError, "Could not keep your version of "+d.Name()+": "+m.pathProblem(err, d.Name()))
+		return
+	}
+	if blocks == 0 {
+		m.setStatus("Your version of " + d.Name() + " matches the file on disk")
+		return
+	}
+	where := "1 conflict"
+	if blocks > 1 {
+		where = strconv.Itoa(blocks) + " conflicts"
+	}
+	m.setStatus("Kept your version of " + d.Name() + " next to theirs in " + where + ": choose a side in each")
 }
 
 func (m *Model) reloadFromDisk(d *app.Document) {

@@ -2,6 +2,7 @@ package export
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -30,6 +31,7 @@ type chooser struct {
 	start   func(format)
 	choices []choice
 	query   string
+	refused bool
 }
 
 type choice struct {
@@ -57,6 +59,9 @@ func (ch choice) id() string {
 }
 
 func (c *chooser) keyHints() string {
+	if c.refused {
+		return "Pick another format · Esc cancel"
+	}
 	if c.query != "" {
 		return "Find: " + c.query + " · Enter export · Esc clear"
 	}
@@ -186,6 +191,15 @@ func (c *chooser) accept(index int) {
 	c.run(c.choices[index])
 }
 
+func (c *chooser) refuseDisabled() bool {
+	row, ok := c.list.SelectedRow()
+	if !ok || !row.Disabled {
+		return false
+	}
+	c.refused = true
+	return true
+}
+
 func (c *chooser) changeFolder() {
 	row, ok := c.list.SelectedRow()
 	if !ok || row.Disabled {
@@ -295,6 +309,7 @@ func (c *chooser) changePDF(key, value string) {
 }
 
 func (c *chooser) HandleKey(e plugin.KeyEvent) bool {
+	c.refused = false
 	switch {
 	case (e.Key == "space" || e.Text == " ") && c.query == "" && c.onSlidesPDF():
 		c.changePDF(optionSlidesStyle, c.p.otherSlidesStyle())
@@ -315,6 +330,8 @@ func (c *chooser) HandleKey(e plugin.KeyEvent) bool {
 		return true
 	case len(e.Text) == 1 && e.Text[0] >= '1' && e.Text[0] <= '9':
 		c.quickPick(int(e.Text[0] - '0'))
+		return true
+	case e.Key == "enter" && c.refuseDisabled():
 		return true
 	case e.Key == "esc" && c.query != "":
 		c.query = ""
@@ -338,7 +355,7 @@ func (c *chooser) quickPick(key int) {
 			continue
 		}
 		c.list.SetSelected(i)
-		if !c.list.Rows()[i].Disabled {
+		if !c.refuseDisabled() {
 			c.accept(i)
 		}
 		return
@@ -350,22 +367,30 @@ func (c *chooser) find(query string) {
 	if query == "" {
 		return
 	}
-	for _, wide := range []bool{false, true} {
+	for pass := range 3 {
 		for i, ch := range c.choices {
 			text := ch.label
-			if wide {
+			switch pass {
+			case 0:
+				text = strings.Join(ch.format.keywords, " ")
+			case 2:
 				about, _ := c.describe(ch)
 				text += " " + ch.hint + " " + ch.format.title + " " + about
 			}
-			if c.selectIf(i, text, query) {
+			if c.selectIf(i, text, query, pass == 0) {
 				return
 			}
 		}
 	}
 }
 
-func (c *chooser) selectIf(index int, text, query string) bool {
-	if c.list.Rows()[index].Disabled || !strings.Contains(strings.ToLower(text), query) {
+func (c *chooser) selectIf(index int, text, query string, asWord bool) bool {
+	text = strings.ToLower(text)
+	if asWord {
+		if !slices.ContainsFunc(strings.Fields(text), func(w string) bool { return strings.HasPrefix(w, query) }) {
+			return false
+		}
+	} else if !strings.Contains(text, query) {
 		return false
 	}
 	c.list.SetSelected(index)

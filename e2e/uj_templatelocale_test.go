@@ -22,7 +22,7 @@ func TestUJTemplateFolderOfFilledInNotesIsOfferedAndPromptsUseTheFieldName(t *te
 	tm.WaitFor("alpha")
 	qa2RunCommand(tm, "New from Template…")
 	tm.WaitFor("Use Modèles/ as templates?")
-	tm.Press("alt+shift+a")
+	tm.Press("enter")
 	tm.WaitFor("Modèles/Lettre.md")
 	tm.Type("Lettre")
 	tm.Press("enter")

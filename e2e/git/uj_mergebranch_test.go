@@ -32,7 +32,7 @@ func TestUJMergeBranchIntoCurrentFromTheGitMenu(t *testing.T) {
 	s := divergedBranches(t, false)
 	tm := s.open("a.md", harness.Launch{})
 	waitStatus(tm, "main")
-	harness.ClickMenu(t, tm, "Git")
+	openGitSubmenu(t, tm, "Branches")
 	tm.WaitFor("Merge Branch Into Current…")
 	tm.ClickText("Merge Branch Into Current…")
 	sc := tm.WaitFor("Merge Into main")

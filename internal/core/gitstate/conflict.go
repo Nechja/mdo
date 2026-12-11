@@ -96,3 +96,17 @@ func ConflictAt(conflicts []Conflict, line int) (Conflict, bool) {
 	}
 	return Conflict{}, false
 }
+
+func ResolveAll(lines []string, conflicts []Conflict, r Resolution) []string {
+	var out []string
+	pos := 0
+	for _, c := range conflicts {
+		if c.Start < pos || c.End >= len(lines) {
+			continue
+		}
+		out = append(out, lines[pos:c.Start]...)
+		out = append(out, c.Resolve(lines, r)...)
+		pos = c.End + 1
+	}
+	return append(out, lines[pos:]...)
+}

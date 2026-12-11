@@ -30,6 +30,7 @@ func TestQA2ExternalChangeSaveAsKeepsMineAndReopensTheirs(t *testing.T) {
 func TestQA2ExternalChangeSaveAsRefusesTheChangedFileAndEscReturnsToTheQuestion(t *testing.T) {
 	t.Parallel()
 	tm, file := externalConflict(t)
+	tm.WaitGone("waiting until you stop typing")
 	tm.Type("s")
 	tm.WaitFor("Save Your Version As")
 	tm.Press("ctrl+a")

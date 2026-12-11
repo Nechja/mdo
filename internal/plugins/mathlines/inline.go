@@ -100,10 +100,29 @@ func (p *Plugin) hintSheet(d plugin.Document) {
 		return
 	}
 	p.hinted = at
-	if keys := p.h.CommandKeys(commandOpen); keys != "" {
-		p.h.SetStatusMessage(keys + " opens the sheet")
+	keys := p.h.CommandKeys(commandOpen)
+	if keys == "" {
+		return
+	}
+	p.h.SetStatusMessage(keys + " opens the sheet")
+	if !p.h.Options().Bool(sheetHintShown, false) && hasFormula(d, st.spans[table]) {
+		_ = p.h.SetOption(sheetHintShown, true)
+		p.h.Toast(plugin.ToastInfo, keys+" opens this table as a sheet, with its formulas worked out.")
 	}
 }
+
+func hasFormula(d plugin.Document, span sheet.TableSpan) bool {
+	for line := span.First; line < span.End && line < d.Buffer().LineCount(); line++ {
+		for _, cell := range strings.Split(d.Buffer().Line(line), "|") {
+			if strings.HasPrefix(strings.TrimSpace(cell), "=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+const sheetHintShown = "sheet_hint_shown"
 
 func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 	switch e.Kind {
@@ -119,6 +138,7 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 		delete(p.grids, e.Doc.ID())
 		delete(p.shortSeen, e.Doc.ID())
 		delete(p.shortFlagged, e.Doc.ID())
+		delete(p.follow, e.Doc.ID())
 	}
 }
 
@@ -137,6 +157,7 @@ func (p *Plugin) documentChanged(d plugin.Document, change buffer.Change) {
 		p.states[d.ID()] = now
 		p.hintSheet(d)
 		p.noticeShortTotals(d, now.set)
+		p.forgetRetyped(d, before, now.set)
 		p.reconcileOutside(d, before, now.set, change)
 		return
 	}
@@ -165,8 +186,9 @@ func (p *Plugin) recompute(d plugin.Document) {
 	id := d.ID()
 	decimals := p.maxDecimals
 	tab := sheet.WithTabWidth(d.Buffer().Options().TabWidth)
+	numbers := p.numbers(lines)
 	plugin.Async(p.h, func() (*docState, error) {
-		return newDocState(parseTables(lines, decimals, tab), version), nil
+		return newDocState(parseTables(lines, decimals, tab, numbers), version), nil
 	}, func(st *docState, _ error) {
 		if d.Buffer().Version() == version {
 			p.states[id] = st

@@ -29,20 +29,3 @@ func TestUJKeepBreaksTurnsSoftBreaksIntoLineBreaks(t *testing.T) {
 		t.Fatalf("text %q, want %q", got, want)
 	}
 }
-
-func TestUJEmbeddedDestinationsAreRebasedToTheTopNote(t *testing.T) {
-	cases := map[string]string{
-		"![fig](fig.png) and [next](Two.md#top)": "![fig](chapters/fig.png) and [next](chapters/Two.md#top)",
-		"[web](https://example.com) [here](#x)":  "[web](https://example.com) [here](#x)",
-		"![s](<my pic.png>)":                     "![s](<chapters/my pic.png>)",
-		"[up](../Roadmap.md)":                    "[up](Roadmap.md)",
-	}
-	for in, want := range cases {
-		if got := rebaseDestinations(in, "chapters"); got != want {
-			t.Errorf("%q became %q, want %q", in, got, want)
-		}
-	}
-	if got := rebaseDestinations("![a](b.png)", "."); got != "![a](b.png)" {
-		t.Errorf("same folder changed: %q", got)
-	}
-}

@@ -7,8 +7,9 @@ import (
 )
 
 type Buttons struct {
-	Items   []plugin.Button
-	OnPress func(index int)
+	Items        []plugin.Button
+	OnPress      func(index int)
+	SpaceIgnored bool
 
 	focused int
 }
@@ -93,7 +94,12 @@ func (b *Buttons) HandleKey(e plugin.KeyEvent) bool {
 		b.cycle(-1)
 	case "right", "tab":
 		b.cycle(1)
-	case "enter", "space":
+	case "space":
+		if b.SpaceIgnored {
+			return false
+		}
+		b.press(b.Focused())
+	case "enter":
 		b.press(b.Focused())
 	default:
 		letter, ok := typedLetter(e)

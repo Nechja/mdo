@@ -1,6 +1,9 @@
 package export
 
-import "mdoffice/internal/core/sheet"
+import (
+	"mdoffice/internal/core/locale"
+	"mdoffice/internal/core/sheet"
+)
 
 type spanKind int
 
@@ -50,6 +53,7 @@ const (
 	nodePageBreak
 	nodeAnchor
 	nodeMath
+	nodeFigure
 )
 
 type node struct {
@@ -70,6 +74,7 @@ type node struct {
 	width    int
 	height   int
 	callout  string
+	caption  []span
 }
 
 type listItem struct {
@@ -113,6 +118,8 @@ type document struct {
 	headings  []tocEntry
 	blocks    []node
 	footnotes []footnote
+
+	chapterNotes bool
 }
 
 type Resolver func(target, heading string) (href string, ok bool)
@@ -133,6 +140,7 @@ type Options struct {
 	NotesBeside bool
 	Within      func(from, target string) (note string, ok bool)
 	WithinFile  func(file string) (note string, ok bool)
+	Numbers     locale.Locale
 	PlainLinks  bool
 	TitlePage   bool
 	Author      string
@@ -140,4 +148,6 @@ type Options struct {
 	Subtitle    string
 	Language    string
 	NoteTitles  map[string]string
+
+	ChapterNotes bool
 }

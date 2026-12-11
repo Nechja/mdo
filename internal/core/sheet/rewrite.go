@@ -643,3 +643,30 @@ func (s *Sheet) MoveRange(first, last, to Ref) error {
 	s.Recalculate()
 	return nil
 }
+
+func (s *Sheet) FillColumnLike(at, from int) error {
+	if at < 0 || at >= s.columns || from < 0 || from >= s.columns || at == from {
+		return ErrOutOfRange
+	}
+	s.aligns[at] = s.aligns[from]
+	for row := 1; row < len(s.cells); row++ {
+		source, target := Ref{Col: from, Row: row}, Ref{Col: at, Row: row}
+		if s.Text(target) != "" || !s.IsFormula(source) || !s.FixedRow(row) || !s.withinColumn(source) {
+			continue
+		}
+		if _, err := s.SetCell(target, ShiftFormula(s.Text(source), at-from, 0)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Sheet) withinColumn(ref Ref) bool {
+	precedents := s.Precedents(ref)
+	for _, precedent := range precedents {
+		if precedent.Col != ref.Col {
+			return false
+		}
+	}
+	return len(precedents) > 0
+}

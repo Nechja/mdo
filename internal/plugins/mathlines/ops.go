@@ -497,6 +497,13 @@ func (g *gridView) insertColumn(right bool) {
 	for i := 0; i < count && err == nil; i++ {
 		err = insert(g.table, at)
 	}
+	neighbour := at - 1
+	if !right {
+		neighbour = at + count
+	}
+	for i := 0; i < count && err == nil; i++ {
+		err = g.sh.FillColumnLike(at+i, neighbour)
+	}
 	if g.structural("Insert column", err) {
 		for i := 0; i < count; i++ {
 			g.widthsAfterInsert(at)
@@ -555,27 +562,6 @@ func (g *gridView) sortBlocks() []sheet.RowBlock {
 	return g.sh.SortBlocks()
 }
 
-func rowsText(blocks []sheet.RowBlock) string {
-	var parts []string
-	rows := 0
-	for _, b := range blocks {
-		rows += b.Last - b.First + 1
-		if b.First == b.Last {
-			parts = append(parts, strconv.Itoa(b.First+1))
-			continue
-		}
-		parts = append(parts, strconv.Itoa(b.First+1)+"-"+strconv.Itoa(b.Last+1))
-	}
-	noun := "rows "
-	if rows == 1 {
-		noun = "row "
-	}
-	if len(parts) == 1 {
-		return noun + parts[0]
-	}
-	return noun + strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
-}
-
 func (g *gridView) keptRows(blocks []sheet.RowBlock) []sheet.RowBlock {
 	if len(blocks) == 0 {
 		return nil
@@ -611,12 +597,12 @@ func (g *gridView) sortBy(descending bool) {
 		return
 	}
 	if len(moved) == 0 {
-		g.p.h.SetStatusMessage(fmt.Sprintf("%s are already in %s order by column %s", capitalised(rowsText(blocks)), order, sheet.ColumnName(column)))
+		g.p.h.SetStatusMessage(fmt.Sprintf("%s are already in %s order by column %s", capitalised(sheet.RowsWords(blocks)), order, sheet.ColumnName(column)))
 		return
 	}
-	message := fmt.Sprintf("Sorted %s by column %s, %s", rowsText(blocks), sheet.ColumnName(column), order)
+	message := sheet.SortedWords(moved, column, descending)
 	if kept := g.keptRows(blocks); len(kept) > 0 {
-		message += " · " + rowsText(kept) + " kept in place"
+		message += " · " + sheet.RowsWords(kept) + " kept in place"
 	}
 	g.p.h.SetStatusMessage(message)
 }

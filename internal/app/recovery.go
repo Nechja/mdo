@@ -284,7 +284,23 @@ func (w *Workspace) ApplyRecovery(d *Document, r Recovery) error {
 	if d.recoveryFile == r.File {
 		d.recoveryFile = ""
 	}
+	if d.Modified() && !w.keptSafetyCopy(d, r.File) {
+		return nil
+	}
 	return w.DiscardRecovery(r)
+}
+
+func (w *Workspace) keptSafetyCopy(d *Document, old string) bool {
+	file, ok := w.writeRecoveryFor(d)
+	if !ok || file == old {
+		return false
+	}
+	w.FlushRecovery()
+	if w.queue != nil && w.queue.failure(file, recoveryRecordFile(file)) != nil {
+		d.recoveryFile, d.recoveryVersion = "", 0
+		return false
+	}
+	return true
 }
 
 func (w *Workspace) DiscardRecovery(r Recovery) error {

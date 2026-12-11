@@ -21,6 +21,7 @@ type versionLog struct {
 	latest   map[string]*history.Version
 	labelled map[string]bool
 	sealed   map[string]bool
+	anchors  map[string][]byte
 	failure  error
 }
 
@@ -39,8 +40,8 @@ func (w *Workspace) HistoryDir() string {
 	return w.history.store.Dir()
 }
 
-func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) {
-	_ = w.keepVersion(p, data, reason)
+func (w *Workspace) KeepVersion(p string, data []byte, reason history.Reason) error {
+	return w.keepVersion(p, data, reason)
 }
 
 func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (err error) {
@@ -70,7 +71,8 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 	decision := history.Decide(latest, v, w.started)
 	decision = history.Coalesce(decision, l.sealed[key], func() bool {
 		previous, err := l.store.Read(key, latest.ID)
-		return err != nil || history.RemovesMuch(previous, data)
+		anchor, anchored := l.anchors[key]
+		return err != nil || !anchored || history.RemovesMuch(previous, data) || history.RemovesMuch(anchor, data)
 	})
 	if reason != history.Saved {
 		l.seal(key)
@@ -82,6 +84,7 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 		v.Since = latest.Start()
 		v = v.Retimed(v.At)
 	}
+	l.label(key, abs)
 	if err := l.store.Write(key, v.ID, data); err != nil {
 		return err
 	}
@@ -89,7 +92,7 @@ func (w *Workspace) keepVersion(p string, data []byte, reason history.Reason) (e
 	if reason == history.Saved {
 		delete(l.sealed, key)
 	}
-	l.label(key, abs)
+	l.anchor(key, decision, reason, data)
 	if decision == history.Replace {
 		l.store.Remove(key, latest.ID)
 	}
@@ -115,6 +118,18 @@ func (l *versionLog) label(key, origin string) {
 	}
 }
 
+func (l *versionLog) anchor(key string, decision history.Decision, reason history.Reason, data []byte) {
+	if l.anchors == nil {
+		l.anchors = map[string][]byte{}
+	}
+	switch {
+	case reason != history.Saved:
+		delete(l.anchors, key)
+	case decision == history.Add:
+		l.anchors[key] = slices.Clone(data)
+	}
+}
+
 func (l *versionLog) seal(key string) {
 	if l.sealed == nil {
 		l.sealed = map[string]bool{}
@@ -126,6 +141,7 @@ func (l *versionLog) forget(key string) {
 	delete(l.latest, key)
 	delete(l.labelled, key)
 	delete(l.sealed, key)
+	delete(l.anchors, key)
 }
 
 func (w *Workspace) HistoryError() error {
@@ -225,7 +241,7 @@ func (w *Workspace) MergeWithDisk(d *Document) (MergeResult, error) {
 	if target, moved := d.Retargeted(); moved {
 		return MergeResult{}, &fs.PathError{Op: "merge", Path: d.path, Err: fmt.Errorf("%w: the name now points to %s", ErrRetargeted, target)}
 	}
-	data, info, err := w.readDocumentFile(d.path)
+	data, info, enc, err := w.readText(d.path)
 	if err != nil {
 		return MergeResult{}, err
 	}
@@ -245,6 +261,7 @@ func (w *Workspace) MergeWithDisk(d *Document) (MergeResult, error) {
 	}
 	d.base = data
 	d.outside = data
+	d.encoding = enc
 	d.disk = snapshotOf(data, info)
 	d.externallyChanged = false
 	d.savedEditsAtRisk = false

@@ -77,3 +77,40 @@ func (s *Sheet) ShownWith(ref Ref, places int) string {
 }
 
 func (s *Sheet) Shown(ref Ref) string { return s.ShownWith(ref, s.ColumnPlaces(ref.Col)) }
+
+func (s *Sheet) AdoptColumnFormat(ref Ref) bool {
+	text, value := s.Text(ref), s.Value(ref)
+	if ref.Row < 1 || s.IsFormula(ref) || value.Kind != KindNumber || strings.ContainsAny(text, "%eE") {
+		return false
+	}
+	if value.Layout != LayoutGeneral && value.Layout != LayoutGrouped {
+		return false
+	}
+	unit, places, ok := s.columnCurrency(ref)
+	if !ok {
+		return false
+	}
+	typed, _ := shownDigits(text, s.decimalComma)
+	adopted := LocalNumber(FormatValue(Currency(value.Num, unit, max(places, typed)), s.maxDecimals), s.decimalComma)
+	_, err := s.SetCell(ref, adopted)
+	return err == nil
+}
+
+func (s *Sheet) columnCurrency(except Ref) (unit string, places int, ok bool) {
+	count := 0
+	for row := 1; row < len(s.cells); row++ {
+		ref := Ref{Col: except.Col, Row: row}
+		if row == except.Row || s.Text(ref) == "" || s.IsFormula(ref) {
+			continue
+		}
+		value := s.Value(ref)
+		if value.Kind != KindNumber {
+			continue
+		}
+		if value.Layout != LayoutCurrency || unit != "" && value.Unit != unit {
+			return "", 0, false
+		}
+		unit, places, count = value.Unit, max(places, value.Places), count+1
+	}
+	return unit, places, count >= 2
+}

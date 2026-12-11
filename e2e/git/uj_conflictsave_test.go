@@ -24,7 +24,7 @@ func TestUJSavingAFileWithNoMarkersLeftMarksItResolved(t *testing.T) {
 	}, tm)
 	tm.WaitFor("All conflicts resolved")
 	tm.WaitForFunc("no conflict in the status bar", func(sc *rig.Screen) bool { return !strings.Contains(statusLine(sc), "conflict") })
-	runPalette(tm, "Git: Commit Merge")
+	commitMerge(tm)
 	waitGit(t, "the merge committed", func() bool { return !mergeHead(s) }, tm)
 }
 
@@ -44,6 +44,8 @@ func TestUJCommitMergeOffersToMarkFilesResolvedElsewhere(t *testing.T) {
 	}
 	tm.ClickText("Commit Merge")
 	tm.WaitFor("Mark 1 file resolved and commit?")
+	tm.Press("enter")
+	tm.WaitFor("Merge branch 'topic'")
 	tm.Press("enter")
 	waitGit(t, "the merge committed", func() bool { return !mergeHead(s) }, tm)
 	if got := s.git("show", "HEAD:a.md"); got != "top\nmine\ntheirs\nend\n" {

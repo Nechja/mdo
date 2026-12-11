@@ -401,6 +401,9 @@ func (p *painter) drawGutter(y, line int, marks []plugin.GutterMark) {
 	}
 	gutter := p.c.Sub(draw.Rect{W: p.m.gutterW, H: p.m.h})
 	if glyph, st, ok := p.gutterMark(marks); ok {
+		if gutter.Monochrome() {
+			glyph = monoGutterGlyph(marks, glyph)
+		}
 		gutter.TextMax(0, y, gutterMarkWidth, glyph, st)
 	}
 	role := theme.LineNumber
@@ -430,6 +433,15 @@ var gutterSeverity = map[theme.Role]int{
 }
 
 func blankGlyph(glyph string) bool { return strings.TrimSpace(glyph) == "" }
+
+func monoGutterGlyph(marks []plugin.GutterMark, glyph string) string {
+	for _, mark := range marks {
+		if mark.Role == theme.GitAdded && mark.Glyph == glyph {
+			return "+"
+		}
+	}
+	return glyph
+}
 
 func (p *painter) gutterMark(marks []plugin.GutterMark) (glyph string, st draw.Style, ok bool) {
 	if len(marks) == 0 {

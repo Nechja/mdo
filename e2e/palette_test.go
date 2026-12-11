@@ -236,7 +236,7 @@ func TestPaletteRemembersRecentCommandsAcrossRestarts(t *testing.T) {
 	expectRecents(again)
 }
 
-func TestPaletteHidesDisabledCommands(t *testing.T) {
+func TestPaletteGreysDisabledCommands(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{})
 	tm.WaitFor("Start")
@@ -257,8 +257,8 @@ func TestPaletteHidesDisabledCommands(t *testing.T) {
 	tm.Press("f1")
 	paletteOpen(tm)
 	tm.Type("undo")
-	tm.WaitForFunc("the palette filtered by undo hides the disabled Undo", func(s *rig.Screen) bool {
-		return s.Contains("⌕ undo") && !s.Contains("Editor: Undo")
+	tm.WaitForFunc("the palette filtered by undo shows the disabled Undo greyed with its reason", func(s *rig.Screen) bool {
+		return s.Contains("⌕ undo") && s.Contains("Editor: Undo") && s.Contains("Nothing to undo")
 	})
 	tm.Press("esc")
 	paletteClosed(tm)
@@ -284,6 +284,7 @@ func TestPaletteKeyboardShortcutsListsEveryBinding(t *testing.T) {
 	menuTitleOpen(t, tm, "Help")
 	tm.Type("k")
 	tm.WaitFor("Keyboard Shortcuts")
+	tm.Press("enter")
 	scr := tm.WaitFor("Search commands and keys")
 	tm.SnapshotPNG("keyboard-shortcuts")
 	first := pickerFirstRow(t, scr)

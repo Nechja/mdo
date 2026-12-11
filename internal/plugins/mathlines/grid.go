@@ -93,6 +93,9 @@ func (p *Plugin) openGrid(d plugin.Document, line int) plugin.DocumentView {
 	}
 	g.anchor = g.cur
 	g.reveal, g.revealTab = true, true
+	if h, ok := p.h.(interface{ DismissHints() }); ok {
+		h.DismissHints()
+	}
 	p.grids[d.ID()] = g
 	p.rememberGrid(d, g.anchorLine)
 	if !p.introduced {
@@ -364,7 +367,7 @@ func (g *gridView) statsSum() string {
 	if stats.numbers == 0 {
 		return ""
 	}
-	return "SUM " + sheet.LocalNumber(formatNumber(stats.sum, g.p.maxDecimals), g.sh.DecimalComma())
+	return "SUM " + g.sh.Localized(formatNumber(stats.sum, g.p.maxDecimals))
 }
 
 func (g *gridView) statsWith(compact bool) string {
@@ -382,8 +385,8 @@ func (g *gridView) statsWith(compact bool) string {
 		return fmt.Sprintf("COUNT %d", stats.count)
 	}
 	decimals := g.p.maxDecimals
-	sum := sheet.LocalNumber(formatNumber(stats.sum, decimals), g.sh.DecimalComma())
-	average := sheet.LocalNumber(formatNumber(stats.sum/float64(stats.numbers), decimals), g.sh.DecimalComma())
+	sum := g.sh.Localized(formatNumber(stats.sum, decimals))
+	average := g.sh.Localized(formatNumber(stats.sum/float64(stats.numbers), decimals))
 	if !compact {
 		return fmt.Sprintf("SUM %s  AVERAGE %s  COUNT %d", sum, average, stats.count)
 	}

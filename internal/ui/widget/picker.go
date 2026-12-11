@@ -276,7 +276,7 @@ func (p *Picker) sectionedRows() []Row {
 
 func (p *Picker) rowFor(index int, positions []int) Row {
 	item := p.items[index]
-	row := Row{Label: item.Label, Detail: item.Detail, Hint: item.Hint, Positions: positions, Data: index}
+	row := Row{Label: item.Label, Detail: item.Detail, Hint: item.Hint, Positions: positions, Dimmed: item.Dimmed, Data: index}
 	if item.HasIcon && p.iconsSeen {
 		row.Icon = p.icons.Glyph(item.Icon)
 	}

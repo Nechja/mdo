@@ -280,6 +280,17 @@ func (r *Registry) CommandEnabled(id string) bool {
 	return enabled
 }
 
+func (r *Registry) CommandReason(id string) string {
+	i, ok := r.commandIndex[id]
+	if !ok || r.commands[i].value.Reason == nil {
+		return ""
+	}
+	c := r.commands[i]
+	reason := ""
+	r.Guard(c.owner, func() { reason = c.value.Reason() })
+	return reason
+}
+
 func (r *Registry) CommandChecked(id string) bool {
 	i, ok := r.commandIndex[id]
 	if !ok || r.commands[i].value.Checked == nil {

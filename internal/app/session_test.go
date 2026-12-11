@@ -94,7 +94,7 @@ func TestRecoveryWriteFindApplyDiscard(t *testing.T) {
 		t.Errorf("recovery name %q", written[0])
 	}
 
-	crashed := NewWorkspace(Options{FS: f.fs, Clock: f.clock, Root: "/vault", StateDir: "/state"})
+	crashed := NewWorkspace(Options{FS: f.fs, Clock: f.clock, Root: "/vault", StateDir: "/state", PID: 4321})
 	pending := crashed.Recoveries()
 	if len(pending) != 2 {
 		t.Fatalf("pending %+v", pending)

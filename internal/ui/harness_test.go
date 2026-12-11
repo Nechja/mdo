@@ -9,6 +9,7 @@ import (
 
 	"mdoffice/internal/adapters/clipboard"
 	"mdoffice/internal/adapters/config"
+	"mdoffice/internal/adapters/history"
 	"mdoffice/internal/adapters/osfs"
 	"mdoffice/internal/app"
 	"mdoffice/internal/core/settings"
@@ -46,7 +47,7 @@ func newHarnessWith(t *testing.T, files map[string]string, adjust func(*Options)
 	cfg.UI.ReducedMotion = true
 	fsys := osfs.New(root)
 	var m *Model
-	ws := app.NewWorkspace(app.Options{FS: fsys, Root: root, StateDir: state, Settings: func() settings.Settings {
+	ws := app.NewWorkspace(app.Options{FS: fsys, Root: root, StateDir: state, History: history.New(fsys, state), Settings: func() settings.Settings {
 		if m == nil {
 			return cfg
 		}

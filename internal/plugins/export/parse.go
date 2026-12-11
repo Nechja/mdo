@@ -16,15 +16,17 @@ import (
 )
 
 type parser struct {
-	opts      Options
-	noteLines map[string][]string
-	noteOrder []string
-	numbers   map[string]int
-	slugs     map[string]int
-	headings  []tocEntry
-	comma     bool
-	source    string
-	sources   map[string]*sourceAnchors
+	opts       Options
+	noteLines  map[string][]string
+	noteOrder  []string
+	numbers    map[string]int
+	slugs      map[string]int
+	headings   []tocEntry
+	digits     sheet.NumberStyle
+	source     string
+	sources    map[string]*sourceAnchors
+	figures    map[string]int
+	figureWord string
 }
 
 type sourceAnchors struct {
@@ -67,7 +69,7 @@ func Parse(lines []string, opts Options) *document {
 	if len(lines) > 0 {
 		lines = append([]string{strings.TrimPrefix(lines[0], "\ufeff")}, lines[1:]...)
 	}
-	p.comma = sheet.DocumentDecimalComma(lines)
+	p.digits = sheet.DocumentNumbers(lines, opts.Numbers)
 	if fm, ok := mdlink.ParseFrontMatter(strings.Join(lines, "\n")); ok && fm.Present {
 		doc.subtitle = strings.TrimSpace(fm.Title)
 		doc.author = strings.Join(fm.Fields["author"], ", ")
@@ -92,10 +94,11 @@ func Parse(lines []string, opts Options) *document {
 	if doc.lang == "" {
 		doc.lang = opts.Language
 	}
+	p.figures, p.figureWord = scanFigures(lines), figureWord(doc.language())
 	lines = p.extractFootnotes(markPageBreaks(lines))
 	p.source = ""
 	doc.blocks = p.blocks(lines)
-	doc.toc, doc.headings, doc.titlePage = opts.TOC, p.headings, opts.TitlePage
+	doc.toc, doc.headings, doc.titlePage, doc.chapterNotes = opts.TOC, p.headings, opts.TitlePage, opts.ChapterNotes
 	for i := 0; i < len(p.noteOrder); i++ {
 		key := p.noteOrder[i]
 		source, id, _ := strings.Cut(key, "\x00")
@@ -304,7 +307,7 @@ func (p *parser) blocksWith(lines []string, hints []tableHint) []node {
 	var out []node
 	book := &sheet.Workbook{}
 	if mayHoldTable(hints) {
-		book = sheet.ParseDocument(lines, sheet.WithDecimalComma(p.comma))
+		book = sheet.ParseDocument(lines, sheet.WithNumbers(p.digits))
 	}
 	tables := map[int]int{}
 	for t := 0; t < book.Tables(); t++ {
@@ -374,6 +377,11 @@ func (p *parser) blocksWith(lines []string, hints []tableHint) []node {
 			list, next := p.list(lines, hints, i)
 			out = append(out, list)
 			i = next
+			continue
+		}
+		if fig, ok := p.figure(lines, i); ok {
+			out = append(out, fig)
+			i++
 			continue
 		}
 		block, next := p.paragraph(lines, i, tables)

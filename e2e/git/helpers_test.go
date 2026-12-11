@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"mdoffice/e2e/harness"
@@ -130,8 +131,7 @@ func runPalette(tm *rig.Term, title string) {
 	tm.WaitFor("Type a command")
 	tm.Type(title)
 	tm.WaitForFunc("palette to list "+title, func(s *rig.Screen) bool {
-		x, _, ok := s.Find(title)
-		return ok && x > 0
+		return len(s.FindAll(title)) >= 2
 	})
 	tm.Press("enter")
 	tm.WaitGone("Type a command")
@@ -175,4 +175,20 @@ func waitNoGutter(tm *rig.Term, line string) *rig.Screen {
 func waitGit(t testing.TB, what string, check func() bool, tm *rig.Term) {
 	t.Helper()
 	tm.WaitForFunc(what, func(*rig.Screen) bool { return check() })
+}
+
+func openGitSubmenu(t testing.TB, tm *rig.Term, title string) {
+	t.Helper()
+	harness.ClickMenu(t, tm, "Git")
+	sc := tm.WaitFor("Commit…")
+	for _, p := range sc.FindAll(title) {
+		line := []rune(sc.Line(p.Y))
+		end := p.X + len([]rune(title))
+		before := strings.TrimRight(string(line[:p.X]), " ")
+		if strings.HasSuffix(before, "│") && end < len(line) && line[end] == ' ' {
+			tm.Click(p.X, p.Y)
+			return
+		}
+	}
+	t.Fatalf("no %s submenu in the Git menu:\n%s", title, sc.Text())
 }

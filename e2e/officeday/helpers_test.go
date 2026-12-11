@@ -45,7 +45,7 @@ func palette(tm *rig.Term, query, row string) {
 	tm.Type(query)
 	tm.WaitFor(row)
 	tm.Press("enter")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 }
 
 var find = harness.Find

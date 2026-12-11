@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"mdoffice/internal/app"
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
@@ -266,6 +269,10 @@ func (h *host) ReloadDocument(d plugin.Document) error {
 	if t == nil {
 		return errNotOpen
 	}
+	if h.m.viewHoldsAnEdit(t.doc) {
+		h.m.post(h.m.checkExternalChanges)
+		return errEditHeld
+	}
 	return h.m.workspace.Reload(t.doc)
 }
 
@@ -305,13 +312,33 @@ func (h *host) Views() []plugin.ViewSpec { return h.Registry.Views() }
 
 func (h *host) RunCommand(id string) bool { return h.m.runCommand(id) }
 
-func (h *host) RunChosenCommand(id string) bool { return h.m.runFocusingShownPanel(id) }
+func (h *host) RunChosenCommand(id string) bool {
+	if h.m.editorCommandBehindPanel(id) {
+		h.m.focus = focusTarget{}
+	}
+	return h.m.runFocusingShownPanel(id)
+}
 
 func (h *host) TreeBadges() map[string]plugin.TreeBadge { return h.Registry.TreeBadges() }
 
 func (h *host) Commands() []plugin.Command { return h.Registry.Commands() }
 
-func (h *host) CommandEnabled(id string) bool { return h.m.commandActive(id) }
+func (h *host) CommandEnabled(id string) bool {
+	return h.m.commandActive(id) || h.m.editorCommandBehindPanel(id)
+}
+
+func (h *host) CommandUnavailable(id string) string {
+	if h.CommandEnabled(id) {
+		return ""
+	}
+	if reason := h.Registry.CommandReason(id); reason != "" {
+		return reason
+	}
+	if cmd, ok := h.Registry.Command(id); ok && cmd.Scope == plugin.ScopeEditor && h.m.activeEditor() == nil && h.Registry.CommandEnabled(id) {
+		return "Open a file first"
+	}
+	return ""
+}
 
 func (h *host) CommandKeys(id string) string { return h.m.shownKeys(id) }
 
@@ -458,6 +485,8 @@ func (h *host) Toast(level plugin.ToastLevel, text string) {
 }
 
 func (h *host) DismissProblems() { h.m.toasts.DismissProblemsFrom(h.Owner, h.m.now()) }
+
+func (h *host) DismissHints() { h.m.toasts.DismissHintsFrom(h.Owner, h.m.now()) }
 
 func (h *host) ToastHere(level plugin.ToastLevel, text string) {
 	h.m.toastFrom(widget.ToastOrigin{Source: h.Owner, Place: h.m.activated}, level, text)
@@ -628,7 +657,8 @@ func (h *host) CreateFolder(path string) error {
 
 func (h *host) RenamePath(oldPath, newPath string) (int, error) {
 	result, err := h.m.workspace.Rename(h.m.absPath(oldPath), h.m.absPath(newPath))
-	if err == nil {
+	var partly *app.LinksNotUpdatedError
+	if err == nil || errors.As(err, &partly) {
 		h.m.followRenamedFolder(h.m.absPath(oldPath), h.m.absPath(newPath))
 	}
 	h.m.registry.NotifyVault()
@@ -725,6 +755,26 @@ func (m *Model) copyText(text string) {
 		m.opts.Logf("clipboard write: %v", err)
 	}
 	m.queue(tea.SetClipboard(text))
+	if fallback, ok := m.opts.Clipboard.(interface{ UsedFallback() bool }); ok && fallback.UsedFallback() {
+		m.copyNote = true
+		if !m.copyExplained {
+			m.copyExplained = true
+			m.setStatus(copyExplanation)
+		}
+	}
+}
+
+const (
+	copyExplanation = "Copied via the terminal · no system clipboard"
+	copySuffix      = " · via the terminal, no system clipboard"
+)
+
+func (m *Model) withCopyNote(text string) string {
+	if !m.copyNote || text == copyExplanation || !strings.HasPrefix(text, "Copied") {
+		return text
+	}
+	m.copyNote = false
+	return text + copySuffix
 }
 
 func (m *Model) clipboardText() string {

@@ -14,7 +14,7 @@ func TestUJTemplateSaveHintExplainsQuestionsAndFolder(t *testing.T) {
 	tm.WaitFor("plain notes")
 	qa2RunCommand(tm, "New from Template…")
 	tm.WaitFor("No templates yet")
-	qa2RunCommand(tm, "Save as Template…")
+	tm.ClickText("Save as Template…")
 	tm.WaitFor("becomes a question")
 	tm.WaitFor("folder:")
 	tm.Press("enter")

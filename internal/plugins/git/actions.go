@@ -202,24 +202,56 @@ func (p *Plugin) commitCommand(amend bool) {
 		p.commit(r, msg, amend)
 		return
 	}
-	initial := msg
-	if amend && initial == "" {
-		initial = r.repo.LastMessage(context.Background())
-	}
-	title := "Commit"
-	if amend {
-		title = "Amend Last Commit"
-	}
-	p.h.Prompt(plugin.PromptOptions{
-		Title: title, Label: "Message", Initial: initial, Placeholder: "Summary of the change",
-		Validate: func(v string) string {
-			if strings.TrimSpace(v) == "" {
-				return "Type a commit message"
-			}
-			return ""
-		},
-		OnAccept: func(v string) { p.commit(r, v, amend) },
+	p.saveRepoDocs(r)
+	repo := r.repo
+	plugin.Async(p.h, func() (gitstate.Status, error) {
+		return repo.Status(context.Background())
+	}, func(st gitstate.Status, err error) {
+		if err != nil {
+			st = r.status
+		}
+		p.commitWith(r, st, msg, amend)
 	})
+}
+
+func (p *Plugin) commitWith(r *repoState, st gitstate.Status, msg string, amend bool) {
+	if len(st.Conflicts()) > 0 {
+		p.h.Toast(plugin.ToastWarn, gitstate.Friendly(gitstate.FailUnmerged, "commit"))
+		return
+	}
+	ask := func(title, initial string, run func(string)) {
+		p.h.Prompt(plugin.PromptOptions{Title: title, Label: "Message", Initial: initial, Placeholder: "Summary of the change", Validate: needMessage, OnAccept: run})
+	}
+	commitStaged := func(v string) { p.runCommit(r, gitstate.CommitOptions{Message: v, Amend: amend}) }
+	staged := entryPaths(st.Staged(), false)
+	paths, held := commitAllPaths(st.Entries)
+	switch {
+	case amend:
+		if msg == "" {
+			msg = r.repo.LastMessage(context.Background())
+		}
+		ask("Amend Last Commit", msg, commitStaged)
+	case r.inMerge():
+		p.finishMerge()
+	case len(staged) > 0:
+		ask("Commit "+listPaths(staged), msg, commitStaged)
+	case len(paths) == 0:
+		p.h.Toast(plugin.ToastInfo, "Nothing to commit: the working tree is clean.")
+	case p.textOption(optionCommitAll, commitAllAsk) == commitAllNever:
+		p.h.Toast(plugin.ToastInfo, "Nothing is staged. Stage the changes you want to commit first.")
+	case p.textOption(optionCommitAll, commitAllAsk) == commitAllAlways:
+		ask("Commit All: "+listPaths(paths), msg, func(v string) { p.commitEverything(r, v, paths, held) })
+	default:
+		p.h.Confirm(plugin.ConfirmOptions{
+			Title: "Nothing Staged", Message: "There are no staged changes. Commit " + listPaths(paths) + "?" + heldNote(held),
+			Buttons: []plugin.Button{{Label: "Commit All…", Default: true}, {Label: "Cancel"}},
+			OnChoice: func(i int) {
+				if i == 0 {
+					ask("Commit All: "+listPaths(paths), msg, func(v string) { p.commitEverything(r, v, paths, held) })
+				}
+			},
+		})
+	}
 }
 
 func (p *Plugin) commit(r *repoState, message string, amend bool) {
@@ -528,7 +560,7 @@ func (p *Plugin) accept(d plugin.Document, line, choice int) {
 	}
 	lines := snapshot(d.Buffer())
 	keep := c.Resolve(lines, gitstate.Resolution(choice))
-	if err := d.ReplaceLines(c.Start, c.End, keep); err != nil {
+	if err := replaceResolving(d, c.Start, c.End, keep); err != nil {
 		p.h.Toast(plugin.ToastError, "Could not resolve: "+plugin.ErrorReason(err))
 		return
 	}

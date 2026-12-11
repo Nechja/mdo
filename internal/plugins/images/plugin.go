@@ -22,6 +22,7 @@ type Plugin struct {
 	preview    map[int]*docPreview
 	pngs       map[uint32][]byte
 	pngBytes   int
+	figure     *figureRequest
 }
 
 func New() *Plugin {
@@ -41,7 +42,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		ID: insertCommand, Title: "Insert Image from File…", Category: category, Scope: plugin.ScopeEditor,
 		Keywords: []string{"picture", "photo", "embed image", "screenshot"},
 		Enabled:  func() bool { return p.writable() != nil },
-		Run:      p.insertImage,
+		Run:      func() { p.figure = nil; p.insertImage() },
 	})
 	h.AddCommand(plugin.Command{
 		ID: viewCommand, Title: "View Image", Category: category, Scope: plugin.ScopeEditor,
@@ -49,6 +50,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Run:     p.viewImageUnderCursor,
 	})
 	h.AddMenuItems(plugin.MenuInsert, 20, plugin.CommandItem(insertCommand))
+	p.registerFigures()
 	h.AddContextMenu(plugin.ContextEditor, p.contextItems)
 	h.AddDecorator(p.decorate)
 	h.AddDocumentListener(p.documentEvent)

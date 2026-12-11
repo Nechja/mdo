@@ -18,6 +18,7 @@ type comparison struct {
 	base        string
 	head        string
 	since       string
+	rev         string
 	uncommitted bool
 	files       []gitstate.ChangedFile
 }
@@ -105,25 +106,34 @@ func (p *Plugin) compareWith(r *repoState, base, head string, uncommitted bool) 
 	if head == "" {
 		head = "HEAD"
 	}
+	p.compareRange(r, comparison{base: base, head: head, uncommitted: uncommitted}, head+" has no changes since it left "+base+".", nil)
+}
+
+func (p *Plugin) compareRange(r *repoState, spec comparison, empty string, then func(*comparison)) {
 	repo := r.repo
-	done := p.h.Busy("Comparing with " + base + "…")
+	done := p.h.Busy("Comparing with " + spec.base + "…")
 	plugin.Async(p.h, func() (*comparison, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		since, err := repo.MergeBase(ctx, base, "HEAD")
-		if err != nil {
-			return nil, err
+		c := spec
+		if c.since == "" {
+			since, err := repo.MergeBase(ctx, c.base, "HEAD")
+			if err != nil {
+				return nil, err
+			}
+			c.since = since
 		}
-		to := "HEAD"
-		if uncommitted {
+		to := nonEmpty(c.rev, headRev)
+		if c.uncommitted {
 			to = ""
 		}
-		files, err := repo.DiffNames(ctx, since, to)
+		files, err := repo.DiffNames(ctx, c.since, to)
 		if err != nil {
 			return nil, err
 		}
 		sortForDisplay(files)
-		return &comparison{base: base, head: head, since: since, uncommitted: uncommitted, files: files}, nil
+		c.files = files
+		return &c, nil
 	}, func(c *comparison, err error) {
 		done()
 		if err != nil {
@@ -134,10 +144,13 @@ func (p *Plugin) compareWith(r *repoState, base, head string, uncommitted bool) 
 		p.panel.showCompare()
 		p.showPanel()
 		if len(c.files) == 0 {
-			p.h.Toast(plugin.ToastInfo, head+" has no changes since it left "+base+".")
+			p.h.Toast(plugin.ToastInfo, empty)
 			return
 		}
 		p.h.SetStatusMessage(c.title() + " · " + plural(len(c.files), "file"))
+		if then != nil {
+			then(c)
+		}
 	})
 }
 
@@ -146,8 +159,12 @@ func (p *Plugin) toggleUncommitted() {
 	if r == nil || r.compare == nil {
 		return
 	}
-	c := r.compare
-	p.compareWith(r, c.base, c.head, !c.uncommitted)
+	c := *r.compare
+	if c.rev != "" {
+		return
+	}
+	c.uncommitted, c.files = !c.uncommitted, nil
+	p.compareRange(r, c, "No changes.", nil)
 }
 
 func (p *Plugin) closeCompare() {
@@ -173,7 +190,7 @@ func (p *Plugin) compareRequest(r *repoState, f gitstate.ChangedFile) diffReques
 	}
 	req := diffRequest{
 		title: f.Path, detail: renamedFrom(f.Orig), before: c.base, after: c.after(),
-		oldRev: c.since, oldPath: old, newRev: headRev, newPath: f.Path,
+		oldRev: c.since, oldPath: old, newRev: nonEmpty(c.rev, headRev), newPath: f.Path,
 		line: -1, hasOld: f.Status != 'A', hasNew: f.Status != 'D',
 	}
 	if c.uncommitted {

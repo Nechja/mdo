@@ -426,7 +426,14 @@ func TestLifecycleWelcomeListsTheFourAppsAndCreatesWithKeyboardAndMouse(t *testi
 				x = ax
 			}
 			right := -1
-			for i, hint := range []string{"Ctrl+N", "New Spreadsheet…", "New Presentation", "New Picture…"} {
+			hints := []string{"Ctrl+N", "New Spreadsheet…", "New Presentation", "New Picture…"}
+			if size[0] < 100 {
+				hints = hints[:1]
+				if !s.Contains("Spreadsheets with formulas") {
+					t.Fatalf("narrow Welcome keeps the descriptions whole and drops the command names:\n%s", s.Text())
+				}
+			}
+			for i, hint := range hints {
 				hx := findOnRow(t, s, first+i, hint) + len([]rune(hint))
 				if right >= 0 && hx != right {
 					t.Fatalf("the hint %q ends at column %d, the one above at %d:\n%s", hint, hx, right, s.Text())
@@ -450,8 +457,8 @@ func TestLifecycleWelcomeListsTheFourAppsAndCreatesWithKeyboardAndMouse(t *testi
 			tm.WaitFor("Cell A1")
 			clickTitleMark(tm)
 			tm.WaitFor("Color Theme…")
-			tm.Press("end", "home", "up", "up", "up", "up", "up", "enter")
-			tm.WaitFor("New Picture")
+			tm.Press("end", "home", "down", "down", "down", "enter")
+			tm.WaitFor("Picture name")
 		})
 	}
 }

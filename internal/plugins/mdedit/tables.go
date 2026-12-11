@@ -358,7 +358,12 @@ func (p *Plugin) leaveTable(d plugin.Document, t *markdown.Table, row int) {
 type tableAction func(t *markdown.Table, row, col int) (newRow, newCol int, ok bool)
 
 func (p *Plugin) tableCommand(id, title string, action tableAction) {
+	p.tableCommandIn(id, title, func(plugin.Document) tableAction { return action })
+}
+
+func (p *Plugin) tableCommandIn(id, title string, actionIn func(d plugin.Document) tableAction) {
 	p.commandWhen(id, title, "Table", inTable, func(d plugin.Document) {
+		action := actionIn(d)
 		t, ok := tableAtCursor(d)
 		if !ok {
 			return
@@ -374,7 +379,7 @@ func (p *Plugin) tableCommand(id, title string, action tableAction) {
 			return
 		}
 		if edit := tableSheetEdits[id]; edit != nil {
-			keepFormulas(t, before, decimalComma(b), func(sh *sheet.Sheet) error { return edit(sh, row, col, newRow, newCol) })
+			keepFormulas(t, before, p.numbers(b), func(sh *sheet.Sheet) error { return edit(sh, row, col, newRow, newCol) })
 		}
 		p.commitTable(d, t, newRow, newCol, false)
 		if newRow == row && newCol == col {
@@ -441,11 +446,11 @@ func (p *Plugin) registerTableCommands() {
 			return row, col, true
 		})
 	}
-	p.tableCommand("mdedit.table-sort-ascending", "Sort Rows by Column (Ascending)", func(t *markdown.Table, row, col int) (int, int, bool) {
-		return sortRows(t, row, col, false), col, len(t.Rows) > 2
+	p.tableCommandIn("mdedit.table-sort-ascending", "Sort Rows by Column (Ascending)", func(d plugin.Document) tableAction {
+		return p.sortAction(d, false)
 	})
-	p.tableCommand("mdedit.table-sort-descending", "Sort Rows by Column (Descending)", func(t *markdown.Table, row, col int) (int, int, bool) {
-		return sortRows(t, row, col, true), col, len(t.Rows) > 2
+	p.tableCommandIn("mdedit.table-sort-descending", "Sort Rows by Column (Descending)", func(d plugin.Document) tableAction {
+		return p.sortAction(d, true)
 	})
 }
 
@@ -470,15 +475,16 @@ func moveColumn(t *markdown.Table, col, delta int) int {
 	return target
 }
 
-func cellNumber(cell string) (float64, bool) {
-	cleaned := strings.NewReplacer(",", "", "$", "", "€", "", "£", "", "%", "", " ", "").Replace(cell)
-	n, err := strconv.ParseFloat(cleaned, 64)
+var numberNoise = strings.NewReplacer(",", "", "$", "", "€", "", "£", "", "%", "", " ", "", "\u00a0", "", "\u202f", "")
+
+func cellNumber(cell string, comma bool) (float64, bool) {
+	n, err := strconv.ParseFloat(numberNoise.Replace(sheet.LocalNumber(cell, comma)), 64)
 	return n, err == nil
 }
 
-func cellLess(a, b string) bool {
-	x, xok := cellNumber(a)
-	y, yok := cellNumber(b)
+func cellLess(a, b string, comma bool) bool {
+	x, xok := cellNumber(a, comma)
+	y, yok := cellNumber(b, comma)
 	switch {
 	case xok && yok:
 		return x < y
@@ -488,13 +494,31 @@ func cellLess(a, b string) bool {
 	return strings.ToLower(a) < strings.ToLower(b)
 }
 
-func sortRows(t *markdown.Table, row, col int, descending bool) int {
+func (p *Plugin) sortAction(d plugin.Document, descending bool) tableAction {
+	numbers := p.numbers(d.Buffer())
+	return func(t *markdown.Table, row, col int) (int, int, bool) {
+		if len(t.Rows) < 3 {
+			return row, col, false
+		}
+		to, moved := sortRows(t, row, col, descending, numbers)
+		if len(moved) == 0 {
+			p.h.SetStatusMessage("Rows are already in order by column " + sheet.ColumnName(col))
+		} else {
+			p.h.SetStatusMessage(sheet.SortedWords(moved, col, descending))
+		}
+		return to, col, true
+	}
+}
+
+func sortRows(t *markdown.Table, row, col int, descending bool, numbers sheet.NumberStyle) (int, map[int]int) {
 	if len(t.Rows) < 3 {
-		return row
+		return row, nil
 	}
-	if moved, ok := sortSheetRows(t, row, col, descending); ok {
-		return moved
+	if to, moved, ok := sortSheetRows(t, row, col, descending, numbers); ok {
+		return to, moved
 	}
+	comma := numbers.Comma
+	original := slices.Clone(t.Rows)
 	body := t.Rows[1:]
 	var current []string
 	if row >= 1 {
@@ -502,14 +526,20 @@ func sortRows(t *markdown.Table, row, col int, descending bool) int {
 	}
 	sort.SliceStable(body, func(i, j int) bool {
 		if descending {
-			return cellLess(body[j][col], body[i][col])
+			return cellLess(body[j][col], body[i][col], comma)
 		}
-		return cellLess(body[i][col], body[j][col])
+		return cellLess(body[i][col], body[j][col], comma)
 	})
-	if current == nil {
-		return row
+	moved := map[int]int{}
+	for to, cells := range t.Rows {
+		if from := slices.IndexFunc(original, func(was []string) bool { return &was[0] == &cells[0] }); from != to {
+			moved[from] = to
+		}
 	}
-	return 1 + slices.IndexFunc(body, func(cells []string) bool { return &cells[0] == &current[0] })
+	if current == nil {
+		return row, moved
+	}
+	return 1 + slices.IndexFunc(body, func(cells []string) bool { return &cells[0] == &current[0] }), moved
 }
 
 func tableSkeleton(columns, rows int) []string {

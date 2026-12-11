@@ -309,7 +309,7 @@ func (d *dialog) orderFolderPage(at int) {
 		}
 		return thisFolder
 	}
-	rows := d.pages[at].rows
+	rows := slices.DeleteFunc(d.pages[at].rows, func(r *row) bool { return d.h.CodeProject() && notesOnly(r) })
 	slices.SortStableFunc(rows, func(a, b *row) int { return rank(a) - rank(b) })
 	var ordered []*row
 	for i, r := range rows {
@@ -326,6 +326,15 @@ func (d *dialog) orderFolderPage(at int) {
 		ordered = append(ordered, r)
 	}
 	d.pages[at].rows = ordered
+}
+
+var notesOnlyKeys = []string{"notes.folder", "notes.template"}
+
+func notesOnly(r *row) bool {
+	if r.kind != rowField {
+		return false
+	}
+	return slices.Contains(notesOnlyKeys, r.field.key) || strings.HasPrefix(r.field.key, "plugins.daily.")
 }
 
 func (d *dialog) commandTitleOf(id string) string {

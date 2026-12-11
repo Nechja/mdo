@@ -23,12 +23,12 @@ func TestUJInformationalActionToastsLeaveSoonerThanFailures(t *testing.T) {
 	ts := NewToasts()
 	ran := 0
 	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastSuccess, "Exported to Note.html", "Open · Copy Path", "Alt+Shift+A", func() { ran++ }, at(0))
-	if !ts.HasAction(at(4000)) || !ts.RunLatestAction(at(4000)) || ran != 1 {
+	if !ts.HasAction(at(3500)) || !ts.RunLatestAction(at(3500)) || ran != 1 {
 		t.Fatalf("the action is reachable while shown: ran %d", ran)
 	}
 	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastSuccess, "Exported again", "Open", "Alt+Shift+A", func() { ran++ }, at(5000))
 	if ts.Advance(at(10200)) {
-		t.Fatal("an informational toast with an action is gone after about five seconds")
+		t.Fatal("a success toast with an action is gone after about four seconds")
 	}
 	ts.PushActionFrom(ToastOrigin{Source: "git"}, plugin.ToastError, "Push failed", "Retry", "Alt+Shift+A", func() {}, at(0))
 	if !ts.Advance(at(9000)) {
@@ -107,4 +107,39 @@ func TestUJLaterToastsDoNotPushAnUndoOffScreen(t *testing.T) {
 		}
 	}
 	t.Fatal("the undo toast was dropped to make room")
+}
+
+func TestUJAPlainNoteNeverPushesAnOfferOffScreen(t *testing.T) {
+	ts := NewToasts()
+	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastInfo, "Exported Note.html", "Open", "Alt+Shift+A", func() {}, at(0))
+	ts.PushFrom(ToastOrigin{Source: "mathlines"}, plugin.ToastInfo, "Back to editing text", at(100))
+	ts.PushFrom(ToastOrigin{Source: "git"}, plugin.ToastSuccess, "Pushed", at(200))
+	if !ts.HasAction(at(300)) {
+		t.Fatal("the offer was dropped to make room for plain notes")
+	}
+	ts.PushActionFrom(ToastOrigin{Source: "links"}, plugin.ToastInfo, "Renamed", "Also replace", "Alt+Shift+A", func() {}, at(400))
+	offers := 0
+	for _, item := range ts.items {
+		if item.run != nil {
+			offers++
+		}
+	}
+	if offers != 1 {
+		t.Fatalf("a newer offer may replace an older one, %d offers left", offers)
+	}
+}
+
+func TestUJSuccessToastsLeaveBeforeWarningsAndOffers(t *testing.T) {
+	ts := NewToasts()
+	ts.PushActionFrom(ToastOrigin{Source: "export"}, plugin.ToastSuccess, "Exported Note.html", "Open · Copy Path", "Alt+Shift+A", func() {}, at(0))
+	ts.PushFrom(ToastOrigin{Source: "git"}, plugin.ToastWarn, "Could not reach the server", at(0))
+	ts.PushActionFrom(ToastOrigin{Source: "mathlines"}, plugin.ToastWarn, "Row 3 was added outside MDO", "Fix Formulas", "Alt+Shift+A", func() {}, at(0))
+	ts.Advance(at(4200))
+	var left []string
+	for _, item := range ts.items {
+		left = append(left, item.text)
+	}
+	if strings.Join(left, "|") != "Could not reach the server|Row 3 was added outside MDO" {
+		t.Fatalf("after four seconds only the success toast has gone: %q", left)
+	}
 }

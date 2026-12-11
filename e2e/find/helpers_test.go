@@ -195,7 +195,7 @@ func (f *findRig) runFromPalette(title string) {
 	f.Type(title)
 	f.WaitFor(title)
 	f.Press("enter")
-	f.WaitGone("Type a command")
+	f.WaitGone("Command Palette")
 }
 
 func (f *findRig) runFromMenu(title string) {

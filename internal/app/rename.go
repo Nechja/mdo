@@ -171,7 +171,7 @@ func (w *Workspace) reindexLinksFor(m noteMove, plan *rewritePlan) {
 }
 
 func (w *Workspace) indexFromDisk(p string) {
-	data, err := w.fs.ReadFile(p)
+	data, err := decodingFS{w.fs}.ReadFile(p)
 	if err != nil {
 		w.vault.Remove(p)
 		return
@@ -206,9 +206,25 @@ func (w *Workspace) rebindDocuments(oldPath, newPath string) {
 	}
 }
 
+type LinksNotUpdatedError struct {
+	Files []string
+	Err   error
+}
+
+func (e *LinksNotUpdatedError) Error() string {
+	cause := e.Err
+	var pathErr *fs.PathError
+	if errors.As(cause, &pathErr) {
+		cause = pathErr.Err
+	}
+	return "renamed, but links in " + strings.Join(e.Files, ", ") + " were not updated: " + cause.Error()
+}
+
+func (e *LinksNotUpdatedError) Unwrap() error { return e.Err }
+
 func (w *Workspace) rewriteLinks(plan *rewritePlan) (RenameResult, error) {
 	var result RenameResult
-	var firstErr error
+	var failed *LinksNotUpdatedError
 	for _, file := range plan.files() {
 		rewritten, _ := w.vault.Text(file)
 		changes := plan.changes(file, rewritten)
@@ -216,15 +232,21 @@ func (w *Workspace) rewriteLinks(plan *rewritePlan) (RenameResult, error) {
 			continue
 		}
 		links, err := w.rewriteLinksIn(file, changes)
-		if err != nil && firstErr == nil {
-			firstErr = err
+		if err != nil {
+			if failed == nil {
+				failed = &LinksNotUpdatedError{Err: err}
+			}
+			failed.Files = append(failed.Files, w.Rel(file))
 		}
 		if links > 0 {
 			result.UpdatedFiles = append(result.UpdatedFiles, file)
 			result.UpdatedLinks += links
 		}
 	}
-	return result, firstErr
+	if failed != nil {
+		return result, failed
+	}
+	return result, nil
 }
 
 func (w *Workspace) rewriteLinksIn(p string, changes []lineChange) (links int, err error) {
@@ -262,7 +284,7 @@ func (w *Workspace) rewriteLinksOnDisk(p string, changes []lineChange) (int, err
 		return []byte(rewritten)
 	}
 	err := w.RewriteNote(p, rewrite)
-	if errors.Is(err, ErrChangedOnDisk) {
+	for attempt := 1; attempt < rewriteAttempts && errors.Is(err, ErrChangedOnDisk); attempt++ {
 		err = w.RewriteNote(p, rewrite)
 	}
 	if err != nil {
@@ -273,6 +295,8 @@ func (w *Workspace) rewriteLinksOnDisk(p string, changes []lineChange) (int, err
 	}
 	return applied, err
 }
+
+const rewriteAttempts = 8
 
 func changedLines(before, after string) []lineChange {
 	old, updated := strings.Split(before, "\n"), strings.Split(after, "\n")

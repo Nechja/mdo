@@ -127,7 +127,7 @@ func runCommand(tm *rig.Term, title string) {
 	tm.Type(title)
 	tm.WaitFor(title)
 	tm.Press("enter")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 }
 
 func readFile(t testing.TB, path string) string { return harness.ReadFile(t, path) }

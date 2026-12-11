@@ -30,7 +30,7 @@ const (
 
 func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	defer func() {
-		m.unprompted = false
+		m.unprompted, m.copyNote = false, false
 		if r := recover(); r != nil {
 			m.crashed(r)
 		}
@@ -277,7 +277,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) {
 		}
 		return
 	}
-	if o := m.guardedOverlay(); o != nil {
+	if o := m.guardedOverlay(e); o != nil {
 		m.keyPastGuardedOverlay(o, func() { m.handleKey(msg) })
 		return
 	}
@@ -442,16 +442,16 @@ func (m *Model) viewOpen(viewID string) bool {
 }
 
 func (m *Model) menuMnemonic(e plugin.KeyEvent) bool {
-	if m.chromeHidden() || !e.Press.Mod.Contains(tea.ModAlt) || e.Press.Mod.Contains(tea.ModCtrl) {
+	if m.chromeHidden() || !e.Press.Mod.Contains(tea.ModAlt) || e.Press.Mod.Contains(tea.ModCtrl) || e.Press.Mod.Contains(tea.ModShift) {
 		return false
 	}
 	r := e.Press.Code
-	if !unicode.IsLetter(r) {
+	if !unicode.IsLetter(r) || unicode.IsUpper(r) {
 		return false
 	}
 	m.context = nil
 	m.syncMenuBar()
-	return m.menuBar.OpenByMnemonic(unicode.ToLower(r))
+	return m.menuBar.OpenByMnemonic(r)
 }
 
 func (m *Model) typeText(e plugin.KeyEvent) {

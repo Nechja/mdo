@@ -101,3 +101,52 @@ func TestUJSharedRepoNotesOrCodeSaysMdoJoinsTheRepository(t *testing.T) {
 	tm.WaitGone("Search settings, shortcuts and plugins")
 	harness.Quit(t, tm)
 }
+
+func TestUJSharedRepoSetTitleAsksBeforeAddingMdo(t *testing.T) {
+	t.Parallel()
+	s := teamNotesRepo(t)
+	home := t.TempDir()
+	tm := s.open("Home.md", harness.Launch{Home: home, Cols: 140, Rows: 44})
+	tm.WaitFor("Team notes.")
+	setTitle := func(title string) {
+		runPalette(tm, "Compile Folder…")
+		tm.WaitFor("Folder to compile")
+		tm.Press("enter")
+		tm.WaitFor("Enter choose format")
+		tm.Type("t")
+		tm.WaitFor("Title page:")
+		tm.Type("s")
+		tm.WaitFor("Title for the title page")
+		tm.Type(title)
+		tm.Press("enter")
+		if sc := tm.WaitFor("Only for Me"); !sc.Contains("shared repository") {
+			t.Fatalf("the question does not say .mdo joins the shared repository:\n%s", sc.Text())
+		}
+	}
+	setTitle("Field Guide One")
+	tm.Press("enter")
+	tm.WaitGone("Only for Me")
+	noMdo(t, s, "Enter on the Set Title question")
+	tm.Press("esc")
+	tm.WaitGone("Enter choose format")
+
+	setTitle("Field Guide Two")
+	tm.Press("left", "enter")
+	tm.WaitGone("Only for Me")
+	config := filepath.Join(home, ".config", "mdo", "config.toml")
+	tm.WaitForFunc("the title in user settings", func(*rig.Screen) bool {
+		data, _ := os.ReadFile(config)
+		return strings.Contains(string(data), "Field Guide Two")
+	})
+	noMdo(t, s, "Only for Me")
+	tm.Press("esc")
+	tm.WaitGone("Enter choose format")
+
+	setTitle("Field Guide Three")
+	tm.Press("left", "left", "enter")
+	tm.WaitForFunc(".mdo written after the confirm", func(*rig.Screen) bool {
+		data, err := os.ReadFile(filepath.Join(s.dir, ".mdo"))
+		return err == nil && strings.Contains(string(data), "Field Guide Three")
+	})
+	harness.Quit(t, tm)
+}

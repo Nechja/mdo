@@ -216,9 +216,16 @@ func (m *Model) truncateKeepingDirtyMark(text string, width int) string {
 	mark := " " + m.icons.Glyph(icons.Dirty)
 	name, dirty := strings.CutSuffix(text, mark)
 	if !dirty || width < draw.TextWidth(mark)+draw.TextWidth(ellipsis)+1 {
+		return truncateStatus(text, width, ellipsis)
+	}
+	return truncateStatus(name, width-draw.TextWidth(mark), ellipsis) + mark
+}
+
+func truncateStatus(text string, width int, ellipsis string) string {
+	if strings.Contains(text, " / ") {
 		return draw.Truncate(text, width, ellipsis)
 	}
-	return draw.Truncate(name, width-draw.TextWidth(mark), ellipsis) + mark
+	return draw.TruncatePath(text, width, ellipsis)
 }
 
 func (m *Model) statusText() string {

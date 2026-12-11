@@ -83,20 +83,22 @@ type Model struct {
 	activated *tab
 	tabScroll int
 
-	focus       focusTarget
-	docks       [3]dockState
-	menuBar     *widget.MenuBar
-	context     *contextMenu
-	overlays    []*overlay
-	overlaySeq  int
-	toasts      *widget.Toasts
-	completion  *completionState
-	hover       *hoverState
-	pendingKeys []string
-	status      statusMessage
-	busy        []busyTask
-	busySeq     int
-	spinnerTick int
+	focus         focusTarget
+	docks         [3]dockState
+	menuBar       *widget.MenuBar
+	context       *contextMenu
+	overlays      []*overlay
+	overlaySeq    int
+	toasts        *widget.Toasts
+	completion    *completionState
+	hover         *hoverState
+	pendingKeys   []string
+	status        statusMessage
+	copyNote      bool
+	copyExplained bool
+	busy          []busyTask
+	busySeq       int
+	spinnerTick   int
 
 	zones     draw.Zones
 	clicks    clickTracker
@@ -145,6 +147,7 @@ type Model struct {
 	replayPress     bool
 	primary         primarySelection
 	recentTabs      []*tab
+	lastSaveFolder  string
 	closedTabs      []closedTab
 	viewRect        draw.Rect
 	panelRects      [3]draw.Rect
@@ -209,6 +212,7 @@ func New(o Options) *Model {
 	if f, ok := o.FS.(outsideLinkFollower); ok {
 		f.FollowOutsideLinks(m.settings.Vault.FollowOutsideSymlinks)
 	}
+	m.syncHidden()
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, o.Getenv))
 	m.theme = m.resolveInitialTheme()
 	m.session, _ = o.Store.LoadSession()
@@ -359,6 +363,7 @@ func (m *Model) toast(level plugin.ToastLevel, text string) {
 }
 
 func (m *Model) toastFrom(origin widget.ToastOrigin, level plugin.ToastLevel, text string) {
+	text = m.withCopyNote(text)
 	m.toasts.PushFrom(origin, level, text, m.now())
 	m.ensureTicking()
 }
@@ -385,6 +390,7 @@ func (m *Model) toastClickOnlyFrom(source string, level plugin.ToastLevel, text,
 func (m *Model) runToastAction() bool { return m.toasts.RunLatestAction(m.now()) }
 
 func (m *Model) setStatus(text string) {
+	text = m.withCopyNote(text)
 	m.dirty = true
 	m.status = statusMessage{text: text, set: m.now(), expires: m.now().Add(4 * time.Second)}
 	m.scheduler.after(m, shellOwner, 4100*time.Millisecond, func() {})

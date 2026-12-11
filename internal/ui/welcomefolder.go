@@ -70,7 +70,34 @@ func (m *Model) folderFacts() folderFacts {
 		return f
 	}
 	m.welcome.facts = folderFacts{root: root, kind: kind, changes: changes, known: true, code: m.codeProject(root, kind), notes: m.hasNotes()}
+	m.workspace.SetShowHidden(m.settings.Vault.HiddenShown(m.welcome.facts.code))
 	return m.welcome.facts
+}
+
+func (m *Model) syncHidden() {
+	if m.workspace == nil {
+		return
+	}
+	root, kind := m.workspace.Root(), m.settings.Notes.FolderKind
+	code := false
+	if f := m.welcome.facts; f.known && f.root == root && f.kind == kind {
+		code = f.code
+	} else if root != "" {
+		code = settings.CodeProject(settings.Project{Root: root, Kind: kind, Getenv: m.opts.Getenv, Names: m.namesIn})
+	}
+	m.workspace.SetShowHidden(m.settings.Vault.HiddenShown(code))
+}
+
+func (m *Model) namesIn(dir string) []string {
+	if m.opts.FS == nil {
+		return nil
+	}
+	infos, _ := m.opts.FS.ReadDir(dir)
+	names := make([]string, len(infos))
+	for i, info := range infos {
+		names[i] = info.Name()
+	}
+	return names
 }
 
 func (m *Model) hasNotes() bool {
@@ -78,15 +105,7 @@ func (m *Model) hasNotes() bool {
 }
 
 func (m *Model) codeProject(root, kind string) bool {
-	return settings.CodeProject(settings.Project{Root: root, Kind: kind, Getenv: m.opts.Getenv, Files: m.workspace.Files(),
-		Names: func(dir string) []string {
-			infos, _ := m.opts.FS.ReadDir(dir)
-			names := make([]string, len(infos))
-			for i, info := range infos {
-				names[i] = info.Name()
-			}
-			return names
-		}})
+	return settings.CodeProject(settings.Project{Root: root, Kind: kind, Getenv: m.opts.Getenv, Files: m.workspace.Files(), Names: m.namesIn})
 }
 
 func (m *Model) folderKey() string { return filepath.Clean(m.workspace.Root()) }

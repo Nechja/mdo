@@ -56,8 +56,12 @@ func (p *Plugin) insertImage() {
 		}
 		return append([]plugin.PickItem{typed}, vault...)
 	}
+	title := "Insert Image"
+	if p.figure != nil {
+		title = "Insert Figure"
+	}
 	picker := p.h.Pick(plugin.PickOptions{
-		Title: "Insert Image", Placeholder: "Search pictures in this folder, or type a path like ~/Pictures/",
+		Title: title, Placeholder: "Search pictures in this folder, or type a path like ~/Pictures/",
 		EmptyText: "No pictures in this folder yet",
 		Actions: []plugin.PickAction{{
 			Label: "Image from Outside This Folder…", Detail: "copies it into " + assetsFolder + "/ next to the note",
@@ -66,6 +70,7 @@ func (p *Plugin) insertImage() {
 		OnQuery:  func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
 		Preview:  p.pickItemPreview,
 		OnAccept: func(item plugin.PickItem) { p.acceptPicked(d, item) },
+		OnCancel: func() { p.figure = nil },
 	})
 	picker.SetBusy(true)
 	root, src := p.h.VaultRoot(), p.h.FS()
@@ -91,6 +96,7 @@ func (p *Plugin) pickItemPreview(item plugin.PickItem) []string {
 
 func (p *Plugin) acceptPicked(d plugin.Document, item plugin.PickItem) {
 	if note, ok := item.Data.(pixelPicture); ok {
+		p.figure = nil
 		p.insertPixelPicture(d, string(note))
 		return
 	}
@@ -234,6 +240,7 @@ func (p *Plugin) promptOutside(d plugin.Document, initial string) {
 				p.insertPicture(d, path)
 			}
 		},
+		OnCancel: func() { p.figure = nil },
 	})
 }
 
@@ -363,6 +370,12 @@ func (p *Plugin) insertFiles(d plugin.Document, paths []string) bool {
 	b := d.Buffer()
 	r := b.Selection().Range()
 	text := strings.Join(links, "\n")
+	if p.figure != nil {
+		before, after := figureSpacing(b, r)
+		text = before + text + after
+		p.h.SetStatusMessage("Figure " + p.figure.label + " · Insert Cross-Reference… points at it")
+		p.figure = nil
+	}
 	if err := d.Apply([]buffer.Edit{{Range: r, Text: text}}); err != nil {
 		p.h.Toast(plugin.ToastError, "Insert the picture: "+err.Error())
 		return false
@@ -398,7 +411,7 @@ func (p *Plugin) linkTo(d plugin.Document, path, alt string) string {
 	if err != nil {
 		rel = path
 	}
-	return "![" + alt + "](" + mdlink.EncodeDest(filepath.ToSlash(rel)) + ")"
+	return p.figureLink(mdlink.EncodeDest(filepath.ToSlash(rel)), alt)
 }
 
 var (

@@ -89,7 +89,7 @@ type Documents interface {
 	CloseView(d Document)
 	ActiveViewID(d Document) string
 	Views() []ViewSpec
-	KeepVersion(path string, data []byte, reason history.Reason)
+	KeepVersion(path string, data []byte, reason history.Reason) error
 	LocalVersions(path string) []history.Version
 	ReadLocalVersion(path string, v history.Version) ([]byte, error)
 	KeepsVersions() bool
@@ -104,6 +104,7 @@ type Workbench interface {
 	RunChosenCommand(id string) bool
 	Commands() []Command
 	CommandEnabled(id string) bool
+	CommandUnavailable(id string) string
 	CommandKeys(id string) string
 	AllCommandKeys(id string) []string
 	SendableCommandKeys(id string) []string

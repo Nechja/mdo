@@ -5,10 +5,8 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"time"
 
 	"mdoffice/internal/core/dailyguess"
-	"mdoffice/internal/core/datefmt"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 )
@@ -51,22 +49,26 @@ func (p *Plugin) markOffered(kind string) {
 	}
 }
 
-func (p *Plugin) guessElsewhere() (dailyguess.Guess, bool) {
+func (p *Plugin) guess() (dailyguess.Guess, bool) {
 	var files []string
 	for _, file := range p.h.Files() {
 		if rel := p.h.RelPath(file); !strings.HasPrefix(rel, "/") {
 			files = append(files, rel)
 		}
 	}
-	g, ok := dailyguess.Find(files, p.h.Getenv)
-	if !ok || g.Folder == p.folder() && dailyLayout(g.Format, "") == p.format() {
+	return dailyguess.Find(files, p.h.Getenv)
+}
+
+func (p *Plugin) guessElsewhere() (dailyguess.Guess, bool) {
+	g, ok := p.guess()
+	if !ok || g.Folder == p.folder() && sameFormat(g.Format, p.format()) {
 		return g, false
 	}
 	return g, true
 }
 
 func (p *Plugin) existingNotes() (dailyguess.Guess, bool) {
-	if days, _ := p.notes(); len(days) > 0 || p.pinnedHere() {
+	if p.hasNotesInFormat() || p.pinnedHere() {
 		return dailyguess.Guess{}, false
 	}
 	return p.guessElsewhere()
@@ -95,19 +97,9 @@ func (p *Plugin) pinnedHere() bool {
 	return false
 }
 
-func (p *Plugin) todayElsewhere(day time.Time) (string, bool) {
-	g, ok := p.guessElsewhere()
-	if !ok {
-		return "", false
-	}
-	file := path.Join(p.h.VaultRoot(), g.Folder, day.Format(datefmt.Layout(g.Format))+".md")
-	_, err := p.h.FS().Stat(file)
-	return file, err == nil
-}
-
 func (p *Plugin) formatName() string {
 	for _, format := range []string{p.text(optionFormat, ""), p.h.Settings().DateFormat} {
-		if format != "" && dailyLayout(format, "") == p.format() {
+		if format != "" && sameFormat(dailyFormat(format, ""), p.format()) {
 			return format
 		}
 	}
@@ -127,12 +119,12 @@ func (p *Plugin) openTodayOrOffer() {
 		p.openToday()
 		return
 	}
-	use, keep := choiceLabels(g, p.folder(), p.formatName(), g.Other != "" || dailyLayout(g.Format, "") != p.format())
-	message := fmt.Sprintf("Use %s (%d notes, %s)?\nThis folder already has daily notes there; mdo can keep using them.", folderName(g.Folder), g.Count, g.Format)
+	use, keep := choiceLabels(g, p.folder(), p.formatName(), g.Other != "" || !sameFormat(g.Format, p.format()))
+	message := fmt.Sprintf("Use %s (%s, %s)?\nThis folder already has daily notes there; mdo can keep using them.", folderName(g.Folder), noteCount(g.Count), g.Format)
 	buttons := []plugin.Button{{Label: use, Default: true}}
 	formats := []string{g.Format}
 	if g.Other != "" {
-		message = fmt.Sprintf("Use %s (%d notes, %s)?\nNo day in these names is past the 12th, so they could also be %s.", folderName(g.Folder), g.Count, g.Format, g.Other)
+		message = fmt.Sprintf("Use %s (%s, %s)?\nNo day in these names is past the 12th, so they could also be %s.", folderName(g.Folder), noteCount(g.Count), g.Format, g.Other)
 		other, _ := choiceLabels(dailyguess.Guess{Folder: g.Folder, Format: g.Other, Count: g.Count}, p.folder(), p.formatName(), true)
 		buttons = append(buttons, plugin.Button{Label: other})
 		formats = append(formats, g.Other)
@@ -162,11 +154,18 @@ func choiceLabels(g dailyguess.Guess, folder, format string, formatDiffers bool)
 	case g.Folder == folder:
 		return "Use " + g.Format, "Keep " + format
 	case strings.EqualFold(g.Folder, folder):
-		return fmt.Sprintf("Use %s (%d notes, %s)", folderName(g.Folder), g.Count, g.Format), "Keep " + folderName(folder) + " (no notes yet, " + format + ")"
+		return fmt.Sprintf("Use %s (%s, %s)", folderName(g.Folder), noteCount(g.Count), g.Format), "Keep " + folderName(folder) + " (no notes yet, " + format + ")"
 	case formatDiffers:
 		return "Use " + folderName(g.Folder) + " (" + g.Format + ")", "Keep " + folderName(folder) + " (" + format + ")"
 	}
 	return "Use " + folderName(g.Folder), "Keep " + folderName(folder)
+}
+
+func noteCount(n int) string {
+	if n == 1 {
+		return "1 note"
+	}
+	return fmt.Sprintf("%d notes", n)
 }
 
 func folderName(folder string) string {

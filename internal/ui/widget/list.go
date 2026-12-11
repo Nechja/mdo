@@ -14,6 +14,7 @@ type Row struct {
 	Positions []int
 	Header    bool
 	Disabled  bool
+	Dimmed    bool
 	Data      any
 }
 
@@ -254,7 +255,7 @@ func (l *List) drawRow(c draw.Canvas, y, index int, base draw.Style) {
 		c.Fill(draw.Rect{Y: y, W: w, H: 1}, st)
 	}
 	label, muted := st, mutedOn(c, st)
-	if row.Disabled {
+	if row.Disabled || row.Dimmed {
 		label = withFG(c, theme.MenuItemDisabled, st)
 	}
 	x, right := 1, w-1

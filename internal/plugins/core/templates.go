@@ -52,11 +52,7 @@ func (p *Plugin) templateFiles() []string {
 func (p *Plugin) newFromTemplate() {
 	files := p.templateFiles()
 	if len(files) == 0 {
-		if folder, ok := p.templatesCandidate(); ok {
-			p.h.ToastWithAction(plugin.ToastInfo, "No templates yet. Use "+folder+"/ as templates?", plugin.ToastAction{Label: "Use " + folder + "/", Run: func() { p.useTemplatesFolder(folder) }})
-			return
-		}
-		p.h.Toast(plugin.ToastInfo, "No templates yet. Notes in the "+p.h.RelPath(p.templatesFolder())+"/ folder show up here; Save as Template… adds one.")
+		p.noTemplatesYet()
 		return
 	}
 	icons := p.h.Icons()
@@ -73,6 +69,37 @@ func (p *Plugin) newFromTemplate() {
 		Items:       items,
 		Preview:     p.previewFile,
 		OnAccept:    func(item plugin.PickItem) { p.createFromTemplate(item.Data.(string)) },
+	})
+}
+
+func (p *Plugin) noTemplatesYet() {
+	if folder, ok := p.templatesCandidate(); ok {
+		p.h.Confirm(plugin.ConfirmOptions{
+			Title:   "New from Template",
+			Message: "No templates yet. Use " + folder + "/ as templates?\nIts notes look like templates to fill in.",
+			Buttons: []plugin.Button{{Label: "Use " + folder + "/", Default: true}, {Label: "Cancel"}},
+			OnChoice: func(choice int) {
+				if choice == 0 {
+					p.useTemplatesFolder(folder)
+				}
+			},
+		})
+		return
+	}
+	buttons := []plugin.Button{{Label: "Close", Default: true}}
+	d := p.h.ActiveDocument()
+	if d != nil {
+		buttons = append([]plugin.Button{{Label: "Save as Template…"}}, buttons...)
+	}
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "New from Template",
+		Message: "No templates yet. Notes in the " + p.h.RelPath(p.templatesFolder()) + "/ folder show up here. Save a note as a template to add one.",
+		Buttons: buttons,
+		OnChoice: func(choice int) {
+			if d != nil && choice == 0 {
+				p.saveAsTemplate(d)
+			}
+		},
 	})
 }
 
@@ -155,6 +182,9 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 			memory.remember(field, value)
 		}
 	}
+	if notetmpl.Uses(text, "open_tasks") {
+		extra["open_tasks"] = openTasks(p.h)
+	}
 	content, cursor := notetmpl.Fill(text, notetmpl.Values{Title: values["title"], Now: time.Now(), DateFormat: notetmpl.DateFormat(p.h.Settings()), Language: datefmt.Language(p.h.Getenv), Extra: extra})
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
@@ -188,6 +218,17 @@ func (p *Plugin) fillTemplate(file, text, folder string, values map[string]strin
 	p.h.SetStatusMessage("Created " + p.h.RelPath(target))
 	p.h.ToastWithAction(plugin.ToastInfo, "New "+templateTitle(file)+" note in "+p.folderLabel(path.Dir(target)),
 		plugin.ToastAction{Label: "Move…", Run: func() { p.h.RunChosenCommand("file.move") }})
+}
+
+func openTasks(h plugin.Host) string {
+	list := plugin.OpenTasksOf(h).List
+	if list == nil {
+		return ""
+	}
+	if lines := list(); len(lines) > 0 {
+		return strings.Join(lines, "\n") + "\n"
+	}
+	return ""
 }
 
 func (p *Plugin) placeForNewNote() string {
@@ -364,7 +405,7 @@ func (p *Plugin) saveAsTemplate(d plugin.Document) {
 			text := d.Buffer().Text()
 			line, heading := titleHeading(text)
 			if line < 0 {
-				p.writeTemplate(target, text)
+				p.writeTemplate(d, target, text)
 				return
 			}
 			p.h.Confirm(plugin.ConfirmOptions{
@@ -376,9 +417,9 @@ func (p *Plugin) saveAsTemplate(d plugin.Document) {
 					case 0:
 						lines := strings.Split(text, "\n")
 						lines[line] = "# {{title}}"
-						p.writeTemplate(target, strings.Join(lines, "\n"))
+						p.writeTemplate(d, target, strings.Join(lines, "\n"))
 					case 1:
-						p.writeTemplate(target, text)
+						p.writeTemplate(d, target, text)
 					}
 				},
 			})
@@ -386,9 +427,13 @@ func (p *Plugin) saveAsTemplate(d plugin.Document) {
 	})
 }
 
-func (p *Plugin) writeTemplate(target, text string) {
+func (p *Plugin) writeTemplate(d plugin.Document, target, text string) {
 	if err := p.h.CheckDerivedWrite(target); err != nil {
 		p.fail("Save as Template", err)
+		return
+	}
+	if d.Untitled() {
+		p.becomeTemplate(d, target, text)
 		return
 	}
 	if err := p.h.CreateFile(target); err != nil {
@@ -400,6 +445,25 @@ func (p *Plugin) writeTemplate(target, text string) {
 	}
 	if err := p.h.FS().WriteFile(target, []byte(text)); err != nil {
 		p.fail("Save as Template", err)
+		return
+	}
+	p.h.Toast(plugin.ToastInfo, "Saved template "+p.h.RelPath(target))
+}
+
+func (p *Plugin) becomeTemplate(d plugin.Document, target, text string) {
+	if _, err := p.h.FS().Stat(path.Dir(target)); err != nil {
+		if err := p.h.CreateFolder(path.Dir(target)); err != nil {
+			p.fail("Save as Template", err)
+			return
+		}
+	}
+	if text != d.Buffer().Text() {
+		if err := d.ReplaceLines(0, d.Buffer().LineCount()-1, strings.Split(text, "\n")); err != nil {
+			p.fail("Save as Template", err)
+			return
+		}
+	}
+	if err := p.h.SaveDocumentAs(d, target); err != nil {
 		return
 	}
 	p.h.Toast(plugin.ToastInfo, "Saved template "+p.h.RelPath(target))

@@ -453,13 +453,13 @@ func (o *diffOverlay) step(delta int) {
 	seq := o.seq
 	next := list.reqs[o.target]
 	next.list, next.at = list, o.target
-	o.view.Placeholder(next.title, filePosition(o.target, n), "Loading…")
+	o.view.Placeholder(next.title, filePosition(o.target, n), "Loading…", o.target == n-1)
 	o.p.loadDiff(list.repo, next, func(req diffRequest, res diffResult, err error) {
 		if o.closed || seq != o.seq {
 			return
 		}
 		if err != nil {
-			o.view.Placeholder(req.title, filePosition(req.at, n), "Could not load this file")
+			o.view.Placeholder(req.title, filePosition(req.at, n), "Could not load this file", req.at == n-1)
 			o.p.diffFailed(list.repo, err)
 			return
 		}

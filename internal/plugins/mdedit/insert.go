@@ -317,13 +317,18 @@ func appendNote(dr *draft, at buffer.Pos, label, text string) buffer.Pos {
 }
 
 var commandKeywords = map[string][]string{
-	"mdedit.insert-citation":     {"cite", "citation", "reference", "references", "bibliography", "source"},
-	"mdedit.insert-equation":     {"equation", "math", "formula", "latex"},
-	"mdedit.insert-front-matter": {"front matter", "properties", "metadata", "yaml"},
-	"mdedit.toggle-task":         {"todo", "checkbox", "done"},
-	"mdedit.task-list":           {"checklist"},
-	"mdedit.table-row-below":     {"new row", "add row", "append row"},
-	"mdedit.table-row-above":     {"add row"},
+	"mdedit.insert-citation":       {"cite", "citation", "reference", "references", "bibliography", "source"},
+	"mdedit.insert-equation":       {"equation", "math", "formula", "latex"},
+	"mdedit.insert-front-matter":   {"front matter", "properties", "metadata", "yaml"},
+	"mdedit.toggle-task":           {"todo", "checkbox", "done"},
+	"mdedit.task-list":             {"checklist"},
+	"mdedit.table-row-below":       {"new row", "add row", "append row"},
+	"mdedit.table-row-above":       {"add row"},
+	"mdedit.table-column-right":    {"add column", "new column"},
+	"mdedit.table-column-left":     {"add column"},
+	"mdedit.table-sort-ascending":  {"prioritise", "prioritize", "rank", "order"},
+	"mdedit.table-sort-descending": {"prioritise", "prioritize", "rank", "order"},
+	"mdedit.insert-toc":            {"toc", "contents"},
 }
 
 func (p *Plugin) insertEquation(d plugin.Document) {

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"mdoffice/internal/ports"
 )
 
 var (
@@ -101,6 +103,17 @@ func (f *FS) WriteFile(p string, data []byte) error {
 	}
 	f.nodes[k] = &node{data: slices.Clone(data), mode: mode, mod: time.Now()}
 	return nil
+}
+
+func (f *FS) WriteFileIf(p string, data []byte, unchanged func(current []byte) bool) error {
+	current, err := f.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	if !unchanged(current) {
+		return pathErr("write", p, ports.ErrChangedMeanwhile)
+	}
+	return f.WriteFile(p, data)
 }
 
 func (f *FS) Stat(p string) (fs.FileInfo, error) {

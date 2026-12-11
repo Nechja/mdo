@@ -1,10 +1,14 @@
 package slide
 
 import (
-	"mdoffice/internal/core/sheet"
+	"mdoffice/internal/core/locale"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"mdoffice/internal/core/sheet"
 
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/pixels"
@@ -38,18 +42,18 @@ const (
 )
 
 type Meta struct {
-	Title        string
-	Theme        string
-	Footer       string
-	Author       string
-	Date         string
-	Align        Align
-	Paginate     bool
-	Deck         bool
-	DecimalComma bool
-	Style        Style
-	Look         string
-	Duration     time.Duration
+	Title    string
+	Theme    string
+	Footer   string
+	Author   string
+	Date     string
+	Align    Align
+	Paginate bool
+	Deck     bool
+	Numbers  sheet.NumberStyle
+	Style    Style
+	Look     string
+	Duration time.Duration
 }
 
 type BlockKind uint8
@@ -150,13 +154,13 @@ func (d *Deck) StyleOf(i int) Style {
 	return d.Slides[i].Spot.Over(d.Styles[i])
 }
 
-func Outline(lines []string) (Meta, []markdown.Slide) {
+func Outline(lines []string, numbers locale.Locale) (Meta, []markdown.Slide) {
 	meta := Meta{Paginate: true}
 	spans := markdown.Slides(markdown.Lines(lines))
 	if len(spans) > 0 && spans[0].First > 0 {
 		meta = parseMeta(lines[:min(spans[0].First, len(lines))])
-		meta.DecimalComma = sheet.DocumentDecimalComma(lines)
 	}
+	meta.Numbers = sheet.DocumentNumbers(lines, numbers)
 	return meta, spans
 }
 
@@ -169,7 +173,7 @@ func Body(lines []string, sp markdown.Slide) []string {
 }
 
 func ParseOne(body []string, index int, sp markdown.Slide, meta Meta, inherited Style) *Slide {
-	s := parseSlide(body, meta.Align, meta.DecimalComma, inherited)
+	s := parseSlide(body, meta.Align, meta.Numbers, inherited)
 	s.Index, s.First, s.Last = index, sp.First, sp.Last
 	if sp.Title != "" {
 		s.Title = sp.Title
@@ -181,10 +185,18 @@ func ParseOne(body []string, index int, sp markdown.Slide, meta Meta, inherited 
 }
 
 func Parse(lines []string) *Deck {
-	meta, spans := Outline(lines)
+	return ParseExpanded(lines, locale.Locale{}, nil)
+}
+
+func ParseExpanded(lines []string, numbers locale.Locale, expand func(body []string) []string) *Deck {
+	meta, spans := Outline(lines, numbers)
 	d := &Deck{Meta: meta, Styles: StyleCascade(lines, spans, meta)}
 	for i, sp := range spans {
-		d.Slides = append(d.Slides, ParseOne(Body(lines, sp), i, sp, meta, d.Styles[i]))
+		body := Body(lines, sp)
+		if expand != nil {
+			body = expand(body)
+		}
+		d.Slides = append(d.Slides, ParseOne(body, i, sp, meta, d.Styles[i]))
 	}
 	if d.Meta.Title == "" && len(d.Slides) > 0 {
 		d.Meta.Title = d.Slides[0].Title
@@ -267,14 +279,72 @@ func (m *Meta) applyDocumentKey(key, value string) {
 
 func ParseDuration(value string) time.Duration {
 	value = strings.TrimSpace(strings.ToLower(value))
-	if n, err := strconv.Atoi(value); err == nil {
-		return time.Duration(max(n, 0)) * time.Minute
+	if hours, minutes, ok := strings.Cut(value, ":"); ok {
+		h, errH := strconv.Atoi(strings.TrimSpace(hours))
+		m, errM := strconv.Atoi(strings.TrimSpace(minutes))
+		if errH != nil || errM != nil || h < 0 || m < 0 || m >= 60 {
+			return 0
+		}
+		return time.Duration(h)*time.Hour + time.Duration(m)*time.Minute
 	}
-	d, err := time.ParseDuration(strings.TrimSuffix(strings.TrimSuffix(value, "in"), "ins"))
-	if err != nil || d < 0 {
-		return 0
+	var total time.Duration
+	unit := time.Hour
+	for rest := value; rest != ""; {
+		number := leadingNumber(rest)
+		if number == "" {
+			return 0
+		}
+		rest = strings.TrimSpace(rest[len(number):])
+		word := leadingWord(rest)
+		rest = strings.TrimSpace(strings.TrimPrefix(rest[len(word):], "."))
+		n, err := strconv.ParseFloat(strings.Replace(number, ",", ".", 1), 64)
+		if err != nil {
+			return 0
+		}
+		next, ok := durationUnit(word, unit)
+		if !ok {
+			return 0
+		}
+		unit = next
+		total += time.Duration(n * float64(next))
 	}
-	return d
+	return total
+}
+
+func leadingNumber(s string) string {
+	end := 0
+	for end < len(s) && (s[end] >= '0' && s[end] <= '9' || end > 0 && (s[end] == '.' || s[end] == ',') && end+1 < len(s) && s[end+1] >= '0' && s[end+1] <= '9') {
+		end++
+	}
+	return s[:end]
+}
+
+func leadingWord(s string) string {
+	end := 0
+	for _, r := range s {
+		if !unicode.IsLetter(r) {
+			break
+		}
+		end += utf8.RuneLen(r)
+	}
+	return s[:end]
+}
+
+func durationUnit(word string, previous time.Duration) (time.Duration, bool) {
+	switch {
+	case word == "":
+		if previous == time.Hour {
+			return time.Minute, true
+		}
+		return 0, false
+	case strings.HasPrefix(word, "h"), strings.HasPrefix(word, "st"), strings.HasPrefix(word, "u"), strings.HasPrefix(word, "o"):
+		return time.Hour, true
+	case strings.HasPrefix(word, "m"):
+		return time.Minute, true
+	case word == "s", strings.HasPrefix(word, "se"):
+		return time.Second, true
+	}
+	return 0, false
 }
 
 func (m *Meta) applyDeckKey(key, value string) {

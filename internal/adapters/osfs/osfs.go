@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"mdoffice/internal/ports"
 )
 
 type FS struct {
@@ -139,6 +141,51 @@ func (f *FS) WriteFile(p string, data []byte) error {
 	return writeError(target, err)
 }
 
+var beforeReplace = func(string) {}
+
+func (f *FS) WriteFileIf(p string, data []byte, unchanged func(current []byte) bool) error {
+	target, err := followLinks(f.abs(p))
+	if err != nil {
+		return writeError(target, err)
+	}
+	si, err := os.Stat(target)
+	if err != nil {
+		return writeError(target, err)
+	}
+	if si.IsDir() {
+		return &fs.PathError{Op: "write", Path: filepath.ToSlash(target), Err: errors.New("is a directory")}
+	}
+	check := func() error {
+		beforeReplace(target)
+		current, err := os.ReadFile(target)
+		if err != nil {
+			return err
+		}
+		if !unchanged(current) {
+			return ports.ErrChangedMeanwhile
+		}
+		return nil
+	}
+	probe, err := os.OpenFile(target, os.O_WRONLY, 0)
+	if err != nil {
+		return writeError(target, err)
+	}
+	probe.Close()
+	if sharedInode(si) {
+		if err := check(); err != nil {
+			return writeError(target, err)
+		}
+		return writeError(target, writeInPlace(target, data))
+	}
+	err = replaceAtomically(target, data, si, check)
+	if errors.Is(err, fs.ErrPermission) || errors.Is(err, errOwnership) {
+		if err = check(); err == nil {
+			err = writeInPlace(target, data)
+		}
+	}
+	return writeError(target, err)
+}
+
 func followLinks(target string) (string, error) {
 	for range 40 {
 		li, err := os.Lstat(target)
@@ -175,7 +222,11 @@ func writeError(target string, err error) error {
 
 var errOwnership = errors.New("cannot keep the file's owner")
 
-func writeAtomically(target string, data []byte, original fs.FileInfo) (err error) {
+func writeAtomically(target string, data []byte, original fs.FileInfo) error {
+	return replaceAtomically(target, data, original, nil)
+}
+
+func replaceAtomically(target string, data []byte, original fs.FileInfo, ready func() error) (err error) {
 	tmp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*.tmp")
 	if err != nil {
 		return err
@@ -206,6 +257,11 @@ func writeAtomically(target string, data []byte, original fs.FileInfo) (err erro
 	}
 	if err = tmp.Close(); err != nil {
 		return err
+	}
+	if ready != nil {
+		if err = ready(); err != nil {
+			return err
+		}
 	}
 	if err = os.Rename(tmpName, target); err != nil {
 		return err

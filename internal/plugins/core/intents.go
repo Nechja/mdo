@@ -109,13 +109,43 @@ func stems(text string) []string {
 }
 
 func meansAll(text string, terms []string) bool {
-	have := stems(text)
+	have, plurals := stems(text), pluralStems(text)
 	for _, term := range terms {
-		if !slices.Contains(have, wordStem(term)) {
+		if !slices.Contains(have, wordStem(term)) && !slices.Contains(plurals, pluralStem(fuzzy.Fold(strings.ToLower(term)))) {
 			return false
 		}
 	}
 	return len(terms) > 0
+}
+
+var pluralEndings = []string{"en", "e", "n", "s"}
+
+const (
+	pluralMinWord = 5
+	pluralMinStem = 4
+)
+
+func pluralStem(word string) string {
+	if len(word) < pluralMinWord {
+		return word
+	}
+	for _, ending := range pluralEndings {
+		if strings.HasSuffix(word, ending) {
+			if len(word)-len(ending) < pluralMinStem {
+				return word
+			}
+			return word[:len(word)-len(ending)]
+		}
+	}
+	return word
+}
+
+func pluralStems(text string) []string {
+	out := words(text)
+	for i, w := range out {
+		out[i] = pluralStem(w)
+	}
+	return out
 }
 
 func wordStarts(text string, terms []string) bool {

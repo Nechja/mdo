@@ -22,6 +22,9 @@ func (r *Repo) Operation(ctx context.Context) gitstate.Operation {
 	if c, ok := r.commitInfo(ctx, o.Commit); ok {
 		o.Author, o.Subject = c.Author, c.Subject
 	}
+	if o.Kind == gitstate.OpMerge && o.Merging == "" && validRev(o.Commit) {
+		o.Merging = r.nameOf(ctx, o.Commit)
+	}
 	if o.Kind == gitstate.OpRebase {
 		if c, ok := r.commitInfo(ctx, o.Onto); ok {
 			o.Author = c.Author
@@ -89,6 +92,11 @@ func (r *Repo) count(ctx context.Context, rng string) int {
 	return n
 }
 
+func (r *Repo) equivalent(ctx context.Context) bool {
+	out, err := r.read(ctx, "rev-list", "--count", "--cherry-pick", "--right-only", "HEAD...@{upstream}", "--")
+	return err == nil && strings.TrimSpace(string(out)) == "0"
+}
+
 func (r *Repo) revParse(ctx context.Context, rev string) (string, error) {
 	out, err := r.read(ctx, "rev-parse", "--verify", "-q", rev)
 	if err != nil {
@@ -113,6 +121,9 @@ func (r *Repo) Upstream(ctx context.Context) (gitstate.Upstream, error) {
 	u.Behind = r.count(ctx, "HEAD..@{upstream}")
 	if c, ok := r.commitInfo(ctx, u.Tip); ok {
 		u.Author = c.Author
+	}
+	if u.Ahead > 0 && u.Behind > 0 {
+		u.Replaced = r.equivalent(ctx)
 	}
 	fork, err := r.read(ctx, "merge-base", "--fork-point", "@{upstream}", "HEAD")
 	if err != nil {

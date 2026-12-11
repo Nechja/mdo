@@ -132,7 +132,7 @@ func TestRejectedPushSaysPullFirst(t *testing.T) {
 	runPalette(tm, "Git: Push")
 	tm.WaitFor("Sync to bring them in and push again")
 	runPalette(tm, "Git: Pull")
-	tm.WaitFor("both have new")
+	tm.WaitFor("Merged 1 note from")
 	if strings.Contains(s.gitIn(remote, "log", "--oneline", "main"), "mine") {
 		t.Fatal("pushed over the remote")
 	}

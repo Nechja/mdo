@@ -97,7 +97,7 @@ func TestUJSortingAPlateSortsWithinEachBlockAndSaysSo(t *testing.T) {
 	tm := openFileGrid(t, setup{config: autosaveOff, cols: 140}, "Plate.md", plate, "5")
 	jump(tm, "B3")
 	tm.Press("alt+shift+down")
-	tm.WaitFor("Sorted rows 2-4 and 6-7 by column B, descending · rows 5 and 8-9 kept in place")
+	tm.WaitFor("Sorted rows 2-3 and 6-7 by column B, descending · rows 5 and 8-9 kept in place")
 	got := save(t, tm, "Plate.md")
 	order := []string{"| A2 ", "| A1 ", "| A3 ", "| Mean A ", "| B2 ", "| B1 ", "| Moyenne ", "| SD "}
 	at := 0

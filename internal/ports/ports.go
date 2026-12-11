@@ -2,7 +2,9 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"io/fs"
+	"path"
 	"time"
 )
 
@@ -17,6 +19,12 @@ type FS interface {
 	MkdirAll(path string) error
 	Rename(oldPath, newPath string) error
 	Remove(path string) error
+}
+
+var ErrChangedMeanwhile = errors.New("the file changed while it was being written")
+
+type CheckedWriter interface {
+	WriteFileIf(path string, data []byte, unchanged func(current []byte) bool) error
 }
 
 type Clipboard interface {
@@ -64,6 +72,22 @@ type Services struct {
 	Opener     Opener
 	Printer    Printer
 	VaultFiles VaultFiles
+}
+
+type PrivateWriter interface {
+	MkdirPrivate(path string) error
+	WritePrivate(path string, data []byte) error
+}
+
+func WritePrivately(fsys FS, file string, data []byte) error {
+	f, ok := fsys.(PrivateWriter)
+	if !ok {
+		return errors.New("no private file writes on this file system: " + file)
+	}
+	if err := f.MkdirPrivate(path.Dir(file)); err != nil {
+		return err
+	}
+	return f.WritePrivate(file, data)
 }
 
 type WriteChecker interface {

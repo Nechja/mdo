@@ -197,8 +197,8 @@ func (m *Menu) jumpToMnemonic(letter rune) bool {
 		}
 	}
 	lv.selectRow(target)
-	if len(matches) == 1 {
-		m.activateSelected()
+	if len(matches) == 1 && lv.entries[target].Submenu != nil {
+		m.openSubmenu(true)
 	}
 	return true
 }

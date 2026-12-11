@@ -1,6 +1,7 @@
 package mathlines
 
 import (
+	"mdoffice/internal/core/locale"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/sheet"
 	"mdoffice/internal/icons"
@@ -18,7 +19,8 @@ const (
 )
 
 type Plugin struct {
-	h plugin.Host
+	h      plugin.Host
+	locale locale.Locale
 
 	states  map[int]*docState
 	dirty   map[int]plugin.Document
@@ -36,8 +38,9 @@ type Plugin struct {
 	introduced   bool
 	lastFind     string
 	hinted       tableHint
-	shortSeen    map[int]map[shortKey]bool
+	shortSeen    map[int]map[shortKey]int
 	shortFlagged map[int]map[shortKey]bool
+	follow       map[int][]followOffer
 	remembered   map[string]int
 	considered   map[int]bool
 	quitting     bool
@@ -50,7 +53,7 @@ type tableHint struct {
 }
 
 func New() *Plugin {
-	return &Plugin{grids: map[int]*gridView{}, shortSeen: map[int]map[shortKey]bool{}, shortFlagged: map[int]map[shortKey]bool{}, considered: map[int]bool{}}
+	return &Plugin{grids: map[int]*gridView{}, shortSeen: map[int]map[shortKey]int{}, shortFlagged: map[int]map[shortKey]bool{}, considered: map[int]bool{}, follow: map[int][]followOffer{}}
 }
 
 func (p *Plugin) Manifest() plugin.Manifest {
@@ -59,6 +62,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 
 func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
+	p.locale = locale.FromEnv(h.Getenv, "LC_NUMERIC")
 	p.declareOptions()
 	p.readOptions()
 	h.AddSettingsListener(func(settings.Settings) { p.optionsChanged() })
@@ -118,8 +122,13 @@ func (p *Plugin) optionsChanged() {
 	}
 }
 
+func (p *Plugin) numbers(lines []string) sheet.Option {
+	return sheet.WithNumbers(sheet.DocumentNumbers(lines, p.locale))
+}
+
 func (p *Plugin) tables(d plugin.Document) *tableSet {
-	return parseTables(documentLines(d), p.maxDecimals, sheet.WithTabWidth(d.Buffer().Options().TabWidth))
+	lines := documentLines(d)
+	return parseTables(lines, p.maxDecimals, sheet.WithTabWidth(d.Buffer().Options().TabWidth), p.numbers(lines))
 }
 
 func (p *Plugin) activeGrid() *gridView {

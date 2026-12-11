@@ -61,7 +61,10 @@ func (c *Checker) CheckWindow(text string, skip []Range, lo, hi int) []Misspelli
 			return
 		}
 		w := text[start:end]
-		if c.check(d, w, o) {
+		if c.check(d, w, o) || c.abbreviation(d, text, start, end) {
+			return
+		}
+		if o.IgnoreIdentifiers && slashJoined(text, start, end) && !strings.ContainsAny(strings.ToLower(w), "aeiouy") {
 			return
 		}
 		if strings.HasPrefix(text[end:], "-") {
@@ -73,6 +76,20 @@ func (c *Checker) CheckWindow(text string, skip []Range, lo, hi int) []Misspelli
 		out = append(out, Misspelling{Start: start, End: end, Word: text[start:end]})
 	})
 	return out
+}
+
+func (c *Checker) abbreviation(d *dictionary, text string, start, end int) bool {
+	if end >= len(text) || text[end] != '.' {
+		return false
+	}
+	word := text[start : end+1]
+	return d.has([]byte(strings.ToLower(word)), word, patternOf(word))
+}
+
+func slashJoined(text string, start, end int) bool {
+	after := end+1 < len(text) && text[end] == '/' && isAlnumByte(text[end+1])
+	before := start >= 2 && text[start-1] == '/' && isAlnumByte(text[start-2])
+	return after || before
 }
 
 func possessiveSuffix(word string) int {

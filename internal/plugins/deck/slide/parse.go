@@ -13,19 +13,19 @@ import (
 )
 
 type slideParser struct {
-	lines []string
-	spans [][]markdown.Span
-	infos []markdown.Info
-	slide *Slide
-	step  int
-	align Align
-	comma bool
-	notes []string
-	items bool
+	lines   []string
+	spans   [][]markdown.Span
+	infos   []markdown.Info
+	slide   *Slide
+	step    int
+	align   Align
+	numbers sheet.NumberStyle
+	notes   []string
+	items   bool
 }
 
-func parseSlide(lines []string, align Align, comma bool, inherited Style) *Slide {
-	p := &slideParser{lines: lines, slide: &Slide{Text: strings.Join(lines, "\n")}, align: align, comma: comma}
+func parseSlide(lines []string, align Align, numbers sheet.NumberStyle, inherited Style) *Slide {
+	p := &slideParser{lines: lines, slide: &Slide{Text: strings.Join(lines, "\n")}, align: align, numbers: numbers}
 	build, _ := ParseBuild(inherited.Value(KeyBuild))
 	p.items, p.slide.Build = build.Items, build
 	p.tokenize()
@@ -359,12 +359,11 @@ func (p *slideParser) directive(inner string) {
 		if align, ok := parseAlign(value); ok {
 			p.align = align
 		}
-	case "notes", "note", "speaker notes", "speaker":
-		if hasValue {
+	default:
+		if NotesDirective(key) && hasValue {
 			p.notes = append(p.notes, value)
 		}
-	default:
-		if !hasValue {
+		if NotesDirective(key) || !hasValue {
 			return
 		}
 		if _, _, ok := parseStyleDirective(key, value); !ok {
@@ -484,8 +483,8 @@ func (p *slideParser) notesLead(i int) bool {
 	if i > 0 && p.trimmed(i-1) != "" {
 		return false
 	}
-	t := p.trimmed(i)
-	return strings.HasPrefix(t, "Notes:") || t == "Note:"
+	lead, rest := leadOf(p.lines[i])
+	return lead == leadNotes || lead == leadNote && rest == ""
 }
 
 func (p *slideParser) notesParagraph(i int) int {
@@ -678,7 +677,7 @@ func (p *slideParser) table(i int) int {
 	if !ok || len(parsed.Rows) == 0 {
 		return p.paragraphRange(i, j)
 	}
-	computed, _ := sheet.ParseTable(lines, sheet.WithDecimalComma(p.comma))
+	computed, _ := sheet.ParseTable(lines, sheet.WithNumbers(p.numbers))
 	t := &Table{Align: parsed.Align}
 	for r, row := range parsed.Rows {
 		cells := make([]TableCell, len(row))

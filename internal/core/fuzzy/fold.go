@@ -30,5 +30,7 @@ func FoldRune(r rune) rune {
 }
 
 func Fold(s string) string {
-	return strings.Map(FoldRune, s)
+	return strings.ReplaceAll(foldRunes(s), "ß", "ss")
 }
+
+func foldRunes(s string) string { return strings.Map(FoldRune, s) }

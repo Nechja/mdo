@@ -171,3 +171,27 @@ func ChangedKinds(before, after *Sheet) []KindChange {
 	}
 	return out
 }
+
+func (s *Sheet) LiteralRowKey(row int) string {
+	if row < 0 || row >= len(s.cells) {
+		return ""
+	}
+	texts := make([]string, s.columns)
+	for col, text := range s.cells[row] {
+		texts[col] = text
+		if s.formulas[row*s.columns+col] != nil {
+			texts[col] = "="
+		}
+	}
+	return strings.Join(texts, "\x00")
+}
+
+func (s *Sheet) LiteralRows(key string) []int {
+	var rows []int
+	for row := range s.cells {
+		if s.LiteralRowKey(row) == key {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}

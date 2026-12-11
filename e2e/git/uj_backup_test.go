@@ -38,7 +38,7 @@ func TestUJBackupRefusesTheHomeFolder(t *testing.T) {
 	}
 }
 
-func TestUJBackupCommitsOnlyNotesAndPictures(t *testing.T) {
+func TestUJBackupCommitsNotesPicturesAndTextFiles(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t)
 	s.write("a.md", "# A\n")
@@ -53,11 +53,12 @@ func TestUJBackupCommitsOnlyNotesAndPictures(t *testing.T) {
 	tm := s.open("a.md", harness.Launch{})
 	tm.WaitFor("# A")
 	runPalette(tm, "Backup: Set Up Backup")
-	tm.WaitFor("2 notes, 1 picture in")
+	tm.WaitFor("2 notes, 1 picture, 1 other text file in")
+	tm.WaitFor("Left out: manual.pdf.")
 	tm.Press("enter")
 	tm.WaitFor("Backup is set up", 20*time.Second)
 	files := strings.Fields(s.git("ls-files"))
-	want := []string{".gitignore", "a.md", "journal/b.md", "pics/cat.png"}
+	want := []string{".gitignore", "a.md", "journal/b.md", "pics/cat.png", "tool.sh"}
 	if strings.Join(files, " ") != strings.Join(want, " ") {
 		t.Fatalf("first commit holds %v, want %v", files, want)
 	}

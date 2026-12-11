@@ -53,11 +53,11 @@ func (f format) commandTitle() string {
 }
 
 var formats = []format{
-	{formatHTML, "export.html", "Export as HTML", "HTML, print-friendly light", ".html", icons.Write, nil},
+	{formatHTML, "export.html", "Export as HTML", "HTML, print-friendly light", ".html", icons.Write, []string{"save as html", "web page"}},
 	{formatThemeHTML, "export.html-theme", "Export as HTML in App Theme", "HTML in app theme", ".html", icons.Code, nil},
 	{formatNeutralHTML, "export.html-neutral", "Export as Neutral HTML", "HTML, neutral black on white", ".html", icons.Text, nil},
 	{formatText, "export.text", "Export as Plain Text", "Plain text", ".txt", icons.Text, nil},
-	{formatPDF, "export.pdf", "Export as PDF", "PDF", ".pdf", icons.File, []string{"print", "paper", "page size", "a4", "letter"}},
+	{formatPDF, "export.pdf", "Export as PDF", "PDF", ".pdf", icons.File, []string{"print", "printer", "paper", "page size", "a4", "letter"}},
 	{formatCopyHTML, "export.copy-html", "Copy as HTML", "Copy as HTML", "", icons.Code, nil},
 	{formatCopyText, "export.copy-text", "Copy as Plain Text", "Copy as plain text", "", icons.Text, nil},
 }
@@ -68,7 +68,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	p.declareOptions()
 	h.AddCommand(plugin.Command{
-		ID: "export.open", Title: "Export…", Category: "File", Keywords: []string{"export", "slides", "save as", "print"},
+		ID: "export.open", Title: "Export…", Category: "File", Keywords: []string{"export", "slides", "save as", "handout"},
 		Enabled: p.hasDocument, Run: func() { p.openChooser(-1) },
 	})
 	direct := make([]plugin.MenuItem, 0, len(formats))

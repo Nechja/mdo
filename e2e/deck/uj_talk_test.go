@@ -49,6 +49,6 @@ func TestUJTalkLengthNeedsAClearDeck(t *testing.T) {
 	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"talk.md": "---\ndeck: true\n---\n# One\n\n---\n\n## Two\n"}})
 	tm.WaitFor("# One")
 	runPalette(tm, "talk length", "Set Talk Length…")
-	tm.WaitFor("Talk length in minutes")
+	tm.WaitFor("Talk length, like 20")
 	quit(t, tm)
 }

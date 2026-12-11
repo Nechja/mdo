@@ -3,6 +3,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -282,8 +283,21 @@ func TestQACrashRecoveryAsksOnceForAllFiles(t *testing.T) {
 	tm.Press("ctrl+pgup")
 	tm.WaitFor("1 alpha")
 	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
+	left := recoveryFiles(t, home)
+	if len(left) != 3 {
+		t.Fatalf("the restored, still unsaved text of each file needs its recovery copy: %v", left)
+	}
+	for _, want := range []string{"1 alpha", "2 beta", "3 gamma"} {
+		if !slices.ContainsFunc(left, func(f string) bool { data, _ := os.ReadFile(f); return strings.Contains(string(data), want) }) {
+			t.Fatalf("no recovery copy holds %q: %v", want, left)
+		}
+	}
+	tm.Press("ctrl+alt+s")
+	tm.WaitForFunc("every tab saved", func(sc *rig.Screen) bool { return !strings.Contains(sc.Line(tabRow), dirtyGlyph) })
+	expectFile(t, filepath.Join(dir, "b.md"), "2 beta\n")
+	quit(t, tm)
 	if left := recoveryFiles(t, home); len(left) != 0 {
-		t.Fatalf("recovery files survive the restore: %v", left)
+		t.Fatalf("recovery files survive the restore and save: %v", left)
 	}
 }
 
@@ -342,7 +356,7 @@ func TestQASavingAReadOnlyFileNamesTheFileNotATempPath(t *testing.T) {
 	tm.Type(target)
 	tm.Press("enter")
 	scr = tm.WaitFor("Saved outside the notes folder")
-	if !scr.Contains("/copy.md") || !strings.Contains(statusLine(scr), filepath.Dir(outside)) {
+	if !scr.Contains("/copy.md") || !showsPath(statusLine(scr), target) {
 		t.Fatalf("the notice and the status bar spell out the real path %s:\n%s", target, scr.Text())
 	}
 	expectFile(t, target, "kept alpha\n")
@@ -378,4 +392,14 @@ func TestQASaveWritesInPlaceWhenOnlyTheFolderIsReadOnly(t *testing.T) {
 	if info, err := os.Lstat(filepath.Join(dir, "link.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("saving through a symlink must keep the link: %v %v", info, err)
 	}
+}
+
+func showsPath(line, target string) bool {
+	for _, field := range strings.Fields(line) {
+		head, tail, cut := strings.Cut(field, "…")
+		if field == target || cut && len(head) > 1 && strings.HasPrefix(target, head) && strings.HasSuffix(target, tail) && strings.HasSuffix(tail, "/"+filepath.Base(target)) {
+			return true
+		}
+	}
+	return false
 }

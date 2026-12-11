@@ -33,10 +33,15 @@ type Clipboard struct {
 var _ ports.Clipboard = (*Clipboard)(nil)
 
 func New() *Clipboard {
-	if os.Getenv(EnvMode) == "memory" || sys.Unsupported {
+	if os.Getenv(EnvMode) == "memory" || sys.Unsupported || remoteWithoutDisplay(os.Getenv) {
 		return NewMemory()
 	}
 	return NewWithBackend(systemBackend{})
+}
+
+func remoteWithoutDisplay(getenv func(string) string) bool {
+	remote := getenv("SSH_TTY") != "" || getenv("SSH_CONNECTION") != ""
+	return remote && getenv("DISPLAY") == "" && getenv("WAYLAND_DISPLAY") == ""
 }
 
 func NewMemory() *Clipboard { return &Clipboard{} }

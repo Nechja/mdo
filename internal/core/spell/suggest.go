@@ -10,6 +10,17 @@ import (
 )
 
 func (c *Checker) Suggest(word string, n int) []string {
+	same := clean(word)
+	var out []string
+	for _, s := range c.suggest(word, n) {
+		if clean(s) != same {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (c *Checker) suggest(word string, n int) []string {
 	d := c.handle.Load().get()
 	if n <= 0 || d.err != nil {
 		return nil
@@ -29,7 +40,7 @@ func (c *Checker) Suggest(word string, n int) []string {
 	}
 	if strings.HasSuffix(low, "'s") {
 		stem, tail := word[:len(word)-2], word[len(word)-2:]
-		return mapAll(c.Suggest(stem, n), func(s string) string { return s + tail })
+		return mapAll(c.suggest(stem, n), func(s string) string { return s + tail })
 	}
 	if strings.Contains(word, "-") {
 

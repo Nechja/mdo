@@ -4,6 +4,7 @@ import (
 	"path"
 	"strings"
 
+	"mdoffice/internal/core/dailyguess"
 	"mdoffice/internal/plugin"
 )
 
@@ -26,8 +27,8 @@ func (p *Plugin) awayFromCode() bool {
 	if p.offeredHere(offerExisting) {
 		return true
 	}
-	_, found := p.guessElsewhere()
-	return !found
+	g, found := p.guessElsewhere()
+	return !found || g.Count < dailyguess.MinNotes
 }
 
 func (p *Plugin) personalRoot() string {
@@ -74,7 +75,7 @@ func (p *Plugin) todayInCodeProject() bool {
 
 func (p *Plugin) openUnsavedToday() {
 	day := p.today()
-	name := day.Format(p.format()) + ".md"
+	name := p.nameFor(day) + ".md"
 	content, cursor, _, _ := p.render(day, name)
 	heading, _, _ := strings.Cut(content, "\n")
 	for _, d := range p.h.Documents() {

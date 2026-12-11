@@ -39,6 +39,8 @@ func TestUJCommitDuringABranchComparisonAsksForTheMessage(t *testing.T) {
 	tm.WaitFor("Compare: main → feature")
 	head := s.git("rev-parse", "HEAD")
 	runPalette(tm, "Git: Commit…")
+	tm.WaitFor("Nothing Staged")
+	pressButton(tm, "Commit All…", "Nothing Staged")
 	tm.WaitFor("hidden words")
 	tm.Press("esc")
 	tm.WaitGone("hidden words")

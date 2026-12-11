@@ -190,7 +190,7 @@ func TestPluginGridViewRoutesKeysMousePasteAndMenus(t *testing.T) {
 	tm.WaitFor("Type a command")
 	tm.Type("zz")
 	tm.Press("esc")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 	tm.Press("right")
 	tm.WaitFor("Cell B3")
 

@@ -2,7 +2,9 @@ package ui
 
 import (
 	"strings"
+	"time"
 
+	"mdoffice/internal/core/fuzzy"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
@@ -14,6 +16,7 @@ type welcomeAction struct {
 	label   string
 	detail  string
 	hint    string
+	keys    string
 	accent  int
 	app     bool
 	run     func()
@@ -22,6 +25,9 @@ type welcomeAction struct {
 
 type welcomeState struct {
 	selected int
+	typed    string
+	typedAt  time.Time
+	unknown  bool
 	facts    folderFacts
 }
 
@@ -104,6 +110,7 @@ func (m *Model) welcomeApps() []welcomeAction {
 		a.hint = cmd.Title
 		if keys := m.keymap.Shown(create, m.enhancedKeys); keys != "" {
 			a.hint += "  " + keys
+			a.keys = keys
 		}
 		a.run = func() { m.runCommand(create) }
 		return a
@@ -153,6 +160,9 @@ func (m *Model) welcomeKey(e plugin.KeyEvent) bool {
 		return false
 	}
 	selected := min(max(0, m.welcome.selected), len(items)-1)
+	if e.Key != "enter" && !welcomeTyping(e) {
+		m.welcome.typed, m.welcome.unknown = "", false
+	}
 	switch e.Key {
 	case "down", "tab":
 		selected = (selected + 1) % len(items)
@@ -163,6 +173,11 @@ func (m *Model) welcomeKey(e plugin.KeyEvent) bool {
 	case "end":
 		selected = len(items) - 1
 	case "enter":
+		if m.welcome.unknown {
+			m.explainWelcomeTyping()
+			return true
+		}
+		m.welcome.typed = ""
 		if run := items[selected].run; run != nil {
 			run()
 		}
@@ -174,10 +189,52 @@ func (m *Model) welcomeKey(e plugin.KeyEvent) bool {
 		dismiss()
 		selected = min(selected, len(m.welcomeLayout(m.layout.document.H).items())-1)
 	default:
-		return false
+		if !welcomeTyping(e) {
+			return false
+		}
+		selected = m.welcomeTypeAhead(items, selected, e.Text)
 	}
 	m.welcome.selected = selected
 	return true
+}
+
+const welcomeTypingPause = 1500 * time.Millisecond
+
+func welcomeTyping(e plugin.KeyEvent) bool {
+	return e.Text != "" && e.Key != "enter" && e.Key != "tab" && strings.TrimSpace(e.Text) != "" || e.Text == " " && e.Key == "space"
+}
+
+func (m *Model) welcomeTypeAhead(items []welcomeAction, selected int, text string) int {
+	if m.now().Sub(m.welcome.typedAt) > welcomeTypingPause {
+		m.welcome.typed = ""
+	}
+	m.welcome.typed += strings.ToLower(text)
+	m.welcome.typedAt = m.now()
+	typed := fuzzy.Fold(strings.TrimSpace(m.welcome.typed))
+	if typed == "" {
+		return selected
+	}
+	for i, a := range items {
+		label := fuzzy.Fold(strings.ToLower(m.icons.Label(a.label)))
+		if strings.HasPrefix(label, typed) || strings.Contains(label, " "+typed) {
+			m.welcome.unknown = false
+			return i
+		}
+	}
+	m.welcome.unknown = true
+	m.explainWelcomeTyping()
+	return selected
+}
+
+func (m *Model) explainWelcomeTyping() {
+	text := "Nothing here is called \"" + strings.TrimSpace(m.welcome.typed) + "\"."
+	if keys := m.keymap.Shown("file.quick-open", m.enhancedKeys); keys != "" {
+		text += " " + keys + " finds a file"
+	}
+	if keys := m.keymap.Shown("view.command-palette", m.enhancedKeys); keys != "" {
+		text += ", " + keys + " a command"
+	}
+	m.setStatus(text + ".")
 }
 
 type welcomeDensity struct {
@@ -296,7 +353,7 @@ func (m *Model) drawWelcome(c draw.Canvas) {
 }
 
 type welcomeColumns struct {
-	label, hint int
+	label, hint, detail, keys int
 }
 
 func welcomeColumnsFor(set icons.Set, rows []welcomeAction) welcomeColumns {
@@ -304,6 +361,8 @@ func welcomeColumnsFor(set icons.Set, rows []welcomeAction) welcomeColumns {
 	for _, a := range rows {
 		if a.detail != "" {
 			columns.label = max(columns.label, draw.TextWidth(set.Label(a.label)))
+			columns.detail = max(columns.detail, draw.TextWidth(set.Label(a.detail)))
+			columns.keys = max(columns.keys, draw.TextWidth(set.Label(a.keys)))
 		}
 		columns.hint = max(columns.hint, draw.TextWidth(set.Label(a.hint)))
 	}
@@ -330,7 +389,11 @@ func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
 		c.Text(x+i*2, y, strings.Repeat(m.icons.Glyph(icons.Block), 2), draw.Style{FG: draw.FromThemeColor(col), BG: bg.BG})
 	}
 	c.Text(x, y+1, "MDO", title)
-	c.TextTruncated(x, y+2, width, "Notes, sheets, slides and drawings, kept as ordinary files", muted)
+	tagline := "Notes, sheets, slides and drawings, kept as ordinary files"
+	if draw.TextWidth(tagline) > width {
+		tagline = "Notes, sheets, slides and drawings"
+	}
+	c.TextTruncated(x, y+2, width, tagline, muted)
 	gradient := th.StripeGradient(width)
 	for i := 0; i < width && i < len(gradient); i++ {
 		c.Set(x+i, y+3, m.icons.Glyph(icons.Overline), 1, draw.Style{FG: draw.FromThemeColor(gradient[i]), BG: bg.BG})
@@ -354,14 +417,17 @@ func (m *Model) drawWelcomeRow(c draw.Canvas, x, y, width int, columns welcomeCo
 		text, iconStyle = selected.With(text.Attr), muted
 	}
 	label := m.icons.Label(a.label)
-	hint := m.icons.Label(a.hint)
+	hint, hintW := m.icons.Label(a.hint), columns.hint
 	cx := x + c.Text(x, y, a.icon, iconStyle) + 1
 	right := x + width
+	if a.detail != "" && cx+columns.label+2+columns.detail+2+hintW > right {
+		hint, hintW = m.icons.Label(a.keys), columns.keys
+	}
 	hintRect := draw.Rect{}
-	if hint != "" && right-columns.hint-2 >= cx+max(columns.label, min(draw.TextWidth(label), welcomeMinLabel)) {
+	if hint != "" && right-hintW-2 >= cx+max(columns.label, min(draw.TextWidth(label), welcomeMinLabel)) {
 		c.TextRight(right, y, hint, muted)
 		hintRect = draw.Rect{X: right - draw.TextWidth(hint), Y: y, W: draw.TextWidth(hint), H: 1}
-		right -= columns.hint + 2
+		right -= hintW + 2
 	}
 	used := c.TextTruncated(cx, y, right-cx, label, text)
 	if a.detail != "" {

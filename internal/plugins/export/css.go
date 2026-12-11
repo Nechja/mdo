@@ -79,6 +79,7 @@ type Look struct {
 	PrintFriendly bool
 	Neutral       bool
 	Paper         string
+	PageNumbers   bool
 }
 
 const neutralID = "neutral"
@@ -322,5 +323,15 @@ func (l Look) CSS() string {
 	if l.Paper != "" {
 		css += "@page{size:" + l.Paper + "}\n"
 	}
+	css += figureCSS
+	if l.PageNumbers {
+		css += pageNumberCSS
+	}
 	return css
 }
+
+const (
+	figureCSS       = "figure.numbered{margin:0 0 1.2em;text-align:center}figure.numbered figcaption{margin-top:.4em;color:var(--muted);font-size:.9rem}.figure-number{font-weight:700}\n"
+	pageNumberCSS   = "@page{@bottom-center{content:counter(page);font:10pt sans-serif;color:#5f6368}}\n"
+	coverUnnumbered = "@page:first{@bottom-center{content:none}}\n"
+)

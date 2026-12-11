@@ -68,6 +68,7 @@ var layout = []section{
 		{"root", "Folder of notes opened when mdo starts without a path."},
 		{"ignore", "Glob patterns (relative to the vault) left out of the note index."},
 		{"follow_outside_symlinks", "Index folders linked from outside the vault. Writes stay inside the vault."},
+		{"show_hidden", "Files and folders whose names start with a dot: \"auto\" shows them in code\nprojects and hides them in notes folders, \"show\" or \"hide\" everywhere.\n.git and ignored folders always stay hidden."},
 	}},
 	{"notes", "", []entry{
 		{"folder", "Where new notes are created, relative to the vault. Empty = vault root."},

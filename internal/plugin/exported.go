@@ -95,7 +95,11 @@ func pickExported(h Host, target string) {
 
 func CopyExportedPath(h Host, target string) {
 	h.CopyText(filepath.FromSlash(target))
-	h.SetStatusMessage("Copied the path of " + path.Base(target))
+	shown := h.RelPath(target)
+	if shown == "" || filepath.IsAbs(filepath.FromSlash(shown)) || strings.HasPrefix(shown, "/") || strings.HasPrefix(shown, "..") {
+		shown = DisplayPath(target)
+	}
+	h.SetStatusMessage("Copied " + shown)
 }
 
 func OpenExported(h Host, target string) { openExported(h, filepath.FromSlash(target)) }

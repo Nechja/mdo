@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -101,6 +102,7 @@ type Workspace struct {
 	session     string
 	history     versionLog
 	verified    time.Time
+	showHidden  atomic.Bool
 }
 
 func NewWorkspace(o Options) *Workspace {
@@ -125,7 +127,7 @@ func NewWorkspace(o Options) *Workspace {
 	}
 	w.started = w.now()
 	w.session = newSessionID()
-	w.vault = vault.New(w.fs, w.root)
+	w.vault = vault.New(decodingFS{w.fs}, w.root)
 	w.syncVaultExclude()
 	return w
 }
@@ -243,13 +245,14 @@ func (w *Workspace) Open(p string) (*Document, error) {
 	if d := w.Find(p); d != nil {
 		return d, nil
 	}
-	data, info, err := w.readDocumentFile(p)
+	data, info, enc, err := w.readText(p)
 	missing := errors.Is(err, fs.ErrNotExist)
 	if err != nil && !missing {
 		return nil, err
 	}
 	d := w.addDocument(data)
 	d.path = p
+	d.encoding = enc
 	d.detectLanguage()
 	if !missing {
 		d.finalNewline = endsWithNewline(data)
@@ -267,6 +270,23 @@ func (w *Workspace) Open(p string) (*Document, error) {
 }
 
 func (w *Workspace) readDocumentFile(p string) ([]byte, fs.FileInfo, error) {
+	data, info, _, err := w.readText(p)
+	return data, info, err
+}
+
+func (w *Workspace) readText(p string) ([]byte, fs.FileInfo, textEncoding, error) {
+	data, info, err := w.readRaw(p)
+	if err != nil {
+		return nil, nil, utf8Text, err
+	}
+	text, enc, ok := decodeText(data)
+	if !ok || bytes.IndexByte(text, 0) >= 0 {
+		return nil, nil, utf8Text, &fs.PathError{Op: "open", Path: p, Err: ErrBinaryFile}
+	}
+	return text, info, enc, nil
+}
+
+func (w *Workspace) readRaw(p string) ([]byte, fs.FileInfo, error) {
 	info, err := w.fs.Stat(p)
 	if err != nil {
 		return nil, nil, err
@@ -286,9 +306,6 @@ func (w *Workspace) readDocumentFile(p string) ([]byte, fs.FileInfo, error) {
 	}
 	if len(data) > maxDocumentBytes {
 		return nil, nil, &fs.PathError{Op: "open", Path: p, Err: ErrFileTooBig}
-	}
-	if bytes.IndexByte(data, 0) >= 0 {
-		return nil, nil, &fs.PathError{Op: "open", Path: p, Err: ErrBinaryFile}
 	}
 	return data, info, nil
 }
@@ -377,7 +394,7 @@ func (w *Workspace) write(d *Document) error {
 	if err := w.fs.MkdirAll(path.Dir(d.path)); err != nil {
 		return err
 	}
-	if err := w.fs.WriteFile(d.path, data); err != nil {
+	if err := w.fs.WriteFile(d.path, encodeText(data, d.encoding)); err != nil {
 		w.adoptFailedWrite(d, d.disk)
 		return err
 	}
@@ -530,7 +547,7 @@ func (w *Workspace) SaveCopy(d *Document, p string) error {
 	if err := w.fs.MkdirAll(path.Dir(p)); err != nil {
 		return err
 	}
-	if err := w.fs.WriteFile(p, data); err != nil {
+	if err := w.fs.WriteFile(p, encodeText(data, d.encoding)); err != nil {
 		return err
 	}
 	info, _ := w.fs.Stat(p)
@@ -584,7 +601,7 @@ func (w *Workspace) absorbDiskState(d *Document, held, verify bool) (conflict bo
 	if !retargeted && d.disk.trustStat(info, verify) {
 		return false
 	}
-	data, read, err := w.readDocumentFile(d.path)
+	data, read, enc, err := w.readText(d.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		w.noteDeletedOnDisk(d)
 		return false
@@ -619,6 +636,7 @@ func (w *Workspace) absorbDiskState(d *Document, held, verify bool) (conflict bo
 	} else if !d.Modified() && !held && w.keepVersion(d.path, d.diskBytes(), history.BeforeReload) == nil {
 		before := d.buf.Text()
 		d.loadUndoably(data)
+		d.encoding = enc
 		d.reloadedFrom = &before
 		w.KeepVersion(d.path, data, history.Reloaded)
 		w.indexNote(d.path, data, read)
@@ -656,7 +674,7 @@ func (w *Workspace) Reload(d *Document) error {
 	if d.Untitled() {
 		return ErrUntitled
 	}
-	data, info, err := w.readDocumentFile(d.path)
+	data, info, enc, err := w.readText(d.path)
 	if err != nil {
 		return err
 	}
@@ -666,6 +684,7 @@ func (w *Workspace) Reload(d *Document) error {
 	d.overwriteUnkept = false
 	w.KeepVersion(d.path, data, history.Reloaded)
 	d.loadUndoably(data)
+	d.encoding = enc
 	d.disk = snapshotOf(data, info)
 	w.pinTarget(d)
 	w.indexNote(d.path, data, info)

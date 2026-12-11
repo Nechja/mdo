@@ -98,7 +98,7 @@ type Pattern struct {
 
 func Compile(pattern string) *Pattern {
 	p := &Pattern{}
-	for _, f := range strings.Fields(Fold(pattern)) {
+	for _, f := range strings.Fields(foldRunes(pattern)) {
 		t := term{ascii: true}
 		for _, r := range f {
 			if unicode.IsUpper(r) {

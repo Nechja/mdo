@@ -55,3 +55,22 @@ func TestUJSetupThemeToastLeavesTheMenuBarAlone(t *testing.T) {
 		t.Fatalf("the toast covers the menu bar: %q\n%s", line, s.Text())
 	}
 }
+
+func TestUJSetupDatePreviewShowsWhatInsertDateGivesWhenTheDailyFormatWins(t *testing.T) {
+	t.Parallel()
+	tm := prefsOpen(t, harness.Launch{Config: "[plugins.daily]\nformat = \"YYYY-MM-DD\"\n"})
+	prefsSearch(tm, "date_format", "Date format")
+	tm.Press("enter")
+	tm.WaitFor("Enter save")
+	tm.Press("ctrl+a")
+	tm.Type("DD/MM/YYYY")
+	iso := time.Now().Format("2006-01-02")
+	sc := tm.WaitFor("Insert Date gives " + iso)
+	if sc.Contains("Insert Date gives " + time.Now().Format("02/01/2006")) {
+		t.Fatalf("the preview shows a date Insert Date does not give:\n%s", sc.Text())
+	}
+	tm.Press("enter")
+	prefsClose(tm)
+	tm.Press("alt+d")
+	tm.WaitFor(iso)
+}

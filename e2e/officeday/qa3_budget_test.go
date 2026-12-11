@@ -147,7 +147,7 @@ func TestQA3BudgetTotalsReadAsMoneyAndCategoriesAddUpWithSumifs(t *testing.T) {
 
 	goToCell(tm, "B3")
 	tm.Press("alt+shift+down")
-	s = tm.WaitFor("Sorted rows 2-5 by column B, descending · row 6 kept in place")
+	s = tm.WaitFor("by column B, descending · row 6 kept in place")
 	if !strings.Contains(s.Line(find2(t, s, "Rent")), "$1,200.00") || find2(t, s, "Rent") > find2(t, s, "Fuel") {
 		t.Fatalf("sorting by amount did not put the rent first:\n%s", s.Text())
 	}

@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"mdoffice/internal/core/datefmt"
+	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/core/settings"
 	corespell "mdoffice/internal/core/spell"
 	"mdoffice/internal/core/theme"
@@ -290,7 +291,14 @@ func (d *dialog) previewDate(value string) (string, bool) {
 	if !datefmt.Valid(value) {
 		return "Not a date format. Try YYYY-MM-DD, DD/MM/YYYY or dddd D MMMM YYYY.", false
 	}
-	return "Insert Date gives " + datefmt.FormatIn(time.Now(), value, datefmt.Language(d.h.Getenv)), true
+	s := d.h.Settings()
+	s.DateFormat = value
+	used := notetmpl.DateFormat(s)
+	text := "Insert Date gives " + datefmt.FormatIn(time.Now(), used, datefmt.Language(d.h.Getenv))
+	if used != value {
+		text += " (the daily-note format " + used + " is used)"
+	}
+	return text, true
 }
 
 func (d *dialog) fieldIsDefault(f *field) bool {

@@ -17,7 +17,7 @@ func runCompare(tm *rig.Term, query, title string) {
 	tm.Type(query)
 	tm.WaitFor(title)
 	tm.Press("enter")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 }
 
 func proseVault(t *testing.T) (*rig.Term, string) {

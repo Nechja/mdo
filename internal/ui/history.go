@@ -12,8 +12,8 @@ import (
 	"mdoffice/internal/ui/widget"
 )
 
-func (h *host) KeepVersion(path string, data []byte, reason history.Reason) {
-	h.m.workspace.KeepVersion(path, data, reason)
+func (h *host) KeepVersion(path string, data []byte, reason history.Reason) error {
+	return h.m.workspace.KeepVersion(path, data, reason)
 }
 
 func (h *host) LocalVersions(path string) []history.Version { return h.m.workspace.Versions(path) }

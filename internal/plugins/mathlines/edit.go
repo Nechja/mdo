@@ -114,6 +114,7 @@ func (g *gridView) commitEditGrowing(grow, tabRun bool) (clean bool) {
 		g.p.h.SetStatusMessage("Replaced the formula in " + ed.ref.String() + " · " + g.p.h.CommandKeys(gridID("undo")) + " to undo")
 	}
 	if ed.value() != ed.original {
+		g.sh.AdoptColumnFormat(ed.ref)
 		g.offerLeavingOut(ed.ref)
 	}
 	_, failed := g.sh.FormulaError(ed.ref)

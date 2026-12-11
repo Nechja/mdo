@@ -131,6 +131,8 @@ func (p *Plugin) statusChanged(r *repoState) {
 		}
 	}
 	p.panel.refresh()
+	p.jumpToConflict(r)
+	p.keepExportsOut(r)
 	p.h.Redraw()
 }
 

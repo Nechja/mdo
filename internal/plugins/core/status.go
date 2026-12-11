@@ -78,6 +78,9 @@ func (p *Plugin) registerStatus() {
 			if prose(d) && !o.UseTabs && o.TabWidth == settings.Default().Editor.TabWidth {
 				return ""
 			}
+			if !o.UseTabs && !prose(d) {
+				return fmt.Sprintf("Spaces: %d", o.IndentWidth)
+			}
 			if !o.UseTabs {
 				return fmt.Sprintf("Spaces: %d", o.TabWidth)
 			}

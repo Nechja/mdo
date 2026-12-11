@@ -8,6 +8,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/datefmt"
+	"mdoffice/internal/core/notetmpl"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
@@ -18,7 +19,7 @@ const sidebarPanel = "core.files"
 
 func (p *Plugin) registerEditCommands() {
 	p.documentCommand("edit.insert-date", "Insert Date", "Insert", func(d plugin.Document) {
-		d.Buffer().InsertText(datefmt.FormatIn(time.Now(), p.h.Settings().DateFormat, datefmt.Language(p.h.Getenv)))
+		d.Buffer().InsertText(datefmt.FormatIn(time.Now(), notetmpl.DateFormat(p.h.Settings()), datefmt.Language(p.h.Getenv)))
 	}, "alt+d")
 	p.documentCommand("edit.insert-rule", "Insert Horizontal Rule", "Insert", func(d plugin.Document) {
 		insertBlock(d, "---")
@@ -122,7 +123,7 @@ func (p *Plugin) registerViewCommands() {
 		Checked: p.h.ZenMode, Run: func() { p.h.SetZenMode(!p.h.ZenMode()) },
 	})
 	p.command("view.menu", "Open Menu Bar", "View", func() { p.h.OpenMenu(plugin.MenuFile) }, "f10")
-	p.command("view.theme-picker", "Color Theme…", "View", p.themePicker)
+	p.h.AddCommand(plugin.Command{ID: "view.theme-picker", Title: "Color Theme…", Category: "View", Keywords: []string{"colours", "no color", "no colour", "monochrome"}, Run: p.themePicker})
 	p.command("view.next-theme", "Next Theme", "View", func() { p.cycleTheme(1) }, "f8")
 	p.command("view.previous-theme", "Previous Theme", "View", func() { p.cycleTheme(-1) }, "shift+f8")
 	p.h.AddThemeListener(p.themeChanged)

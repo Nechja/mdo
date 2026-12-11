@@ -6,6 +6,7 @@ import (
 	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/plugins/deck/slide"
 )
 
 func (st *docState) clearlyDeck() bool {
@@ -68,9 +69,5 @@ func (p *Plugin) directiveSpans(d plugin.Document, st *docState, line int) plugi
 }
 
 func notesDirective(key string) bool {
-	switch strings.TrimPrefix(key, "_") {
-	case "notes", "note", "speaker":
-		return true
-	}
-	return false
+	return slide.NotesDirective(strings.ToLower(strings.TrimPrefix(key, "_")))
 }

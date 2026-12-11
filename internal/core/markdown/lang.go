@@ -14,7 +14,7 @@ const (
 )
 
 var markdownExts = map[string]bool{
-	".md": true, ".markdown": true, ".mdown": true, ".mkd": true, ".mkdn": true, ".mdwn": true, ".mdtxt": true, ".mdtext": true,
+	".md": true, ".mdx": true, ".markdown": true, ".mdown": true, ".mkd": true, ".mkdn": true, ".mdwn": true, ".mdtxt": true, ".mdtext": true,
 }
 
 var textExts = map[string]bool{

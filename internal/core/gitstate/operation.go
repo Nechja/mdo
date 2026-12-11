@@ -73,7 +73,13 @@ func firstField(s string) string {
 
 func mergedName(msg string) string {
 	first, _, _ := strings.Cut(msg, "\n")
-	_, rest, ok := strings.Cut(first, "'")
+	rest, ok := "", false
+	for _, prefix := range []string{"Merge branch '", "Merge remote-tracking branch '", "Merge tag '", "Merge commit '"} {
+		if after, found := strings.CutPrefix(first, prefix); found {
+			rest, ok = after, true
+			break
+		}
+	}
 	if !ok {
 		return ""
 	}

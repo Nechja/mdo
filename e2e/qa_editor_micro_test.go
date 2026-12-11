@@ -179,7 +179,7 @@ func TestQAEditorTabKeyFollowsTheIndentationOfTheOpenedFile(t *testing.T) {
 	spaces := openEditor(t, "top\n  one\n    two\nplain", launch{config: "[editor]\nsoft_tabs = false\n"})
 	spaces.Press("ctrl+end", "enter", "tab")
 	spaces.Type("x")
-	spaces.expectRow(4, "    x")
-	spaces.expectSaved("top\n  one\n    two\nplain\n    x")
+	spaces.expectRow(4, "  x")
+	spaces.expectSaved("top\n  one\n    two\nplain\n  x")
 	quit(t, spaces.Term)
 }

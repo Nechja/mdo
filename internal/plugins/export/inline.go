@@ -50,6 +50,7 @@ func (b *spanBuilder) done() []span {
 }
 
 func (p *parser) inline(s string) []span {
+	s = p.withFigureRefs(s)
 	var b spanBuilder
 	i := 0
 	for i < len(s) {

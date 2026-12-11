@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/theme"
@@ -21,6 +23,7 @@ type overlay struct {
 	dismissOutside bool
 	opened         time.Time
 	guardUntil     time.Time
+	automatic      bool
 	closed         bool
 	model          *Model
 }
@@ -86,9 +89,15 @@ const editorCornerMargin = 3
 func (m *Model) openOverlay(owner string, spec plugin.Overlay, measure func(maxW, maxH int) (int, int), dismissOutside bool) *overlay {
 	m.overlaySeq++
 	o := &overlay{id: m.overlaySeq, owner: owner, spec: spec, measure: measure, dismissOutside: dismissOutside, opened: m.now(), model: m}
-	if _, choice := spec.Component.(*widget.Confirm); choice && m.typingInFlight() {
+	if c, choice := spec.Component.(*widget.Confirm); choice && m.unprompted {
+		o.automatic = true
+		c.Buttons().SpaceIgnored = true
+	}
+	if o.automatic && m.typingInFlight() {
 		o.guardUntil = o.opened.Add(typingQuietGap)
 		m.armGuardRedraw(o)
+	} else if o.automatic {
+		m.scheduler.after(m, shellOwner, automaticDialogSettle+time.Millisecond, func() {})
 	}
 	m.closeMenus()
 	m.hover = nil
@@ -106,18 +115,33 @@ func (m *Model) typingInFlight() bool {
 	return m.unprompted && !m.lastKey.IsZero() && m.now().Sub(m.lastKey) < typingInFlightWindow
 }
 
-func (m *Model) guardedOverlay() *overlay {
+const automaticDialogSettle = 300 * time.Millisecond
+
+func (m *Model) guardedOverlay(e plugin.KeyEvent) *overlay {
 	o := m.topOverlay()
-	if o == nil || !m.now().Before(o.guardUntil) {
+	switch {
+	case o == nil:
 		return nil
+	case m.now().Before(o.guardUntil):
+		return o
+	case o.automatic && m.now().Sub(o.opened) < automaticDialogSettle && typedLetterOrSpace(e):
+		return o
 	}
-	return o
+	return nil
+}
+
+func typedLetterOrSpace(e plugin.KeyEvent) bool {
+	if e.Key == "space" {
+		return true
+	}
+	r, size := utf8.DecodeRuneInString(e.Text)
+	return size > 0 && size == len(e.Text) && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
 const guardedTitleNote = " · waiting until you stop typing"
 
 func (m *Model) overlayTitle(o *overlay) string {
-	if m.now().Before(o.guardUntil) {
+	if m.now().Before(o.guardUntil) || o.automatic && m.now().Sub(o.opened) < automaticDialogSettle {
 		return o.spec.Title + guardedTitleNote
 	}
 	return o.spec.Title

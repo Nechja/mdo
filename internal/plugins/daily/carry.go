@@ -119,6 +119,11 @@ func carriedMessage(count, marked int, first string, notes int) string {
 	return fmt.Sprintf("%s; marked %d [>] there, the rest changed on disk", text, marked)
 }
 
+func (p *Plugin) openTaskLines() []string {
+	cs, _ := p.recentTasks(p.today().AddDate(0, 0, 1))
+	return cs.lines()
+}
+
 func (p *Plugin) tasksBefore(day time.Time) (recent, older carried) {
 	recent, looked := p.recentTasks(day)
 	return recent, p.olderTasks(day, looked)

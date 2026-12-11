@@ -52,7 +52,7 @@ func TestQAReopenClosedTabBringsBackTheFileAndItsCursor(t *testing.T) {
 	tm.Type("reopen closed tab")
 	tm.WaitFor("No matching commands")
 	tm.Press("esc")
-	tm.WaitGone("Type a command")
+	tm.WaitGone("Command Palette")
 	tm.Press("alt+2")
 	expectActive(tm, "b.md", "bravo")
 	tm.Press("right", "right", "right")
