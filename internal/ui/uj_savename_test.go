@@ -32,7 +32,7 @@ func TestUJSaveAsAddsMarkdownExtensionOnlyWhenMissing(t *testing.T) {
 		"data.csv":        "data.csv",
 	}
 	for in, want := range cases {
-		if got := withMarkdownExtension(in); got != want {
+		if got := withExtension(in, ".md"); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
 	}

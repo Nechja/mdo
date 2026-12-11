@@ -197,7 +197,7 @@ func (p *Plugin) peoplesHistory() bool {
 	return p.vault != nil && p.vault.repo != nil && p.vault.history == historyByPeople
 }
 
-const pausedWarning = "Backup is paused here: this folder has commits by people. MDO leaves its history alone; Backup: Turn Off Backup removes it from the list."
+const pausedWarning = "Backup paused: folder has commits by people."
 
 func (p *Plugin) warnPaused() {
 	if p.auto.pausedWarned || !p.backupListed() || !p.peoplesHistory() {
@@ -530,7 +530,7 @@ func codeRepoReason(nested bool, repoName, branch string) string {
 	if nested {
 		where = "This folder is inside the code repository " + repoName
 	}
-	return where + " with commits by people. Backup would add its commits onto " + on + ", so it stays off here. Keep the notes you want backed up in a folder of their own."
+	return where + " with commits by people on " + on + ". Backup stays off."
 }
 
 func (p *Plugin) confirmBackup(root string, existing bool, c backupCount) {
@@ -650,11 +650,11 @@ func (p *Plugin) initVault(accepted string) {
 			p.auto.last = p.now()
 		}
 		if p.canCopyElsewhere() {
-			p.h.ToastWithAction(plugin.ToastSuccess, "Backup is set up inside this folder.",
+			p.h.ToastWithAction(plugin.ToastSuccess, "Backup enabled (commits changes periodically).",
 				plugin.ToastAction{Label: "Copy to Another Place…", Run: p.copyElsewhere})
 			return
 		}
-		p.h.Toast(plugin.ToastSuccess, "Backup is set up inside this folder.")
+		p.h.Toast(plugin.ToastSuccess, "Backup enabled (commits changes periodically).")
 	})
 }
 
@@ -728,7 +728,7 @@ func (p *Plugin) turnOffBackup() {
 		p.auto.timer, p.auto.armed = nil, false
 	}
 	p.auto.last = time.Time{}
-	p.h.Toast(plugin.ToastSuccess, "Backup is off for this folder. Existing history is kept.")
+	p.h.Toast(plugin.ToastSuccess, "Backup disabled for this folder. Existing history is kept.")
 }
 
 func writeBackupIgnore(read func(string) ([]byte, error), write func(string, []byte) error, rel, exports string) error {

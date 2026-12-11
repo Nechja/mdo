@@ -24,11 +24,11 @@ func TestUJSyncAfterRebasingAPushedBranchOffersToReplaceTheServerCopy(t *testing
 	tm := s.open("app.ts", harness.Launch{Cols: 140})
 	waitStatus(tm, "feature/login")
 	runPalette(tm, "Git: Sync")
-	sc := tm.WaitFor("rebased feature/login after pushing it")
+	sc := tm.WaitFor("feature/login was rebased after push")
 	if !sc.Contains("Replace the Server Copy") || !sc.Contains("Merge Anyway") {
 		t.Fatalf("no replace offer:\n%s", sc.Text())
 	}
-	pressButton(tm, "Replace the Server Copy", "after pushing it")
+	pressButton(tm, "Replace the Server Copy", "rebased after push")
 	waitGit(t, "the server copy replaced", func() bool {
 		return s.gitIn(s.root, "--git-dir", s.remote, "rev-parse", "feature/login") == s.git("rev-parse", "HEAD")
 	}, tm)

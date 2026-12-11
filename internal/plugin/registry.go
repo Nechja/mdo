@@ -519,6 +519,7 @@ func (r *Registry) DocumentOptions(d Document) DocumentOptions {
 		r.Guard(p.owner, func() {
 			if o, ok := p.value(d); ok {
 				all.NoWrap = all.NoWrap || o.NoWrap
+				all.LineNumbers = all.LineNumbers || o.LineNumbers
 				all.IndentGuides = all.IndentGuides || o.IndentGuides
 				all.StickyScroll = all.StickyScroll || o.StickyScroll
 			}

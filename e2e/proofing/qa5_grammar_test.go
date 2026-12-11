@@ -43,7 +43,7 @@ func TestQA5TestingARemoteServerAsksBeforeSendingTheSample(t *testing.T) {
 	tm.ClickText("Test Connection")
 	tm.WaitFor("Send Text to Another Computer?")
 	tm.Press("enter")
-	tm.WaitFor("Connected. The model checked a sample sentence and")
+	tm.WaitFor("Connected.")
 	if !strings.Contains(f.sent(), "She dont like apples.") {
 		t.Fatalf("the test did not reach the server: %q", f.sent())
 	}
@@ -157,7 +157,7 @@ func TestQA5TheConfiguredServerIsProbedWithItsAPIKey(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("Model on " + f.host())
 	tm.Press("enter")
-	tm.WaitFor("Connected. The model checked a sample sentence and")
+	tm.WaitFor("Connected.")
 	if got := f.lastAuth(); got != "Bearer probe-key" {
 		t.Fatalf("the server received Authorization %q", got)
 	}

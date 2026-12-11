@@ -1,6 +1,7 @@
 package git_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -16,9 +17,12 @@ func TestUJBackupSetUpToastSaysItPlainly(t *testing.T) {
 	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	sc := tm.WaitFor("Backup is set up", 20*time.Second)
-	if sc.Contains("git") || !sc.Contains("inside this folder") {
+	sc := tm.WaitFor("Backup enabled", 20*time.Second)
+	if sc.Contains("git") {
 		t.Fatalf("the set-up note talks about git:\n%s", sc.Text())
+	}
+	if log := s.git("log", "--format=%s"); strings.Count(log, "\n") != 1 {
+		t.Fatalf("set-up made no single first backup:\n%s", log)
 	}
 }
 
@@ -31,7 +35,7 @@ func TestUJBackedUpNotesFolderStillHidesDeveloperItems(t *testing.T) {
 	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Backup is set up", 20*time.Second)
+	tm.WaitFor("Backup enabled", 20*time.Second)
 	for menu, last := range map[string]string{"Tools": "Open Settings File", "Edit": "Paste"} {
 		harness.ClickMenu(t, tm, menu)
 		sc := tm.WaitFor(last)

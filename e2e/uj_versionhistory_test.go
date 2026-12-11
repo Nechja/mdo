@@ -63,7 +63,7 @@ func TestUJVersionHistoryShowsInThisFolderAndClears(t *testing.T) {
 	tm.Type("Clear History")
 	tm.WaitFor("Clear History for This Folder")
 	tm.Press("enter", "enter")
-	tm.WaitFor("? Your notes stay as they are")
+	tm.WaitFor("? Current notes untouched")
 	all := tm.Screen().FindAll("Clear")
 	tm.Click(all[len(all)-1].X+1, all[len(all)-1].Y)
 	tm.WaitFor("Cleared the earlier versions of 1 note.")

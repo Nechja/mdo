@@ -55,7 +55,7 @@ func TestHoverExplainsBrokenLinksUrlsAndTags(t *testing.T) {
 	tm := garden(t, harness.Launch{})
 	cursorOn(t, tm, "[[Greenhouse]]", 4)
 	tm.Press("alt+k")
-	tm.WaitFor("Note not found. Follow the link to create it.")
+	tm.WaitFor("Note not found.")
 	tm.SnapshotPNG("broken")
 	tm.Press("esc")
 	tm.WaitGone("Note not found")

@@ -149,7 +149,7 @@ func (p *Plugin) discardEntries(r *repoState, entries []gitstate.Entry) {
 	case len(tracked)+len(untracked) == 1:
 		message = "Discard your changes to " + tracked[0] + "? This cannot be undone."
 	default:
-		message = "Discard changes in " + plural(len(tracked)+len(untracked), "file") + "? Untracked files are deleted. This cannot be undone."
+		message = "Discard changes in " + plural(len(tracked)+len(untracked), "file") + "? Untracked files deleted. No undo."
 	}
 	repo := r.repo
 	p.h.Confirm(plugin.ConfirmOptions{

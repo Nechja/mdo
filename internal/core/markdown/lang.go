@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	LanguageMarkdown = ""
-	LanguageText     = "text"
+	LanguageMarkdown       = ""
+	LanguageText           = "text"
+	LanguageMarkdownSource = "markdown"
 )
 
 var markdownExts = map[string]bool{
@@ -143,8 +144,50 @@ func LanguageLabel(lang string) string {
 		return "Markdown"
 	case LanguageText:
 		return "Plain Text"
+	case LanguageMarkdownSource:
+		return "Markdown Source"
 	}
 	return lang
+}
+
+func Extension(lang string) string {
+	switch lang {
+	case LanguageMarkdown, LanguageMarkdownSource:
+		return ".md"
+	case LanguageText:
+		return ".txt"
+	}
+	lx := lexers.Get(lang)
+	if lx == nil {
+		return ""
+	}
+	for _, glob := range lx.Config().Filenames {
+		ext, ok := strings.CutPrefix(glob, "*")
+		if ok && plainExtension(ext) && DetectLanguage("file"+ext, "") == lang {
+			return ext
+		}
+	}
+	return ""
+}
+
+func plainExtension(ext string) bool {
+	if len(ext) < 2 || ext[0] != '.' {
+		return false
+	}
+	for _, r := range ext[1:] {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '+' || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func Aliases(lang string) []string {
+	lx := lexers.Get(lang)
+	if lx == nil || lang == LanguageMarkdown || lang == LanguageText {
+		return nil
+	}
+	return lx.Config().Aliases
 }
 
 func WantsHardTabs(lang string) bool {

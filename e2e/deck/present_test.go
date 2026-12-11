@@ -188,7 +188,7 @@ func TestPresentMouseNavigates(t *testing.T) {
 	tm.Click(cols-2, rows-1)
 	tm.WaitFor("7 / 7")
 	tm.Click(40, 10)
-	tm.WaitFor("End of the deck · click again or press Esc to go back")
+	tm.WaitFor("End of the deck")
 	tm.Click(40, 10)
 	tm.WaitFor("Slide 7/7")
 	quit(t, tm)

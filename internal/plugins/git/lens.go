@@ -175,7 +175,7 @@ func (p *Plugin) undoesPull(ds *docState, e plugin.KeyEvent) bool {
 	who := ds.pulledFrom
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title:   "Undo Pulled Change",
-		Message: "This undoes " + who + "’s pulled change in your copy of " + ds.doc.Name() + ". Their version stays in git and in this note’s earlier versions.",
+		Message: "This undoes " + who + "’s pulled change in your copy of " + ds.doc.Name() + ". Their version kept in git and history.",
 		Buttons: []plugin.Button{{Label: "Undo Their Change", Danger: true}, {Label: "Keep It", Default: true}},
 		OnChoice: func(i int) {
 			if i != 0 {

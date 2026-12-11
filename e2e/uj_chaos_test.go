@@ -37,7 +37,7 @@ func TestUJBrokenHistoryShowsAWarningThatStays(t *testing.T) {
 	tm.Type("SAVE-ONE")
 	tm.Press("ctrl+s")
 	tm.WaitFor("History not saving", slowWait)
-	tm.WaitFor("cannot keep earlier versions right now")
+	tm.WaitFor("No history right now")
 	tm.Press("esc")
 	tm.WaitStable(500e6)
 	if !tm.Screen().Contains("History not saving") {

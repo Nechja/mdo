@@ -35,7 +35,9 @@ func (p *Plugin) registerMenus() {
 
 	h.AddMenuItems(plugin.MenuView, 10, items("view.command-palette", "file.quick-open")...)
 	h.AddMenuItems(plugin.MenuView, 20, items("view.toggle-sidebar", "view.zen")...)
-	h.AddMenuItems(plugin.MenuView, 30, plugin.DynamicSubmenu("Open As", p.viewsMenu))
+	h.AddMenuItems(plugin.MenuView, 30, plugin.DynamicSubmenu("Open As", p.viewsMenu),
+		plugin.MenuItem{Command: openAsCodeCommand, Visible: func() bool { return p.h.CommandEnabled(openAsCodeCommand) }},
+		plugin.MenuItem{Command: openAsDocumentCommand, Visible: func() bool { return p.h.CommandEnabled(openAsDocumentCommand) }})
 	h.AddMenuItems(plugin.MenuView, 40, items("view.toggle-wrap", "view.toggle-line-numbers", "view.toggle-whitespace", "view.toggle-current-line")...)
 	h.AddMenuItems(plugin.MenuView, 45, plugin.Submenu("Folding", items("editor.fold", "editor.unfold", "editor.fold-all", "editor.unfold-all")...))
 	h.AddMenuItems(plugin.MenuView, 50, plugin.Submenu("Appearance", items("view.theme-picker", "view.next-theme", "view.previous-theme", "view.icons", "view.toggle-reduced-motion")...))
@@ -92,6 +94,9 @@ func (p *Plugin) tabContextMenu(ctx plugin.ContextInfo) []plugin.MenuItem {
 		if ctx.Path != "" {
 			path := ctx.Path
 			out = append(out, plugin.ActionItem("Copy Path", func() { p.h.CopyText(path) }))
+		}
+		if views := p.codeViewItems(ctx.Doc); len(views) > 0 {
+			out = append(append(out, plugin.Separator()), views...)
 		}
 	}
 	return out

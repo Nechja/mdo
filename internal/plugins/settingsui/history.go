@@ -23,7 +23,7 @@ const historyEnabledKey = "history.enabled"
 
 var fieldVersions = map[string]versionsOrder{historyEnabledKey: versionsSwitch}
 
-const historyOffLoses = "Overwritten text from reloads, merges, or external edits cannot be recovered; Undo only lasts while open."
+const historyOffLoses = "No history: overwrites are final."
 
 func (d *dialog) confirmHistoryOff(turnOff func()) {
 	d.h.Confirm(plugin.ConfirmOptions{
@@ -40,11 +40,11 @@ func (d *dialog) confirmHistoryOff(turnOff func()) {
 const backupUnavailable = "Unavailable: already backed up, git missing, or inside a code repository."
 
 func (d *dialog) addHistoryRows(add func(title string, r *row)) {
-	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Open History Folder"), help: "Open local version history folder. " + history.Retention(),
+	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Open History Folder"), help: "Open local version history folder. " + history.Retention(), keywords: historyDataKeywords,
 		unavailable: "No history folder here.",
 		enabled:     func() bool { return d.h.LocalHistoryDir() != "" },
 		run:         d.openHistoryFolder, versions: versionsHistoryButton})
-	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Clear History for This Folder…"), help: "Delete saved earlier versions for this folder (for privacy or space). Current notes are untouched.",
+	add(pageFolder, &row{kind: rowButton, label: d.h.Icons().Label("Clear History for This Folder…"), help: "Delete saved earlier versions for this folder. Current notes are untouched.", keywords: historyDataKeywords,
 		unavailable: "No history folder here.",
 		enabled:     func() bool { return d.h.LocalHistoryDir() != "" },
 		run:         d.clearHistory, versions: versionsHistoryButton})
@@ -75,7 +75,7 @@ func (d *dialog) toggleBackup() {
 		return
 	}
 	d.h.Confirm(plugin.ConfirmOptions{
-		Title: "Turn Off Backup", Message: "Stop backing up this folder with git? The versions saved so far stay in its history.",
+		Title: "Turn Off Backup", Message: "Stop backing up this folder? Existing history is kept.",
 		Buttons: []plugin.Button{{Label: "Turn Off", Danger: true}, {Label: "Cancel", Default: true}},
 		OnChoice: func(i int) {
 			if i == 0 {
@@ -95,7 +95,7 @@ func (d *dialog) openHistoryFolder() {
 func (d *dialog) clearHistory() {
 	root := d.h.VaultRoot()
 	d.h.Confirm(plugin.ConfirmOptions{
-		Title: "Clear History for This Folder", Message: "Delete the earlier versions MDO kept of the notes in " + homeShort(d.h, root) + "? Your notes stay as they are.",
+		Title: "Clear History for This Folder", Message: "Delete earlier versions for " + homeShort(d.h, root) + "? Current notes untouched.",
 		Buttons: []plugin.Button{{Label: "Clear", Danger: true}, {Label: "Cancel", Default: true}},
 		OnChoice: func(i int) {
 			if i != 0 {

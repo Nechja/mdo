@@ -187,6 +187,7 @@ type VirtualDocument struct {
 
 type DocumentOptions struct {
 	NoWrap       bool
+	LineNumbers  bool
 	IndentGuides bool
 	StickyScroll bool
 }

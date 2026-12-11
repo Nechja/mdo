@@ -52,7 +52,7 @@ func (p *Plugin) startCopying(url string) {
 		case err == errStarterFiles:
 			p.confirmStarterFiles(r, target)
 		case err == errOtherHistory:
-			p.h.Toast(plugin.ToastWarn, "Nothing was copied: that place already has other notes or code in its history. Use a new, empty repository.")
+			p.h.Toast(plugin.ToastWarn, "Not copied: target has its own history.")
 		case err != nil:
 			p.h.Toast(plugin.ToastWarn, "Could not copy your notes there: "+plainCopyError(err))
 		default:
@@ -109,7 +109,7 @@ func plainCopyError(err error) string {
 		return "nothing is at that address. Check it, or create the repository first."
 	}
 	if errors.Is(err, errOtherHistory) {
-		return "that place already has other notes or code in its history. Use a new, empty repository."
+		return "target has its own history."
 	}
 	return lastLine(gitstate.Output(err))
 }
@@ -450,7 +450,7 @@ func (c *folderCopy) finish(asked bool, dest string, report copyReport, err erro
 	case len(report.keptAlone) > 0:
 		p.h.Toast(plugin.ToastWarn, keptAloneMessage(where, report.keptAlone))
 	case asked:
-		p.h.Toast(plugin.ToastSuccess, "Your notes are copied to "+where+" ("+plural(report.copied+report.same, "file")+"). Each change you save is copied there too; notes you delete here stay in the copy.")
+		p.h.Toast(plugin.ToastSuccess, "Copied to "+where+" ("+plural(report.copied+report.same, "file")+"). Deletes not copied.")
 	}
 }
 

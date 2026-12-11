@@ -60,7 +60,7 @@ var layout = []section{
 		{"provider", "\"off\", \"rules\" (built in, offline) or \"openai-compatible\"\n(Ollama, LM Studio, llama.cpp, or any server speaking that API)."},
 		{"base_url", "API endpoint for openai-compatible. The default is a local Ollama."},
 		{"model", ""},
-		{"api_key", "Only needed for hosted services. This file is written with\nowner-only permissions because of this key."},
+		{"api_key", "Hosted services only. File is owner-only."},
 		{"timeout_seconds", ""},
 		{"check_on_save", "Run a grammar check every time a document is saved."},
 	}},

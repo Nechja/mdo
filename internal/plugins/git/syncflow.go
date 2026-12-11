@@ -15,7 +15,7 @@ const retryDelay = 200 * time.Millisecond
 
 func (p *Plugin) offerReplace(r *repoState, u gitstate.Upstream) {
 	branch := u.Branch()
-	message := "You rebased " + branch + " after pushing it. The " + plural(u.Behind, "commit") + " on " + u.Name + " " + isAre(u.Behind) + " the same changes as yours before the rebase. Replace the Server Copy puts your rebased " + branch + " there instead, and stops if someone pushed something new meanwhile. Merging would bring the old copies back next to the new ones."
+	message := branch + " was rebased after push. Replace " + plural(u.Behind, "old commit") + " on " + u.Name + "? Stops if changed."
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title:   "Replace the Server Copy",
 		Message: message,

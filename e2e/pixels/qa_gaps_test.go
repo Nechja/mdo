@@ -71,7 +71,7 @@ func TestQAABrokenDrawingOffersAFixThatOpensItAndUndoBringsTheTextBack(t *testin
 	expectClear(t, tm, g, builtinTheme("rainbow-dark"), 1, 1)
 	expectFile(t, tm, repairedNote)
 	tm.Press("ctrl+z")
-	tm.WaitFor("The drawing broke, so back to Write")
+	tm.WaitFor("The drawing broke")
 	tm.WaitFor("4 problems · Alt+U to fix")
 	expectFile(t, tm, brokenNote)
 	harness.Quit(t, tm)

@@ -182,7 +182,7 @@ func (p *Plugin) integrate(r *repoState, plan dirtySync, quiet, thenPush bool, a
 		case err == errChangedMeanwhile && attempt < 2:
 			p.later(func() { p.syncAttempt(r, quiet, thenPush, attempt+1) })
 		case err == errChangedMeanwhile:
-			p.h.Toast(plugin.ToastWarn, "Not synced: your files kept changing while MDO tried. Nothing was changed; try again.")
+			p.h.Toast(plugin.ToastWarn, "Not synced: files kept changing. Nothing changed.")
 		case err != nil && repo.MergeInProgress():
 			r.held, r.heldPush = &plan, thenPush
 			p.reloadAll(r)
@@ -365,7 +365,7 @@ func (p *Plugin) moveOnto(r *repoState, plan dirtySync) {
 	}, func(err error) {
 		switch {
 		case err == errChangedMeanwhile:
-			p.h.Toast(plugin.ToastWarn, "Not moved: your files kept changing while MDO tried. Nothing was changed; try again.")
+			p.h.Toast(plugin.ToastWarn, "Not moved: files kept changing. Nothing changed.")
 		case err != nil && repo.OperationInProgress():
 			r.held, r.heldPush = &plan, false
 			p.reloadAll(r)

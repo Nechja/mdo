@@ -190,7 +190,7 @@ func (m *Model) warnHistoryStranded() {
 	if errors.As(err, &notMoved) {
 		name = m.workspace.Rel(notMoved.Note)
 	}
-	m.toast(plugin.ToastWarn, "The earlier versions of "+name+" could not move with it ("+plugin.ErrorReason(err)+"). They are still kept and still listed for it; MDO moves them when it can.")
+	m.toast(plugin.ToastWarn, "Earlier versions of "+name+" not moved ("+plugin.ErrorReason(err)+"). Still kept.")
 }
 
 func (m *Model) explainHistoryBroken() {
@@ -198,7 +198,7 @@ func (m *Model) explainHistoryBroken() {
 	if err == nil {
 		return
 	}
-	m.toast(plugin.ToastWarn, "MDO cannot keep earlier versions right now ("+plugin.ErrorReason(err)+"). Saves still reach your notes, but text that a save, reload or outside change replaces cannot be brought back.")
+	m.toast(plugin.ToastWarn, "No history right now ("+plugin.ErrorReason(err)+"): overwrites are final.")
 }
 
 func (m *Model) resolveConflicts(d *app.Document) {

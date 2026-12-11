@@ -349,7 +349,7 @@ func (p *Plugin) checkWithModel(d plugin.Document, manual bool) {
 	p.h.Confirm(plugin.ConfirmOptions{
 		Title: "Send Text to Another Computer?",
 		Message: "Grammar checking will send the text of “" + d.Name() + "” to\n" + checker.BaseURL() +
-			"\nfor the model " + cfg.Model + ". That server is not this computer.",
+			"\nfor the model " + cfg.Model + ".",
 		Buttons: []plugin.Button{{Label: "Send", Default: true}, {Label: "Cancel"}},
 		OnChoice: func(choice int) {
 			target := p.document(docID)

@@ -94,9 +94,9 @@ func TestSetupDetectsLocalServersPicksAModelTestsAndSaves(t *testing.T) {
 	}
 	tm.Press("enter")
 	tm.WaitFor("Test and save")
-	s = tm.WaitFor("Connected. The model checked a sample sentence and")
+	s = tm.WaitFor("Connected.")
 	tm.SnapshotPNG("tested")
-	for _, want := range []string{f.base(), "mistral:7b", "stays on this computer", "reported 1 issue.", "Back", "Test Connection", "Save"} {
+	for _, want := range []string{f.base(), "mistral:7b", "Local data only.", "reported 1 issue.", "Back", "Test Connection", "Save"} {
 		find(t, s, want)
 	}
 	if !strings.Contains(f.sent(), "She dont like apples.") {
@@ -178,7 +178,7 @@ func TestSetupCustomServerWithAPIKey(t *testing.T) {
 		t.Fatalf("the API key is visible on screen")
 	}
 	tm.ClickText(testModel)
-	tm.WaitFor("Connected. The model checked a sample sentence and")
+	tm.WaitFor("Connected.")
 	if got := f.lastAuth(); got != "Bearer s3cret-key" {
 		t.Fatalf("the server received Authorization %q", got)
 	}
@@ -246,7 +246,7 @@ func TestSetupErrorStatesExplainWhatToDo(t *testing.T) {
 	tm.WaitFor("returned non-JSON output")
 	f.answer(replyIssues)
 	tm.Type("t")
-	tm.WaitFor("Connected. The model checked a sample sentence and")
+	tm.WaitFor("Connected.")
 	tm.Type("b")
 	tm.WaitFor("Model on Ollama")
 	tm.Press("esc", "esc")

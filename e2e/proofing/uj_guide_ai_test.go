@@ -84,7 +84,7 @@ func TestUJGuideOffersALocalModelServerAndUsesItOnFinish(t *testing.T) {
 	}
 	tm.Press("right")
 	s = tm.WaitFor("Ollama (local)")
-	tm.WaitFor("on Ollama locally.")
+	tm.WaitFor("Local data only.")
 	if strings.Contains(s.Text(), "Use LM Studio") {
 		t.Fatalf("the guide offered a server on another computer:\n%s", s.Text())
 	}

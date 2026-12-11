@@ -34,7 +34,7 @@ func (p *Plugin) declareOptions() {
 		plugin.OptionSpec{Key: optionBackupFolders, Label: "Backed-up folders", Kind: plugin.OptionList, Default: []string{},
 			Description: "Folders included in git backup."},
 		plugin.OptionSpec{Key: optionPushAfter, Label: "Also copy each backup to another place", Kind: plugin.OptionBool, Default: false,
-			Description: "Push each backup to its configured remote (never force-overwrites)."},
+			Description: "Push each backup to its configured remote. No force push."},
 		plugin.OptionSpec{Key: optionAutoMinutes, Label: "Back up every (minutes)", Kind: plugin.OptionInt, Default: defaultAutoMinutes, Min: 0, Max: 1440,
 			Description: "Delay after first save before committing (0 = a few seconds after each save)."},
 		plugin.OptionSpec{Key: optionAutoSkip, Label: "Leave these new files out", Kind: plugin.OptionList, Default: defaultAutoSkip,

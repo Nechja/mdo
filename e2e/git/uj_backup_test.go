@@ -56,14 +56,14 @@ func TestUJBackupCommitsNotesPicturesAndTextFiles(t *testing.T) {
 	tm.WaitFor("2 notes, 1 picture, 1 other text file in")
 	tm.WaitFor("Left out: manual.pdf.")
 	tm.Press("enter")
-	tm.WaitFor("Backup is set up", 20*time.Second)
+	tm.WaitFor("Backup enabled", 20*time.Second)
 	files := strings.Fields(s.git("ls-files"))
 	want := []string{".gitignore", "a.md", "journal/b.md", "pics/cat.png", "tool.sh"}
 	if strings.Join(files, " ") != strings.Join(want, " ") {
 		t.Fatalf("first commit holds %v, want %v", files, want)
 	}
 	runPalette(tm, "Backup: Turn Off Backup")
-	tm.WaitFor("Backup is off")
+	tm.WaitFor("Backup disabled")
 	head := s.git("rev-parse", "HEAD")
 	tm.Press("ctrl+end")
 	tm.Type("more")
@@ -86,7 +86,7 @@ func TestUJBackupWorksWithoutAGitIdentity(t *testing.T) {
 	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Backup is set up", 20*time.Second)
+	tm.WaitFor("Backup enabled", 20*time.Second)
 	if log := s.git("log", "--format=%an %s"); !strings.Contains(log, "MDO backup Start backup") {
 		t.Fatalf("first commit: %q", log)
 	}
@@ -104,7 +104,7 @@ func TestUJBackupResumesAHalfMadeRepository(t *testing.T) {
 	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Backup is set up", 20*time.Second)
+	tm.WaitFor("Backup enabled", 20*time.Second)
 	if files := strings.Fields(s.git("ls-files")); strings.Join(files, " ") != ".gitignore a.md" {
 		t.Fatalf("resumed commit holds %v", files)
 	}

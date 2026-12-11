@@ -90,7 +90,7 @@ func TestQAPrefsResetIsUndoableAndResetPageAsksFirst(t *testing.T) {
 	prefsSearch(tm, "grammar.api_key", "API key")
 	prefsRowHas(tm, "● API key", "*********")
 	tm.Press("ctrl+r")
-	tm.WaitFor("Back to the default. Ctrl+Z undoes this.")
+	tm.WaitFor("Back to the default.")
 	prefsRowHas(tm, "API key", "not set")
 	qaPrefsConfigLacks(t, tm, "sk-secret")
 	tm.Press("ctrl+z")

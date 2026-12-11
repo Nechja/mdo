@@ -181,13 +181,13 @@ func TestPluginVirtualDocumentsAreReadOnlyViewsThatNeverAskToSave(t *testing.T) 
 	tm.WaitFor("Notes.md @ r1")
 	tm.WaitFor("# Revision 1")
 	tm.Type("typed")
-	tm.WaitFor("Notes.md @ r1 is read-only, so it cannot be changed")
+	tm.WaitFor("Notes.md @ r1 is read-only")
 	tm.ExpectNoText("typed")
 	tm.Press("ctrl+s")
 	tm.WaitFor("Notes.md @ r1 is a read-only view and has nothing to save")
 	pluginRun(tm, "testplugin.apply-edit")
 	s := tm.WaitFor("Apply refused as read-only: true")
-	if !s.Contains("is read-only, so it cannot be changed") || s.Contains("Apply: the document is read-only") {
+	if !s.Contains("Notes.md @ r1 is read-only") || s.Contains("Apply: the document is read-only") {
 		t.Fatalf("a refused plugin edit should give the friendly status, not a raw error toast:\n%s", s.Text())
 	}
 	pluginRun(tm, "testplugin.open-revision")
@@ -230,7 +230,7 @@ func TestPluginsCanMakeADocumentReadOnly(t *testing.T) {
 	tm := pluginDecorated(t, launch{})
 	pluginRun(tm, "testplugin.toggle-read-only")
 	tm.Type("Z")
-	tm.WaitFor("Deco.md is read-only, so it cannot be changed")
+	tm.WaitFor("Deco.md is read-only")
 	tm.Paste("pasted")
 	tm.Press("ctrl+z")
 	s := tm.ExpectText("# Decorations")
@@ -249,7 +249,7 @@ func TestReadOnlyHoldsAgainstListEditingReplaceAllAndSpellingFixes(t *testing.T)
 	t.Parallel()
 	tm := pluginDecorated(t, launch{config: "[plugins.mdedit]\nenabled = true\n[plugins.find]\nenabled = true\n[plugins.spell]\nenabled = true\n"})
 	pluginRun(tm, "testplugin.toggle-read-only")
-	refused := "Deco.md is read-only, so it cannot be changed"
+	refused := "Deco.md is read-only"
 	refusedOnly := func(what string) {
 		t.Helper()
 		s := tm.WaitFor(refused)

@@ -160,7 +160,7 @@ func newGuide(h plugin.Host, first bool) *guide {
 	g.picked[stepLanguage] = max(0, slices.Index(settings.Languages, h.Settings().Spell.Language))
 	g.choices[stepHistory] = []guideChoice{
 		{value: choiceOn, label: "On", help: "Keeps earlier versions locally (Edit ▸ Compare with Previous Version…)."},
-		{value: choiceOff, label: "Off", help: "Keep only the latest version. Changeable in Preferences."},
+		{value: choiceOff, label: "Off", help: "No history: overwrites are final. Changeable in Preferences."},
 	}
 	if !h.Settings().History.Enabled {
 		g.picked[stepHistory] = 1
@@ -380,7 +380,7 @@ func (g *guide) refreshAI() {
 	if !g.looking && g.ai.Use != nil {
 		for _, server := range g.servers {
 			list = append(list, guideChoice{value: server.BaseURL, label: server.Name + " (local)",
-				help: "Uses " + server.Model + " on " + server.Name + " locally. Change later in " + aiSetupHint})
+				help: "Uses " + server.Model + " on " + server.Name + ". Local data only. Change later in " + aiSetupHint})
 		}
 	}
 	g.choices[stepAI], g.picked[stepAI] = list, 0

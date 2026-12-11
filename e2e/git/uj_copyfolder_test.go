@@ -33,7 +33,7 @@ func TestUJBackupKeepsTheBakerysTextFiles(t *testing.T) {
 		t.Fatalf("the dialog does not name the file it leaves out:\n%s", scr.Text())
 	}
 	tm.Press("enter")
-	tm.WaitFor("Backup is set up", 20*time.Second)
+	tm.WaitFor("Backup enabled", 20*time.Second)
 	files := strings.Fields(s.git("ls-files"))
 	for _, want := range []string{"precios.txt", "ventas/diciembre.csv", "recetas.md", "fotos/concha.png"} {
 		if !slices.Contains(files, want) {
@@ -92,7 +92,7 @@ func TestUJCopyToAFolderKeepsASyncFolderUpToDate(t *testing.T) {
 	}
 	tm.Type("~/Google Drive")
 	tm.Press("enter")
-	tm.WaitFor("Your notes are copied to ~/Google Drive/repo")
+	tm.WaitFor("Copied to ~/Google Drive/repo")
 	if copyOf("recetas.md") != "# Recetas\n" || copyOf("precios.txt") != "pan 25\n" {
 		t.Fatalf("the copy is missing notes: %q %q", copyOf("recetas.md"), copyOf("precios.txt"))
 	}

@@ -415,7 +415,7 @@ func (s *setup) test() {
 	s.p.h.Confirm(plugin.ConfirmOptions{
 		Title: "Send Text to Another Computer?",
 		Message: "Testing sends the sample sentence “" + sampleText + "” to\n" + checker.BaseURL() +
-			"\nfor the model " + s.model + ". Grammar checks will send your notes there too.",
+			"\nfor the model " + s.model + ". Notes will be sent there too.",
 		Buttons: []plugin.Button{{Label: "Send", Default: true}, {Label: "Cancel"}},
 		OnChoice: func(choice int) {
 			s.asking = false
@@ -766,7 +766,7 @@ func (s *setup) drawTest(c draw.Canvas, focused bool) {
 
 func (s *setup) privacyNote() string {
 	if isLoopback(s.baseURL) {
-		return "stays on this computer"
+		return "Local data only."
 	}
 	return "text is sent to " + hostOf(s.baseURL)
 }

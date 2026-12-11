@@ -23,7 +23,7 @@ func TestUJBackupIntoARepoWithOnlyAReadmeCommitAsksFirst(t *testing.T) {
 	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 commit by you (Initial commit)", 15*time.Second)
 	tm.Press("enter")
-	tm.WaitFor("Backup is set up", 20*time.Second)
+	tm.WaitFor("Backup enabled", 20*time.Second)
 	tm.Press("ctrl+end")
 	tm.Type(" more")
 	tm.Press("ctrl+s")
@@ -35,7 +35,7 @@ func TestUJBackupIntoARepoWithOnlyAReadmeCommitAsksFirst(t *testing.T) {
 	tm = s.open("a.md", harness.Launch{Cols: 160, Home: home})
 	tm.WaitFor("# A")
 	time.Sleep(3 * time.Second)
-	if tm.Screen().Contains("Backup is paused") {
+	if tm.Screen().Contains("Backup paused") {
 		t.Fatalf("backup paused after a restart:\n%s", tm.Screen().Text())
 	}
 	tm.Press("ctrl+end")

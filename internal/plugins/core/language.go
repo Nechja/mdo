@@ -36,6 +36,7 @@ func (p *Plugin) pickLanguage(d plugin.Document) {
 			} else {
 				d.Markdown().SetLanguage(lang)
 			}
+			p.syncCodeView(d)
 			p.h.Redraw()
 		},
 	})

@@ -87,7 +87,7 @@ func countLine(text, line string) int {
 
 func TestUJBackupRefusalNamesTheBranch(t *testing.T) {
 	got := codeRepoReason(true, "tool", "main")
-	for _, want := range []string{"This folder", "code repository tool", "onto its branch main", "stays off"} {
+	for _, want := range []string{"This folder", "code repository tool", "on its branch main", "stays off"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q lacks %q", got, want)
 		}

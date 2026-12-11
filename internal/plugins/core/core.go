@@ -16,6 +16,7 @@ type Plugin struct {
 	templates *templateMemory
 	session   sessionTheme
 	plain     plainFolder
+	codeViews map[int]string
 
 	candidateDeclined bool
 }
@@ -23,7 +24,7 @@ type Plugin struct {
 func New() *Plugin { return &Plugin{} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{ID: ID, Name: "Core", Description: "File, edit and view commands, the file tree and the status bar", Remembers: []string{recentCommandsOption}}
+	return plugin.Manifest{ID: ID, Name: "Core", Description: "File, edit and view commands, the file tree and the status bar", Remembers: []string{recentCommandsOption, codeViewOption}}
 }
 
 func (p *Plugin) Activate(h plugin.Host) {
@@ -40,6 +41,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerMenus()
 	p.registerStatus()
 	p.registerLanguage()
+	p.registerCodeView()
 	p.registerFileTree()
 	p.registerFolds()
 	p.registerCompare()

@@ -4,6 +4,9 @@ var newWords = []string{"new", "nouveau", "nouvelle", "nouvel", "neu", "neue", "
 
 var intlKeywords = map[string][]string{
 	"file.new":                            {"nouveau", "nouvelle", "fichier", "note", "document", "neu", "neue", "datei", "notiz", "dokument", "nuevo", "nueva", "archivo", "nota", "documento"},
+	"file.new-code":                       {"nouveau code", "fichier de code", "fichier source", "neuer code", "codedatei", "quelldatei", "skript", "nuevo código", "archivo de código", "archivo fuente"},
+	"view.open-as-code":                   {"code source", "brut", "quelltext", "roh", "código fuente", "sin formato"},
+	"view.open-as-document":               {"mise en forme", "formatiert", "con formato"},
 	"file.open":                           {"ouvrir", "öffnen", "abrir"},
 	"file.quick-open":                     {"ouvrir", "chercher fichier", "öffnen", "datei suchen", "abrir", "buscar archivo"},
 	"file.save":                           {"enregistrer", "sauvegarder", "speichern", "guardar"},

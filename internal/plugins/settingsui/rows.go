@@ -28,16 +28,17 @@ const (
 )
 
 type row struct {
-	kind    rowKind
-	page    int
-	label   string
-	help    string
-	field   *field
-	command plugin.Command
-	status  plugin.PluginStatus
-	run     func()
-	enabled func() bool
-	text    func() string
+	kind     rowKind
+	page     int
+	label    string
+	help     string
+	keywords []string
+	field    *field
+	command  plugin.Command
+	status   plugin.PluginStatus
+	run      func()
+	enabled  func() bool
+	text     func() string
 
 	unavailable string
 	versions    versionsOrder
@@ -92,7 +93,7 @@ func (d *dialog) buildPages() {
 		if f.key == "date_format" {
 			f.option.Preview = d.previewDate
 		}
-		add(f.page, &row{kind: rowField, label: f.label, help: f.help, field: f, versions: fieldVersions[f.key]})
+		add(f.page, &row{kind: rowField, label: f.label, help: f.help, keywords: f.keywords, field: f, versions: fieldVersions[f.key]})
 	}
 	if d.commandExists(studioCommand) {
 		add(pageAppearance, &row{kind: rowButton, label: d.h.Icons().Label("Open Theme Studio…"), help: "Build your own flag theme and preview every colour role.",
@@ -101,7 +102,7 @@ func (d *dialog) buildPages() {
 	add(pageFiles, &row{kind: rowInfo, label: "Settings file", help: "Everything here is stored in this file; unknown keys are kept.",
 		text: d.h.SettingsPath})
 	add(pageFiles, &row{kind: rowButton, label: "Open Settings File", help: "Edit the settings file in a tab.", run: d.openConfig})
-	add(pageGrammar, &row{kind: rowInfo, label: "Now using", help: "The provider, server and model grammar checks run against.", text: d.grammarSummary})
+	add(pageGrammar, &row{kind: rowInfo, label: "Now using", help: "The provider, server and model grammar checks run against.", keywords: aiDataKeywords, text: d.grammarSummary})
 	add(pageGrammar, &row{kind: rowButton, label: d.h.Icons().Label("Run grammar setup…"), help: "Detect a local model server and pick a model.",
 		unavailable: "No grammar plugin is active, so there is nothing to set up. Enable it on the Plugins page.",
 		enabled:     func() bool { return d.grammarSetupCommand() != "" },
@@ -338,7 +339,7 @@ func (d *dialog) matches(r *row, words []string) bool {
 	if r.kind == rowHeader {
 		return false
 	}
-	hay := strings.ToLower(r.label + " " + r.help + " " + d.pages[r.page].title)
+	hay := strings.ToLower(r.label + " " + r.help + " " + strings.Join(r.keywords, " ") + " " + d.pages[r.page].title)
 	switch r.kind {
 	case rowField:
 		hay += " " + r.field.key

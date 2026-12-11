@@ -75,7 +75,7 @@ func TestQA4GrammarSetupTakesABareServerAddressAndHidesEmbeddingModels(t *testin
 		t.Fatalf("the model row does not show its size: %q", s.Line(y))
 	}
 	tm.ClickText("gemma4:e4b")
-	tm.WaitFor("Connected. The model checked a sample sentence and")
+	tm.WaitFor("Connected.")
 	tm.Press("enter")
 	tm.WaitGone("Test and save")
 	waitFile(t, tm, configFile(tm), `base_url = "`+f.base()+`"`)

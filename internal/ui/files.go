@@ -219,13 +219,19 @@ func (m *Model) promptSaveAs(t *tab, then func()) {
 	if t.doc.Virtual() != "" {
 		title = suggestedFileName(t.doc.Buffer(), "copy")
 	}
-	initial := title + ".md"
-	if t.doc.Virtual() == "" && !t.doc.Untitled() {
+	ext := saveExtension(t.doc.Markdown().Language())
+	initial := title + ext
+	switch {
+	case t.doc.Virtual() == "" && !t.doc.Untitled():
 		initial = m.workspace.Rel(t.doc.Path())
-	} else if last, ok := m.lastFolderSaveName(title); ok {
-		initial = last + ".md"
-	} else if docs, ok := m.docsSaveName(t, title); ok {
-		initial = docs + ".md"
+	case sourceCode(t.doc.Markdown().Language()):
+		initial = path.Join(m.lastSaveFolder, t.doc.Name()+ext)
+	default:
+		if last, ok := m.lastFolderSaveName(title); ok {
+			initial = last + ext
+		} else if docs, ok := m.docsSaveName(t, title); ok {
+			initial = docs + ext
+		}
 	}
 	m.prompt(shellOwner, plugin.PromptOptions{
 		Title:    "Save As",
@@ -234,7 +240,7 @@ func (m *Model) promptSaveAs(t *tab, then func()) {
 		Validate: validateFileName,
 		Complete: m.completePath,
 		OnAccept: func(value string) {
-			m.saveAsChecked(t, m.absPath(withMarkdownExtension(strings.TrimSpace(value))), then)
+			m.saveAsChecked(t, m.absPath(withExtension(strings.TrimSpace(value), ext)), then)
 		},
 	})
 }
@@ -953,7 +959,7 @@ func (m *Model) externalChangeMessage(d *app.Document) string {
 		return d.Name() + " is a link, and it now points to " + m.workspace.Rel(target) + ", a different file. Reload opens that file here; Keep This Version saves your text into it."
 	}
 	if !d.Buffer().Modified() && m.workspace.HistoryError() != nil {
-		return d.Name() + " was changed outside MDO. MDO cannot keep earlier versions right now, so it did not reload by itself."
+		return d.Name() + " changed outside MDO. Not reloaded: no history."
 	}
 	if d.PutBackByGit() {
 		return d.Name() + " was put back to its git version outside MDO, so it no longer has text you saved here."

@@ -445,7 +445,7 @@ func TestUJCopyBackupIntoARepositoryMadeWithAReadme(t *testing.T) {
 	waitGit(t, "backups go on after the merge", func() bool {
 		return strings.Contains(s.git("log", "-1", "--format=%an %s"), "MDO backup") && strings.Contains(s.git("log", "-1", "--name-only", "--format="), "a.md")
 	}, tm)
-	if tm.Screen().Contains("Backup is paused") {
+	if tm.Screen().Contains("Backup paused") {
 		t.Fatalf("backup paused:\n%s", tm.Screen().Text())
 	}
 }

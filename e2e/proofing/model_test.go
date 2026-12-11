@@ -276,7 +276,7 @@ func TestGrammarRemoteServerNeedsConsentBeforeTheFirstSend(t *testing.T) {
 	tm.Press("f6")
 	s := tm.WaitFor("Send Text to Another Computer?")
 	tm.SnapshotPNG("consent")
-	for _, want := range []string{"“Model.md”", remote, testModel, "not this computer", "Send", "Cancel"} {
+	for _, want := range []string{"“Model.md”", remote, testModel, "Another Computer", "Send", "Cancel"} {
 		find(t, s, want)
 	}
 	if f.chatCount() != 0 {

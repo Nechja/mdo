@@ -292,7 +292,7 @@ func (p *Plugin) autoCommitVault(quiet bool) {
 		case err == errUnfinished:
 			p.h.Toast(plugin.ToastWarn, "Not backed up: finish or abort the merge, rebase or cherry-pick first.")
 		case err == errDetached:
-			p.h.Toast(plugin.ToastWarn, "Not backed up: the folder shows an old version (detached HEAD). Switch back to a branch first.")
+			p.h.Toast(plugin.ToastWarn, "Not backed up: detached HEAD.")
 		case err != nil:
 			p.fail(r, "commit", err)
 		default:

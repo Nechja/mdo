@@ -83,7 +83,7 @@ func TestPrefsRebindConflictOffersSwapKeepAndCancel(t *testing.T) {
 	prefsDateBinding(tm)
 
 	prefsCapture(tm, "ctrl+s")
-	s := tm.WaitFor("Ctrl+S already runs File: Save. It can take your old key in exchange.")
+	s := tm.WaitFor("Ctrl+S already runs File: Save")
 	for _, button := range []string{"Swap", "Keep both", "Cancel"} {
 		if !s.Contains(button) {
 			t.Fatalf("conflict prompt lacks the %s button:\n%s", button, s.Text())
@@ -289,7 +289,7 @@ func TestPrefsPluginsPageSwitchesPluginsAfterRestart(t *testing.T) {
 	tm.Press("right", "space")
 	tm.WaitFor("Core is required and cannot be switched off")
 	tm.Press("down")
-	tm.WaitFor("Words, characters and reading time in the status bar. Changes apply after a restart.")
+	tm.WaitFor("Changes apply after a restart.")
 	tm.Press("space")
 	prefsRowHas(tm, "Word Count", "restart to apply [ ]")
 	prefsWaitConfig(tm, "[plugins.wordcount]\nenabled = false")

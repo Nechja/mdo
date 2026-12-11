@@ -97,7 +97,7 @@ func TestUJSetUpBackupInitsCommitsCopiesAndTurnsOnAutoCommit(t *testing.T) {
 	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	tm.WaitFor("Backup is set up", 20*time.Second)
+	tm.WaitFor("Backup enabled", 20*time.Second)
 	if log := s.git("log", "--format=%s"); !strings.Contains(log, "Start backup") {
 		t.Fatalf("no first commit: %q", log)
 	}

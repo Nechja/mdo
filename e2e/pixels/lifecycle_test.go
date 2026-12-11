@@ -18,7 +18,7 @@ func TestUndoingTheInsertedDrawingClosesTheCanvasGracefully(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("16×16 px")
 	tm.Press("ctrl+z")
-	tm.WaitFor("The drawing is gone, so back to Write")
+	tm.WaitFor("The drawing is gone")
 	s := tm.WaitFor("First paragraph.")
 	tm.WaitGone("16×16 px")
 	if s = tm.Screen(); s.Contains("```pixels") || strings.Contains(s.Line(0), "Pixels") {
@@ -56,7 +56,7 @@ func TestChangesOnDiskRebuildTheCanvasOrCloseIt(t *testing.T) {
 	harness.WriteFile(t, artPath(tm), strings.Replace(edited, "bbbb....", "bbbbz...", 1))
 	tm.Blur()
 	tm.Focus()
-	tm.WaitFor("The drawing broke, so back to Write")
+	tm.WaitFor("The drawing broke")
 	tm.WaitFor("1 problem · Alt+U to fix")
 	tm.WaitFor("Ln 5, Col 1")
 	tm.WaitGone("Zoom ×6")

@@ -38,7 +38,7 @@ func TestUJBackupKeepsGoingInARepoOfBackupsUnderTheUsersName(t *testing.T) {
 	tm.Type("third")
 	tm.Press("ctrl+s")
 	waitGit(t, "a backup on top of the earlier ones", func() bool { return strings.TrimSpace(s.git("rev-parse", "HEAD")) != head }, tm)
-	if tm.Screen().Contains("Backup is paused here") {
+	if tm.Screen().Contains("Backup paused") {
 		t.Fatal("backup paused in a history of backups only")
 	}
 	if got := s.git("log", "-1", "--format=%an|%s"); !strings.HasPrefix(got, "MDO backup|backup: ") {
@@ -53,7 +53,7 @@ func TestUJBackupStaysPausedWhenTheUsersHistoryHasAHandCommit(t *testing.T) {
 	config := gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n" + backedUp(s.dir)
 	tm := s.open("memo.md", harness.Launch{Config: config, Cols: 140})
 	tm.WaitFor("# Memo")
-	tm.WaitFor("Backup is paused here", 15*time.Second)
+	tm.WaitFor("Backup paused", 15*time.Second)
 	tm.Press("ctrl+end")
 	tm.Type("third")
 	tm.Press("ctrl+s")
@@ -73,7 +73,7 @@ func TestUJBackupStaysPausedOverAHumanRootBehindManyBackupsUnderTheUsersName(t *
 	config := gitConfig + "[plugins.git]\nauto_commit = true\nauto_commit_minutes = 0\n" + backedUp(s.dir)
 	tm := s.open("memo.md", harness.Launch{Config: config, Cols: 140})
 	tm.WaitFor("# Memo")
-	tm.WaitFor("Backup is paused here", 15*time.Second)
+	tm.WaitFor("Backup paused", 15*time.Second)
 	tm.Press("ctrl+end")
 	tm.Type("third")
 	tm.Press("ctrl+s")

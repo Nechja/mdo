@@ -55,6 +55,7 @@ type meta struct {
 	page      string
 	label     string
 	help      string
+	keywords  []string
 	options   []option
 	min, max  int
 	step      int
@@ -76,6 +77,11 @@ type field struct {
 }
 
 const themeKey = "theme"
+
+var (
+	aiDataKeywords      = []string{"local data", "privacy", "server"}
+	historyDataKeywords = []string{"privacy", "local data", "versions", "space"}
+)
 
 var known = []meta{
 	{key: themeKey, page: pageAppearance, label: "Colour theme", help: "Saved immediately. F8 previews the next theme for this session."},
@@ -113,9 +119,9 @@ var known = []meta{
 	{key: "spell.language", page: pageSpelling, label: "Language", help: "Spellcheck dictionary language."},
 
 	{key: "grammar.enabled", page: pageGrammar, label: "Check grammar", help: "Check prose grammar."},
-	{key: "grammar.provider", page: pageGrammar, label: "Provider", help: "Built-in rules run offline; servers may be local (Ollama, LM Studio) or remote.",
+	{key: "grammar.provider", page: pageGrammar, label: "Provider", help: "Built-in rules run offline; servers may be local (Ollama, LM Studio) or remote.", keywords: aiDataKeywords,
 		options: []option{{Value: settings.GrammarOff, Label: "Off"}, {Value: settings.GrammarRules, Label: "Built-in rules"}, {Value: settings.GrammarOpenAI, Label: "OpenAI-compatible"}}},
-	{key: "grammar.base_url", page: pageGrammar, label: "Base URL", help: "OpenAI-compatible server URL."},
+	{key: "grammar.base_url", page: pageGrammar, label: "Base URL", help: "OpenAI-compatible server URL.", keywords: aiDataKeywords},
 	{key: "grammar.model", page: pageGrammar, label: "Model", help: "Model name."},
 	{key: "grammar.api_key", page: pageGrammar, label: "API key", help: "Optional API key (stored in config).", secret: true},
 	{key: "grammar.timeout_seconds", page: pageGrammar, label: "Timeout (seconds)", help: "Request timeout in seconds (+2m while a model loads).", min: 1, max: 600, step: 5},
@@ -128,7 +134,7 @@ var known = []meta{
 	{key: "notes.template", page: pageFolder, label: "Note template", help: "Template for notes created from missing links and New from Template. Tab completes.", path: true},
 	{key: "notes.templates_folder", page: pageFolder, label: "Templates folder", help: "Folder for New from Template (empty = templates/). Excluded from search and links. Tab completes.", path: true},
 	{key: "notes.exports_folder", page: pageFolder, label: "Exports folder", help: "Export output folder (empty = exports/). Excluded from Quick Open and backups. Tab completes.", path: true},
-	{key: "history.enabled", page: pageFolder, label: "Keep version history in every folder", help: "Save earlier copies outside the folder (" + history.Summary() + "). Turn off for privacy; existing copies stay until cleared."},
+	{key: "history.enabled", page: pageFolder, label: "Keep version history in every folder", help: "Save earlier copies outside the folder (" + history.Summary() + "). Existing copies stay until cleared.", keywords: historyDataKeywords},
 }
 
 var sectionPages = map[string]string{

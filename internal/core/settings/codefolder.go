@@ -56,6 +56,10 @@ func CodeProject(p Project) bool {
 	return mostlySource(p.Files)
 }
 
+func SourceFile(name string) bool {
+	return slices.Contains(sourceExtensions, strings.ToLower(path.Ext(name)))
+}
+
 func codeManifest(name string) bool {
 	return slices.Contains(codeManifests, name) || slices.Contains(codeManifestExtensions, strings.ToLower(path.Ext(name)))
 }
@@ -67,10 +71,10 @@ const substantialDocuments = 3
 func mostlySource(files []string) bool {
 	source, documents := 0, 0
 	for _, file := range files {
-		switch ext := strings.ToLower(path.Ext(file)); {
-		case slices.Contains(sourceExtensions, ext):
+		switch {
+		case SourceFile(file):
 			source++
-		case slices.Contains(documentExtensions, ext):
+		case slices.Contains(documentExtensions, strings.ToLower(path.Ext(file))):
 			documents++
 		}
 	}

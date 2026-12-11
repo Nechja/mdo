@@ -104,7 +104,7 @@ func TestUJSaveAsInADocsFolderFollowsItsNaming(t *testing.T) {
 	}
 	tm := open(t, project(t, files), "docs/adr/0000-record-architecture-decisions.md", harness.Launch{})
 	tm.WaitFor("Record architecture decisions")
-	tm.Press("ctrl+n")
+	harness.RunPalette(tm, "new note", "File: New Note")
 	tm.WaitForFunc("an untitled tab", func(sc *rig.Screen) bool { return strings.Contains(sc.Line(1), "Untitled") })
 	tm.Type("# ADR 0001 Bulk discount")
 	harness.RunPalette(tm, "save as", "File: Save As…")
@@ -136,7 +136,7 @@ func TestUJSaveAsFromACodeTabSuggestsTheDecisionsFolder(t *testing.T) {
 			t.Parallel()
 			tm := open(t, project(t, files), "cmd/shop/main.go", harness.Launch{})
 			tm.WaitFor("func main()")
-			tm.Press("ctrl+n")
+			harness.RunPalette(tm, "new note", "File: New Note")
 			tm.WaitForFunc("an untitled tab", func(sc *rig.Screen) bool { return strings.Contains(sc.Line(1), "Untitled") })
 			tm.Type(title)
 			harness.RunPalette(tm, "save as", "File: Save As…")

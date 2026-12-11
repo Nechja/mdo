@@ -359,6 +359,7 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	guideShown(tm)
 	tm.Press("down", "right", "down", "down", "down", "down", "right")
 	tm.WaitFor("Version history    ◂ Off ▸")
+	tm.WaitFor("overwrites are final")
 	tm.Press("end", "enter")
 	tm.WaitGone(guideTitle)
 	tm.Press("f1")

@@ -7,6 +7,7 @@ import (
 
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/filename"
+	"mdoffice/internal/core/markdown"
 )
 
 const (
@@ -83,11 +84,26 @@ func trimName(name string) string {
 	return strings.TrimRight(strings.TrimLeft(name, ". "), ". ")
 }
 
-func withMarkdownExtension(name string) string {
-	if hasExtension(name) {
+func saveExtension(lang string) string {
+	if lang == markdown.LanguageMarkdown {
+		return ".md"
+	}
+	return markdown.Extension(lang)
+}
+
+func sourceCode(lang string) bool {
+	switch lang {
+	case markdown.LanguageMarkdown, markdown.LanguageText, markdown.LanguageMarkdownSource:
+		return false
+	}
+	return true
+}
+
+func withExtension(name, ext string) string {
+	if ext == "" || hasExtension(name) {
 		return name
 	}
-	return name + ".md"
+	return name + ext
 }
 
 func hasExtension(name string) bool {

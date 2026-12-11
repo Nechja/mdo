@@ -31,7 +31,10 @@ func (p *Plugin) registerGallery() {
 
 func (p *Plugin) newMenu() []plugin.MenuItem {
 	return []plugin.MenuItem{
-		{Command: "file.new", Title: "Note"},
+		{Command: newCommand, Title: "File…", Visible: p.h.CodeProject},
+		{Command: newCommand, Title: "Note", Visible: func() bool { return !p.h.CodeProject() }},
+		{Command: newNoteCommand, Title: "Note", Visible: p.h.CodeProject},
+		{Command: newCodeCommand, Title: "Code File…"},
 		{Command: "mathlines.new-blank", Title: "Spreadsheet…"},
 		{Command: "deck.new-presentation", Title: "Presentation"},
 		{Command: "diagrams.new-document", Title: "Diagram…"},

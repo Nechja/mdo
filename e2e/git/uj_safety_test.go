@@ -73,7 +73,7 @@ func TestUJBackupCommitsAsMDOBackupOnly(t *testing.T) {
 	runPalette(tm, "Backup: Set Up Backup")
 	tm.WaitFor("1 note, 0 pictures in")
 	tm.Press("enter")
-	sc := tm.WaitFor("Backup is set up", 20*time.Second)
+	sc := tm.WaitFor("Backup enabled", 20*time.Second)
 	for _, stale := range []string{"Also copy your notes", "earlier versions are kept from now on", "vault", "Vault"} {
 		if sc.Contains(stale) {
 			t.Errorf("setup still shows %q:\n%s", stale, sc.Text())
@@ -100,7 +100,7 @@ func TestUJTurningBackupOffKeepsGitHiddenInAnMDOFolder(t *testing.T) {
 	tm.WaitFor("# Memo")
 	tm.WaitForFunc("the Backup menu", func(*rig.Screen) bool { return strings.Contains(menuBar(tm), " Backup ") })
 	runPalette(tm, "Backup: Turn Off Backup")
-	tm.WaitFor("Backup is off")
+	tm.WaitFor("Backup disabled")
 	tm.Press("ctrl+end")
 	tm.Type("more")
 	tm.Press("ctrl+s")
