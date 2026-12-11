@@ -138,7 +138,7 @@ func (p *Plugin) newSetup() *setup {
 	s.testButtons.Items = []plugin.Button{{Label: "Back"}, {Label: "Test Connection"}, {Label: "Save", Default: true}}
 	s.testButtons.OnPress = s.pressTestButton
 	s.handle = p.h.OpenOverlay(plugin.Overlay{
-		Component: s, Title: "Grammar: Set Up AI", Modal: true,
+		Component: s, Title: "Writing help (AI)", Modal: true,
 		Measure: func(maxW, maxH int) (int, int) { return min(setupWidth, maxW), min(setupHeight, maxH) },
 		OnClose: s.release,
 	})
@@ -617,7 +617,7 @@ func (s *setup) footer(c draw.Canvas, text string) {
 
 func (s *setup) drawBackend(c draw.Canvas, focused bool) {
 	w, h := c.Size()
-	s.heading(c, "Where should grammar checks run?")
+	s.heading(c, "Where should writing help run?")
 	s.choices.Draw(c.Sub(draw.Rect{Y: 1, W: w, H: h - 2}), focused)
 	if s.detecting {
 		s.footer(c, s.spinner()+" Looking for local model servers…")

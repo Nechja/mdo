@@ -16,7 +16,7 @@ import (
 const guideTitle = "Welcome to MDO"
 
 func guideSteps() []string {
-	return []string{"Notes folder", "Look", "Language", "Version history", "Extra copy", "Daily notes"}
+	return []string{"Notes folder", "Light or Dark", "Theme group", "Theme", "Language", "Version history", "Extra copy", "Daily notes", "Writing help (AI)"}
 }
 
 func freshHome(t *testing.T) string {
@@ -160,7 +160,7 @@ func TestUJOnboardingEnterThroughDefaultsCreatesTheNotesFolderAndRemembersIt(t *
 		t.Fatalf("setup_guide = %q, want done", state)
 	}
 	config := configOf(t, home)
-	if theme := config["theme"]; theme != "rainbow-dark" {
+	if theme := config["theme"]; theme != "gothic-girlz-dark" {
 		t.Fatalf("Enter through the defaults changed the theme to %v", theme)
 	}
 	if spell := tableOf(config, "spell")["language"]; spell != "auto" {
@@ -185,17 +185,18 @@ func TestUJOnboardingEscSkipsAndKeepsTheDefaults(t *testing.T) {
 	tm := startFresh(t, home, home)
 	guideShown(tm)
 	tm.Press("down", "right")
-	tm.WaitFor("Light (")
+	tm.WaitFor("◂ Light ▸")
+	rowContains(tm, statusRow(tm), "Gothic gIrLz Light")
 	tm.Press("esc")
 	tm.WaitGone(guideTitle)
 	tm.WaitFor("Setup skipped")
-	rowContains(tm, statusRow(tm), "Rainbow Dark")
+	rowContains(tm, statusRow(tm), "Gothic gIrLz Dark")
 	quit(t, tm)
 	expectNoFile(t, filepath.Join(home, "Notes"))
 	if root := vaultRootOf(t, home); root != "" {
 		t.Fatalf("skipping set vault.root = %q", root)
 	}
-	if theme := configOf(t, home)["theme"]; theme != "rainbow-dark" {
+	if theme := configOf(t, home)["theme"]; theme != "gothic-girlz-dark" {
 		t.Fatalf("skipping kept the previewed theme %v", theme)
 	}
 	if state := setupGuideState(t, home); state != "skipped" {
@@ -211,10 +212,15 @@ func TestUJOnboardingChangeThemePreviewsAndSaves(t *testing.T) {
 	home := freshHome(t)
 	tm := startFresh(t, home, home)
 	guideShown(tm)
-	tm.ClickText("Dark (Rainbow Dark)")
-	tm.WaitFor("Light (Rainbow Light)")
+	tm.Press("down", "right")
+	tm.WaitFor("◂ Light ▸")
+	tm.WaitFor("◂ Gothic gIrLz Light ▸")
+	rowContains(tm, statusRow(tm), "Gothic gIrLz Light")
+	tm.Press("down", "right")
+	tm.WaitFor("◂ Pride (13) ▸")
+	tm.WaitFor("◂ Rainbow Light ▸")
 	rowContains(tm, statusRow(tm), "Rainbow Light")
-	tm.ClickText("Finish")
+	tm.Press("end", "enter")
 	tm.WaitGone(guideTitle)
 	rowContains(tm, statusRow(tm), "Rainbow Light")
 	quit(t, tm)
@@ -351,8 +357,8 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	home := freshHome(t)
 	tm := startFresh(t, home, home)
 	guideShown(tm)
-	tm.Press("down", "right", "down", "down", "right")
-	tm.WaitFor("Version history ◂ Off: no earlier")
+	tm.Press("down", "right", "down", "down", "down", "down", "right")
+	tm.WaitFor("Version history    ◂ Off: no earlier")
 	tm.Press("end", "enter")
 	tm.WaitGone(guideTitle)
 	tm.Press("f1")
@@ -362,8 +368,9 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("─ Setup Guide ")
 	tm.ExpectText("~/Notes (your notes folder)")
-	tm.ExpectText("Light (Rainbow Light)")
-	tm.ExpectText("Version history ◂ Off: no earlier")
+	tm.ExpectText("Light or Dark      ◂ Light ▸")
+	tm.ExpectText("Theme              ◂ Gothic gIrLz Light ▸")
+	tm.ExpectText("Version history    ◂ Off: no earlier")
 	tm.ExpectNoText("Skip: Use the Defaults")
 	config := readFile(t, filepath.Join(home, ".config", "mdo", "config.toml"))
 	tm.Press("esc")
@@ -373,8 +380,8 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	tm.ClickText("Help")
 	tm.ClickText("Setup Guide…")
 	tm.WaitFor("─ Setup Guide ")
-	tm.Press("down", "down", "down", "right")
-	tm.WaitFor("Version history ◂ On: keeps earlier")
+	tm.Press("down", "down", "down", "down", "down", "right")
+	tm.WaitFor("Version history    ◂ On: keeps earlier")
 	tm.ClickText("Finish")
 	tm.WaitGone("─ Setup Guide ")
 	quit(t, tm)
@@ -382,7 +389,7 @@ func TestUJOnboardingSetupGuideReopensWithCurrentValues(t *testing.T) {
 	if history := tableOf(after, "history")["enabled"]; history != true {
 		t.Fatalf("the change made on reopening was not saved: %v", history)
 	}
-	if after["theme"] != "rainbow-light" || vaultRootOf(t, home) != filepath.Join(home, "Notes") {
+	if after["theme"] != "gothic-girlz-light" || vaultRootOf(t, home) != filepath.Join(home, "Notes") {
 		t.Fatalf("reopening changed settings the user did not touch:\nbefore %s\nafter %v", config, after)
 	}
 	if state := setupGuideState(t, home); state != "done" {
@@ -411,7 +418,19 @@ func TestUJOnboardingFitsAnEightyByTwentyFourTerminalWithoutColor(t *testing.T) 
 			t.Fatalf("%q does not fit on 80x24:\n%s", want, scr.Text())
 		}
 	}
-	tm.Press("down", "down")
+	if strings.Contains(scr.Text(), "A few quick choices") || strings.Contains(scr.Text(), "Enter keeps it") {
+		t.Fatalf("the guide still explains itself above the steps:\n%s", scr.Text())
+	}
+	_, top, _ := scr.Find(guideTitle)
+	if _, first, _ := scr.Find("› Notes folder"); first != top+1 {
+		t.Fatalf("the first step is not right under the title (title row %d, step row %d)", top, first)
+	}
+	for _, want := range []string{"◂ Dark ▸", "◂ Core (12) ▸", "◂ Gothic gIrLz Dark ▸", "Off ·"} {
+		if !strings.Contains(scr.Text(), want) {
+			t.Fatalf("%q is missing at 80x24 without colour:\n%s", want, scr.Text())
+		}
+	}
+	tm.Press("down", "down", "down", "down")
 	tm.WaitFor("› Language")
 	tm.WaitFor("no spelling dictionary for Español")
 	tm.Press("esc")

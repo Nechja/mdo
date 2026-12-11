@@ -258,7 +258,7 @@ func TestCLIFirstRunWritesDocumentedDefaultConfig(t *testing.T) {
 	tm.WaitGone("Welcome to MDO")
 	tm.WaitFor("Start")
 	config := readFile(t, filepath.Join(tm.ConfigDir(), "config.toml"))
-	for _, want := range []string{"theme", "[ui]", "icons", "[editor]", "[sidebar]", "[autosave]", "nerd", "unicode", "ascii"} {
+	for _, want := range []string{`theme = "gothic-girlz-dark"`, "[ui]", "icons", "[editor]", "[sidebar]", "[autosave]", "nerd", "unicode", "ascii"} {
 		if !strings.Contains(config, want) {
 			t.Fatalf("default config lacks %q:\n%s", want, config)
 		}
@@ -268,7 +268,7 @@ func TestCLIFirstRunWritesDocumentedDefaultConfig(t *testing.T) {
 	expectFile(t, filepath.Join(tm.ConfigDir(), "config.toml"), config)
 	tm = start(t, launch{motion: true, home: tm.Home(), dir: tm.Dir()})
 	tm.WaitFor("Start")
-	rowContains(tm, statusRow(tm), "Rainbow Dark")
+	rowContains(tm, statusRow(tm), "Gothic gIrLz Dark")
 	quit(t, tm)
 }
 

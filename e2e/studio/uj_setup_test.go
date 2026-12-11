@@ -7,7 +7,6 @@ import (
 
 	"mdoffice/e2e/harness"
 	"mdoffice/e2e/rig"
-	"mdoffice/internal/core/theme"
 )
 
 func TestUJSetupDateFormatTakesLettersWithALivePreview(t *testing.T) {
@@ -41,7 +40,7 @@ func TestUJSetupSessionThemeSaysItIsOnlyForThisSession(t *testing.T) {
 	prefsRowHas(tm, "Colour theme", "(this session — Keep?)")
 	tm.Press("enter")
 	tm.WaitGone("(this session — Keep?)")
-	if strings.Contains(configFile(t, tm), `theme = "`+theme.DefaultID+`"`) {
+	if strings.Contains(configFile(t, tm), `theme = "rainbow-dark"`) {
 		t.Fatalf("Enter did not keep the session theme:\n%s", configFile(t, tm))
 	}
 }

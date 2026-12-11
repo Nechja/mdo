@@ -86,7 +86,7 @@ func TestDefaultConfigIsCommentedAndLoadsAsDefaults(t *testing.T) {
 		t.Fatalf("created=%v err=%v", created, err)
 	}
 	text := read(t, s.Paths().ConfigFile())
-	for _, want := range []string{"# Color theme", "[editor]", "tab_width = 4", `provider = "rules"`, "# [keybindings]", "http://localhost:11434/v1"} {
+	for _, want := range []string{"# Color theme", "# Color theme. The default is gothic-girlz-dark", `theme = "gothic-girlz-dark"`, "[editor]", "tab_width = 4", `provider = "rules"`, "# [keybindings]", "http://localhost:11434/v1"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("default config is missing %q:\n%s", want, text)
 		}
@@ -579,5 +579,46 @@ func TestSessionUpdatesFromSeveralProcessesAllLand(t *testing.T) {
 	got, _ := New(ResolvePaths(dir, nil, "")).LoadSession()
 	if len(got.Vaults) != writers {
 		t.Fatalf("%d of %d sessions survived concurrent quits", len(got.Vaults), writers)
+	}
+}
+
+func TestNewConfigsStartOnGothicGirlzAndOldOnesKeepTheirTheme(t *testing.T) {
+	fresh := newStore(t)
+	if created, err := fresh.EnsureDefaultConfig(); !created || err != nil {
+		t.Fatalf("created=%v err=%v", created, err)
+	}
+	if text := read(t, fresh.Paths().ConfigFile()); !strings.Contains(text, `theme = "gothic-girlz-dark"`) || !strings.Contains(text, "version = 3") {
+		t.Errorf("new config:\n%s", text)
+	}
+	if got, _ := fresh.LoadSettings(); got.Theme != "gothic-girlz-dark" {
+		t.Errorf("fresh theme = %q", got.Theme)
+	}
+	if got, _ := newStore(t).LoadSettings(); got.Theme != "gothic-girlz-dark" {
+		t.Errorf("missing file theme = %q", got.Theme)
+	}
+
+	for _, c := range []struct{ file, want string }{
+		{"version = 2\n\n[editor]\ntab_width = 2\n", "rainbow-dark"},
+		{"[ui]\nreduced_motion = true\n", "rainbow-dark"},
+		{"version = 2\ntheme = \"paper\"\n", "paper"},
+		{"version = 2\ntheme = \"rainbow-dark\"\n", "rainbow-dark"},
+		{"theme = \"lesbian-light\"\n", "lesbian-light"},
+	} {
+		s := newStore(t)
+		write(t, s.Paths().ConfigFile(), c.file)
+		got, _ := s.LoadSettings()
+		if got.Theme != c.want {
+			t.Errorf("%q: theme = %q, want %q", c.file, got.Theme, c.want)
+		}
+		got.Editor.ScrollSpeed = 7
+		if err := s.SaveSettings(got); err != nil {
+			t.Fatal(err)
+		}
+		if text := read(t, s.Paths().ConfigFile()); !strings.Contains(text, `theme = "`+c.want+`"`) {
+			t.Errorf("%q: saved file lost the theme:\n%s", c.file, text)
+		}
+		if again, _ := s.LoadSettings(); again.Theme != c.want {
+			t.Errorf("%q: reloaded theme = %q", c.file, again.Theme)
+		}
 	}
 }

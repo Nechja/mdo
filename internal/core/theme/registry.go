@@ -96,6 +96,18 @@ func (r *Registry) GetOrDefault(id string) *Theme {
 	return t
 }
 
+func (r *Registry) Default(dark bool) *Theme {
+	if dark {
+		return r.GetOrDefault(DefaultID)
+	}
+	for _, id := range []string{CounterpartID(DefaultID, false), fallbackLightID} {
+		if t, ok := r.Get(id); ok && !t.Dark {
+			return t
+		}
+	}
+	return r.GetOrDefault(DefaultID)
+}
+
 func (r *Registry) Register(t *Theme) error {
 	if t == nil {
 		return fmt.Errorf("theme: cannot register nil theme")
@@ -130,7 +142,7 @@ func (r *Registry) Define(def Definition) (*Theme, error) {
 func (r *Registry) Resolve(def Definition) (*Theme, error) {
 	baseID := def.Base
 	if strings.TrimSpace(baseID) == "" {
-		baseID = DefaultID
+		baseID = DefinitionBase
 	}
 	base, ok := r.Get(baseID)
 	if !ok {

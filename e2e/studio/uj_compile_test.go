@@ -190,7 +190,7 @@ func TestUJDeckChooserNumbersRowsInDisplayOrder(t *testing.T) {
 	deck := "# One\n\nfirst\n\n---\n\n# Two\n\nsecond\n\n---\n\n# Three\n\nthird\n"
 	dir := vaultWith(t, map[string]string{"Talk.md": deck})
 	tm := exportStart(t, harness.Launch{Dir: dir, Env: []string{"PATH=" + t.TempDir()}}, "Talk.md")
-	th := builtinTheme(theme.DefaultID)
+	th := builtinTheme("rainbow-dark")
 	exportOpenChooser(tm)
 	scr := tm.WaitFor("1  Slides (PDF)")
 	for _, want := range []string{"2  Slides (HTML)", "3  HTML, print-friendly light", "6  Plain text", "7  PDF", "9  Copy as plain text"} {

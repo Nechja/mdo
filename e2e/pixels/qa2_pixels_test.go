@@ -430,7 +430,7 @@ func TestQA2AnOutsideChangeRedrawsTheOpenCanvasAndAsksWhenThereAreEdits(t *testi
 	tm.ClickText("Reload from disk")
 	tm.WaitGone("File changed on disk")
 	expectPixel(t, tm, g, 6, 1, green)
-	expectClear(t, tm, g, builtinTheme(theme.DefaultID), 7, 5)
+	expectClear(t, tm, g, builtinTheme("rainbow-dark"), 7, 5)
 	harness.Quit(t, tm)
 }
 

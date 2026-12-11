@@ -81,8 +81,8 @@ func TestTheAsciiIconSetKeepsEverySurfaceAscii(t *testing.T) {
 		}, "Export Budget.md"},
 		{"the grammar setup", func() {
 			tm.Press("f6")
-			tm.WaitFor("Where should grammar checks run?")
-		}, "Where should grammar checks run?"},
+			tm.WaitFor("Where should writing help run?")
+		}, "Where should writing help run?"},
 		{"Theme Studio", func() {
 			asciiPalette(tm, "open studio", "Theme: Open Studio...")
 			tm.WaitFor("Theme Studio")

@@ -165,16 +165,16 @@ func TestStudioCustomFlagLifecycle(t *testing.T) {
 	if _, err := os.Stat(themeFile(tm, "sunset-flag")); !os.IsNotExist(err) {
 		t.Fatalf("the theme file survived deletion: %v", err)
 	}
-	if cfg := configFile(t, tm); !strings.Contains(cfg, `theme = "rainbow-dark"`) {
+	if cfg := configFile(t, tm); !strings.Contains(cfg, `theme = "gothic-girlz-dark"`) {
 		t.Fatalf("deleting the active theme did not fall back to the default:\n%s", cfg)
 	}
 	tm.Press("esc")
 	tm.WaitGone("Preview: ")
-	expectDocumentThemed(tm, builtinTheme("rainbow-dark"))
+	expectDocumentThemed(tm, builtinTheme("gothic-girlz-dark"))
 	harness.Quit(t, tm)
 
 	tm = start(t, harness.Launch{Args: []string{"README.md"}, Home: tm.Home(), Dir: tm.Dir()})
 	tm.WaitFor(headingText)
-	expectDocumentThemed(tm, builtinTheme("rainbow-dark"))
+	expectDocumentThemed(tm, builtinTheme("gothic-girlz-dark"))
 	harness.Quit(t, tm)
 }

@@ -77,6 +77,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddKeyInterceptor(100, p.cancelOnEscape)
 	h.AddKeyInterceptor(101, p.noteSaveKey)
 	p.registerCommands()
+	p.offerLocalAI()
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "grammar.state", Side: plugin.SideRight, Priority: plugin.StatusPriorityGrammar,
 		Text:    p.activeStatusText,
@@ -234,7 +235,10 @@ func (p *Plugin) registerCommands() {
 		Enabled: func() bool { return p.modelRun != nil },
 		Run:     func() { p.cancelModelRun("Grammar check cancelled") },
 	})
-	h.AddCommand(plugin.Command{ID: SetupCommand, Title: "Grammar: Set Up AI…", Category: "Tools", Run: p.openSetup})
+	h.AddCommand(plugin.Command{
+		ID: SetupCommand, Title: "AI Setup…", Category: "Tools", Run: p.openSetup,
+		Keywords: []string{"ai", "llm", "ollama", "lm studio", "llama.cpp", "local model", "model server", "grammar", "writing help", "set up ai"},
+	})
 	h.AddCommand(plugin.Command{
 		ID: DismissAllCommand, Title: "Dismiss All Grammar Issues", Category: "Tools",
 		Enabled: func() bool {

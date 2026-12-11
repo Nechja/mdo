@@ -70,7 +70,7 @@ func TestQA4LLMSetUpFromPreferencesThenCheckAndFix(t *testing.T) {
 	tm.ClickText("Grammar/AI")
 	tm.WaitFor("Run grammar setup…")
 	tm.ClickText("Run grammar setup…")
-	tm.WaitFor("Where should grammar checks run?")
+	tm.WaitFor("Where should writing help run?")
 	tm.WaitForFunc("local detection to finish", func(s *rig.Screen) bool { return strings.Contains(s.Text(), "found · Enter select") })
 	tm.ClickText("Custom server…")
 	tm.WaitFor("Custom model server")

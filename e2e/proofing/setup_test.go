@@ -10,7 +10,10 @@ import (
 	"mdoffice/internal/core/theme"
 )
 
-const setupTitle = "Grammar: Set Up AI"
+const (
+	setupTitle   = "Writing help (AI)"
+	setupCommand = "AI Setup…"
+)
 
 func detectConfig(servers map[string]string) string {
 	var entries []string
@@ -35,8 +38,8 @@ func setupSession(t testing.TB, alive *fakeModelServer, s session) *rig.Term {
 }
 
 func openSetup(tm *rig.Term) *rig.Screen {
-	palette(tm, setupTitle)
-	return tm.WaitFor("Where should grammar checks run?")
+	palette(tm, setupCommand)
+	return tm.WaitFor("Where should writing help run?")
 }
 
 func TestSetupDetectsLocalServersPicksAModelTestsAndSaves(t *testing.T) {
@@ -128,7 +131,7 @@ func TestSetupDetectsLocalServersPicksAModelTestsAndSaves(t *testing.T) {
 		t.Fatalf("the configured model is not preselected")
 	}
 	tm.Press("esc")
-	tm.WaitFor("Where should grammar checks run?")
+	tm.WaitFor("Where should writing help run?")
 	tm.Press("esc")
 	tm.WaitGone(setupTitle)
 	harness.Quit(t, tm)
@@ -225,7 +228,7 @@ func TestSetupErrorStatesExplainWhatToDo(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitFor("Custom model server")
 	tm.Press("esc")
-	tm.WaitFor("Where should grammar checks run?")
+	tm.WaitFor("Where should writing help run?")
 
 	tm.Press("home", "enter")
 	tm.WaitFor("Model on Ollama")
@@ -278,7 +281,7 @@ func TestSetupBuiltInRulesAndTurnOffFromTheStatusBar(t *testing.T) {
 	tm.Type("It is is so.")
 	waitGrammar(tm, "is is so", 5, lightTheme)
 
-	menu(t, tm, "Tools", setupTitle+"…")
+	menu(t, tm, "Tools", setupCommand)
 	tm.WaitFor("1 local server found")
 	tm.Press("end", "enter")
 	tm.WaitFor("Grammar checking is off")
@@ -287,7 +290,7 @@ func TestSetupBuiltInRulesAndTurnOffFromTheStatusBar(t *testing.T) {
 	waitFile(t, tm, configFile(tm), "[grammar]\nenabled = false")
 
 	tm.Press("f6")
-	tm.WaitFor("Where should grammar checks run?")
+	tm.WaitFor("Where should writing help run?")
 	tm.Press("esc")
 	tm.WaitGone(setupTitle)
 	menu(t, tm, "Tools", "Grammar Checking")

@@ -73,8 +73,8 @@ var tourStops = []stop{
 	}, esc("Export Budget.md")},
 	{"grammar-setup", func(tm *rig.Term) {
 		tm.Press("f6")
-		tm.WaitFor("Where should grammar checks run?")
-	}, esc("Where should grammar checks run?")},
+		tm.WaitFor("Where should writing help run?")
+	}, esc("Where should writing help run?")},
 	{"menu", func(tm *rig.Term) {
 		tm.Press("f10")
 		tm.WaitFor("New File")

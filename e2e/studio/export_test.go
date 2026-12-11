@@ -425,7 +425,7 @@ func TestExportPDFThroughTheBrowser(t *testing.T) {
 func TestExportPDFIsDisabledWithAHintWhenNoBrowserIsInstalled(t *testing.T) {
 	t.Parallel()
 	tm := exportStart(t, harness.Launch{Env: []string{"PATH=" + t.TempDir()}}, "README.md")
-	th := builtinTheme(theme.DefaultID)
+	th := builtinTheme("rainbow-dark")
 	exportOpenChooser(tm)
 	scr := tm.WaitFor("needs Chrome")
 	x, y := find(t, scr, "5  PDF")
@@ -535,7 +535,7 @@ func TestExportUntitledUnsavedAndEmptyDocuments(t *testing.T) {
 func TestExportIsUnavailableWithoutADocument(t *testing.T) {
 	t.Parallel()
 	tm := start(t, harness.Launch{Empty: true})
-	th := builtinTheme(theme.DefaultID)
+	th := builtinTheme("rainbow-dark")
 	tm.WaitFor("File")
 	tm.Press("f1")
 	tm.WaitFor("Type a command")

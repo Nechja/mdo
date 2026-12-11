@@ -185,3 +185,24 @@ func TestMigrationTurnsOnAutosaveOnlyWhereTheOldDefaultWasLeftAlone(t *testing.T
 		t.Error("a schema 2 file keeps an explicit off")
 	}
 }
+
+func TestOlderConfigsWithoutAThemeKeepTheOldDefault(t *testing.T) {
+	for _, c := range []struct {
+		raw  map[string]any
+		want any
+	}{
+		{map[string]any{"version": int64(2), "editor": map[string]any{"tab_width": int64(2)}}, "rainbow-dark"},
+		{map[string]any{"ui": map[string]any{"reduced_motion": true}}, "rainbow-dark"},
+		{map[string]any{"version": int64(2), "theme": "paper"}, "paper"},
+		{map[string]any{"version": int64(3), "editor": map[string]any{}}, nil},
+		{map[string]any{}, nil},
+	} {
+		Migrate(c.raw)
+		if c.raw["theme"] != c.want {
+			t.Errorf("theme = %v, want %v", c.raw["theme"], c.want)
+		}
+	}
+	if Default().Theme != "gothic-girlz-dark" {
+		t.Errorf("new users start on %q", Default().Theme)
+	}
+}

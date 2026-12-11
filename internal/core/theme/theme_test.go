@@ -2,6 +2,7 @@ package theme
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -340,8 +341,33 @@ func TestRegistryLookupIsTolerant(t *testing.T) {
 			t.Errorf("Get(%q) unexpectedly found %s", bad, th.ID)
 		}
 	}
-	if th := reg.GetOrDefault("deleted-theme"); th.ID != DefaultID {
+	if th := reg.GetOrDefault("deleted-theme"); th.ID != "gothic-girlz-dark" || th.Name != "Gothic gIrLz Dark" {
 		t.Errorf("GetOrDefault fell back to %s", th.ID)
+	}
+}
+
+func TestDefaultThemeIsGothicGirlzInBothLooks(t *testing.T) {
+	reg := NewRegistry()
+	if th := reg.Default(true); th.ID != "gothic-girlz-dark" || !th.Dark {
+		t.Errorf("dark default = %s", th.ID)
+	}
+	if th := reg.Default(false); th.ID != "gothic-girlz-light" || th.Dark {
+		t.Errorf("light default = %s", th.ID)
+	}
+	if th, ok := reg.Get("gothic-girlz"); !ok || th.ID != DefaultID {
+		t.Errorf("gothic-girlz resolves to %v", th)
+	}
+}
+
+func TestThemeFilesWithoutBaseKeepDerivingFromRainbow(t *testing.T) {
+	reg := NewRegistry()
+	th, err := reg.Resolve(Definition{ID: "mine", Name: "Mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rainbow, _ := reg.Get("rainbow-dark")
+	if th.Style(EditorBG).BG != rainbow.Style(EditorBG).BG || !slices.Equal(th.Stripes(), rainbow.Stripes()) {
+		t.Errorf("a theme file without base no longer derives from Rainbow Dark")
 	}
 }
 

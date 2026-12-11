@@ -10,7 +10,7 @@ import (
 	"mdoffice/internal/core/theme"
 )
 
-const CurrentVersion = 2
+const CurrentVersion = 3
 
 const (
 	AutosaveOff         = "off"

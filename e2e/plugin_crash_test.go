@@ -127,9 +127,9 @@ var crashCases = []crashCase{
 	{id: "grammar", name: "Grammar", command: "Check Grammar on Save",
 		open: func(tm *rig.Term) string {
 			tm.WaitForFunc("the grammar issue to be underlined", dottedUnder("an good", true))
-			suitePalette(tm, "Grammar: Set Up AI…")
-			tm.WaitFor("Where should grammar checks run?")
-			return "Where should grammar checks run?"
+			suitePalette(tm, "AI Setup…")
+			tm.WaitFor("Where should writing help run?")
+			return "Where should writing help run?"
 		},
 		after: func(t *testing.T, tm *rig.Term) {
 			tm.WaitForFunc("the grammar underline to go", dottedUnder("an good", false))

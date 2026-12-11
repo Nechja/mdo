@@ -653,7 +653,7 @@ func TestPresentWithASCIIIcons(t *testing.T) {
 func TestPresentTransitionsNeverBlockInput(t *testing.T) {
 	t.Parallel()
 	tm := startTalk(t, launch{motion: true})
-	th := themeNamed("rainbow-dark")
+	th := themeNamed(theme.DefaultID)
 	text := rigColor(th.On(theme.Text, theme.EditorBG).FG)
 	settled := func(word string) {
 		tm.WaitForFunc(word+" to finish fading in", func(s *rig.Screen) bool {

@@ -2,7 +2,11 @@ package theme
 
 import "sync"
 
-const DefaultID = "rainbow-dark"
+const (
+	DefaultID       = "gothic-girlz-dark"
+	DefinitionBase  = "rainbow-dark"
+	fallbackLightID = "rainbow-light"
+)
 
 type flag struct {
 	id, name string

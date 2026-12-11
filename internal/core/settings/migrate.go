@@ -4,7 +4,19 @@ import "fmt"
 
 type Migration func(raw map[string]any) (note string)
 
-var migrations = map[int]Migration{1: autosaveOnByDefault}
+var migrations = map[int]Migration{1: autosaveOnByDefault, 2: keepRainbowWhereThemeUnset}
+
+const earlierDefaultTheme = "rainbow-dark"
+
+func keepRainbowWhereThemeUnset(raw map[string]any) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	if _, set := raw["theme"]; !set {
+		raw["theme"] = earlierDefaultTheme
+	}
+	return ""
+}
 
 func autosaveOnByDefault(raw map[string]any) string {
 	table, _ := raw["autosave"].(map[string]any)

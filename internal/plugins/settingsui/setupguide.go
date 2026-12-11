@@ -4,6 +4,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"mdoffice/internal/core/settings"
@@ -29,15 +30,20 @@ type guideStep int
 
 const (
 	stepFolder guideStep = iota
-	stepLook
+	stepShade
+	stepGroup
+	stepTheme
 	stepLanguage
 	stepHistory
 	stepCopy
 	stepDaily
+	stepAI
 	guideSteps
 )
 
-var stepLabels = [guideSteps]string{"Notes folder", "Look", "Language", "Version history", "Extra copy", "Daily notes"}
+var stepLabels = [guideSteps]string{"Notes folder", "Light or Dark", "Theme group", "Theme", "Language", "Version history", "Extra copy", "Daily notes", "Writing help (AI)"}
+
+var themeSteps = []guideStep{stepShade, stepGroup, stepTheme}
 
 const (
 	choiceAnother = "another"
@@ -46,6 +52,9 @@ const (
 	choiceMore    = "more"
 	choiceOn      = "on"
 	choiceOff     = "off"
+	choiceDark    = "dark"
+	choiceLight   = "light"
+	aiSetupHint   = "Tools ▸ AI Setup…"
 )
 
 type guideChoice struct {
@@ -84,6 +93,12 @@ type guide struct {
 	touched [guideSteps]bool
 	at      int
 	other   string
+
+	start   *theme.Theme
+	groups  []theme.Group
+	ai      *plugin.LocalAI
+	servers []plugin.LocalServer
+	looking bool
 
 	buttons widget.Buttons
 	done    bool
@@ -135,8 +150,12 @@ func newGuide(h plugin.Host, first bool) *guide {
 	}
 	g.choices[stepFolder] = g.folderChoices()
 	g.picked[stepFolder] = g.defaultFolder()
-	g.choices[stepLook] = g.lookChoices()
-	g.picked[stepLook] = g.currentLook()
+	g.start = h.Themes().GetOrDefault(h.Settings().Theme)
+	g.choices[stepShade] = shadeChoices()
+	if !g.start.Dark {
+		g.picked[stepShade] = 1
+	}
+	g.refreshThemes(g.start)
 	g.choices[stepLanguage] = g.languageChoices()
 	g.picked[stepLanguage] = max(0, slices.Index(settings.Languages, h.Settings().Spell.Language))
 	g.choices[stepHistory] = []guideChoice{
@@ -147,6 +166,7 @@ func newGuide(h plugin.Host, first bool) *guide {
 		g.picked[stepHistory] = 1
 	}
 	g.refreshFolderSteps()
+	g.findLocalAI()
 	return g
 }
 
@@ -233,35 +253,149 @@ func (g *guide) chosenRoot() string {
 	return ""
 }
 
-func (g *guide) lookTheme(dark bool) *theme.Theme {
-	current := g.h.Themes().GetOrDefault(g.h.Settings().Theme)
-	if current.Dark == dark {
-		return current
+func shadeChoices() []guideChoice {
+	return []guideChoice{
+		{value: choiceDark, label: "Dark", help: "Light text on a dark background."},
+		{value: choiceLight, label: "Light", help: "Dark text on a light background, like paper."},
 	}
-	if twin, ok := g.h.Themes().Get(theme.CounterpartID(current.ID, dark)); ok && twin.Dark == dark {
+}
+
+func (g *guide) dark() bool { return g.value(stepShade) != choiceLight }
+
+func (g *guide) inShade(t *theme.Theme, dark bool) *theme.Theme {
+	if t == nil || t.Dark == dark {
+		return t
+	}
+	if twin, ok := g.h.Themes().Counterpart(t.ID); ok && twin.Dark == dark {
 		return twin
 	}
-	for _, id := range []string{theme.CounterpartID(theme.DefaultID, dark), "midnight", "paper"} {
-		if t, ok := g.h.Themes().Get(id); ok && t.Dark == dark {
-			return t
+	return nil
+}
+
+func (g *guide) themeGroups(dark bool) []theme.Group {
+	var out []theme.Group
+	for _, group := range theme.Grouped(g.h.Themes().List()) {
+		var themes []*theme.Theme
+		for _, t := range group.Themes {
+			if t = g.inShade(t, dark); t != nil && !slices.Contains(themes, t) {
+				themes = append(themes, t)
+			}
+		}
+		if len(themes) > 0 {
+			out = append(out, theme.Group{Collection: group.Collection, Themes: themes})
 		}
 	}
-	return current
+	return out
 }
 
-func (g *guide) lookChoices() []guideChoice {
-	dark, light := g.lookTheme(true), g.lookTheme(false)
-	return []guideChoice{
-		{value: dark.ID, label: "Dark (" + dark.Name + ")", help: "Light text on a dark background. More themes are in View ▸ Appearance."},
-		{value: light.ID, label: "Light (" + light.Name + ")", help: "Dark text on a light background, like paper. More themes are in View ▸ Appearance."},
+var groupHelp = map[string]string{
+	theme.CollectionCore:          "MDO's own themes, each with its own colours and mood.",
+	theme.CollectionPride:         "Pride flag colours, one theme per flag.",
+	theme.CollectionClassic:       "Quiet, familiar themes.",
+	theme.CollectionAccessibility: "Strong contrast that is easier to read.",
+	theme.CollectionMine:          "Themes you made in Theme Studio.",
+}
+
+func groupChoice(group theme.Group) guideChoice {
+	help, ok := groupHelp[group.Collection]
+	if !ok {
+		help = "Themes from the " + group.Collection + " collection."
+	}
+	return guideChoice{value: group.Collection, label: group.Collection, note: strconv.Itoa(len(group.Themes)), help: help + " More themes and your own are in View ▸ Appearance."}
+}
+
+func (g *guide) refreshThemes(prefer *theme.Theme) {
+	dark := g.dark()
+	prefer = g.inShade(prefer, dark)
+	group := g.value(stepGroup)
+	if prefer != nil {
+		group = theme.CollectionOf(prefer)
+	}
+	g.groups = g.themeGroups(dark)
+	g.choices[stepGroup] = nil
+	for _, grp := range g.groups {
+		g.choices[stepGroup] = append(g.choices[stepGroup], groupChoice(grp))
+	}
+	at := slices.IndexFunc(g.groups, func(grp theme.Group) bool { return grp.Collection == group })
+	if at < 0 {
+		prefer = g.h.Themes().Default(dark)
+		at = max(0, slices.IndexFunc(g.groups, func(grp theme.Group) bool { return grp.Collection == theme.CollectionOf(prefer) }))
+	}
+	g.picked[stepGroup] = at
+	g.refreshThemeList(prefer)
+}
+
+func (g *guide) refreshThemeList(prefer *theme.Theme) {
+	g.choices[stepTheme], g.picked[stepTheme] = nil, 0
+	if len(g.groups) == 0 {
+		return
+	}
+	for i, t := range g.groups[min(g.picked[stepGroup], len(g.groups)-1)].Themes {
+		g.choices[stepTheme] = append(g.choices[stepTheme], guideChoice{value: t.ID, label: t.Name, help: "This is how MDO looks with " + t.Name + ". Change it any time in View ▸ Appearance."})
+		if prefer != nil && t.ID == prefer.ID {
+			g.picked[stepTheme] = i
+		}
 	}
 }
 
-func (g *guide) currentLook() int {
-	if g.h.Themes().GetOrDefault(g.h.Settings().Theme).Dark {
-		return 0
+func (g *guide) chosenTheme() *theme.Theme {
+	if t, ok := g.h.Themes().Get(g.value(stepTheme)); ok {
+		return t
 	}
-	return 1
+	return nil
+}
+
+func (g *guide) themeTouched() bool {
+	return slices.ContainsFunc(themeSteps, func(s guideStep) bool { return g.touched[s] })
+}
+
+func (g *guide) findLocalAI() {
+	g.ai = plugin.LocalAIOf(g.h)
+	g.looking = g.ai.Find != nil
+	g.refreshAI()
+	if !g.looking {
+		return
+	}
+	g.ai.Find(func(found []plugin.LocalServer) {
+		g.looking, g.servers = false, found
+		if g.done {
+			return
+		}
+		g.refreshAI()
+		g.h.Redraw()
+	})
+}
+
+func (g *guide) refreshAI() {
+	was := g.value(stepAI)
+	off := guideChoice{value: choiceOff, label: "Off", help: "The guide does not set up an AI model. You can do it later in " + aiSetupHint}
+	switch {
+	case g.looking:
+		off.label = "Off · looking for an AI server on this computer…"
+	case len(g.servers) == 0 || g.ai.Use == nil:
+		off.label = "Off · set up later in " + aiSetupHint
+		off.help = "No AI server is running on this computer. Ollama, LM Studio and llama.cpp work when they run on this computer; set one up later in " + aiSetupHint
+	}
+	list := []guideChoice{off}
+	if !g.looking && g.ai.Use != nil {
+		for _, server := range g.servers {
+			list = append(list, guideChoice{value: server.BaseURL, label: "Use " + server.Name + " on this computer",
+				help: "Grammar checks use " + server.Model + " on " + server.Name + ". Your text stays on this computer. Change it later in " + aiSetupHint})
+		}
+	}
+	g.choices[stepAI], g.picked[stepAI] = list, 0
+	if i := slices.IndexFunc(list, func(c guideChoice) bool { return c.value == was }); i >= 0 {
+		g.picked[stepAI] = i
+	}
+}
+
+func (g *guide) chosenServer() (plugin.LocalServer, bool) {
+	v := g.value(stepAI)
+	i := slices.IndexFunc(g.servers, func(s plugin.LocalServer) bool { return s.BaseURL == v })
+	if v == choiceOff || i < 0 || g.ai.Use == nil {
+		return plugin.LocalServer{}, false
+	}
+	return g.servers[i], true
 }
 
 func (g *guide) languageChoices() []guideChoice {
@@ -386,8 +520,14 @@ func (g *guide) cycle(s guideStep, step int) {
 	g.picked[s] = (g.picked[s] + step + n) % n
 	g.touched[s] = true
 	switch s {
-	case stepLook:
-		if t, ok := g.h.Themes().Get(g.value(stepLook)); ok {
+	case stepShade:
+		g.refreshThemes(g.chosenTheme())
+	case stepGroup:
+		g.refreshThemeList(nil)
+	}
+	switch s {
+	case stepShade, stepGroup, stepTheme:
+		if t := g.chosenTheme(); t != nil {
 			g.h.PreviewTheme(t)
 		}
 	case stepFolder:
@@ -476,8 +616,8 @@ func (g *guide) finish() {
 			root = ""
 		}
 	}
-	if look := g.value(stepLook); g.applies(stepLook) && look != g.h.Settings().Theme {
-		if err := g.h.SetTheme(look, true); err != nil {
+	if look := g.chosenTheme(); look != nil && (g.first || g.themeTouched()) && look.ID != g.start.ID {
+		if err := g.h.SetTheme(look.ID, true); err != nil {
 			problems = append(problems, "Could not change the look: "+plugin.ErrorReason(err))
 		}
 	}
@@ -493,6 +633,9 @@ func (g *guide) finish() {
 		}
 		if g.applies(stepDaily) && g.value(stepDaily) == choiceOn && !folderKept(g.h) {
 			g.turnOnDaily(s)
+		}
+		if server, ok := g.chosenServer(); ok {
+			g.ai.Use(&s.Grammar, server)
 		}
 	})
 	if err != nil {
@@ -549,27 +692,15 @@ func (g *guide) Draw(c draw.Canvas, focused bool) {
 	p := newPalette(c)
 	c.Fill(c.Bounds(), p.base)
 	g.choices[stepLanguage] = g.languageChoices()
-	intro := "A few quick choices. Each one is already set: Enter keeps it, ← → changes it."
-	if g.first {
-		intro = "A few quick choices. Each one is already set: Enter keeps it, ← → changes it, Esc skips."
-	}
-	if c.Icons().Kind() == icons.KindASCII {
-		intro = strings.ReplaceAll(intro, "← →", "Left/Right")
-	}
 	y := 0
-	for _, line := range widget.WrapText(intro, w-2) {
-		c.Text(1, y, line, p.muted)
-		y++
-	}
-	y++
-	labelW := 18
+	labelW := 21
 	for s := guideStep(0); s < guideSteps; s++ {
 		g.drawStep(c, p, s, y, labelW, focused)
 		y++
 	}
 	y++
 	helpH := max(1, h-y-2)
-	for i, line := range widget.WrapText(g.helpText(), w-2) {
+	for i, line := range widget.WrapText(c.Icons().Label(g.helpText()), w-2) {
 		if i >= helpH {
 			break
 		}
@@ -633,7 +764,7 @@ func (g *guide) drawStep(c draw.Canvas, p palette, s guideStep, y, labelW int, f
 	}
 	c.Text(x, y, left, st)
 	room := max(0, w-x-draw.TextWidth(left)-draw.TextWidth(right)-1)
-	end := x + draw.TextWidth(left) + c.TextTruncated(x+draw.TextWidth(left), y, room, choice.fitted(room), valueSt)
+	end := x + draw.TextWidth(left) + c.TextTruncated(x+draw.TextWidth(left), y, room, c.Icons().Label(choice.fitted(room)), valueSt)
 	c.Text(end, y, right, st)
 	c.OnMouse(row, func(e draw.MouseEvent) {
 		if e.Action != draw.MousePress || e.Button != draw.ButtonLeft {
