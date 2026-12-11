@@ -558,7 +558,7 @@ func (p *Plugin) accept(d plugin.Document, line, choice int) {
 		p.h.SetStatusMessage("No merge conflict at the cursor")
 		return
 	}
-	lines := snapshot(d.Buffer())
+	lines := d.Buffer().Lines()
 	keep := c.Resolve(lines, gitstate.Resolution(choice))
 	if err := replaceResolving(d, c.Start, c.End, keep); err != nil {
 		p.h.Toast(plugin.ToastError, "Could not resolve: "+plugin.ErrorReason(err))
@@ -583,7 +583,7 @@ func (p *Plugin) markResolved() {
 		return
 	}
 	p.scanConflicts(ds)
-	if len(gitstate.FindConflicts(snapshot(ds.doc.Buffer()))) > 0 {
+	if len(gitstate.FindConflicts(ds.doc.Buffer().Lines())) > 0 {
 		p.h.Toast(plugin.ToastWarn, ds.doc.Name()+" still has conflict markers. Resolve them first.")
 		return
 	}

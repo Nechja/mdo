@@ -234,8 +234,6 @@ func samePath(a, b string) bool {
 
 func (p *Plugin) expandHome(dir string) string { return plugin.ExpandHome(p.h, dir) }
 
-func (p *Plugin) home() string { return plugin.HomeDir(p.h) }
-
 func (p *Plugin) shortPath(dir string) string { return plugin.ShortPath(p.h, dir) }
 
 func below(dir, target string) (string, bool) {

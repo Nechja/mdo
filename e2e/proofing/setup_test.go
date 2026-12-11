@@ -120,7 +120,7 @@ func TestSetupDetectsLocalServersPicksAModelTestsAndSaves(t *testing.T) {
 
 	openSetup(tm)
 	s = tm.WaitFor(f.host() + " · 3 models")
-	x, y = find(t, s, "Ollama")
+	_, y = find(t, s, "Ollama")
 	if !strings.Contains(s.Line(y), "current") {
 		t.Fatalf("the configured server is not marked as current: %q", s.Line(y))
 	}
@@ -157,7 +157,7 @@ func TestSetupCustomServerWithAPIKey(t *testing.T) {
 	tm.Type(f.base())
 	tm.Press("tab")
 	tm.Type("wrong")
-	s = tm.WaitForFunc("the key to be masked", func(s *rig.Screen) bool {
+	tm.WaitForFunc("the key to be masked", func(s *rig.Screen) bool {
 		_, y, ok := s.Find("API key (optional)")
 		return ok && strings.Contains(s.Line(y+1), "•••••") && !strings.Contains(s.Text(), "wrong")
 	})
@@ -172,7 +172,7 @@ func TestSetupCustomServerWithAPIKey(t *testing.T) {
 	tm.Type("s3cret-key")
 	tm.Press("tab")
 	tm.Press("enter")
-	s = tm.WaitFor("Model on " + f.host())
+	tm.WaitFor("Model on " + f.host())
 	tm.WaitFor("other-model")
 	if strings.Contains(tm.Screen().Text(), "s3cret") {
 		t.Fatalf("the API key is visible on screen")
@@ -221,7 +221,7 @@ func TestSetupErrorStatesExplainWhatToDo(t *testing.T) {
 	tm.WaitFor("Enter uses “typed-model”")
 	tm.Press("enter")
 	tm.WaitFor("Test and save")
-	s = tm.WaitFor("no model server at")
+	tm.WaitFor("no model server at")
 	tm.SnapshotPNG("test-unreachable")
 	tm.Press("esc")
 	tm.WaitFor("Model on " + dead)
@@ -235,7 +235,7 @@ func TestSetupErrorStatesExplainWhatToDo(t *testing.T) {
 	tm.Type("ghost")
 	tm.WaitFor("Use “ghost”")
 	tm.Press("enter")
-	s = tm.WaitFor("model ghost not found")
+	tm.WaitFor("model ghost not found")
 	tm.SnapshotPNG("model-missing")
 	tm.Press("esc")
 	tm.WaitFor("Model on Ollama")

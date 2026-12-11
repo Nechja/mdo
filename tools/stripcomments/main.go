@@ -26,7 +26,7 @@ func isDirective(text string) bool {
 	return strings.HasPrefix(rest, " Output:") || strings.HasPrefix(rest, " Unordered output:") || strings.HasPrefix(rest, " Code generated")
 }
 
-func process(path, docsDir, root string) error {
+func process(path string) error {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -129,11 +129,9 @@ func main() {
 		os.Exit(2)
 	}
 	args := os.Args[1:]
-	docs := ""
 	if args[0] == "-docs" {
-		docs, args = args[1], args[2:]
+		args = args[2:]
 	}
-	root, _ := os.Getwd()
 	failed := false
 	for _, a := range args {
 		filepath.WalkDir(a, func(p string, d fs.DirEntry, err error) error {
@@ -141,7 +139,7 @@ func main() {
 				return nil
 			}
 			abs, _ := filepath.Abs(p)
-			if err := process(abs, docs, root); err != nil {
+			if err := process(abs); err != nil {
 				fmt.Fprintln(os.Stderr, p+":", err)
 				failed = true
 			}

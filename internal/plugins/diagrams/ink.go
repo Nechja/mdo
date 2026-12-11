@@ -8,9 +8,8 @@ import (
 )
 
 type inkRoles struct {
-	role  theme.Role
-	attr  draw.Attr
-	plain bool
+	role theme.Role
+	attr draw.Attr
 }
 
 var inkTable = map[render.Ink]inkRoles{

@@ -82,7 +82,7 @@ var sampleRoleText = map[theme.Role]string{
 	theme.DiagSpelling: "A speling", theme.DiagGrammar: "A speling",
 }
 
-func sampleRow(r theme.Role, documentTop, widgetsTop, statusTop int) int {
+func sampleRow(r theme.Role, documentTop, statusTop int) int {
 	if text, ok := sampleRoleText[r]; ok {
 		for i, line := range sampleDocument {
 			if strings.HasPrefix(line.text, text) {
@@ -110,7 +110,7 @@ func (p *previewPane) settle(documentTop, widgetsTop, statusTop int) bool {
 	if p.pending == nil {
 		return false
 	}
-	row := sampleRow(*p.pending, documentTop, widgetsTop, statusTop)
+	row := sampleRow(*p.pending, documentTop, statusTop)
 	p.pending = nil
 	before := p.scroll
 	switch {
@@ -119,12 +119,12 @@ func (p *previewPane) settle(documentTop, widgetsTop, statusTop int) bool {
 	case row >= p.scroll+p.height:
 		p.scroll = row - p.height + 1
 	}
-	p.scroll = clampInt(p.scroll, 0, p.total-p.height)
+	p.scroll = draw.Clamp(p.scroll, 0, p.total-p.height)
 	return p.scroll != before
 }
 
 func (p *previewPane) scrollBy(delta int) {
-	p.scroll = clampInt(p.scroll+delta, 0, p.total-p.height)
+	p.scroll = draw.Clamp(p.scroll+delta, 0, p.total-p.height)
 }
 
 type painter struct {
@@ -145,8 +145,6 @@ func (p *painter) role(r theme.Role) draw.Style {
 	}
 	return st
 }
-
-func (p *painter) on(r, surface theme.Role) draw.Style { return draw.FromTheme(p.th.On(r, surface)) }
 
 func (p *painter) fillRow(st draw.Style) { p.c.Fill(draw.Rect{Y: p.y, W: p.w, H: 1}, st) }
 
@@ -171,7 +169,7 @@ func (p *previewPane) draw(c draw.Canvas, th *theme.Theme, ic icons.Set, clear b
 		return
 	}
 	p.height = h
-	p.scroll = clampInt(p.scroll, 0, p.total-h)
+	p.scroll = draw.Clamp(p.scroll, 0, p.total-h)
 	bar := draw.Scrollbar{Total: p.total, Visible: h, Offset: p.scroll}
 	bodyW := w
 	if bar.Needed() && w > 1 {
@@ -233,7 +231,7 @@ func (p *painter) stripeBand() {
 	if len(stripes) == 0 {
 		return
 	}
-	perRow := clampInt(p.w/stripeLabelWidth, 1, len(stripes))
+	perRow := draw.Clamp(p.w/stripeLabelWidth, 1, len(stripes))
 	for first := 0; first < len(stripes); first += perRow {
 		row := stripes[first:min(len(stripes), first+perRow)]
 		for i, colour := range row {

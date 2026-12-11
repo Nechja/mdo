@@ -8,15 +8,14 @@ import (
 const ID = "testplugin"
 
 type Plugin struct {
-	h          plugin.Host
-	events     *eventLog
-	outline    *outlinePanel
-	inspector  *inspectorPanel
-	grammar    grammarState
-	mentions   mentionState
-	counters   counters
-	themeTrail []string
-	quit       quitMode
+	h         plugin.Host
+	events    *eventLog
+	outline   *outlinePanel
+	inspector *inspectorPanel
+	grammar   grammarState
+	mentions  mentionState
+	counters  counters
+	quit      quitMode
 }
 
 type counters struct {

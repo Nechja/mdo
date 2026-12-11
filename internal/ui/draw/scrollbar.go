@@ -32,11 +32,11 @@ func (s Scrollbar) Thumb(track int) (start, size int) {
 	if !s.Needed() {
 		return 0, track
 	}
-	size = clamp(track*s.Visible/s.Total, 1, track)
+	size = Clamp(track*s.Visible/s.Total, 1, track)
 	free := track - size
 	start = 0
 	if maxOff := s.MaxOffset(); maxOff > 0 {
-		start = (clamp(s.Offset, 0, maxOff)*free + maxOff/2) / maxOff
+		start = (Clamp(s.Offset, 0, maxOff)*free + maxOff/2) / maxOff
 	}
 	return start, size
 }
@@ -47,7 +47,7 @@ func (s Scrollbar) OffsetForThumb(track, thumbStart int) int {
 	if free <= 0 {
 		return 0
 	}
-	thumbStart = clamp(thumbStart, 0, free)
+	thumbStart = Clamp(thumbStart, 0, free)
 	return (thumbStart*s.MaxOffset() + free/2) / free
 }
 
@@ -72,9 +72,9 @@ func (s Scrollbar) Draw(c Canvas, r Rect, scrollTo func(offset int)) {
 			}
 			switch {
 			case e.Y < start:
-				scrollTo(clamp(s.Offset-s.Visible, 0, s.MaxOffset()))
+				scrollTo(Clamp(s.Offset-s.Visible, 0, s.MaxOffset()))
 			case e.Y >= start+size:
-				scrollTo(clamp(s.Offset+s.Visible, 0, s.MaxOffset()))
+				scrollTo(Clamp(s.Offset+s.Visible, 0, s.MaxOffset()))
 			default:
 				grab = e.Y - start
 			}
@@ -85,7 +85,7 @@ func (s Scrollbar) Draw(c Canvas, r Rect, scrollTo func(offset int)) {
 		case MouseRelease:
 			grab = -1
 		case MouseWheel:
-			scrollTo(clamp(s.Offset+s.wheelStep()*e.WheelY, 0, s.MaxOffset()))
+			scrollTo(Clamp(s.Offset+s.wheelStep()*e.WheelY, 0, s.MaxOffset()))
 		}
 	})
 }

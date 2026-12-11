@@ -50,7 +50,7 @@ func (p *Plugin) symbolsOf(d plugin.Document) []cc.Symbol {
 	if o.docID == d.ID() && o.version == v && o.symbols != nil {
 		return o.symbols
 	}
-	syms := cc.Symbols(d.Markdown().Language(), snapshot(d))
+	syms := cc.Symbols(d.Markdown().Language(), d.Buffer().Lines())
 	for i := range syms {
 		syms[i].Path = d.Path()
 	}

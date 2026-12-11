@@ -19,9 +19,9 @@ func TestUndoingTheInsertedDrawingClosesTheCanvasGracefully(t *testing.T) {
 	tm.WaitFor("16×16 px")
 	tm.Press("ctrl+z")
 	tm.WaitFor("The drawing is gone")
-	s := tm.WaitFor("First paragraph.")
+	tm.WaitFor("First paragraph.")
 	tm.WaitGone("16×16 px")
-	if s = tm.Screen(); s.Contains("```pixels") || strings.Contains(s.Line(0), "Pixels") {
+	if s := tm.Screen(); s.Contains("```pixels") || strings.Contains(s.Line(0), "Pixels") {
 		t.Fatalf("the canvas did not close cleanly:\n%s", s.Text())
 	}
 	tm.Press("ctrl+y")
@@ -34,7 +34,7 @@ func TestUndoingTheInsertedDrawingClosesTheCanvasGracefully(t *testing.T) {
 func TestChangesOnDiskRebuildTheCanvasOrCloseIt(t *testing.T) {
 	t.Parallel()
 	tm := openCanvas(t, artNote, harness.Launch{})
-	g := locate(t, tm)
+	locate(t, tm)
 	tm.Press("l")
 	waitTool(tm, "Line")
 	tm.Type("-")
@@ -46,7 +46,7 @@ func TestChangesOnDiskRebuildTheCanvasOrCloseIt(t *testing.T) {
 	tm.WaitFor("Reloaded Art.md")
 	s := tm.WaitFor("Zoom ×6")
 	waitTool(tm, "Line")
-	g = locate(t, tm)
+	g := locate(t, tm)
 	unhover(tm, g)
 	expectPixel(t, tm, g, 2, 0, blue)
 	if !s.Contains("‹ Write") {

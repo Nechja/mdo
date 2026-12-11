@@ -165,7 +165,7 @@ func (d *dialog) drawCategories(c draw.Canvas, p palette, focused bool) {
 		}
 		x := 1
 		if d.geo.icons {
-			c.TextMax(x, y, 2, c.Icon(d.pages[i].icon), recolorOn(c, st, p))
+			c.TextMax(x, y, 2, c.Icon(d.pages[i].icon), recolorOn(st, p))
 			x += 3
 		}
 		c.TextTruncated(x, y, w-x-1, d.pages[i].title, st)
@@ -182,7 +182,7 @@ func (d *dialog) drawCategories(c draw.Canvas, p palette, focused bool) {
 	}))
 }
 
-func recolorOn(c draw.Canvas, st draw.Style, p palette) draw.Style {
+func recolorOn(st draw.Style, p palette) draw.Style {
 	if st == p.base {
 		return p.muted
 	}
@@ -674,7 +674,7 @@ func (d *dialog) drawModal(c draw.Canvas, p palette, focused bool) {
 	case modeEdit:
 		d.drawEditor(c, focused)
 	case modeDropdown:
-		d.drawDropdown(c, focused)
+		d.drawDropdown(c)
 	}
 }
 
@@ -720,7 +720,7 @@ func (d *dialog) dropdownRect() (draw.Rect, bool) {
 	return r, height >= 3 && width >= 8
 }
 
-func (d *dialog) drawDropdown(c draw.Canvas, focused bool) {
+func (d *dialog) drawDropdown(c draw.Canvas) {
 	outer, ok := d.dropdownRect()
 	if !ok {
 		d.mode = modeBrowse

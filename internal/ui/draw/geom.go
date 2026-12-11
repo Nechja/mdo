@@ -33,22 +33,22 @@ func (r Rect) Translate(dx, dy int) Rect {
 }
 
 func (r Rect) SplitTop(n int) (top, rest Rect) {
-	n = clamp(n, 0, r.H)
+	n = Clamp(n, 0, r.H)
 	return Rect{r.X, r.Y, r.W, n}, Rect{r.X, r.Y + n, r.W, r.H - n}
 }
 
 func (r Rect) SplitBottom(n int) (rest, bottom Rect) {
-	n = clamp(n, 0, r.H)
+	n = Clamp(n, 0, r.H)
 	return Rect{r.X, r.Y, r.W, r.H - n}, Rect{r.X, r.Y + r.H - n, r.W, n}
 }
 
 func (r Rect) SplitLeft(n int) (left, rest Rect) {
-	n = clamp(n, 0, r.W)
+	n = Clamp(n, 0, r.W)
 	return Rect{r.X, r.Y, n, r.H}, Rect{r.X + n, r.Y, r.W - n, r.H}
 }
 
 func (r Rect) SplitRight(n int) (rest, right Rect) {
-	n = clamp(n, 0, r.W)
+	n = Clamp(n, 0, r.W)
 	return Rect{r.X, r.Y, r.W - n, r.H}, Rect{r.X + r.W - n, r.Y, n, r.H}
 }
 
@@ -59,12 +59,12 @@ func (r Rect) Centered(w, h int) Rect {
 
 func (r Rect) ClampInto(bounds Rect) Rect {
 	r.W, r.H = min(r.W, bounds.W), min(r.H, bounds.H)
-	r.X = clamp(r.X, bounds.X, bounds.Right()-r.W)
-	r.Y = clamp(r.Y, bounds.Y, bounds.Bottom()-r.H)
+	r.X = Clamp(r.X, bounds.X, bounds.Right()-r.W)
+	r.Y = Clamp(r.Y, bounds.Y, bounds.Bottom()-r.H)
 	return r
 }
 
-func clamp(v, lo, hi int) int {
+func Clamp(v, lo, hi int) int {
 	if hi < lo {
 		return lo
 	}

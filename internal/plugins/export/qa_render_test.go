@@ -12,7 +12,6 @@ import (
 var (
 	qaTagPattern  = regexp.MustCompile(`<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[a-zA-Z-]+(?:="[^"<>]*")?)*)\s*>`)
 	qaVoidTags    = map[string]bool{"meta": true, "br": true, "hr": true, "img": true, "input": true}
-	qaRawTextTags = map[string]bool{"style": true}
 	qaIDPattern   = regexp.MustCompile(` id="([^"]*)"`)
 	qaHrefPattern = regexp.MustCompile(` href="#([^"]+)"`)
 )

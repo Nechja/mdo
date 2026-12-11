@@ -53,7 +53,7 @@ func (p *Plugin) folds(d plugin.Document) []plugin.FoldRange {
 }
 
 func (p *Plugin) computeFolds(d plugin.Document) []plugin.FoldRange {
-	folds := cc.IndentFolds(snapshot(d), 4)
+	folds := cc.IndentFolds(d.Buffer().Lines(), 4)
 	out := make([]plugin.FoldRange, len(folds))
 	for i, f := range folds {
 		out[i] = plugin.FoldRange{Start: f.Start, End: f.End}

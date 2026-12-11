@@ -177,7 +177,7 @@ func TestQA3BudgetTotalsReadAsMoneyAndCategoriesAddUpWithSumifs(t *testing.T) {
 	tm.WaitFor("Total │        │")
 	goToCell(tm, "A2")
 	tm.Paste("2026-12-01\t$15.00\tFood\tyes\n2026-12-02\t$1,200.00\tRent\tyes\n")
-	s = tm.WaitFor("$1,215.00")
+	tm.WaitFor("$1,215.00")
 
 	palette(tm, "csv (values)", "Mathlines: Export Sheet to CSV (Values)…")
 	tm.WaitFor("Household-december.csv")

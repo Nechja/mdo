@@ -127,15 +127,6 @@ func (p *Plugin) codeProject() bool {
 	return false
 }
 
-func snapshot(d plugin.Document) []string {
-	b := d.Buffer()
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
-}
-
 func (p *Plugin) rel(path string) string {
 	root := strings.TrimRight(p.h.VaultRoot(), "/") + "/"
 	if strings.HasPrefix(path, root) {
@@ -148,7 +139,7 @@ func (p *Plugin) openBuffers() map[string][]string {
 	out := map[string][]string{}
 	for _, d := range p.h.Documents() {
 		if d.Path() != "" && d.Modified() {
-			out[d.Path()] = snapshot(d)
+			out[d.Path()] = d.Buffer().Lines()
 		}
 	}
 	return out

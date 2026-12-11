@@ -47,7 +47,7 @@ func (f *buttonFlow) height(width int) int {
 	return len(rows)
 }
 
-func (f *buttonFlow) clamp() { f.focused = clampInt(f.focused, 0, len(f.items)-1) }
+func (f *buttonFlow) clamp() { f.focused = draw.Clamp(f.focused, 0, len(f.items)-1) }
 
 func (f *buttonFlow) key(e plugin.KeyEvent, width int) bool {
 	f.clamp()

@@ -37,12 +37,11 @@ type model struct {
 	profile string
 	termBg  string
 
-	allMotion  bool
-	noMouse    bool
-	noPaste    bool
-	wantFocus  bool
-	exitCode   int
-	panicLater bool
+	allMotion bool
+	noMouse   bool
+	noPaste   bool
+	wantFocus bool
+	exitCode  int
 }
 
 func (m model) Init() tea.Cmd { return tea.RequestBackgroundColor }

@@ -28,14 +28,14 @@ func TestQA5ColourNamesAndCodesShowInFullWhenThereIsRoom(t *testing.T) {
 	t.Parallel()
 	note := "```pixels\nsize: 8x4\npalette:\n  .: transparent\n  r: #E40303 cadmium red deep\n  q: #6B8E23\n---\nrrrr....\nqqqq....\n........\n........\n```\n"
 	tm := openCanvas(t, note, harness.Launch{Cols: 120, Rows: 36})
-	s := tm.WaitFor("r cadmium red deep")
+	tm.WaitFor("r cadmium red deep")
 	tm.Type("3")
-	s = tm.WaitFor("q #6B8E23")
+	s := tm.WaitFor("q #6B8E23")
 	if !s.Contains("q #6B8E23") {
 		t.Fatalf("the hex code is cut short:\n%s", s.Text())
 	}
 	tm.Resize(60, 20)
-	s = tm.WaitForFunc("the narrow layout", func(s *rig.Screen) bool { return !s.Contains("q #6B8E23") })
+	tm.WaitForFunc("the narrow layout", func(s *rig.Screen) bool { return !s.Contains("q #6B8E23") })
 	harness.Quit(t, tm)
 }
 

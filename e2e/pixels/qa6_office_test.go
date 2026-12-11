@@ -48,7 +48,7 @@ func TestQA6ImportingAnExportedPNGGivesBackTheSameDrawingAndTheSameFile(t *testi
 	tm.WaitFor("Max palette colours")
 	tm.Press("enter")
 	tm.WaitFor("Imported Art.png as 8×6")
-	s = tm.WaitFor("r red")
+	tm.WaitFor("r red")
 	second := exportArt(t, tm)
 	if !bytes.Equal(first, second) {
 		t.Fatalf("export, import, export changed the PNG: %d bytes, then %d bytes", len(first), len(second))

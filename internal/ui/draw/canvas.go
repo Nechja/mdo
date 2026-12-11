@@ -144,9 +144,8 @@ func (f *Frame) PlainText() string {
 }
 
 type Canvas struct {
-	f      *Frame
-	clip   Rect
-	ox, oy int
+	f    *Frame
+	clip Rect
 }
 
 func (c Canvas) Theme() *theme.Theme { return c.f.theme }

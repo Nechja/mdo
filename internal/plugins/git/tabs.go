@@ -69,7 +69,7 @@ func (p *Plugin) rebuild(req diffRequest) diffRequest {
 	next := p.entryRequest(req.repo, entry, req.src.rel, req.staged)
 	next.title, next.src, next.staged, next.line = req.title, req.src, req.staged, req.line
 	if ds := p.liveSource(req); ds != nil && !req.staged {
-		next.current, next.fromDisk = gitstate.TrimCR(snapshot(ds.doc.Buffer())), false
+		next.current, next.fromDisk = gitstate.TrimCR(ds.doc.Buffer().Lines()), false
 	}
 	return next
 }

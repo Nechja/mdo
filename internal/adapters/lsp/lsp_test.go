@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -54,7 +53,6 @@ func newProject(t *testing.T) project {
 }
 
 type recorder struct {
-	mu     sync.Mutex
 	diags  chan []code.Diagnostic
 	exited chan error
 }

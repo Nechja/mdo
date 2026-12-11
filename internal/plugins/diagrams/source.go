@@ -9,15 +9,6 @@ import (
 	"mdoffice/internal/plugin"
 )
 
-func documentLines(d plugin.Document) []string {
-	b := d.Buffer()
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
-}
-
 func blockContaining(blocks []diagram.Block, line int) (int, bool) {
 	for i, b := range blocks {
 		if line >= b.Start && line <= b.End {
@@ -105,7 +96,7 @@ func insertionLine(lines []string, line int) (at int, inside bool) {
 }
 
 func insertBlock(d plugin.Document, block []string, line int) (start int, err error) {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	at, inside := insertionLine(lines, line)
 	var after []string
 	if at+1 < len(lines) && !blank(lines[at+1]) {

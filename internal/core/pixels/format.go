@@ -276,14 +276,13 @@ func validMeta(meta []string) []string {
 }
 
 type parser struct {
-	problems  ParseErrors
-	width     int
-	height    int
-	palette   []PaletteEntry
-	usedKeys  map[rune]bool
-	meta      []string
-	sizeSeen  bool
-	truncated bool
+	problems ParseErrors
+	width    int
+	height   int
+	palette  []PaletteEntry
+	usedKeys map[rune]bool
+	meta     []string
+	sizeSeen bool
 }
 
 func (p *parser) fail(line, column int, format string, args ...any) {

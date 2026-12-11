@@ -276,7 +276,7 @@ func (g *graphView) drawFan(c draw.Canvas, geo graphGeometry, leftColumn int, so
 		if y < 0 || y >= c.Height() {
 			continue
 		}
-		start := geo.columnX(leftColumn) + g.labelWidth(c, geo, n) + 1
+		start := geo.columnX(leftColumn) + g.labelWidth(geo, n) + 1
 		for x := start; x < bus; x++ {
 			c.Set(x, y, c.Icon(icons.BorderHorizontal), 1, line)
 		}
@@ -295,7 +295,7 @@ func (g *graphView) label(n *graphNode) string {
 	return n.title
 }
 
-func (g *graphView) labelWidth(c draw.Canvas, geo graphGeometry, n *graphNode) int {
+func (g *graphView) labelWidth(geo graphGeometry, n *graphNode) int {
 	return min(geo.nodeW, draw.TextWidth(g.label(n)))
 }
 

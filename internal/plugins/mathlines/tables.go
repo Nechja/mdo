@@ -7,7 +7,6 @@ import (
 	"unicode"
 
 	"mdoffice/internal/core/sheet"
-	"mdoffice/internal/plugin"
 )
 
 type cellSpan struct {
@@ -120,15 +119,6 @@ func looseListRow(sh *sheet.Sheet, line string) bool {
 
 func parseBook(lines []string, decimals int, options ...sheet.Option) *sheet.Workbook {
 	return sheet.ParseDocument(lines, append([]sheet.Option{sheet.WithClock(time.Now), sheet.WithMaxDecimals(decimals)}, options...)...)
-}
-
-func documentLines(d plugin.Document) []string {
-	b := d.Buffer()
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
 }
 
 type tableSet struct {

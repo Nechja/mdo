@@ -118,10 +118,10 @@ func TestQAWideTableSaysWhichColumnsAreHidden(t *testing.T) {
 	tm.WaitFor("## Wide")
 	tm.Press("f5")
 	s := tm.WaitFor(" more: ")
-	if !s.Contains("Name") || strings.Contains(s.Line(mustRow(t, s, "Name")), "Seventh") {
+	if !s.Contains("Name") || strings.Contains(s.Line(rowOf(t, s, "Name")), "Seventh") {
 		t.Fatalf("expected the leading columns and a note about the rest:\n%s", s.Text())
 	}
-	shown := strings.Count(s.Line(mustRow(t, s, "Name")), "│") - 1
+	shown := strings.Count(s.Line(rowOf(t, s, "Name")), "│") - 1
 	headers := []string{"Name", "Description", "Another", "Fourth", "Fifth", "Sixth", "Seventh"}
 	if !s.Contains(fmt.Sprintf("+%d more: %s,", 7-shown, headers[shown])) {
 		t.Fatalf("%d columns are drawn, the note disagrees:\n%s", shown, s.Text())
@@ -134,12 +134,6 @@ func TestQAWideTableSaysWhichColumnsAreHidden(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitFor("## Wide")
 	quit(t, tm)
-}
-
-func mustRow(t testing.TB, s *rig.Screen, text string) int {
-	t.Helper()
-	_, y := find(t, s, text)
-	return y
 }
 
 func TestQAOverviewDoubleClickOpensThatSlideAndStaysThere(t *testing.T) {

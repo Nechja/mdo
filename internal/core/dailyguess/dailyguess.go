@@ -111,8 +111,6 @@ func MonthFirst(getenv func(string) string) bool {
 	return false
 }
 
-func Matches(name, format string) bool { return MatchesIn(name, format, "") }
-
 func MatchesIn(name, format, language string) bool {
 	_, ok := datefmt.ParseIn(name, format, language, time.UTC)
 	return ok

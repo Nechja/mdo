@@ -139,7 +139,7 @@ func (v *Vault) RenameNote(oldPath, newPath string) []FileEdit {
 					continue
 				}
 			case l.Kind == mdlink.Markdown && (t == old || (src == old && moved)):
-				replacement = rewriteDest(l, raw, line, dirOf(relAfter(src)), relAfter(t))
+				replacement = rewriteDest(l, line, dirOf(relAfter(src)), relAfter(t))
 			default:
 				continue
 			}
@@ -248,11 +248,11 @@ func definitionEdit(src *note, l *mdlink.Link, srcDir, toRel string) (TextEdit, 
 	raw := line[def.Start:end]
 	at := *l
 	at.TargetStart = def.Start
-	replacement := rewriteDest(&at, raw, line, srcDir, toRel)
+	replacement := rewriteDest(&at, line, srcDir, toRel)
 	return TextEdit{Line: def.Line, Start: def.Start, End: end, NewText: replacement}, replacement != raw
 }
 
-func rewriteDest(l *mdlink.Link, raw, line, srcDir, toRel string) string {
+func rewriteDest(l *mdlink.Link, line, srcDir, toRel string) string {
 	var dest string
 	switch {
 	case strings.HasPrefix(l.Target, "/"):

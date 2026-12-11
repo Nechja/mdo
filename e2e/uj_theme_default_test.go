@@ -93,7 +93,7 @@ func TestUJSetupGuideThemeStepsPreviewAndEscRestores(t *testing.T) {
 	tm.WaitFor("◂ Trans Light ▸")
 	rowContains(tm, statusRow(tm), "◐ Trans Light")
 	tm.Press("down", "right")
-	s = tm.WaitFor("◂ Classic (")
+	tm.WaitFor("◂ Classic (")
 	tm.Press("down")
 	s = tm.WaitFor("› Theme  ")
 	for _, dark := range []string{"Midnight", "High Contrast", "Dark ▸"} {

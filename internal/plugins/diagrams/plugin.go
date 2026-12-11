@@ -100,12 +100,12 @@ func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
 	if !d.Markdown().IsMarkdown() {
 		return false
 	}
-	_, ok := targetBlock(diagram.FindBlocks(documentLines(d)), line)
+	_, ok := targetBlock(diagram.FindBlocks(d.Buffer().Lines()), line)
 	return ok
 }
 
 func (p *Plugin) openView(d plugin.Document, line int) plugin.DocumentView {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	blocks := diagram.FindBlocks(lines)
 	index, ok := targetBlock(blocks, line)
 	if !ok {
@@ -130,7 +130,7 @@ func (p *Plugin) editDiagram() {
 		v.backToWrite()
 		return
 	}
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	blocks := diagram.FindBlocks(lines)
 	cursor := d.Buffer().Cursor().Line
 	index, inside := blockContaining(blocks, cursor)

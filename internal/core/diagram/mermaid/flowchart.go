@@ -279,7 +279,7 @@ func (f *flow) mention(id string) {
 
 func (f *flow) chain(i int, st Statement, start, end int) {
 	line := f.lines[i]
-	group, pos, ok := f.refGroup(i, line, start, end)
+	group, pos, ok := f.refGroup(line, start, end)
 	if !ok {
 		f.problem(i, start, "expected a node name here")
 		return
@@ -298,7 +298,7 @@ func (f *flow) chain(i int, st Statement, start, end int) {
 			break
 		}
 		pos = skipSpace(line, next)
-		target, next, ok := f.refGroup(i, line, pos, end)
+		target, next, ok := f.refGroup(line, pos, end)
 		if !ok {
 			f.problem(i, pos, "expected a node after the arrow")
 			break
@@ -354,7 +354,7 @@ func (f *flow) defineRef(i int, r Ref, standalone bool) {
 	}
 }
 
-func (f *flow) refGroup(i int, line string, pos, end int) ([]Ref, int, bool) {
+func (f *flow) refGroup(line string, pos, end int) ([]Ref, int, bool) {
 	var refs []Ref
 	for {
 		r, next, ok := parseRef(line, pos, end)

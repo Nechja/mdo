@@ -64,7 +64,7 @@ func (p *Plugin) showOrphans() {
 	})
 }
 
-func referenceItem(p *Plugin, missing vault.Unresolved, ref vault.Backlink) plugin.PickItem {
+func referenceItem(missing vault.Unresolved, ref vault.Backlink) plugin.PickItem {
 	return plugin.PickItem{
 		Label: strings.TrimSpace(ref.Context), Hint: ref.SourceTitle + ":" + itoa(ref.Line+1),
 		Section: "“" + missing.Target + "” · " + plural(len(missing.Refs), "reference"),
@@ -80,7 +80,7 @@ func (p *Plugin) showUnresolved() {
 		var items []plugin.PickItem
 		for _, missing := range all {
 			for _, ref := range missing.Refs {
-				items = append(items, referenceItem(p, missing, ref))
+				items = append(items, referenceItem(missing, ref))
 			}
 		}
 		p.h.Pick(plugin.PickOptions{

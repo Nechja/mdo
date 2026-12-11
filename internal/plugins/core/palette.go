@@ -119,7 +119,7 @@ func paletteItems(entries []paletteEntry, query string, context paletteContext) 
 		if e.reason != "" && query == "" {
 			continue
 		}
-		item, meant := paletteItem(e, terms, intents, context)
+		item, meant := paletteItem(e, terms, intents)
 		if searchedOnly(e.command) && !meant && (len(query) < intentMinPrefix || !wordStarts(commandLabel(e.command)+" "+strings.Join(e.command.Keywords, " "), words(query)) || !startsAWord(e.command.Title+" "+strings.Join(e.command.Keywords, " "), words(query))) {
 			continue
 		}
@@ -166,7 +166,7 @@ func synonymBoost(c plugin.Command, terms []string) (int, bool) {
 	return boost, true
 }
 
-func paletteItem(e paletteEntry, terms []string, intents []string, context paletteContext) (plugin.PickItem, bool) {
+func paletteItem(e paletteEntry, terms, intents []string) (plugin.PickItem, bool) {
 	c := e.command
 	item := plugin.PickItem{Label: commandLabel(c), Hint: e.hint, Section: e.section, Data: c.ID}
 	var matched []string

@@ -158,7 +158,7 @@ func plainLines(lines []string) (out []string, finalNewline bool) {
 }
 
 func contentLines(b *buffer.Buffer) []string {
-	lines := gitstate.TrimCR(snapshot(b))
+	lines := gitstate.TrimCR(b.Lines())
 	if n := len(lines); n > 0 && lines[n-1] == "" {
 		return lines[:n-1]
 	}
@@ -211,14 +211,6 @@ func (p *Plugin) setBase(ds *docState, data []byte) {
 	ds.baseLines = comparable(ds.base.Lines, ds.base.FinalNewline)
 	ds.version = 0
 	p.diff(ds)
-}
-
-func snapshot(b *buffer.Buffer) []string {
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
 }
 
 func (p *Plugin) diff(ds *docState) {

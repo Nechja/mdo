@@ -61,8 +61,6 @@ func runPalette(tm *rig.Term, title string) {
 	tm.WaitGone("Command Palette")
 }
 
-var gotoLine = harness.GoToLine
-
 func containsText(haystack, needle string) bool { return strings.Contains(haystack, needle) }
 
 func waitCell(tm *rig.Term, anchor string, offset int, what string, pred func(rig.Cell) bool) *rig.Screen {

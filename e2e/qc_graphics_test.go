@@ -34,7 +34,7 @@ func waitGraphics(t *testing.T, tm *rig.Term, prefix string, count int) *rig.Scr
 
 func pictureTerm(t *testing.T, env ...string) *rig.Term {
 	t.Helper()
-	dir := pluginVault(t, map[string]string{"Pictures.md": pictureNote + pictureLines(80)})
+	dir := vaultWith(t, map[string]string{"Pictures.md": pictureNote + pictureLines(80)})
 	tm := startPlugin(t, launch{dir: dir, args: []string{"Pictures.md"}, env: env, rows: 30})
 	tm.WaitFor("after the picture")
 	return tm
@@ -82,7 +82,7 @@ func TestKittyGraphicsTransmitOncePlaceHideUnderOverlaysAndDeleteWhenScrolledAwa
 	}
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
-	s = waitGraphics(t, tm, "Ga=d,d=i,i=7", 1)
+	waitGraphics(t, tm, "Ga=d,d=i,i=7", 1)
 	tm.Press("esc")
 	tm.WaitGone("Type a command")
 	s = waitGraphics(t, tm, "Ga=p,i=7", 2)

@@ -87,7 +87,6 @@ func TestCacheFenceEditPropagatesUntilStateConverges(t *testing.T) {
 	}
 	assertFresh(t, c, d, 99)
 
-	before = c.tokenized
 	d.replace(c, 41, 40, "```")
 	c.Prepare(100)
 	if c.Info(55).Block != BlockParagraph {

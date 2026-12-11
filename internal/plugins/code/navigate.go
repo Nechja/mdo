@@ -262,7 +262,7 @@ func (p *Plugin) queryAt(d plugin.Document, pos buffer.Pos) (symbolQuery, bool) 
 		doc: d, path: d.Path(), lang: d.Markdown().Language(), name: line[start:end],
 		qualifier: cc.QualifierBefore(line, start), pos: pos,
 		at:    buffer.Range{Start: buffer.Pos{Line: pos.Line, Col: start}, End: buffer.Pos{Line: pos.Line, Col: end}},
-		lines: snapshot(d), version: b.Version(),
+		lines: d.Buffer().Lines(), version: b.Version(),
 	}, true
 }
 
@@ -430,7 +430,7 @@ func (p *Plugin) previewAround(c cc.Candidate) []string {
 func (p *Plugin) fileLines(file string) []string {
 	for _, d := range p.h.Documents() {
 		if d.Path() == file {
-			return snapshot(d)
+			return d.Buffer().Lines()
 		}
 	}
 	data, err := p.h.FS().ReadFile(file)

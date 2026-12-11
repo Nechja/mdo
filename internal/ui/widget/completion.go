@@ -82,13 +82,13 @@ func (l *CompletionList) Measure(maxW, maxH int) (w, h int) {
 	if len(l.items) > completionMaxRows {
 		w++
 	}
-	w = clampInt(w, completionMinWidth, completionMaxWidth)
-	h = 2 + clampInt(len(l.items), 1, completionMaxRows)
+	w = draw.Clamp(w, completionMinWidth, completionMaxWidth)
+	h = 2 + draw.Clamp(len(l.items), 1, completionMaxRows)
 	return max(0, min(maxW, w)), max(0, min(maxH, h))
 }
 
 func (l *CompletionList) scrollTo(offset int) {
-	l.offset = clampInt(offset, 0, len(l.items)-l.rows)
+	l.offset = draw.Clamp(offset, 0, len(l.items)-l.rows)
 }
 
 func (l *CompletionList) clampScroll(rows int) {

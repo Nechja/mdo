@@ -21,8 +21,6 @@ func start(t testing.TB, l harness.Launch) *rig.Term {
 	return harness.Start(t, l)
 }
 
-var statusLine = harness.StatusLine
-
 var waitStatus = harness.WaitStatus
 
 func palette(tm *rig.Term, title string) {
@@ -108,18 +106,6 @@ func pidOf(t testing.TB, tm *rig.Term) int {
 	}
 	t.Fatalf("no mdo process runs in %s", tm.Dir())
 	return 0
-}
-
-func cpuTicks(t testing.TB, pid int) int {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields := strings.Fields(string(data[strings.LastIndexByte(string(data), ')')+2:]))
-	user, _ := strconv.Atoi(fields[11])
-	system, _ := strconv.Atoi(fields[12])
-	return user + system
 }
 
 func waitFile(t testing.TB, tm *rig.Term, path string, ok func(string) bool) {

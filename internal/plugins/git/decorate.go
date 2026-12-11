@@ -63,13 +63,6 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 	return out
 }
 
-func (p *Plugin) keyHint(command string) string {
-	if k := p.h.CommandKeys(command); k != "" {
-		return k
-	}
-	return "right-click"
-}
-
 func (p *Plugin) click(e plugin.ClickEvent) bool {
 	for _, tag := range e.Tags {
 		if c, ok := tag.(conflictChoice); ok {
@@ -99,7 +92,7 @@ func (p *Plugin) scanConflicts(ds *docState) {
 		ds.conflicts = nil
 		return
 	}
-	ds.conflicts = gitstate.FindConflicts(snapshot(b))
+	ds.conflicts = gitstate.FindConflicts(b.Lines())
 	ds.hadMarkers = ds.hadMarkers || len(ds.conflicts) > 0
 }
 

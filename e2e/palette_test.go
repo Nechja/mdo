@@ -397,7 +397,7 @@ func TestPaletteGoToLineOpensFromStatusSegment(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{args: []string{"Long.md"}})
 	scr := chromeStatusHas(tm, "Ln 1, Col 1")
-	row := chromeLastRow(tm)
+	row := statusRow(tm)
 	tm.Click(chromeFindOnRow(t, scr, row, "Ln 1, Col 1")+2, row)
 	tm.WaitFor("Go to Line")
 	tm.Type("40:3")

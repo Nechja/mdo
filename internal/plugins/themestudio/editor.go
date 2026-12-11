@@ -781,7 +781,7 @@ func (e *editor) statusHeight(paneHeight int) int {
 	if paneHeight < crampedBelow {
 		return 0
 	}
-	return min(len(e.statusLines()), clampInt(paneHeight-12, 1, 4))
+	return min(len(e.statusLines()), draw.Clamp(paneHeight-12, 1, 4))
 }
 
 func (e *editor) drawStatus(c draw.Canvas, top, rows int) {
@@ -886,7 +886,7 @@ func (e *editor) drawStripes(c draw.Canvas, focused bool) {
 	if h < len(stripes)+2 {
 		gap = 0
 	}
-	listH := clampInt(len(stripes), 1, h-1-gap)
+	listH := draw.Clamp(len(stripes), 1, h-1-gap)
 	e.stripes.draw(c.Sub(draw.Rect{W: w, H: listH}), func(c draw.Canvas, y, index int, selected bool) {
 		st := c.StyleOn(theme.Text, theme.Dialog)
 		if selected {

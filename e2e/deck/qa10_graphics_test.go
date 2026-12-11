@@ -56,7 +56,7 @@ func TestQA10KittyShowsSlidePicturesFullResolutionOnceAndHidesThemUnderThePalett
 
 	tm.Press("right")
 	tm.WaitFor("2 / 2")
-	s = tm.WaitForFunc("the picture to be removed on the next slide", func(s *rig.Screen) bool {
+	tm.WaitForFunc("the picture to be removed on the next slide", func(s *rig.Screen) bool {
 		return len(kittyEscapes(s, "Ga=d,d=i,i="+id+",")) > 0
 	})
 	tm.Press("left")

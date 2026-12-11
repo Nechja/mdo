@@ -17,7 +17,7 @@ const (
 func pluginFragile(t testing.TB) *rig.Term {
 	t.Helper()
 	tm := startPlugin(t, launch{
-		dir:  pluginVault(t, map[string]string{"Fragile.md": fragileNote}),
+		dir:  vaultWith(t, map[string]string{"Fragile.md": fragileNote}),
 		args: []string{"Fragile.md"},
 	})
 	tm.WaitFor("panic plugin alive")

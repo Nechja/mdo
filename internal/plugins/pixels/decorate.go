@@ -194,7 +194,7 @@ func drawThumbnailRow(canvas draw.Canvas, x, y int, row []px.Cell) {
 }
 
 func (p *Plugin) openBlockAt(d plugin.Document, start int) {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	for _, b := range px.FindBlocks(lines) {
 		if b.Start == start {
 			p.openBlock(d, lines, b)

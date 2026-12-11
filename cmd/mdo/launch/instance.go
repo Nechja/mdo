@@ -78,15 +78,3 @@ func sharedVaultWarning(pids []int) string {
 	}
 	return "MDO is already open on this vault (process " + strconv.Itoa(pids[0]) + "). This window keeps its own tabs and recovery copies; edits to the same file in both windows will conflict."
 }
-
-func sameExecutable(pid int) bool {
-	self, err := os.Executable()
-	if err != nil {
-		return true
-	}
-	other, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
-	if err != nil {
-		return true
-	}
-	return filepath.Base(strings.TrimSuffix(other, " (deleted)")) == filepath.Base(self)
-}

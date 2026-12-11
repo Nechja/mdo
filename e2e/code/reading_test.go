@@ -84,7 +84,7 @@ func TestBreadcrumbsFollowTheCursorAndScopeGoToSymbol(t *testing.T) {
 	_, y, _ := s.Find("store/store.go ›")
 	x := strings.Index(s.Line(y), "› Store")
 	tm.Click(len([]rune(s.Line(y)[:x]))+3, y)
-	s = tm.WaitFor("Go to Symbol in Store")
+	tm.WaitFor("Go to Symbol in Store")
 	tm.Type("Open")
 	tm.WaitForFunc("Open is outside the Store scope", func(s *rig.Screen) bool {
 		return s.Contains("Go to Symbol in Store") && !s.Contains("function")
@@ -120,7 +120,7 @@ func TestCodeFilesFoldShowGuidesStickyScopesAndDoNotWrap(t *testing.T) {
 		t.Fatalf("indent guides on a body row = %q\n%s", got, s.Text())
 	}
 	goTo(tm, 30, 1)
-	s = tm.WaitForFunc("the function and if scopes stick to the top", func(s *rig.Screen) bool {
+	tm.WaitForFunc("the function and if scopes stick to the top", func(s *rig.Screen) bool {
 		_, fy, fok := s.Find("func Long() {")
 		_, iy, iok := s.Find("if true {")
 		return fok && iok && iy == fy+1 && !s.Contains("package big")

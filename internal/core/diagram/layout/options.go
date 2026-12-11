@@ -14,14 +14,13 @@ func (o Options) labelLimit() int {
 }
 
 type spacing struct {
-	orderGap    int
-	rankGap     int
-	approach    int
-	leave       int
-	framePadX   int
-	framePadY   int
-	labelPad    int
-	edgeLabelHz int
+	orderGap  int
+	rankGap   int
+	approach  int
+	leave     int
+	framePadX int
+	framePadY int
+	labelPad  int
 }
 
 func spacingFor(o Options, horizontal bool) spacing {

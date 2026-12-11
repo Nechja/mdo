@@ -190,7 +190,7 @@ func TestTwentySheetsScrollTheTabStrip(t *testing.T) {
 
 func TestWideningAColumnRepadsCellsWithSoftHyphens(t *testing.T) {
 	t.Parallel()
-	doc := "# T\n\n| Name  | N |\n|-------|--:|\n| co­op | 1 |\n| x     | 3 |\n"
+	doc := "# T\n\n| Name  | N |\n|-------|--:|\n| co\u00adop | 1 |\n| x     | 3 |\n"
 	tm := start(t, setup{files: map[string]string{"T.md": doc}, args: []string{"T.md"}, config: autosaveOff})
 	tm.WaitFor("# T")
 	gotoLine(tm, "5")
@@ -200,7 +200,7 @@ func TestWideningAColumnRepadsCellsWithSoftHyphens(t *testing.T) {
 	tm.WaitFor("Cell A3")
 	tm.Type("longer name")
 	tm.Press("enter")
-	want := "# T\n\n| Name        | N |\n|-------------|--:|\n| co­op       | 1 |\n| longer name | 3 |\n"
+	want := "# T\n\n| Name        | N |\n|-------------|--:|\n| co\u00adop       | 1 |\n| longer name | 3 |\n"
 	if got := save(t, tm, "T.md"); got != want {
 		t.Fatalf("file after widening the column:\n%q\nwant\n%q", got, want)
 	}

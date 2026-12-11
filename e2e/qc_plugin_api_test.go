@@ -44,7 +44,7 @@ func TestPluginGutterMarksShowWithoutLineNumbers(t *testing.T) {
 
 func TestPluginTreeBadgesMarkFilesAndTheirFolders(t *testing.T) {
 	t.Parallel()
-	dir := pluginVault(t, map[string]string{"Note.md": "plain note\n", "sub/Badged.md": "badged\n", "other/Plain.md": "plain\n"})
+	dir := vaultWith(t, map[string]string{"Note.md": "plain note\n", "sub/Badged.md": "badged\n", "other/Plain.md": "plain\n"})
 	tm := startPlugin(t, launch{dir: dir, args: []string{"Note.md"}})
 	s := tm.WaitFor("plain note")
 	treeRow := func(s interface {

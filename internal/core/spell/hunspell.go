@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -495,7 +496,7 @@ func (a *affixed) suffixed(low string, pat int, outer string) bool {
 		}
 		add := low[i:]
 		for _, r := range a.suffixes[add] {
-			if outer != "" && !contains(r.next, outer) {
+			if outer != "" && !slices.Contains(r.next, outer) {
 				continue
 			}
 			base := low[:i] + r.strip
@@ -547,15 +548,6 @@ func (a *affixed) prefixed(low string, pat int) bool {
 			if a.stem(inner, pat, p.flag) {
 				return true
 			}
-		}
-	}
-	return false
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
 		}
 	}
 	return false

@@ -10,7 +10,8 @@ import (
 func TestMonochromeMarksEveryHighlightInEveryTheme(t *testing.T) {
 	for _, th := range theme.Builtins() {
 		surfaces, highlights := highlightBackgrounds(th)
-		marks := monochromeMarks(th, surfaces, highlights)
+		var _ []draw.Color = surfaces
+		marks := monochromeMarks(th, highlights)
 		for _, role := range append(append([]theme.Role(nil), reversedHighlightRoles...), underlinedHighlightRoles...) {
 			bg := draw.FromThemeColor(th.Style(role).BG)
 			if _, ok := marks[bg]; !ok {

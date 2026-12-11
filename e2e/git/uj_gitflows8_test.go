@@ -80,7 +80,7 @@ func TestUJCommitFromThePaletteListsFilesBeforeTheMessage(t *testing.T) {
 		t.Fatalf("asked for a message before saying what gets committed:\n%s", sc.Text())
 	}
 	pressButton(tm, "Commit All…", "Nothing Staged")
-	sc = tm.WaitFor("Commit All: 2 files")
+	tm.WaitFor("Commit All: 2 files")
 	tm.Type("Both files")
 	tm.Press("enter")
 	waitGit(t, "both committed", func() bool {

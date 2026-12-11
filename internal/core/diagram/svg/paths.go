@@ -9,12 +9,11 @@ import (
 )
 
 type marker struct {
-	name          string
-	length, tall  float64
-	shorten       float64
-	tipX          float64
-	body          func(p Palette) string
-	strokeOutline bool
+	name         string
+	length, tall float64
+	shorten      float64
+	tipX         float64
+	body         func(p Palette) string
 }
 
 var markers = map[graph.Head]marker{

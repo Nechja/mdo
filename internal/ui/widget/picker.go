@@ -300,7 +300,7 @@ func (p *Picker) Measure(maxW, maxH int) (w, h int) {
 	if p.opts.Preview != nil && p.hadItems {
 		rows = pickerMaxRows
 	} else if p.hadItems {
-		p.tallestRows = max(p.tallestRows, clampInt(len(p.list.Rows()), 1, pickerMaxRows))
+		p.tallestRows = max(p.tallestRows, draw.Clamp(len(p.list.Rows()), 1, pickerMaxRows))
 		rows = p.tallestRows
 	}
 	return max(0, min(maxW, w)), max(0, min(maxH, pickerChromeRows+rows+p.footerRows()))

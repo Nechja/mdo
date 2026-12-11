@@ -25,7 +25,7 @@ func TestQAStatusSegmentsKeepTheirPlaceWhileCountsArrive(t *testing.T) {
 	for i := range 300 {
 		files["bulk/n"+itoa(i)+".md"] = "filler [[clean]] text\n"
 	}
-	dir := statusVault(t, files)
+	dir := vaultWith(t, files)
 	tm := start(t, launch{dir: dir, args: []string{"clean.md", "target.md"}, cols: 130, rows: 20})
 	seen := map[string]map[int]bool{}
 	anchors := []string{"Grammar: off", "◐ Rainbow Dark", "Spelling:", "words"}
@@ -57,13 +57,13 @@ func TestQAStatusSegmentsKeepTheirPlaceWhileCountsArrive(t *testing.T) {
 		t.Fatalf("the spelling slot sits at column %d for one document and %d for the other", a, b)
 	}
 	x := qaStatusX(other, "◐ Rainbow Dark")
-	tm.Click(x+1, chromeLastRow(tm))
+	tm.Click(x+1, statusRow(tm))
 	tm.WaitFor("Pick a theme")
 }
 
 func TestQAStatusKeepsTheSelectionSizeAt60Columns(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"notes/deep/plan.md": "héllo wörld\nsecond line\nthird\n"})
+	dir := vaultWith(t, map[string]string{"notes/deep/plan.md": "héllo wörld\nsecond line\nthird\n"})
 	tm := start(t, launch{dir: dir, args: []string{".", "notes/deep/plan.md"}, cols: 60, rows: 16})
 	chromeStatusHas(tm, "Ln 1, Col 1")
 	tm.Press("shift+end", "shift+down")

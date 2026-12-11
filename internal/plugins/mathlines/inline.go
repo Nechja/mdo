@@ -181,7 +181,7 @@ func (p *Plugin) recompute(d plugin.Document) {
 		delete(p.states, d.ID())
 		return
 	}
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	version := d.Buffer().Version()
 	id := d.ID()
 	decimals := p.maxDecimals

@@ -256,7 +256,7 @@ func (p *colourPicker) draw(c draw.Canvas, focused bool) {
 		}
 	}
 	if 5 < h-1 {
-		p.drawModel(c, w, focused && p.focus == pickModel, text, muted)
+		p.drawModel(c, w, focused && p.focus == pickModel, muted)
 	}
 	grid := draw.Rect{X: 1, Y: 6, W: w - 2, H: h - 7}
 	if e := p.s.editing(); e != nil && grid.H > 3 {
@@ -316,7 +316,7 @@ func (p *colourPicker) drawSlider(c draw.Canvas, i int, r draw.Rect, focused boo
 		values[i] = float64(x) / span * ch.max
 		c.Set(track.X+x, r.Y, " ", 1, draw.Style{BG: draw.FromThemeColor(fromChannels(p.s.model, values))})
 	}
-	thumb := clampInt(int(math.Round(p.values[i]/ch.max*span)), 0, track.W-1)
+	thumb := draw.Clamp(int(math.Round(p.values[i]/ch.max*span)), 0, track.W-1)
 	under := c.Get(track.X+thumb, r.Y).Style.BG
 	c.Set(track.X+thumb, r.Y, c.Icon(icons.Dirty), 1, draw.Style{FG: draw.FromThemeColor(readableOn(theme.RGB(under.R, under.G, under.B))), BG: under})
 	value := text
@@ -331,7 +331,7 @@ func (p *colourPicker) drawSlider(c draw.Canvas, i int, r draw.Rect, focused boo
 				return
 			}
 			p.focus = pickFirstSlider + i
-			at := clampInt(e.X-(track.X-r.X), 0, track.W-1)
+			at := draw.Clamp(e.X-(track.X-r.X), 0, track.W-1)
 			p.setChannel(i, math.Min(ch.limit(), float64(at)/span*ch.max))
 		case draw.MouseWheel:
 			p.focus = pickFirstSlider + i
@@ -340,18 +340,16 @@ func (p *colourPicker) drawSlider(c draw.Canvas, i int, r draw.Rect, focused boo
 	})
 }
 
-func (p *colourPicker) drawModel(c draw.Canvas, w int, focused bool, text, muted draw.Style) {
+func (p *colourPicker) drawModel(c draw.Canvas, w int, focused bool, muted draw.Style) {
 	c.Text(1, 5, "Model", muted)
 	x := 8
 	for m := colourModel(0); m < modelCount; m++ {
-		st := text
+		st := muted
 		switch {
 		case m == p.s.model && focused:
 			st = c.Style(theme.ButtonFocused)
 		case m == p.s.model:
 			st = c.Style(theme.Button).With(draw.Bold)
-		default:
-			st = muted
 		}
 		label := " " + m.String() + " "
 		target := m
@@ -375,8 +373,8 @@ func (p *colourPicker) drawSwatches(c draw.Canvas, focused bool) {
 		return
 	}
 	p.perRow = max(1, w/swatchWidth)
-	p.swatch = clampInt(p.swatch, 0, len(p.swatches)-1)
-	firstRow := clampInt(p.swatch/p.perRow-h+1, 0, max(0, (len(p.swatches)-1)/p.perRow))
+	p.swatch = draw.Clamp(p.swatch, 0, len(p.swatches)-1)
+	firstRow := draw.Clamp(p.swatch/p.perRow-h+1, 0, max(0, (len(p.swatches)-1)/p.perRow))
 	for i, colour := range p.swatches {
 		x, y := (i%p.perRow)*swatchWidth, i/p.perRow-firstRow
 		if y < 0 || y >= h {

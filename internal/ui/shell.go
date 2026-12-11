@@ -131,7 +131,6 @@ type Model struct {
 	sessionSaved    string
 	sessionWriter   backgroundWriter
 	ticking         bool
-	polling         bool
 	recoveryPath    []string
 	shellFailure    *plugin.Failure
 	externalPrompts map[int]bool

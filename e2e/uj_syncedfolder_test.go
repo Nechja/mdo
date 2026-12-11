@@ -75,12 +75,12 @@ func TestUJVersionPickerOffersBackupAsAFooterNotARow(t *testing.T) {
 	tm.Press("ctrl+s")
 	tm.WaitFor("Saved trip.md")
 	runCompare(tm, "previous version", "Compare with Previous Version")
-	s := tm.WaitFor("Ctrl+B Also back up with git")
+	tm.WaitFor("Ctrl+B Also back up with git")
 	for range 6 {
 		tm.Press("down")
 	}
 	tm.Press("enter")
-	s = tm.WaitFor("→ Now")
+	s := tm.WaitFor("→ Now")
 	if s.Contains("Back up this folder") {
 		t.Fatalf("Down/Enter opened the backup offer:\n%s", s.Text())
 	}

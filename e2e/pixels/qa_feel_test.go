@@ -234,8 +234,8 @@ func TestQAWheelZoomAndScrollKeepTheReadoutOnThePixelUnderThePointer(t *testing.
 	tm.MouseMove(cx, cy)
 	tm.WaitFor("X 20, Y 10")
 	tm.Wheel(cx, cy, -1, rig.Ctrl)
-	s := tm.WaitFor("Zoom ×4")
-	s = tm.WaitFor("X 20, Y 10")
+	tm.WaitFor("Zoom ×4")
+	s := tm.WaitFor("X 20, Y 10")
 	if mark := strings.TrimSpace(s.Region(cx, g.viewY+2, 4, 1).Text()); mark != "20" {
 		t.Fatalf("the ruler mark above the pointer reads %q after zooming in around pixel 20:\n%s", mark, s.Text())
 	}

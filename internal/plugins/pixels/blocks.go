@@ -2,17 +2,7 @@ package pixels
 
 import (
 	px "mdoffice/internal/core/pixels"
-	"mdoffice/internal/plugin"
 )
-
-func documentLines(d plugin.Document) []string {
-	b := d.Buffer()
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
-}
 
 func blockContaining(blocks []px.Block, line int) (int, bool) {
 	for i, b := range blocks {

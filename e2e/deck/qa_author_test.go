@@ -60,7 +60,7 @@ func TestQAHeadingUnderlineInADeckIsFlaggedAndBothViewsAgree(t *testing.T) {
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
 	tm.Type("underline into")
-	s = tm.WaitFor("No matching commands")
+	tm.WaitFor("No matching commands")
 	tm.Press("esc")
 	s = tm.WaitGone("Command Palette")
 	if !s.Contains(underlineAdvice) {

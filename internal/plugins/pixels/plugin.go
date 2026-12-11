@@ -80,7 +80,7 @@ func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
 	if !d.Markdown().IsMarkdown() {
 		return false
 	}
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	blocks := px.FindBlocks(lines)
 	index, ok := targetBlock(blocks, line)
 	if !ok {
@@ -91,7 +91,7 @@ func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
 }
 
 func (p *Plugin) openView(d plugin.Document, line int) plugin.DocumentView {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	blocks := px.FindBlocks(lines)
 	index, ok := targetBlock(blocks, line)
 	if !ok {
@@ -116,7 +116,7 @@ func (p *Plugin) editDrawing() {
 		v.backToWrite()
 		return
 	}
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	blocks := px.FindBlocks(lines)
 	cursor := d.Buffer().Cursor().Line
 	index, inside := blockContaining(blocks, cursor)
@@ -186,7 +186,7 @@ func repairedBody(b px.Block, raw []string) []string {
 }
 
 func (p *Plugin) repairAndOpen(d plugin.Document, start int) {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	for _, b := range px.FindBlocks(lines) {
 		if b.Start != start {
 			continue

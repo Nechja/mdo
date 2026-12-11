@@ -232,7 +232,7 @@ func (p *Plugin) hover(d plugin.Document, pos buffer.Pos) (plugin.Hover, bool) {
 	if md == nil || pos.Line < 0 || pos.Line >= d.Buffer().LineCount() || !md.InsideFence(pos.Line, diagram.Language) {
 		return plugin.Hover{}, false
 	}
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	blocks := diagram.FindBlocks(lines)
 	index, ok := blockContaining(blocks, pos.Line)
 	if !ok {
@@ -283,7 +283,7 @@ func hoverLine(row []render.Cell) plugin.HoverLine {
 
 func blockStarts(d plugin.Document) []int {
 	var starts []int
-	for _, b := range diagram.FindBlocks(documentLines(d)) {
+	for _, b := range diagram.FindBlocks(d.Buffer().Lines()) {
 		starts = append(starts, b.Start)
 	}
 	return starts

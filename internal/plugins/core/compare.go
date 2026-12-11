@@ -172,8 +172,7 @@ func (p *Plugin) compareWithNote() {
 	item := func(file, label string) plugin.PickItem {
 		return plugin.PickItem{Label: label, Icon: icons.ForFile(file), HasIcon: true, Data: file}
 	}
-	var picker plugin.Picker
-	picker = p.h.Pick(plugin.PickOptions{
+	picker := p.h.Pick(plugin.PickOptions{
 		Title:       "Compare " + d.Name() + " with",
 		Placeholder: "Search notes by name, or type a path such as ~/Documents/old.md",
 		EmptyText:   "No other notes",

@@ -19,15 +19,6 @@ const (
 	decoratedNote = "# Decorations\n\nThis is teh first line with teh typo.\nA TODO item and total = sum(1, 2)\nThis line is FIXME broken\n%% whole line highlight\nIt is very very good.\n\n## Second Heading\n\n- item one\n"
 )
 
-func pluginVault(t testing.TB, files map[string]string) string {
-	t.Helper()
-	dir := sampleVault(t)
-	for name, content := range files {
-		writeFile(t, filepath.Join(dir, name), content)
-	}
-	return dir
-}
-
 var officePlugins = []string{
 	"find", "mdedit", "outline", "links", "spell", "grammar", "mathlines", "deck", "pixels", "diagrams", "themestudio", "settingsui", "export",
 }
@@ -50,7 +41,7 @@ func startPlugin(t testing.TB, l launch) *rig.Term {
 
 func pluginDecorated(t testing.TB, l launch) *rig.Term {
 	t.Helper()
-	l.dir = pluginVault(t, map[string]string{"Deco.md": decoratedNote})
+	l.dir = vaultWith(t, map[string]string{"Deco.md": decoratedNote})
 	l.args = []string{"Deco.md"}
 	tm := startPlugin(t, l)
 	tm.WaitFor("# Decorations")
@@ -68,11 +59,6 @@ func pluginRun(tm *rig.Term, id string) {
 func pluginEvents(tm *rig.Term) {
 	tm.Press("f2")
 	tm.WaitFor("Events")
-}
-
-func pluginColor(c theme.Color) rig.Color {
-	r, g, b := c.RGB8()
-	return rig.RGB(r, g, b)
 }
 
 func pluginTheme() *theme.Theme { return theme.NewRegistry().GetOrDefault("rainbow-dark") }
@@ -93,16 +79,6 @@ func pluginClickMenu(t testing.TB, tm *rig.Term, title string) {
 		t.Fatalf("menu %q is not in the menu bar %q", title, tm.Screen().Line(0))
 	}
 	tm.Click(len([]rune(tm.Screen().Line(0)[:x]))+2, 0)
-}
-
-func pluginLog(t testing.TB, tm *rig.Term) string {
-	t.Helper()
-	return readFile(t, filepath.Join(tm.ConfigDir(), "mdo.log"))
-}
-
-func pluginConfig(t testing.TB, tm *rig.Term) string {
-	t.Helper()
-	return readFile(t, filepath.Join(tm.ConfigDir(), "config.toml"))
 }
 
 func pluginWaitFile(t testing.TB, tm *rig.Term, path, want string) {
@@ -211,7 +187,7 @@ func TestPluginMenusGroupsSubmenusAndChecks(t *testing.T) {
 	if strings.Contains(s.Line(count-1), "Count") || !strings.Contains(s.Line(count-1), "─") {
 		t.Fatalf("no separator between group 50 and group 60: %q", s.Line(count-1))
 	}
-	disabled := pluginColor(pluginTheme().Style(theme.MenuItemDisabled).FG)
+	disabled := chromeColor(pluginTheme().Style(theme.MenuItemDisabled).FG)
 	tm.ExpectStyleAt("Upper-case Selection", func(c rig.Cell) bool { return c.Fg == disabled })
 	tm.Press("esc")
 
@@ -388,9 +364,9 @@ func TestPluginDecorationsRenderWithThemeStyles(t *testing.T) {
 
 	spelling := th.Style(theme.DiagSpelling)
 	for i, c := range pluginCells(t, s, "teh first", 4) {
-		squiggled := c.Underline == rig.UnderlineCurly && c.UnderlineColor == pluginColor(spelling.UnderlineColor)
+		squiggled := c.Underline == rig.UnderlineCurly && c.UnderlineColor == chromeColor(spelling.UnderlineColor)
 		if squiggled != (i < 3) {
-			t.Fatalf("cell %d of “teh first” has underline %v colour %v; want curly %v only under teh", i, c.Underline, c.UnderlineColor, pluginColor(spelling.UnderlineColor))
+			t.Fatalf("cell %d of “teh first” has underline %v colour %v; want curly %v only under teh", i, c.Underline, c.UnderlineColor, chromeColor(spelling.UnderlineColor))
 		}
 	}
 	for _, c := range pluginCells(t, s, "TODO", 4) {
@@ -398,7 +374,7 @@ func TestPluginDecorationsRenderWithThemeStyles(t *testing.T) {
 			t.Fatalf("TODO cell is %v, want bold black on amber", c)
 		}
 	}
-	muted := pluginColor(th.Style(theme.TextMuted).FG)
+	muted := chromeColor(th.Style(theme.TextMuted).FG)
 	for _, c := range pluginCells(t, s, "values: ", 7) {
 		if c.Fg != muted {
 			t.Fatalf("inline hint cell is %v, want the muted colour %v", c, muted)
@@ -406,18 +382,18 @@ func TestPluginDecorationsRenderWithThemeStyles(t *testing.T) {
 	}
 	warning := th.Style(theme.DiagWarning)
 	for _, c := range pluginCells(t, s, "needs fixing", 12) {
-		if warning.FG.IsSet() && c.Fg != pluginColor(warning.FG) {
-			t.Fatalf("annotation cell is %v, want fg %v", c, pluginColor(warning.FG))
+		if warning.FG.IsSet() && c.Fg != chromeColor(warning.FG) {
+			t.Fatalf("annotation cell is %v, want fg %v", c, chromeColor(warning.FG))
 		}
-		if warning.UnderlineColor.IsSet() && c.Content != " " && c.UnderlineColor != pluginColor(warning.UnderlineColor) {
-			t.Fatalf("annotation cell is %v, want underline colour %v", c, pluginColor(warning.UnderlineColor))
+		if warning.UnderlineColor.IsSet() && c.Content != " " && c.UnderlineColor != chromeColor(warning.UnderlineColor) {
+			t.Fatalf("annotation cell is %v, want underline colour %v", c, chromeColor(warning.UnderlineColor))
 		}
 	}
 	_, fixmeRow := pluginFind(t, s, "FIXME")
 	pluginGutterX := len([]rune(strings.SplitN(s.Line(fixmeRow), "!", 2)[0]))
 	mark := s.Cell(pluginGutterX, fixmeRow)
-	if mark.Content != "!" || mark.Fg != pluginColor(th.Style(theme.GutterWarning).FG) {
-		t.Fatalf("gutter mark is %v, want ! in %v", mark, pluginColor(th.Style(theme.GutterWarning).FG))
+	if mark.Content != "!" || mark.Fg != chromeColor(th.Style(theme.GutterWarning).FG) {
+		t.Fatalf("gutter mark is %v, want ! in %v", mark, chromeColor(th.Style(theme.GutterWarning).FG))
 	}
 	if other := s.Cell(pluginGutterX, fixmeRow-1); other.Content == "!" {
 		t.Fatalf("gutter mark leaked to another line")
@@ -516,7 +492,7 @@ func TestPluginCompletionPopup(t *testing.T) {
 	tm.WaitGone("README  ")
 	s = tm.WaitFor("Roadmap  note")
 	tm.SnapshotPNG("completion")
-	match := pluginColor(th.Style(theme.PickerMatch).FG)
+	match := chromeColor(th.Style(theme.PickerMatch).FG)
 	for i, c := range pluginCells(t, s, "Roadmap  note", 7) {
 		if (c.Fg == match) != (i < 2) {
 			t.Fatalf("match highlight is wrong at cell %d of Roadmap: %v (match colour %v)", i, c, match)
@@ -551,7 +527,7 @@ func TestPluginCompletionPopup(t *testing.T) {
 	tm.Type("[")
 	tm.WaitFor("2026-12-01  note")
 	tm.Press("down")
-	selected := pluginColor(th.Style(theme.PickerItemSelected).BG)
+	selected := chromeColor(th.Style(theme.PickerItemSelected).BG)
 	tm.ExpectStyleAt("Budget ", func(c rig.Cell) bool { return c.Bg == selected })
 	tm.ClickText("Long ")
 	tm.WaitFor("[[Long]]")
@@ -610,7 +586,7 @@ func TestPluginHoverByMouseAndKeyboard(t *testing.T) {
 	s := tm.WaitFor("Did you mean “the”?")
 	tm.SnapshotPNG("hover")
 	pluginFind(t, s, "Spelling")
-	tooltip := pluginColor(th.Style(theme.Tooltip).BG)
+	tooltip := chromeColor(th.Style(theme.Tooltip).BG)
 	tm.ExpectStyleAt("Did you mean “the”?", func(c rig.Cell) bool { return c.Bg == tooltip })
 	tm.MouseMove(x+60, y+12)
 	tm.WaitGone("Did you mean “the”?")
@@ -727,7 +703,7 @@ func pluginSplitterFg(t testing.TB, s *rig.Screen, x, y int) rig.Color {
 func TestPluginPanelsInEveryDock(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
-	dir := pluginVault(t, map[string]string{"Deco.md": decoratedNote})
+	dir := vaultWith(t, map[string]string{"Deco.md": decoratedNote})
 	tm := startPlugin(t, launch{home: home, dir: dir, args: []string{"Deco.md"}, cols: 150, rows: 40})
 	tm.WaitFor("# Decorations")
 	th := pluginTheme()
@@ -774,8 +750,8 @@ func TestPluginPanelsInEveryDock(t *testing.T) {
 	tm.WaitFor("Panel is not focused")
 	originX, originY := pluginFind(t, s, "Doc: Deco.md")
 	originX--
-	border := pluginColor(th.Style(theme.Border).FG)
-	focusedBorder := pluginColor(th.Style(theme.BorderFocused).FG)
+	border := chromeColor(th.Style(theme.Border).FG)
+	focusedBorder := chromeColor(th.Style(theme.BorderFocused).FG)
 	if got := pluginSplitterFg(t, s, originX-1, originY+10); got != border {
 		t.Fatalf("unfocused dock splitter is %v, want %v", got, border)
 	}
@@ -1058,7 +1034,7 @@ func TestPluginPickPromptConfirmAndMenus(t *testing.T) {
 		"Info toast": theme.ToastInfo, "Success toast": theme.ToastSuccess, "Warning toast": theme.ToastWarn, "Error toast": theme.ToastError,
 	}
 	expectToast := func(text string) {
-		want := pluginColor(th.Style(toastColours[text]).BG)
+		want := chromeColor(th.Style(toastColours[text]).BG)
 		tm.ExpectStyleAt(text, func(c rig.Cell) bool { return c.Bg == want })
 	}
 	pluginRun(tm, "testplugin.toasts")
@@ -1094,9 +1070,9 @@ func TestPluginStatusSegmentsOrderRolesAndClicks(t *testing.T) {
 		}
 		last = x
 	}
-	accent := pluginColor(th.Style(theme.StatusAccent).BG)
+	accent := chromeColor(th.Style(theme.StatusAccent).BG)
 	tm.ExpectStyleAt("clicks 0", func(c rig.Cell) bool { return c.Bg == accent })
-	bar := pluginColor(th.Style(theme.StatusBar).BG)
+	bar := chromeColor(th.Style(theme.StatusBar).BG)
 	tm.ExpectStyleAt("global 0 editor 0", func(c rig.Cell) bool { return c.Bg == bar })
 	tm.ExpectNoText("flag on")
 	tm.Click(pluginFindOnRowX(t, s, row, "clicks 0")+2, row)
@@ -1110,7 +1086,7 @@ func TestPluginStatusSegmentsOrderRolesAndClicks(t *testing.T) {
 		t.Fatalf("the lowest-priority right segment is not the leftmost: %q", s.Line(row))
 	}
 	tm.Resize(100, 36)
-	s = tm.WaitForFunc("low-priority segments to drop out at 100 columns", func(s *rig.Screen) bool {
+	tm.WaitForFunc("low-priority segments to drop out at 100 columns", func(s *rig.Screen) bool {
 		line := s.Line(35)
 		return strings.Contains(line, "Ln 1, Col 1") && !strings.Contains(line, "flag on") && !strings.Contains(line, "moves")
 	})
@@ -1199,7 +1175,7 @@ func TestPluginDocumentServices(t *testing.T) {
 func TestPluginEnvironmentServices(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
-	dir := pluginVault(t, nil)
+	dir := vaultWith(t, nil)
 	settings := "[plugins.testplugin]\ngreeting = \"hello\"\n"
 	tm := startPlugin(t, launch{home: home, dir: dir, args: []string{"README.md"}, config: settings})
 	tm.WaitFor("Markdown Office sample vault")
@@ -1228,16 +1204,16 @@ func TestPluginEnvironmentServices(t *testing.T) {
 
 	dark, light := theme.NewRegistry().GetOrDefault("rainbow-dark"), theme.NewRegistry().GetOrDefault("rainbow-light")
 	preview := theme.NewRegistry().GetOrDefault("trans-dark")
-	tm.ExpectCellBg(pluginTextX+60, 10, pluginColor(dark.Style(theme.EditorBG).BG))
+	tm.ExpectCellBg(pluginTextX+60, 10, chromeColor(dark.Style(theme.EditorBG).BG))
 	pluginRun(tm, "testplugin.theme-preview")
-	tm.ExpectCellBg(pluginTextX+60, 10, pluginColor(preview.Style(theme.EditorBG).BG))
+	tm.ExpectCellBg(pluginTextX+60, 10, chromeColor(preview.Style(theme.EditorBG).BG))
 	pluginRun(tm, "testplugin.theme-name")
 	tm.WaitFor("theme is trans-dark accent-set=true")
 	pluginRun(tm, "testplugin.theme-preview-end")
-	tm.ExpectCellBg(pluginTextX+60, 10, pluginColor(dark.Style(theme.EditorBG).BG))
+	tm.ExpectCellBg(pluginTextX+60, 10, chromeColor(dark.Style(theme.EditorBG).BG))
 	pluginRun(tm, "testplugin.theme-alternate")
 	tm.WaitFor("theme rainbow-light")
-	tm.ExpectCellBg(pluginTextX+60, 10, pluginColor(light.Style(theme.EditorBG).BG))
+	tm.ExpectCellBg(pluginTextX+60, 10, chromeColor(light.Style(theme.EditorBG).BG))
 	pluginWaitFile(t, tm, configPath, `theme = "rainbow-light"`)
 	pluginRun(tm, "testplugin.theme-unknown")
 	tm.WaitFor("Theme: unknown theme no-such-theme")
@@ -1271,7 +1247,7 @@ func TestPluginEnvironmentServices(t *testing.T) {
 
 	again := startPlugin(t, launch{home: home, dir: dir, args: []string{"README.md"}})
 	again.WaitFor("Markdown Office sample vault")
-	again.ExpectCellBg(pluginTextX+60, 10, pluginColor(light.Style(theme.EditorBG).BG))
+	again.ExpectCellBg(pluginTextX+60, 10, chromeColor(light.Style(theme.EditorBG).BG))
 	again.WaitFor("Events")
 	pluginRun(again, "testplugin.read-options")
 	again.WaitFor("option greeting=hello counter=2 missing=false")
@@ -1296,9 +1272,9 @@ func TestPluginAsyncWorkTimersAndPosts(t *testing.T) {
 	tm.SnapshotPNG("grammar")
 	grammar := th.Style(theme.DiagGrammar)
 	for i, c := range pluginCells(t, s, "very very good", 10) {
-		marked := c.Underline != rig.UnderlineNone && c.UnderlineColor == pluginColor(grammar.UnderlineColor)
+		marked := c.Underline != rig.UnderlineNone && c.UnderlineColor == chromeColor(grammar.UnderlineColor)
 		if marked != (i < 9) {
-			t.Fatalf("cell %d of “very very good” is %v; want the grammar underline %v only under the repeated words", i, c, pluginColor(grammar.UnderlineColor))
+			t.Fatalf("cell %d of “very very good” is %v; want the grammar underline %v only under the repeated words", i, c, chromeColor(grammar.UnderlineColor))
 		}
 	}
 	tm.Press("ctrl+end")

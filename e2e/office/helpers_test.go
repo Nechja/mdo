@@ -1,7 +1,6 @@
 package office_test
 
 import (
-	"strings"
 	"testing"
 
 	"mdoffice/e2e/harness"
@@ -90,15 +89,6 @@ func openBudget(t testing.TB, o office) *rig.Term {
 
 var goToLine = harness.GoToLine
 
-func openGrid(t testing.TB, o office) *rig.Term {
-	t.Helper()
-	tm := openBudget(t, o)
-	goToLine(tm, "7")
-	tm.Press("alt+a")
-	tm.WaitFor("Cell A2")
-	return tm
-}
-
 var find = harness.Find
 
 func rowWith(t testing.TB, s *rig.Screen, text string) string {
@@ -113,5 +103,3 @@ func openMenu(t testing.TB, tm *rig.Term, title, marker string) *rig.Screen {
 	tm.Click(x+1, y)
 	return tm.WaitFor(marker)
 }
-
-func bodyLine(s *rig.Screen, n int) string { return strings.TrimSpace(s.Line(n + 1)) }

@@ -1,6 +1,7 @@
 package slide
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -133,7 +134,7 @@ func vocabFor(k StyleKey) keyInfo {
 	return keyInfo{}
 }
 
-func parseStyleDirective(key, value string) (k StyleKey, spot, ok bool) {
+func parseStyleDirective(key string) (k StyleKey, spot, ok bool) {
 	key = strings.TrimSpace(key)
 	spot = strings.HasPrefix(key, "_")
 	k, ok = styleKeyNamed(strings.TrimPrefix(key, "_"))
@@ -141,7 +142,7 @@ func parseStyleDirective(key, value string) (k StyleKey, spot, ok bool) {
 }
 
 func (s *Style) apply(key, value string) bool {
-	k, _, ok := parseStyleDirective(key, value)
+	k, _, ok := parseStyleDirective(key)
 	if !ok {
 		return false
 	}
@@ -160,13 +161,13 @@ func styleProblem(k StyleKey, value string) string {
 		}
 	case KeyBand:
 		for _, w := range words(value) {
-			if !contains(bandNames, w) && !ColorSyntax(w) {
+			if !slices.Contains(bandNames, w) && !ColorSyntax(w) {
 				return "unknown band " + strconv.Quote(w) + suggestion(w, bandNames) + ", use top, bottom, left, right, side, diagonal, banner, frame or none"
 			}
 		}
 	case KeyClass:
 		for _, w := range words(value) {
-			if !contains(classNames, w) {
+			if !slices.Contains(classNames, w) {
 				return "unknown class " + strconv.Quote(w) + suggestion(w, classNames) + ", use invert, spotlight or lead"
 			}
 		}
@@ -193,7 +194,7 @@ func backgroundProblem(value string) string {
 	if len(ws) == 0 {
 		return ""
 	}
-	if len(ws) == 1 && contains(backgroundWords, ws[0]) {
+	if len(ws) == 1 && slices.Contains(backgroundWords, ws[0]) {
 		return ""
 	}
 	for _, w := range ws {
@@ -206,15 +207,6 @@ func backgroundProblem(value string) string {
 
 func words(v string) []string {
 	return strings.Fields(strings.ToLower(strings.NewReplacer(",", " ", "+", " ").Replace(v)))
-}
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 func suggestion(v string, options []string) string {
@@ -270,7 +262,7 @@ func ColorSyntax(v string) bool {
 		_, err := strconv.ParseUint(h, 16, 32)
 		return err == nil
 	}
-	if contains(colorNames, v) {
+	if slices.Contains(colorNames, v) {
 		return true
 	}
 	for _, prefix := range []string{"stripe-", "accent-"} {
@@ -314,7 +306,7 @@ func DirectiveValues(key string) []string {
 	case "align":
 		return []string{"left", "center", "right"}
 	}
-	k, _, ok := parseStyleDirective(key, "")
+	k, _, ok := parseStyleDirective(key)
 	if !ok {
 		return nil
 	}

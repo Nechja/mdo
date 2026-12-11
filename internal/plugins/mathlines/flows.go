@@ -140,7 +140,7 @@ func (p *Plugin) newDocument(s starter) {
 }
 
 func (p *Plugin) openCreated(d plugin.Document) {
-	line, start, ok := startCell(documentLines(d))
+	line, start, ok := startCell(d.Buffer().Lines())
 	if !ok {
 		p.h.RevealPosition(d, buffer.Pos{})
 		return

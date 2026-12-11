@@ -248,7 +248,7 @@ func (p *Plugin) compareConflict(d plugin.Document, line int) {
 		p.h.SetStatusMessage("No merge conflict at the cursor")
 		return
 	}
-	lines := snapshot(d.Buffer())
+	lines := d.Buffer().Lines()
 	r := ds.repo
 	yours := c.Resolve(lines, p.resolution(r, sideYours))
 	theirs := c.Resolve(lines, p.resolution(r, sideTheirs))

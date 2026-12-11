@@ -343,7 +343,6 @@ func (b *backlinksPanel) Draw(c draw.Canvas, focused bool) {
 	if w < 6 || h < 2 {
 		return
 	}
-	surface := c.Style(theme.Sidebar)
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	if b.target == "" {
 		c.TextTruncated(1, 0, w-2, "Open a note to see backlinks.", muted)
@@ -363,7 +362,7 @@ func (b *backlinksPanel) Draw(c draw.Canvas, focused bool) {
 	}
 	list := c.Sub(draw.Rect{W: rowW, H: listH})
 	for y := 0; y < listH && b.offset+y < len(b.rows); y++ {
-		b.drawRow(list, y, b.offset+y, surface, focused)
+		b.drawRow(list, y, b.offset+y, focused)
 	}
 	if bar.Needed() {
 		bar.Draw(c, draw.Rect{X: rowW, W: 1, H: listH}, func(offset int) { b.offset = offset })
@@ -384,7 +383,7 @@ func (b *backlinksPanel) hintFor(row backRow) string {
 	return "Enter open"
 }
 
-func (b *backlinksPanel) drawRow(c draw.Canvas, y, index int, surface draw.Style, focused bool) {
+func (b *backlinksPanel) drawRow(c draw.Canvas, y, index int, focused bool) {
 	row, w := b.rows[index], c.Width()
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	st := c.StyleOn(theme.SidebarItem, theme.Sidebar)

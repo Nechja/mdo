@@ -242,13 +242,6 @@ func mutedOn(c draw.Canvas, base draw.Style) draw.Style {
 	return withFG(c, theme.TextMuted, base)
 }
 
-func clampInt(v, lo, hi int) int {
-	if hi < lo {
-		return lo
-	}
-	return min(hi, max(lo, v))
-}
-
 func drawHighlighted(c draw.Canvas, x, y, maxWidth int, s string, positions []int, base, match draw.Style) int {
 	if maxWidth <= 0 {
 		return 0

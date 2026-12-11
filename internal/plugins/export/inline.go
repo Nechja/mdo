@@ -11,10 +11,6 @@ import (
 	"mdoffice/internal/core/safeurl"
 )
 
-type inlineParser struct {
-	p *parser
-}
-
 const escapable = "\\`*_{}[]()#+-.!|~=<>$&\""
 
 var (

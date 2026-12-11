@@ -78,8 +78,8 @@ func TestQA4LLMSetUpFromPreferencesThenCheckAndFix(t *testing.T) {
 	tm.Type(base)
 	tm.WaitFor("Remote: text sent to " + host + ".")
 	tm.Press("enter")
-	s := tm.WaitFor("Model on "+host, 30*time.Second)
-	s = tm.WaitForFunc("the model list", func(s *rig.Screen) bool { return strings.Contains(s.Text(), " models · Enter select") }, 30*time.Second)
+	tm.WaitFor("Model on "+host, 30*time.Second)
+	s := tm.WaitForFunc("the model list", func(s *rig.Screen) bool { return strings.Contains(s.Text(), " models · Enter select") }, 30*time.Second)
 	tm.SnapshotPNG("real-models")
 	if strings.Contains(s.Text(), "embed") {
 		t.Fatalf("an embedding model is offered for grammar checking:\n%s", s.Text())
@@ -198,7 +198,7 @@ func TestQA4LLMTypingDuringACheckStaysFastAndDropsStaleResults(t *testing.T) {
 
 	began = time.Now()
 	tm.Press("f6")
-	s = tm.WaitForFunc("the edited paragraph to be re-checked", func(s *rig.Screen) bool {
+	tm.WaitForFunc("the edited paragraph to be re-checked", func(s *rig.Screen) bool {
 		return dotted(s, "Their going", 0, 5) && !strings.Contains(statusLine(s), "Checking grammar")
 	}, llmPatience)
 	second := time.Since(began)

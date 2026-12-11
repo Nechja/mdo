@@ -27,7 +27,6 @@ type launch struct {
 }
 
 var (
-	copyTree    = harness.CopyTree
 	sampleVault = harness.SampleVault
 	writeFile   = harness.WriteFile
 	readFile    = harness.ReadFile

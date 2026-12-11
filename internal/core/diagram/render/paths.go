@@ -16,7 +16,6 @@ type lineCell struct {
 	mask   uint8
 	stroke graph.Stroke
 	path   int
-	style  bool
 }
 
 func strokeRank(s graph.Stroke) int {

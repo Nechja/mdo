@@ -19,7 +19,7 @@ const previewBytes = 16 << 10
 func (p *Plugin) headOf(file string) []string {
 	for _, d := range p.h.Documents() {
 		if d.Path() == file {
-			lines := snapshot(d)
+			lines := d.Buffer().Lines()
 			return lines[:min(len(lines), quickOpenPreview)]
 		}
 	}

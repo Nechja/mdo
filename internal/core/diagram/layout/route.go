@@ -274,7 +274,7 @@ func sidePorts(e endpoint, side int) []graph.Point {
 	return out
 }
 
-func centerOf(r graph.Rect, side int) graph.Point {
+func centerOf(r graph.Rect) graph.Point {
 	return graph.Point{X: r.X + r.W/2, Y: r.Y + (r.H-1)/2}
 }
 
@@ -313,7 +313,7 @@ func sidePenalty(side, flow int, from, to graph.Rect) int32 {
 
 func (r *router) starts(src endpoint, other graph.Rect, flow, run int, owner int32) []port {
 	var out []port
-	c := centerOf(src.rect, 0)
+	c := centerOf(src.rect)
 	for side := 0; side < 4; side++ {
 		pen := sidePenalty(side, flow, src.rect, other)
 		switch {
@@ -345,7 +345,7 @@ func (r *router) starts(src endpoint, other graph.Rect, flow, run int, owner int
 
 func (r *router) goals(dst endpoint, other graph.Rect, flow, approach int, owner int32) map[int32]port {
 	out := map[int32]port{}
-	c := centerOf(dst.rect, 0)
+	c := centerOf(dst.rect)
 	for side := 0; side < 4; side++ {
 		pen := sidePenalty(side, opposite(flow), dst.rect, other)
 		switch {

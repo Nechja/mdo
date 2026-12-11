@@ -254,8 +254,3 @@ func (sn *snippets) key(d plugin.Document, e plugin.KeyEvent) bool {
 	sn.p.h.RevealPosition(d, end)
 	return true
 }
-
-func (sn *snippets) active(d plugin.Document) bool {
-	s := sn.session
-	return s != nil && d != nil && s.doc == d.ID() && s.version == d.Buffer().Version()
-}

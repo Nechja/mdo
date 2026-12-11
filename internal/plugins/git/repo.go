@@ -18,7 +18,6 @@ type repoState struct {
 	status           gitstate.Status
 	loaded           bool
 	loading          bool
-	stale            bool
 	gen              int
 	cancel           context.CancelFunc
 	refresh          func()

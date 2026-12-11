@@ -2,6 +2,7 @@ package slide
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -115,7 +116,7 @@ func ParseTransition(value string) (Transition, string) {
 			t.Duration = min(max(d, minTransition), maxTransition)
 			continue
 		}
-		if contains(easingNames, w) {
+		if slices.Contains(easingNames, w) {
 			t.Easing = w
 			continue
 		}
@@ -178,7 +179,7 @@ func ParseBuild(value string) (Build, string) {
 			b.Items = true
 		case w == "none":
 			b = Build{}
-		case contains(buildEffects, w):
+		case slices.Contains(buildEffects, w):
 			b.Effect = w
 		default:
 			all := append(append([]string{}, buildNames...), buildEffects...)
@@ -194,7 +195,7 @@ func LookNames() []string { return lookNames }
 
 func LookProblem(value string) string {
 	v := strings.ToLower(strings.TrimSpace(unquote(value)))
-	if contains(lookNames, v) {
+	if slices.Contains(lookNames, v) {
 		return ""
 	}
 	return "unknown style " + strconv.Quote(value) + suggestion(v, lookNames) + ", use " + strings.Join(lookNames, " or ")

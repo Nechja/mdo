@@ -333,6 +333,12 @@ func (b *Buffer) Line(i int) string {
 	return b.lines[i]
 }
 
+func (b *Buffer) Lines() []string {
+	lines := make([]string, len(b.lines))
+	copy(lines, b.lines)
+	return lines
+}
+
 func (b *Buffer) End() Pos {
 	last := len(b.lines) - 1
 	return Pos{last, len(b.lines[last])}

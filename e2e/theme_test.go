@@ -80,7 +80,7 @@ func TestThemePickerPreviewsLiveAndEscRestores(t *testing.T) {
 	second := themes.Next(chromeDark)
 	tm := start(t, launch{args: []string{"Long.md"}})
 	scr := chromeStatusSettled(tm, "Rainbow Dark")
-	row := chromeLastRow(tm)
+	row := statusRow(tm)
 	tm.Click(chromeFindOnRow(t, scr, row, "Rainbow Dark")+3, row)
 	tm.WaitFor("Pick a theme")
 	themePickerHighlight(tm, chromeDark)
@@ -183,7 +183,7 @@ func TestThemeUserThemeFileIsListedAndSelectable(t *testing.T) {
 	}, "\n"))
 	tm := start(t, launch{home: home, args: []string{"Long.md"}})
 	scr := chromeStatusSettled(tm, "Rainbow Dark")
-	row := chromeLastRow(tm)
+	row := statusRow(tm)
 	tm.Click(chromeFindOnRow(t, scr, row, "Rainbow Dark"), row)
 	tm.WaitFor("Pick a theme")
 	tm.Type("sunset")
@@ -242,7 +242,7 @@ func TestThemeNoColorIsMonochromeButUsable(t *testing.T) {
 	tm.Type("mono ")
 	tm.ExpectText("mono # Long file")
 	tm.Press("shift+left", "shift+left")
-	scr = tm.WaitForFunc("the selection is reversed", func(s *rig.Screen) bool {
+	tm.WaitForFunc("the selection is reversed", func(s *rig.Screen) bool {
 		x, y, ok := s.Find("mono # Long")
 		return ok && s.Cell(x+3, y).Reverse && s.Cell(x+4, y).Reverse && !s.Cell(x+2, y).Reverse && !s.Cell(x+5, y).Reverse
 	})

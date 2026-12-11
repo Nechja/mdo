@@ -52,7 +52,7 @@ func (p *Plugin) acceptFile(d plugin.Document, s conflictSide) {
 		p.h.SetStatusMessage("No merge conflict in " + d.Name())
 		return
 	}
-	lines := snapshot(d.Buffer())
+	lines := d.Buffer().Lines()
 	keep := gitstate.ResolveAll(lines, ds.conflicts, p.resolution(ds.repo, s))
 	n := len(ds.conflicts)
 	if err := replaceResolving(d, 0, len(lines)-1, keep); err != nil {

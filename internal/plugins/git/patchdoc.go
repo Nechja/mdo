@@ -84,7 +84,7 @@ func (p *Plugin) patchOf(d plugin.Document) *patchDoc {
 	if pd, ok := p.patches[d.ID()]; ok && pd.version == b.Version() {
 		return pd
 	}
-	lines := snapshot(b)
+	lines := b.Lines()
 	pd := &patchDoc{version: b.Version(), lines: lines, files: gitstate.ParsePatch(lines)}
 	if len(lines) <= maxPatchHighlit {
 		pd.code, pd.sign = highlightPatch(lines, pd.files)

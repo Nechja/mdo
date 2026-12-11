@@ -728,7 +728,7 @@ func (v *presenter) drawStage(c draw.Canvas, st *docState) {
 		v.drawHeader(c.Sub(headerRow), page, header)
 	}
 	v.drawPage(c.Sub(area), page, top)
-	v.zerocoolPost(c.Sub(area), st, page, top)
+	v.zerocoolPost(c.Sub(area), st, page)
 	v.drawPictures(c.Sub(area), page, top)
 	v.drawScrollHints(c.Sub(area), area, page)
 	v.drawFooter(c.Sub(bar), st, page, style)
@@ -786,14 +786,6 @@ func stepScroll(page *slide.Page, step, scroll int) int {
 		scroll = first
 	}
 	return min(max(scroll, 0), shownMaxScroll(page, step))
-}
-
-func fade(st draw.Style, bg draw.Color, amount float64) draw.Style {
-	if st.BG.Set {
-		bg = st.BG
-	}
-	st.FG = st.FG.Mix(bg, amount)
-	return st
 }
 
 func (v *presenter) drawPage(c draw.Canvas, page *slide.Page, top int) {

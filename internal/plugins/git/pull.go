@@ -12,12 +12,10 @@ import (
 )
 
 type pulled struct {
-	upstream gitstate.Upstream
-	before   string
-	after    string
-	files    []string
-	authors  []string
-	moved    bool
+	before  string
+	files   []string
+	authors []string
+	moved   bool
 }
 
 func (p *Plugin) pullRepo(r *repoState, quiet bool) {

@@ -189,8 +189,8 @@ func TestQuickOpenInASubfolderOfARepoHonoursTheRepoIgnores(t *testing.T) {
 	tm.Press("ctrl+p")
 	tm.WaitFor("Quick Open")
 	tm.Type("zz_")
-	s := tm.WaitFor("build/zz_kept.go")
-	s = tm.WaitFor("zz_three.go")
+	tm.WaitFor("build/zz_kept.go")
+	s := tm.WaitFor("zz_three.go")
 	for _, hidden := range []string{"zz_one.gen", "zz_two.secret", "zz_dropped.go"} {
 		if s.Contains(hidden) {
 			t.Fatalf("%s is ignored by the repo above the project:\n%s", hidden, s.Text())

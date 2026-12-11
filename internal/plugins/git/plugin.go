@@ -40,7 +40,6 @@ type Plugin struct {
 	registered  bool
 	noGitNoted  bool
 	blameOn     bool
-	sideBySide  bool
 	ignoreSpace bool
 	now         func() time.Time
 	auto        autoCommit

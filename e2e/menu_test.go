@@ -33,11 +33,6 @@ func chromeBg(id string, role theme.Role) rig.Color {
 	return chromeColor(theme.NewRegistry().GetOrDefault(id).Style(role).BG)
 }
 
-func chromeLastRow(tm *rig.Term) int {
-	_, rows := tm.Screen().Size()
-	return rows - 1
-}
-
 func chromeRowHas(tm *rig.Term, row int, text string) *rig.Screen {
 	return tm.WaitForFunc("row has "+text, func(s *rig.Screen) bool { return strings.Contains(s.Line(row), text) })
 }
@@ -110,11 +105,6 @@ func chromeWaitConfigFunc(t testing.TB, tm *rig.Term, desc string, ok func(confi
 func chromeWaitConfig(t testing.TB, tm *rig.Term, want string) string {
 	t.Helper()
 	return chromeWaitConfigFunc(t, tm, "contains "+want, func(config string) bool { return strings.Contains(config, want) })
-}
-
-func chromeWaitConfigLacks(t testing.TB, tm *rig.Term, unwanted string) string {
-	t.Helper()
-	return chromeWaitConfigFunc(t, tm, "lacks "+unwanted, func(config string) bool { return !strings.Contains(config, unwanted) })
 }
 
 func menuHighlights(s *rig.Screen, item string) int {

@@ -174,8 +174,7 @@ func (L *layered) buildLayers(dag []link) {
 	}
 	L.layers = make([][]int, top+1)
 	seen := make([]bool, len(L.nodes))
-	var visit func(int)
-	visit = func(u int) {
+	visit := func(u int) {
 		stack := []int{u}
 		for len(stack) > 0 {
 			v := stack[len(stack)-1]

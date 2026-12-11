@@ -108,7 +108,7 @@ func (p *Plugin) pickDeckFor(d plugin.Document, found deckScan) {
 	for i, file := range found.decks {
 		items[i] = plugin.PickItem{Label: strings.TrimSuffix(path.Base(file), path.Ext(file)), Detail: p.h.RelPath(file), Icon: icons.Deck, HasIcon: true, Data: file}
 	}
-	lines := snapshot(d.Buffer())
+	lines := d.Buffer().Lines()
 	p.h.Pick(plugin.PickOptions{
 		Title: "Add " + d.Name() + " to a Deck", Placeholder: "The slides go after the deck's last slide",
 		Items:    items,
@@ -153,7 +153,7 @@ func (p *Plugin) appendSlides(from plugin.Document, lines []string, target strin
 func (p *Plugin) promptNewFromDocument(d plugin.Document, found deckScan) {
 	stem := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
 	initial := p.slidesFileFor(d, found)
-	lines := snapshot(d.Buffer())
+	lines := d.Buffer().Lines()
 	p.h.Prompt(plugin.PromptOptions{
 		Title: "New Presentation from " + d.Name(), Label: "File name for the slides; each ## heading starts a slide, Say: or Notes: lines become speaker notes", Initial: initial,
 		Validate: func(value string) string {
@@ -182,7 +182,7 @@ func (p *Plugin) promptNewFromDocument(d plugin.Document, found deckScan) {
 
 func (p *Plugin) slidesFileFor(d plugin.Document, found deckScan) string {
 	stem := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
-	lang := doclang.Resolve(doclang.OfText(strings.Join(snapshot(d.Buffer()), "\n")), p.exportLanguage(), p.h.Getenv)
+	lang := doclang.Resolve(doclang.OfText(strings.Join(d.Buffer().Lines(), "\n")), p.exportLanguage(), p.h.Getenv)
 	name := stem + " " + doclang.Pick(slidesWords, lang) + ".md"
 	switch {
 	case found.folder != "":

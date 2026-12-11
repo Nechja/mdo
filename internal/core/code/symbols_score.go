@@ -157,7 +157,7 @@ func scoreOccurrence(fam symbolFamily, line, trim string, at int, name string) i
 	if s := memberScore(fam, trim, before, bt, after); s > 0 {
 		return s
 	}
-	return signatureScore(fam, line, trim, bt, after)
+	return signatureScore(fam, trim, bt, after)
 }
 
 func assignmentScore(fam symbolFamily, line string, at int, bt []symTok, before, after string) int {
@@ -237,7 +237,7 @@ func goFieldType(after string) bool {
 	return isIdentStart(c) || c == '*' || c == '[' || c == '.'
 }
 
-func signatureScore(fam symbolFamily, line, trim string, bt []symTok, after string) int {
+func signatureScore(fam symbolFamily, trim string, bt []symTok, after string) int {
 	if len(bt) == 0 || !typeishPrefix(bt) || usageKeywords[bt[0].s] {
 		return 0
 	}

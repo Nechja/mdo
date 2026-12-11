@@ -132,7 +132,7 @@ func (s *studio) Draw(c draw.Canvas, focused bool) {
 	hints := s.top().hint()
 	switch {
 	case !s.narrow:
-		leftW := clampInt(w*2/5, 36, 48)
+		leftW := draw.Clamp(w*2/5, 36, 48)
 		s.top().draw(c.Sub(draw.Rect{W: leftW, H: main.H}), focused)
 		border := c.StyleOn(theme.DialogBorder, theme.Dialog)
 		c.FillWith(draw.Rect{X: leftW, W: 1, H: main.H}, c.Icon(icons.Splitter), border)

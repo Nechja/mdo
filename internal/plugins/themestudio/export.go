@@ -51,7 +51,7 @@ func openExport(s *studio, t *theme.Theme) {
 }
 
 func (v *exportView) scroll(delta int) {
-	v.offset = clampInt(v.offset+delta, 0, len(v.lines)-v.page)
+	v.offset = draw.Clamp(v.offset+delta, 0, len(v.lines)-v.page)
 }
 
 func (v *exportView) HandleKey(e plugin.KeyEvent) bool {

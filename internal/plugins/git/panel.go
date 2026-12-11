@@ -38,24 +38,23 @@ type row struct {
 }
 
 type panel struct {
-	p          *Plugin
-	message    *widget.Input
-	amend      bool
-	onMessage  bool
-	rows       []row
-	selected   int
-	top        int
-	height     int
-	collapsed  map[group]bool
-	output     []string
-	focused    bool
-	listY      int
-	width      int
-	hoverRow   int
-	reveal     bool
-	lastBranch string
-	onButtons  bool
-	button     int
+	p         *Plugin
+	message   *widget.Input
+	amend     bool
+	onMessage bool
+	rows      []row
+	selected  int
+	top       int
+	height    int
+	collapsed map[group]bool
+	output    []string
+	focused   bool
+	listY     int
+	width     int
+	hoverRow  int
+	reveal    bool
+	onButtons bool
+	button    int
 }
 
 type panelButton struct {
@@ -129,8 +128,6 @@ func (k *panel) buttonKey(e plugin.KeyEvent) bool {
 	}
 	return true
 }
-
-const panelHeaderRows = 3
 
 func newPanel(p *Plugin) *panel {
 	k := &panel{p: p, message: widget.NewInput(), collapsed: map[group]bool{}, onMessage: true, hoverRow: -1}
@@ -472,7 +469,7 @@ func (k *panel) stageToggle(i int) {
 	}
 	if g == groupConflicts {
 		for _, e := range entries {
-			if ds := k.p.docByRel(r, e.Path); ds != nil && len(gitstate.FindConflicts(snapshot(ds.doc.Buffer()))) > 0 {
+			if ds := k.p.docByRel(r, e.Path); ds != nil && len(gitstate.FindConflicts(ds.doc.Buffer().Lines())) > 0 {
 				k.p.h.Toast(plugin.ToastWarn, e.Path+" still has conflict markers. Resolve them first.")
 				return
 			}
@@ -535,7 +532,7 @@ func (k *panel) Draw(c draw.Canvas, focused bool) {
 		k.drawActions(c, 1, w, r)
 		y = 2
 	}
-	k.drawBranch(c, y, w, r)
+	k.drawBranch(c, y, w)
 	y++
 	y += k.drawOperation(c, y, w, r)
 	for _, line := range k.output {
@@ -663,7 +660,7 @@ func (k *panel) drawActions(c draw.Canvas, y, w int, r *repoState) {
 	}
 }
 
-func (k *panel) drawBranch(c draw.Canvas, y, w int, r *repoState) {
+func (k *panel) drawBranch(c draw.Canvas, y, w int) {
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	text := k.p.statusText()
 	branchStyle := muted

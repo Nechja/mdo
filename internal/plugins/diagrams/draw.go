@@ -106,7 +106,7 @@ func (v *diagramView) Draw(c draw.Canvas, focused bool) {
 	v.computeOrigin()
 	pal := newPalette(c.Theme(), theme.EditorBG, c.Monochrome())
 	v.drawCanvas(c, pal)
-	v.drawOverlays(c, pal)
+	v.drawOverlays(c)
 	v.drawHeader(c)
 	v.drawFooter(c)
 }
@@ -268,7 +268,7 @@ func (v *diagramView) toScreen(p graph.Point) (int, int) {
 	return v.canvas.X + (p.X-v.origin.X)/v.zoom, v.canvas.Y + (p.Y-v.origin.Y)/v.zoom
 }
 
-func (v *diagramView) drawOverlays(c draw.Canvas, pal *palette) {
+func (v *diagramView) drawOverlays(c draw.Canvas) {
 	accent := c.Style(theme.Cursor)
 	if v.drag.kind == dragMarquee {
 		r := v.marqueeRect()

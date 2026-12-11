@@ -13,7 +13,6 @@ type motion struct {
 	spec    slide.Transition
 	forward bool
 	seed    uint64
-	bg      draw.Color
 	neon    []draw.Color
 	blocks  bool
 }

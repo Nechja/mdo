@@ -129,7 +129,7 @@ func (p *Plugin) numbers(lines []string) sheet.Option {
 }
 
 func (p *Plugin) tables(d plugin.Document) *tableSet {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	return parseTables(lines, p.maxDecimals, sheet.WithTabWidth(d.Buffer().Options().TabWidth), p.numbers(lines))
 }
 

@@ -47,7 +47,7 @@ func TestPluginGridViewEditsTheTableThroughTheDocument(t *testing.T) {
 	pluginClickMenu(t, tm, "View")
 	tm.WaitFor("Open As")
 	tm.ClickText("Open As")
-	disabled := pluginColor(pluginTheme().Style(theme.MenuItemDisabled).FG)
+	disabled := chromeColor(pluginTheme().Style(theme.MenuItemDisabled).FG)
 	tm.ExpectStyleAt("Test Grid", func(c rig.Cell) bool { return c.Fg == disabled })
 	tm.Press("esc", "esc")
 	tm.WaitGone("Open As")
@@ -70,7 +70,7 @@ func TestPluginGridViewEditsTheTableThroughTheDocument(t *testing.T) {
 	tm.Press("right")
 	tm.WaitFor("Cell B2")
 	s = tm.WaitFor("B2 │ 1200")
-	selection := pluginColor(pluginTheme().Style(theme.Selection).BG)
+	selection := chromeColor(pluginTheme().Style(theme.Selection).BG)
 	cells := s.FindAll("1200")
 	if len(cells) != 2 || s.Cell(cells[1].X, cells[1].Y).Bg != selection {
 		t.Fatalf("the selected cell is not highlighted with the selection colour:\n%s", s.Text())
@@ -86,7 +86,7 @@ func TestPluginGridViewEditsTheTableThroughTheDocument(t *testing.T) {
 	pluginClickMenu(t, tm, "View")
 	tm.WaitFor("Open As")
 	tm.ClickText("Open As")
-	s = tm.WaitFor("Write")
+	tm.WaitFor("Write")
 	radio := icons.New(icons.KindUnicode).Glyph(icons.Radio)
 	s = tm.WaitForFunc("Open As to list Write and Test Grid", func(s *rig.Screen) bool {
 		return len(s.FindAll("Test Grid")) > 0 && len(s.FindAll("  Write")) > 0

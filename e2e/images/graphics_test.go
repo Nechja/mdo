@@ -56,7 +56,7 @@ func TestKittyGraphicsTransmitAPictureOnceAndPlaceItUnderTheLink(t *testing.T) {
 	placed = kittyOps(s, "p", id)
 
 	tm.Press("f1")
-	s = tm.WaitForFunc("the picture hidden under the palette", func(s *rig.Screen) bool { return kittyOps(s, "d", id) > 0 })
+	tm.WaitForFunc("the picture hidden under the palette", func(s *rig.Screen) bool { return kittyOps(s, "d", id) > 0 })
 	tm.Press("esc")
 	tm.WaitGone("Type a command")
 

@@ -406,9 +406,9 @@ func TestUJOnboardingFitsAnEightyByTwentyFourTerminalWithoutColor(t *testing.T) 
 		l.cols, l.rows = 80, 24
 		l.env = []string{"NO_COLOR=1", "LC_ALL=es_ES.UTF-8", "MDO_HUNSPELL_DIRS=" + dictionaries}
 	})
-	scr := guideShown(tm)
+	guideShown(tm)
 	tm.WaitFor("Español (system) · no dictionary")
-	scr = tm.Screen()
+	scr := tm.Screen()
 	cols, rows := scr.Size()
 	if cols != 80 || rows != 24 {
 		t.Fatalf("screen is %dx%d", cols, rows)

@@ -154,9 +154,9 @@ func (g *grid) box(b graph.Box, index int) {
 		}
 		textTop = top + 2
 	case graph.ShapeDiamond:
-		g.slanted(b, index, borderInk, 1, 1, true)
+		g.slanted(b, index, borderInk, 1, 1)
 	case graph.ShapeHexagon:
-		g.slanted(b, index, borderInk, 0, 0, true)
+		g.slanted(b, index, borderInk, 0, 0)
 	case graph.ShapeParallelogram, graph.ShapeParallelogramAlt:
 		g.parallelogram(b, index, borderInk, b.Shape == graph.ShapeParallelogramAlt)
 		textLeft, textRight = left+2, right-1
@@ -236,7 +236,7 @@ func pickASCII(ascii bool, u, a string) string {
 	return u
 }
 
-func (g *grid) slanted(b graph.Box, index int, ink Ink, inset, _ int, points bool) {
+func (g *grid) slanted(b graph.Box, index int, ink Ink, inset, _ int) {
 	r := b.Rect
 	left, right, top, bottom := r.X, r.Right()-1, r.Y, r.Bottom()-1
 	mid := top + (r.H-1)/2

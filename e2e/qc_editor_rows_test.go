@@ -10,7 +10,7 @@ import (
 
 func TestPluginBlocksSitUnderTheirLineTakeClicksAndAreSkippedByTheCursor(t *testing.T) {
 	t.Parallel()
-	dir := pluginVault(t, map[string]string{"Blocks.md": "first line\nBLOCK: chart\nthird line\nfourth line\n"})
+	dir := vaultWith(t, map[string]string{"Blocks.md": "first line\nBLOCK: chart\nthird line\nfourth line\n"})
 	tm := startPlugin(t, launch{dir: dir, args: []string{"Blocks.md"}})
 	s := tm.WaitFor("preview row 1")
 	_, blockY, _ := s.Find("BLOCK: chart")
@@ -112,12 +112,12 @@ func TestClickingTheFoldChevronInTheGutter(t *testing.T) {
 	_, y, _ := s.Find("# Alpha")
 	x, _, _ := s.Find("# Alpha")
 	tm.MouseMove(x-1, y)
-	s = tm.WaitForFunc("an expanded chevron on hover", func(s *rig.Screen) bool {
+	tm.WaitForFunc("an expanded chevron on hover", func(s *rig.Screen) bool {
 		return strings.Contains(s.Line(y), "⌄# Alpha")
 	})
 	tm.Click(x-1, y)
 	tm.WaitFor("5 lines")
-	s = tm.WaitForFunc("a collapsed chevron", func(s *rig.Screen) bool { return strings.Contains(s.Line(y), "›# Alpha") })
+	tm.WaitForFunc("a collapsed chevron", func(s *rig.Screen) bool { return strings.Contains(s.Line(y), "›# Alpha") })
 	tm.Click(x-1, y)
 	tm.WaitFor("alpha body one")
 	quit(t, tm)
@@ -133,7 +133,7 @@ func guidesNote() string {
 
 func TestPluginDocumentOptionsTurnOffWrapAndShowGuidesAndStickyHeaders(t *testing.T) {
 	t.Parallel()
-	dir := pluginVault(t, map[string]string{"Guides.txt": guidesNote(), "Prose.md": "# Prose\n\n" + strings.Repeat("wrapped words ", 30) + "TAIL\n"})
+	dir := vaultWith(t, map[string]string{"Guides.txt": guidesNote(), "Prose.md": "# Prose\n\n" + strings.Repeat("wrapped words ", 30) + "TAIL\n"})
 	tm := startPlugin(t, launch{dir: dir, args: []string{"Prose.md", "Guides.txt"}, cols: 120, rows: 30})
 	s := tm.WaitFor("body 0")
 	if s.Contains("END0") {
@@ -347,11 +347,11 @@ func TestQuickOpenSkipsGitignoredFiles(t *testing.T) {
 
 func TestPluginBreadcrumbsAppearOnlyWhenProvidedAndJumpWhenClicked(t *testing.T) {
 	t.Parallel()
-	dir := pluginVault(t, map[string]string{"Guides.txt": guidesNote(), "Prose.md": "# Prose\n"})
+	dir := vaultWith(t, map[string]string{"Guides.txt": guidesNote(), "Prose.md": "# Prose\n"})
 	tm := startPlugin(t, launch{dir: dir, args: []string{"Prose.md", "Guides.txt"}, cols: 120})
-	s := tm.WaitFor("body 0")
+	tm.WaitFor("body 0")
 	tm.Press("down", "down", "down")
-	s = tm.WaitFor("Guides.txt › outer: › inner:")
+	s := tm.WaitFor("Guides.txt › outer: › inner:")
 	_, crumbY, _ := s.Find("Guides.txt › outer:")
 	if _, first, _ := s.Find("1 outer:"); first != crumbY+1 {
 		t.Fatalf("the breadcrumb row is not above the text:\n%s", s.Text())

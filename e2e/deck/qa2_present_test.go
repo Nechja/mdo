@@ -38,8 +38,8 @@ func TestQA2TallSlideShowsItsTitleWholeAndKeepsHintsOffTheText(t *testing.T) {
 			tm.WaitFor("# Intro")
 			present(tm, 3)
 			tm.Press("right")
-			s := tm.WaitFor("2 / 3")
-			s = tm.WaitFor("▼ more")
+			tm.WaitFor("2 / 3")
+			s := tm.WaitFor("▼ more")
 			_, titleRow := find(t, s, "H E A D I N G   O N E")
 			if titleRow < 1 || strings.TrimSpace(s.Line(0)) != "" {
 				t.Fatalf("the title of a tall slide must start below a clear top row, found it on row %d:\n%s", titleRow, s.Text())
@@ -63,7 +63,7 @@ func TestQA2TallSlideShowsItsTitleWholeAndKeepsHintsOffTheText(t *testing.T) {
 			tm.Press("left")
 			tm.WaitFor("1 / 3")
 			tm.Press("right")
-			s = tm.WaitFor("2 / 3")
+			tm.WaitFor("2 / 3")
 			s = tm.WaitFor("▼ more")
 			if !s.Contains("H E A D I N G   O N E") || s.Contains("▲ more") {
 				t.Fatalf("coming back to a tall slide starts at its top:\n%s", s.Text())
@@ -90,10 +90,10 @@ func TestQA2ResizeStormDuringTransitionsSettlesOnAWholeSlide(t *testing.T) {
 		tm.Resize(size[0], size[1])
 	}
 	tm.Press("home")
-	s := tm.WaitFor("1 / 3")
+	tm.WaitFor("1 / 3")
 	tm.Press("right")
-	s = tm.WaitFor("2 / 3")
-	s = tm.WaitForFunc("the tall slide drawn whole after the storm", func(s *rig.Screen) bool {
+	tm.WaitFor("2 / 3")
+	s := tm.WaitForFunc("the tall slide drawn whole after the storm", func(s *rig.Screen) bool {
 		return s.Contains("H E A D I N G   O N E") && s.Contains("▼ more") && !s.Contains("first")
 	})
 	if strings.TrimSpace(s.Line(0)) != "" {
@@ -139,14 +139,14 @@ func TestQA2MostlyTransparentDrawingIsCroppedForLayoutButKeepsItsScale(t *testin
 	source := "## Sprite\n\n" + sprite(32) + "\n---\n\n## Tight\n\n" + sprite(4)
 	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"art.md": source}})
 	tm.WaitFor("## Sprite")
-	s := present(tm, 2)
+	present(tm, 2)
 	red := rig.RGB(0xE4, 0x03, 0x03)
-	s = tm.WaitForFunc("the sprite", func(s *rig.Screen) bool { _, b, _, _ := inkRows(s, red); return b >= 0 })
+	s := tm.WaitForFunc("the sprite", func(s *rig.Screen) bool { _, b, _, _ := inkRows(s, red); return b >= 0 })
 	expectComposed(t, s, "a 4x4 sprite in the corner of a 32x32 canvas")
 	top, bottom, left, right := inkRows(s, red)
 	tm.Press("right")
-	tight := tm.WaitFor("2 / 2")
-	tight = tm.WaitForFunc("the tight sprite", func(s *rig.Screen) bool { _, b, _, _ := inkRows(s, red); return b >= 0 })
+	tm.WaitFor("2 / 2")
+	tight := tm.WaitForFunc("the tight sprite", func(s *rig.Screen) bool { _, b, _, _ := inkRows(s, red); return b >= 0 })
 	tTop, tBottom, tLeft, tRight := inkRows(tight, red)
 	if bottom-top >= tBottom-tTop || right-left >= tRight-tLeft {
 		t.Fatalf("the sprite in a big canvas must keep the canvas scale (%dx%d cells), not be blown up like a 4x4 canvas (%dx%d cells)", right-left+1, bottom-top+1, tRight-tLeft+1, tBottom-tTop+1)
@@ -196,8 +196,8 @@ func TestQA2RevealingAStepOnATallSlideScrollsItIntoView(t *testing.T) {
 	b.WriteString("\n<!-- pause -->\n\n- revealed A\n\n<!-- pause -->\n\n- revealed B\n\n---\n\n## After\n")
 	tm := start(t, launch{cols: 80, rows: 24, files: map[string]string{"steps.md": b.String()}})
 	tm.WaitFor("## Steps")
-	s := present(tm, 2)
-	s = tm.WaitFor("▼ more")
+	present(tm, 2)
+	s := tm.WaitFor("▼ more")
 	if s.Contains("revealed") {
 		t.Fatalf("the first step hides the later points:\n%s", s.Text())
 	}

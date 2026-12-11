@@ -29,7 +29,6 @@ type match struct {
 	line   int
 	text   string
 	ranges [][2]int
-	define bool
 }
 
 type fileGroup struct {

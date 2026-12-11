@@ -14,7 +14,7 @@ import (
 
 func TestKeysUserOverridesReplaceDefaults(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"keys.md": "body\n"})
+	dir := vaultWith(t, map[string]string{"keys.md": "body\n"})
 	tm := start(t, launch{dir: dir, args: []string{"keys.md"}, keyboard: rig.KeyboardLegacy, config: strings.Join([]string{
 		`[keybindings]`,
 		`"file.save" = ["ctrl+t"]`,
@@ -78,7 +78,7 @@ func TestKeysChordShadowsItsPrefixAndResolves(t *testing.T) {
 		t.Fatalf("ctrl+k starts the chord, it must not open the palette:\n%s", scr.Text())
 	}
 	accent := chromeBg(chromeDark, theme.StatusAccent)
-	if c := scr.Cell(1, chromeLastRow(tm)); c.Bg != accent || c.Content != "C" {
+	if c := scr.Cell(1, statusRow(tm)); c.Bg != accent || c.Content != "C" {
 		t.Fatalf("pending keys show at the left of the status bar in the accent colour: %s", c)
 	}
 	tm.Type("w")
@@ -200,9 +200,9 @@ func TestKeysMouseReportingFollowsTheSetting(t *testing.T) {
 	on.WaitForFunc("mouse reporting is on by default", func(s *rig.Screen) bool { return s.Mouse == rig.MouseAllMotion && s.MouseSGR })
 
 	off := start(t, launch{args: []string{"Long.md"}, config: "[editor]\nmouse = false\n"})
-	scr := off.WaitFor("# Long file")
+	off.WaitFor("# Long file")
 	chromeStatusHas(off, "Ln 1, Col 1")
-	if scr = off.Screen(); scr.Mouse != rig.MouseOff {
+	if scr := off.Screen(); scr.Mouse != rig.MouseOff {
 		t.Fatalf("[editor] mouse = false must leave mouse reporting off, mode is %s", scr.Mouse)
 	}
 	off.Press("f10")
@@ -210,7 +210,7 @@ func TestKeysMouseReportingFollowsTheSetting(t *testing.T) {
 	off.Press("esc")
 	menuClosed(off)
 	off.Press("down", "down")
-	scr = chromeStatusHas(off, "Ln 3, Col 1")
+	scr := chromeStatusHas(off, "Ln 3, Col 1")
 	if scr.Mouse != rig.MouseOff {
 		t.Fatalf("mouse reporting stays off, mode is %s", scr.Mouse)
 	}
@@ -243,7 +243,7 @@ const failedSave = "Could not save doc.md"
 
 func startWithUnsavableFile(t testing.TB, l launch) *rig.Term {
 	t.Helper()
-	dir := statusVault(t, map[string]string{"sub/doc.md": "text\n"})
+	dir := vaultWith(t, map[string]string{"sub/doc.md": "text\n"})
 	l.dir, l.args = dir, []string{"README.md", "sub/doc.md"}
 	l.config += autosaveOff
 	tm := start(t, l)

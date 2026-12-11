@@ -55,11 +55,6 @@ func FolderKeys() []string {
 	return out
 }
 
-func IsFolderKey(name string) bool {
-	_, ok := lookupFolderKey(name)
-	return ok
-}
-
 func FolderKeyFor(settingKey string) string {
 	for _, k := range folderKeys {
 		if k.plugin != "" && settingKey == "plugins."+k.plugin+"."+k.option || k.plugin == "" && settingKey == k.name {

@@ -2,6 +2,7 @@ package slide
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -366,7 +367,7 @@ func (p *slideParser) directive(inner string) {
 		if NotesDirective(key) || !hasValue {
 			return
 		}
-		if _, _, ok := parseStyleDirective(key, value); !ok {
+		if _, _, ok := parseStyleDirective(key); !ok {
 			return
 		}
 		for _, part := range directiveLines(inner) {
@@ -413,7 +414,7 @@ func DirectiveProblem(line string) string {
 	if !hasValue {
 		return ""
 	}
-	if k, _, ok := parseStyleDirective(name, value); ok {
+	if k, _, ok := parseStyleDirective(name); ok {
 		return styleProblem(k, value)
 	}
 	if near, ok := NearDirective(name); ok && !strings.ContainsAny(name, " \t") {
@@ -435,7 +436,7 @@ func NearDirective(name string) (string, bool) {
 			options = append(options, d.Name)
 		}
 	}
-	if _, ok := styleKeyNamed(bare); ok || contains(options, bare) {
+	if _, ok := styleKeyNamed(bare); ok || slices.Contains(options, bare) {
 		return "", false
 	}
 	best, ok := Nearest(bare, options)
@@ -473,7 +474,7 @@ func MetaProblem(line string) (key, value, problem string) {
 	case "style", "look":
 		return key, value, LookProblem(value)
 	}
-	if k, _, ok := parseStyleDirective(key, value); ok {
+	if k, _, ok := parseStyleDirective(key); ok {
 		return key, value, styleProblem(k, value)
 	}
 	return key, value, ""

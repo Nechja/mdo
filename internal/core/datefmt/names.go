@@ -66,11 +66,6 @@ func LongFormat(language, territory string) string {
 	return "dddd D MMMM YYYY"
 }
 
-func HasNames(language string) bool {
-	_, ok := languages[language]
-	return ok || language == "en"
-}
-
 func Language(getenv func(string) string) string {
 	return locale.FromEnv(getenv, "LC_TIME").Language
 }

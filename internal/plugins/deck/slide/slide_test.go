@@ -435,17 +435,6 @@ func themeHex(role theme.Role, foreground bool) string {
 
 const sparseArt = "```pixels\nsize: 8x8\npalette:\n  .: transparent\n  r: #E40303\n---\nr......r\n........\n........\n........\n........\n........\n........\nr......r\n```"
 
-func firstInkRow(p *Page) int {
-	for i, row := range p.Rows {
-		for _, cell := range row.Cells {
-			if cell.Width > 0 && strings.TrimSpace(cell.Text) != "" {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
 func TestDrawingShrinksBeforeTheSlideLosesItsTitleFontOrScrolls(t *testing.T) {
 	source := "# Budget\n\nNotes.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n\n" + sparseArt
 	for _, size := range [][2]int{{120, 34}, {80, 22}, {200, 58}} {

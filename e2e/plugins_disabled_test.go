@@ -38,16 +38,6 @@ func disabledConfig(ids ...string) string {
 	return b.String()
 }
 
-func menuTitles(s *rig.Screen) []string {
-	var titles []string
-	for _, field := range strings.Fields(s.Line(0)) {
-		if field != "MDO" && strings.Trim(field, "▌") != "" {
-			titles = append(titles, field)
-		}
-	}
-	return titles
-}
-
 func paletteQuery(tm *rig.Term, query string) *rig.Screen {
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
@@ -82,7 +72,7 @@ func expectHealthyWithout(t *testing.T, disabled []string, absent []string, pres
 		t.Fatalf("saved bytes:\n%q\nwant\n%q", got, want)
 	}
 
-	for _, title := range menuTitles(tm.Screen()) {
+	for _, title := range menuBarTitles(tm.Screen()) {
 		x := strings.Index(tm.Screen().Line(0), " "+title+" ")
 		if x < 0 {
 			t.Fatalf("menu %q is not in the menu bar %q", title, tm.Screen().Line(0))

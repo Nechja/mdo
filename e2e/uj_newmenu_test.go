@@ -156,11 +156,11 @@ func TestUJToursFromTheHelpMenuOpenAnUnsavedCopy(t *testing.T) {
 	menuTitleOpen(t, tm, "Help")
 	menuGoTo(t, tm, "Tours…")
 	tm.Press("enter")
-	s := tm.WaitFor("Pick a tour")
+	tm.WaitFor("Pick a tour")
 	for _, tour := range []string{"A Tour of Notes", "A Tour of Spreadsheets", "A Tour of Diagrams", "A Tour of Deck"} {
 		tm.WaitFor(tour)
 	}
-	s = tm.WaitStable(100 * time.Millisecond)
+	s := tm.WaitStable(100 * time.Millisecond)
 	for _, other := range []string{"Meeting Notes", "Budget", "Flowchart"} {
 		if s.Contains(other) {
 			t.Fatalf("Tours lists %q, which is not a tour:\n%s", other, s.Text())

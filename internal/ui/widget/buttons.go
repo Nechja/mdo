@@ -19,9 +19,9 @@ const (
 	buttonGap     = 1
 )
 
-func (b *Buttons) Focused() int { return clampInt(b.focused, 0, len(b.Items)-1) }
+func (b *Buttons) Focused() int { return draw.Clamp(b.focused, 0, len(b.Items)-1) }
 
-func (b *Buttons) SetFocused(i int) { b.focused = clampInt(i, 0, len(b.Items)-1) }
+func (b *Buttons) SetFocused(i int) { b.focused = draw.Clamp(i, 0, len(b.Items)-1) }
 
 func (b *Buttons) Width() int { return b.widthWith(buttonPadding) }
 

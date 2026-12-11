@@ -35,7 +35,6 @@ type MouseHandler func(e MouseEvent)
 type zone struct {
 	rect    Rect
 	handler MouseHandler
-	barrier bool
 }
 
 type Zones struct {

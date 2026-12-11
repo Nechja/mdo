@@ -45,14 +45,3 @@ func tokenizeDoc(lines []string) (spans [][]Span, states []State, infos []Info) 
 	}
 	return
 }
-
-func dumpDoc(doc string) string {
-	lines := strings.Split(doc, "\n")
-	spans, _, _ := tokenizeDoc(lines)
-	var sb strings.Builder
-	for i, l := range lines {
-		sb.WriteString(dump(l, spans[i]))
-		sb.WriteByte('\n')
-	}
-	return sb.String()
-}

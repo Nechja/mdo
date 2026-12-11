@@ -212,7 +212,6 @@ func TestOutlineUpdatesLiveAndExplainsEmptyStates(t *testing.T) {
 	e := open(t, "just text\n", harness.Launch{})
 	e.ClickText("Outline")
 	e.WaitFor("No headings")
-	// empty outline has terse message only
 	e.Press("esc")
 	e.Press("f1")
 	e.WaitFor("Type a command")

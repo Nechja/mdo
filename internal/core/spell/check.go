@@ -88,7 +88,7 @@ func lowerASCII(word string, buf []byte, sh *shape) ([]byte, bool) {
 	return buf, true
 }
 
-var apostrophes = strings.NewReplacer("’", "'", "‘", "'", "ʼ", "'", "＇", "'", "­", "")
+var apostrophes = strings.NewReplacer("’", "'", "‘", "'", "ʼ", "'", "＇", "'", "\u00ad", "")
 
 var compositions = map[rune][2]string{
 	0x0300: {"aeiou", "àèìòù"},

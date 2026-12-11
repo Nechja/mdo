@@ -112,8 +112,8 @@ func TestUJPresenterShowsMathAsSymbols(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{cols: 120, rows: 36, files: map[string]string{"math.md": "# Half\n\nIt is $\\frac{1}{2}$ and $\\alpha \\le \\beta$.\n\n---\n\n## Two\n"}})
 	tm.WaitFor("# Half")
-	s := present(tm, 2)
-	s = tm.WaitFor("α ≤ β")
+	present(tm, 2)
+	s := tm.WaitFor("α ≤ β")
 	if !s.Contains("½") || s.Contains(`\frac`) {
 		t.Fatalf("the presenter shows raw TeX:\n%s", s.Text())
 	}

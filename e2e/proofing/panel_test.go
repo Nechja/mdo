@@ -107,9 +107,9 @@ func TestProblemsPanelListsFiltersJumpsAndFixes(t *testing.T) {
 	t.Parallel()
 	tm := mixed(t, session{})
 	tm.Press("alt+p")
-	s := tm.WaitFor("All 4")
+	tm.WaitFor("All 4")
 	tm.WaitFor("the")
-	s = tm.WaitFor("word")
+	s := tm.WaitFor("word")
 	tm.SnapshotPNG("panel")
 	find(t, s, "Spelling 2")
 	find(t, s, "Grammar 2")
@@ -148,7 +148,7 @@ func TestProblemsPanelListsFiltersJumpsAndFixes(t *testing.T) {
 	tm.Press("alt+p")
 	tm.WaitFor("All 4")
 	tm.Press("tab")
-	s = tm.WaitForFunc("only spelling rows", func(s *rig.Screen) bool {
+	tm.WaitForFunc("only spelling rows", func(s *rig.Screen) bool {
 		return !strings.Contains(s.Text(), "Repeated word") && strings.Contains(s.Text(), "3  teh")
 	})
 	tm.SnapshotPNG("panel-spelling")

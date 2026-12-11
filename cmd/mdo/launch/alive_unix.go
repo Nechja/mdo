@@ -25,3 +25,15 @@ func processAlive(pid int) bool {
 	}
 	return sameExecutable(pid)
 }
+
+func sameExecutable(pid int) bool {
+	self, err := os.Executable()
+	if err != nil {
+		return true
+	}
+	other, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	if err != nil {
+		return true
+	}
+	return filepath.Base(strings.TrimSuffix(other, " (deleted)")) == filepath.Base(self)
+}

@@ -260,7 +260,7 @@ func pipeColumns(row string) []int {
 
 func TestTableFormatLinesUpCellsWithSoftHyphens(t *testing.T) {
 	t.Parallel()
-	e := open(t, "|a|b|\n|-|-|\n|co­op|x|\n|plain|z|\n", harness.Launch{})
+	e := open(t, "|a|b|\n|-|-|\n|co\u00adop|x|\n|plain|z|\n", harness.Launch{})
 	e.Click(e.x+1, e.y+2)
 	e.at(3, 2)
 	e.contextMenu(1, 2, "Table", "Format Table")

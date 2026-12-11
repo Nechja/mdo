@@ -70,10 +70,10 @@ func TestSpellWalkthroughEveryButton(t *testing.T) {
 	dialogShows(tm, "wrod")
 
 	tm.Type("i")
-	s = dialogShows(tm, "Zorblat")
+	dialogShows(tm, "Zorblat")
 	tm.SnapshotPNG("no-suggestions")
 	tm.Type("g")
-	s = dialogShows(tm, "Quuxly")
+	dialogShows(tm, "Quuxly")
 	waitPlain(tm, "Zorblat again")
 
 	tm.Press("alt+a")

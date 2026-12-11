@@ -78,7 +78,7 @@ func (p *Plugin) openDiffIn(ds *docState, staged bool, line int, asTab bool) {
 	req := p.entryRequest(ds.repo, entry, ds.rel, staged)
 	req.line, req.asTab, req.src, req.staged = line, asTab, ds, staged
 	if !staged {
-		req.current, req.fromDisk = gitstate.TrimCR(snapshot(ds.doc.Buffer())), false
+		req.current, req.fromDisk = gitstate.TrimCR(ds.doc.Buffer().Lines()), false
 	}
 	entries := ds.repo.status.Unstaged()
 	if staged {
@@ -403,7 +403,7 @@ func (o *diffOverlay) document(c diffview.Change) plugin.Document {
 		p.h.Toast(plugin.ToastError, "Could not open "+req.newPath+": "+plugin.ErrorReason(err))
 		return nil
 	}
-	if !slices.Equal(textOf(gitstate.TrimCR(snapshot(d.Buffer())), false).Lines, o.res.cur.Lines) {
+	if !slices.Equal(textOf(gitstate.TrimCR(d.Buffer().Lines()), false).Lines, o.res.cur.Lines) {
 		p.h.Toast(plugin.ToastWarn, d.Name()+" has edits this view does not show yet. Open the changes again first.")
 		return nil
 	}
@@ -425,7 +425,7 @@ func (o *diffOverlay) replace(d plugin.Document, c diffview.Change, lines []stri
 	}
 	p.h.SetStatusMessage(done + p.undoHint())
 	next := req
-	next.current, next.fromDisk, next.line, next.start = gitstate.TrimCR(snapshot(d.Buffer())), false, -1, c.Index
+	next.current, next.fromDisk, next.line, next.start = gitstate.TrimCR(d.Buffer().Lines()), false, -1, c.Index
 	if next.list != nil {
 		next.list.reqs[next.at] = next
 	}

@@ -369,7 +369,7 @@ func (l *clients) open(c *client, d plugin.Document) {
 	}
 	c.opened[d.Path()] = 1
 	delete(c.dirty, d.Path())
-	c.server.Open(d.Path(), d.Markdown().Language(), snapshot(d), 1)
+	c.server.Open(d.Path(), d.Markdown().Language(), d.Buffer().Lines(), 1)
 }
 
 func (l *clients) documentEvent(e plugin.DocumentEvent) {
@@ -462,7 +462,7 @@ func (l *clients) flush(c *client, file string) {
 	}
 	for _, d := range l.p.h.Documents() {
 		if d.Path() == file {
-			edit := cc.LineEdit{Whole: true, Lines: snapshot(d)}
+			edit := cc.LineEdit{Whole: true, Lines: d.Buffer().Lines()}
 			if dl := c.dirty[file]; dl != nil && dl.Pending() {
 				b := d.Buffer()
 				edit = dl.Take(b.LineCount(), b.Line)

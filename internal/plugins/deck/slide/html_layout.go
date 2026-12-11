@@ -2,6 +2,7 @@ package slide
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/theme"
@@ -46,7 +47,7 @@ func layoutClass(l Layout) string {
 func sectionClasses(s *Slide, st Style, p Palette) string {
 	classes := []string{"slide", "layout-" + layoutClass(s.Layout)}
 	for _, c := range st.Classes() {
-		if contains([]string{"invert", "spotlight", "lead"}, c) && !contains(classes, c) {
+		if slices.Contains([]string{"invert", "spotlight", "lead"}, c) && !slices.Contains(classes, c) {
 			classes = append(classes, c)
 		}
 	}

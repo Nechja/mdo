@@ -154,17 +154,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 	})
 }
 
-func snapshot(b *buffer.Buffer) []string {
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
-}
-
 func (p *Plugin) compute(d plugin.Document) *docState {
 	b := d.Buffer()
-	st := &docState{version: b.Version(), lines: snapshot(b), dir: documentDir(d), path: d.Path(), numbers: p.numbers()}
+	st := &docState{version: b.Version(), lines: b.Lines(), dir: documentDir(d), path: d.Path(), numbers: p.numbers()}
 	st.outline()
 	p.docs[d.ID()] = st
 	return st
@@ -186,7 +178,7 @@ func (p *Plugin) outlined(d plugin.Document) *docState {
 		return p.compute(d)
 	}
 	if st == nil {
-		st = &docState{dir: documentDir(d), path: d.Path(), numbers: p.numbers(), version: b.Version() - 1, lines: snapshot(b), meta: slide.Meta{Paginate: true}, slides: []markdown.Slide{{Last: b.LineCount() - 1}}}
+		st = &docState{dir: documentDir(d), path: d.Path(), numbers: p.numbers(), version: b.Version() - 1, lines: b.Lines(), meta: slide.Meta{Paginate: true}, slides: []markdown.Slide{{Last: b.LineCount() - 1}}}
 		p.docs[d.ID()] = st
 	}
 	p.queue(st)
@@ -266,7 +258,7 @@ func (p *Plugin) rescanStale() {
 func (p *Plugin) rescan(d plugin.Document, st *docState) {
 	b := d.Buffer()
 	id := d.ID()
-	next := &docState{dir: documentDir(d), path: d.Path(), version: b.Version(), lines: snapshot(b), numbers: p.numbers()}
+	next := &docState{dir: documentDir(d), path: d.Path(), version: b.Version(), lines: b.Lines(), numbers: p.numbers()}
 	st.scanning = true
 	plugin.Async(p.h, func() (*docState, error) {
 		next.outline()

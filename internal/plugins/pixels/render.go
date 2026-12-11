@@ -524,7 +524,7 @@ func (v *canvasView) entryDetail(index uint8) string {
 	return string(entry.Key) + " " + entry.Name + " " + hexLabel(entry.Colour)
 }
 
-func (v *canvasView) needsOutline(c draw.Canvas, index uint8, against draw.Color) bool {
+func (v *canvasView) needsOutline(index uint8, against draw.Color) bool {
 	entry, ok := v.shown().Entry(index)
 	return ok && !entry.Transparent && drawContrast(rgb(entry.Colour), against) < swatchOutlineContrast
 }
@@ -634,7 +634,7 @@ func (v *canvasView) drawPalette(c draw.Canvas, ch chrome) {
 		index := uint8(v.paletteScroll + slot)
 		x := left + slot*swatchPitch
 		v.drawSwatch(c, x, strip.Y, swatchWidth, index, v.swatchText(index))
-		outlined := v.needsOutline(c, index, ch.surface.BG)
+		outlined := v.needsOutline(index, ch.surface.BG)
 		if outlined {
 			v.outlineSwatch(c, ch, x, strip.Y, swatchWidth, previousOutlined && slot > 0)
 		}
@@ -666,7 +666,7 @@ func (v *canvasView) drawCurrentColours(c draw.Canvas, ch chrome, left int, scro
 		}
 		c.Text(1, strip.Y+row, buttons[row], ch.muted)
 		v.drawSwatch(c, currentSwatchX, strip.Y+row, swatchWidth, index, "")
-		if v.needsOutline(c, index, ch.surface.BG) {
+		if v.needsOutline(index, ch.surface.BG) {
 			v.outlineSwatch(c, ch, currentSwatchX, strip.Y+row, swatchWidth, false)
 		}
 		c.TextTruncated(currentLabelX, strip.Y+row, width, v.entryLabel(index), ch.text)

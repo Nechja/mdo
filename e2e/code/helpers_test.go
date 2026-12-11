@@ -1,7 +1,6 @@
 package code_test
 
 import (
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -147,9 +146,4 @@ func statusLine(s *rig.Screen) string {
 		}
 	}
 	return ""
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

@@ -38,13 +38,6 @@ func (t *tab) clearView() {
 	t.view, t.viewID, t.viewOwner = nil, "", ""
 }
 
-func (t *tab) title() string {
-	if t.welcome {
-		return "Welcome"
-	}
-	return t.doc.Name()
-}
-
 func (m *Model) currentTab() *tab {
 	if m.active < 0 || m.active >= len(m.tabs) {
 		return nil
@@ -377,12 +370,6 @@ func (m *Model) moveTab(from, to int) {
 	m.tabs = append(m.tabs[:from], m.tabs[from+1:]...)
 	m.tabs = append(m.tabs[:to], append([]*tab{t}, m.tabs[to:]...)...)
 	m.active = to
-}
-
-type tabCell struct {
-	index int
-	x, w  int
-	close int
 }
 
 func (m *Model) tabLabel(t *tab) (icon, name string) {

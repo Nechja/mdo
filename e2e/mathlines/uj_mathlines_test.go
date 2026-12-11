@@ -93,7 +93,7 @@ func TestUJGoToCellFailureHandsTheKeysBackToTheGrid(t *testing.T) {
 	}
 	tm.Type("Quince")
 	tm.WaitFor("fx Quince")
-	s = tm.WaitGone("No such cell: ZZ99")
+	tm.WaitGone("No such cell: ZZ99")
 	tm.Press("enter")
 	tm.WaitFor("Cell A3")
 	if got := save(t, tm, "Ledger.md"); !strings.Contains(got, "| Quince |") {

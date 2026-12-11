@@ -57,7 +57,7 @@ func (p *Plugin) newDocument(t templates.Template) {
 }
 
 func (p *Plugin) openCreated(d plugin.Document) {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	b, ok := firstDiagram(lines)
 	if !ok {
 		p.h.RevealPosition(d, buffer.Pos{})

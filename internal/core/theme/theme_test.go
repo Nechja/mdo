@@ -62,14 +62,6 @@ func TestOKLCHRoundTrip(t *testing.T) {
 	}
 }
 
-func hueDelta(a, b float64) float64 {
-	d := math.Abs(a - b)
-	if d > 180 {
-		d = 360 - d
-	}
-	return d
-}
-
 func TestWithContrastReachesTargetAndKeepsHue(t *testing.T) {
 	black, white := RGB(0, 0, 0), RGB(255, 255, 255)
 	bgs := []Color{black, white, MustHex("#0c101a"), MustHex("#f8faff"), MustHex("#777777"), MustHex("#1f2c4c"), MustHex("#ffed00"), MustHex("#732982")}
@@ -94,7 +86,7 @@ func TestWithContrastReachesTargetAndKeepsHue(t *testing.T) {
 					_, c0, h0 := fg.OKLCH()
 					_, c1, h1 := got.OKLCH()
 
-					if c0 > 0.05 && c1 > 0.05 && hueDelta(h0, h1) > 4 {
+					if c0 > 0.05 && c1 > 0.05 && hueGap(h0, h1) > 4 {
 						t.Errorf("%s on %s target %.1f: hue drifted %.1f -> %.1f (%s)", fg, bg, target, h0, h1, got)
 					}
 				}
@@ -222,7 +214,7 @@ func TestRainbowHeadingsWalkTheStripes(t *testing.T) {
 		for i, stripe := range th.Stripes() {
 			_, _, want := stripe.OKLCH()
 			_, _, got := th.Style(HeadingRole(i + 1)).FG.OKLCH()
-			if hueDelta(want, got) > 6 {
+			if hueGap(want, got) > 6 {
 				t.Errorf("%s: h%d hue %.0f, stripe %s hue %.0f", id, i+1, got, stripe, want)
 			}
 		}
@@ -485,7 +477,7 @@ func TestDeriveCustomStripesMakesAWholeNewFlag(t *testing.T) {
 	for i, s := range th.Stripes() {
 		_, _, want := s.OKLCH()
 		_, _, got := th.Style(HeadingRole(i + 1)).FG.OKLCH()
-		if hueDelta(want, got) > 6 {
+		if hueGap(want, got) > 6 {
 			t.Errorf("h%d hue %.0f does not follow custom stripe hue %.0f", i+1, got, want)
 		}
 	}

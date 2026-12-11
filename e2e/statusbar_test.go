@@ -13,15 +13,6 @@ import (
 
 var statusLine = harness.StatusLine
 
-func statusVault(t testing.TB, files map[string]string) string {
-	t.Helper()
-	dir := sampleVault(t)
-	for name, content := range files {
-		writeFile(t, filepath.Join(dir, name), content)
-	}
-	return dir
-}
-
 func statusAfterFile(line, file string) string {
 	_, rest, _ := strings.Cut(line, file)
 	return strings.TrimSpace(rest)
@@ -29,7 +20,7 @@ func statusAfterFile(line, file string) string {
 
 func TestStatusSegmentsDropWholeInPriorityOrderAsTheWindowNarrows(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{
+	dir := vaultWith(t, map[string]string{
 		"notes/deep/plan.md": "one two three teh\nfour five\n",
 		"linker.md":          "see [[plan]]\n",
 	})
@@ -64,7 +55,7 @@ func TestStatusSegmentsDropWholeInPriorityOrderAsTheWindowNarrows(t *testing.T) 
 
 func TestStatusSegmentsShowFileAndDocumentState(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"notes/deep/plan.md": "one two three\nfour five\n"})
+	dir := vaultWith(t, map[string]string{"notes/deep/plan.md": "one two three\nfour five\n"})
 	tm := start(t, launch{dir: dir, args: []string{"README.md", "notes/deep/plan.md"}})
 	scr := chromeStatusHas(tm, "Spelling: OK  5 words  Ln 1, Col 1")
 	line := statusLine(scr)
@@ -102,7 +93,7 @@ func TestStatusSegmentsShowFileAndDocumentState(t *testing.T) {
 
 func TestStatusSelectionSizeAppearsWhileSelecting(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"sel.md": "héllo wörld\nsecond line\nthird\n"})
+	dir := vaultWith(t, map[string]string{"sel.md": "héllo wörld\nsecond line\nthird\n"})
 	tm := start(t, launch{dir: dir, args: []string{"sel.md"}})
 	scr := chromeStatusHas(tm, "Ln 1, Col 1")
 	if strings.Contains(statusLine(scr), "selected") {
@@ -111,7 +102,7 @@ func TestStatusSelectionSizeAppearsWhileSelecting(t *testing.T) {
 	tm.Press("shift+right", "shift+right", "shift+right")
 	scr = chromeStatusHas(tm, "3 selected  Ln 1, Col 4")
 	accent := chromeBg(chromeDark, theme.StatusAccent)
-	row := chromeLastRow(tm)
+	row := statusRow(tm)
 	if c := scr.Cell(chromeFindOnRow(t, scr, row, "3 selected"), row); c.Bg != accent {
 		t.Fatalf("the selection segment uses status.accent: %s", c)
 	}
@@ -129,7 +120,7 @@ func TestStatusSelectionSizeAppearsWhileSelecting(t *testing.T) {
 
 func TestStatusWordCountUpdatesAndOpensStatistics(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"count.md": "alpha beta gamma\n"})
+	dir := vaultWith(t, map[string]string{"count.md": "alpha beta gamma\n"})
 	tm := start(t, launch{dir: dir, args: []string{"count.md"}})
 	chromeStatusHas(tm, "3 words")
 	tm.Type("delta epsilon ")
@@ -137,7 +128,7 @@ func TestStatusWordCountUpdatesAndOpensStatistics(t *testing.T) {
 	tm.Press("ctrl+a")
 	tm.Type("solo")
 	scr := chromeStatusHas(tm, "1 word ")
-	row := chromeLastRow(tm)
+	row := statusRow(tm)
 	tm.Click(chromeFindOnRow(t, scr, row, "1 word"), row)
 	scr = tm.WaitFor("Statistics: count.md")
 	tm.SnapshotPNG("statistics")
@@ -163,10 +154,10 @@ func TestStatusWordCountUpdatesAndOpensStatistics(t *testing.T) {
 
 func TestStatusIndentationSegmentOpensPickerAndPersists(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"indent.sh": "line\n"})
+	dir := vaultWith(t, map[string]string{"indent.sh": "line\n"})
 	tm := start(t, launch{dir: dir, args: []string{"indent.sh"}})
 	scr := chromeStatusSettled(tm, "Spaces: 4")
-	row := chromeLastRow(tm)
+	row := statusRow(tm)
 	tm.Click(chromeFindOnRow(t, scr, row, "Spaces: 4")+4, row)
 	tm.WaitFor("Indent using")
 	pickerRowSelected(tm, "Spaces: 4")
@@ -199,7 +190,7 @@ func TestStatusIndentationSegmentOpensPickerAndPersists(t *testing.T) {
 
 func TestStatusTransientMessageAppearsAndExpires(t *testing.T) {
 	t.Parallel()
-	dir := statusVault(t, map[string]string{"msg.md": "text\n"})
+	dir := vaultWith(t, map[string]string{"msg.md": "text\n"})
 	tm := start(t, launch{dir: dir, args: []string{"msg.md"}})
 	chromeStatusHas(tm, "Ln 1, Col 1")
 	tm.Type("x")
@@ -213,7 +204,7 @@ func TestStatusTransientMessageAppearsAndExpires(t *testing.T) {
 		t.Fatalf("the right segments stay while a message shows: %q", line)
 	}
 	accent := chromeBg(chromeDark, theme.StatusAccent)
-	if c := scr.Cell(1, chromeLastRow(tm)); c.Bg != accent {
+	if c := scr.Cell(1, statusRow(tm)); c.Bg != accent {
 		t.Fatalf("the message uses status.accent: %s", c)
 	}
 	began := time.Now()
@@ -248,7 +239,7 @@ func statusFits(t testing.TB, s *rig.Screen, cols int) string {
 func TestStatusBarTruncatesGracefullyWhenNarrow(t *testing.T) {
 	t.Parallel()
 	name := "a-rather-long-file-name-for-the-status-bar.md"
-	dir := statusVault(t, map[string]string{name: "alpha beta\n"})
+	dir := vaultWith(t, map[string]string{name: "alpha beta\n"})
 	tm := start(t, launch{dir: dir, args: []string{name}, cols: 120, rows: 20})
 	scr := chromeStatusHas(tm, "Ln 1, Col 1")
 	if !strings.Contains(statusLine(scr), name+"  ") {

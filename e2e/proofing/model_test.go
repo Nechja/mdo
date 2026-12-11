@@ -44,7 +44,7 @@ func TestGrammarModelChecksOnCommandOnly(t *testing.T) {
 
 	f.hold()
 	tm.Press("f6")
-	s = waitStatus(tm, "Checking grammar · "+f.host()+"/"+testModel)
+	waitStatus(tm, "Checking grammar · "+f.host()+"/"+testModel)
 	tm.SnapshotPNG("checking")
 	f.release()
 	waitGrammar(tm, "She dont like", 8, darkTheme)
@@ -147,11 +147,11 @@ func TestGrammarModelResultsFollowEditsMadeDuringTheCheck(t *testing.T) {
 	tm.Type("really ")
 	tm.WaitFor("I think really their going home.")
 	f.release()
-	s := waitGrammar(tm, "She dont like", 8, darkTheme)
+	waitGrammar(tm, "She dont like", 8, darkTheme)
 	waitGrammar(tm, "could of won", 8, darkTheme)
 	tm.SnapshotPNG("after-edits")
 	waitStatus(tm, "Grammar: 2 issues (1 result on edited lines skipped)")
-	s = tm.WaitStable(settle)
+	s := tm.WaitStable(settle)
 	for y, line := range s.Lines() {
 		for x := range []rune(line) {
 			c := s.Cell(x, y)

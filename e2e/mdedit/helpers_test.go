@@ -97,11 +97,6 @@ func (e *editor) at(line, col int) *rig.Screen {
 	return e.ExpectText(fmt.Sprintf("Ln %d, Col %d", line, col))
 }
 
-func (e *editor) cursor(col, row int) *rig.Screen {
-	e.t.Helper()
-	return e.ExpectCursorAt(e.x+col, e.y+row)
-}
-
 func (e *editor) selected(summary string) *rig.Screen {
 	e.t.Helper()
 	return e.ExpectText(summary + " selected")

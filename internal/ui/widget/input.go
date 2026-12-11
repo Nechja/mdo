@@ -248,7 +248,7 @@ func (i *Input) scrollIntoView(width int) {
 	if cursor >= i.scroll+width {
 		i.scroll = cursor - width + 1
 	}
-	i.scroll = clampInt(i.scroll, 0, i.cellOf(len(i.value))+1-width)
+	i.scroll = draw.Clamp(i.scroll, 0, i.cellOf(len(i.value))+1-width)
 }
 
 func (i *Input) Draw(c draw.Canvas, focused bool) {

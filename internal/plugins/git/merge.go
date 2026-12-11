@@ -212,7 +212,7 @@ func (p *Plugin) offerResolved(r *repoState) {
 func (p *Plugin) hasMarkers(r *repoState, rel string) bool {
 	for _, ds := range p.docs {
 		if ds.repo == r && ds.rel == rel {
-			return len(gitstate.FindConflicts(snapshot(ds.doc.Buffer()))) > 0
+			return len(gitstate.FindConflicts(ds.doc.Buffer().Lines())) > 0
 		}
 	}
 	data, err := os.ReadFile(filepath.Join(r.repo.Root(), filepath.FromSlash(rel)))
@@ -246,7 +246,7 @@ func (p *Plugin) resolveOnSave(ds *docState) {
 	if e, ok := r.status.Lookup(ds.rel); !ok || !e.Conflict() || !ds.hadMarkers {
 		return
 	}
-	if len(gitstate.FindConflicts(snapshot(ds.doc.Buffer()))) > 0 {
+	if len(gitstate.FindConflicts(ds.doc.Buffer().Lines())) > 0 {
 		return
 	}
 	p.stageResolved(r, ds.rel)

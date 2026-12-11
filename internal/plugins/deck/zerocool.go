@@ -63,7 +63,7 @@ func (v *presenter) effects() bool {
 	return v.look() == lookZerocool && !v.reducedMotion()
 }
 
-func (v *presenter) zerocoolPost(c draw.Canvas, st *docState, page *slide.Page, top int) {
+func (v *presenter) zerocoolPost(c draw.Canvas, st *docState, page *slide.Page) {
 	if !v.effects() || page == nil {
 		return
 	}

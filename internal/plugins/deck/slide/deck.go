@@ -2,6 +2,7 @@ package slide
 
 import (
 	"mdoffice/internal/core/locale"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -220,15 +221,6 @@ func (s *Slide) looksLikeTitle() bool {
 
 func (s *Slide) Empty() bool { return len(s.Blocks) == 0 && len(s.Footnotes) == 0 }
 
-func (d *Deck) SlideAt(line int) int {
-	for i := len(d.Slides) - 1; i > 0; i-- {
-		if d.Slides[i].First <= line {
-			return i
-		}
-	}
-	return 0
-}
-
 func parseMeta(frontMatter []string) Meta {
 	m := Meta{Paginate: true}
 	inDeck := false
@@ -425,7 +417,7 @@ func (l Layout) Name() string {
 		return "split"
 	}
 	for name, v := range layoutAliases {
-		if v == l && contains(layoutNames, name) {
+		if v == l && slices.Contains(layoutNames, name) {
 			return name
 		}
 	}

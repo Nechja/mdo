@@ -180,7 +180,7 @@ func insertionLine(lines []string, line int) (at int, inside bool) {
 }
 
 func insertBlock(d plugin.Document, block []string, line int) (start int, err error) {
-	lines := documentLines(d)
+	lines := d.Buffer().Lines()
 	at, inside := insertionLine(lines, line)
 	var after []string
 	if at+1 < len(lines) && !blank(lines[at+1]) {

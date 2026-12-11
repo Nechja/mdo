@@ -116,7 +116,7 @@ func TestStudioRoleOverridesWithMouse(t *testing.T) {
 	clickLeft(t, tm, "OK ")
 	tm.WaitFor("Reset to derived")
 	tm.ExpectStyleAt("Heading 2", bgIs(theme.MustHex("#e40303")))
-	x, y = findLeft(t, tm, "Italic")
+	_, y = findLeft(t, tm, "Italic")
 	s := tm.Screen()
 	end, _, _ := s.Find("Preview: ")
 	tm.Click(end-5, y)

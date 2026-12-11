@@ -110,7 +110,7 @@ func (p *Plugin) pickCitation(d plugin.Document) {
 	open := map[string]string{}
 	for _, doc := range p.h.Documents() {
 		if doc.Path() != "" {
-			open[doc.Path()] = strings.Join(snapshotLines(doc.Buffer()), "\n")
+			open[doc.Path()] = strings.Join(doc.Buffer().Lines(), "\n")
 		}
 	}
 	picker := p.h.Pick(plugin.PickOptions{
@@ -132,14 +132,6 @@ func (p *Plugin) pickCitation(d plugin.Document) {
 		picker.SetBusy(false)
 		picker.SetItems(items)
 	})
-}
-
-func snapshotLines(b *buffer.Buffer) []string {
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
 }
 
 func citeKey(entry string) string {
@@ -196,7 +188,7 @@ func (p *Plugin) cite(d plugin.Document, entry string) {
 func (p *Plugin) referencesLanguage() string {
 	document := ""
 	if d := p.h.ActiveDocument(); d != nil {
-		document = doclang.OfText(strings.Join(snapshotLines(d.Buffer()), "\n"))
+		document = doclang.OfText(strings.Join(d.Buffer().Lines(), "\n"))
 	}
 	folder, _ := p.h.OptionsOf("export").Value("language")
 	text, _ := folder.(string)

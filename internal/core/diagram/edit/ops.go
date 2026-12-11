@@ -9,8 +9,6 @@ import (
 	"mdoffice/internal/core/diagram/mermaid"
 )
 
-func QuoteLabel(label string) string { return mermaid.QuoteLabel(label) }
-
 func NewNodeID(d *graph.Diagram) string {
 	for n := 1; ; n++ {
 		id := "n" + strconv.Itoa(n)

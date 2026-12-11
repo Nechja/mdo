@@ -283,7 +283,7 @@ func (m *Model) frameOutput(th *theme.Theme) *draw.Output {
 	surfaces, highlights := highlightBackgrounds(th)
 	var marks map[draw.Color]draw.Mark
 	if mono {
-		marks = monochromeMarks(th, surfaces, highlights)
+		marks = monochromeMarks(th, highlights)
 	}
 	var cleared []draw.Color
 	if clear {
@@ -356,7 +356,7 @@ func dimForegrounds(th *theme.Theme) []draw.Color {
 	return slices.DeleteFunc(dim, func(c draw.Color) bool { return body[c] })
 }
 
-func monochromeMarks(th *theme.Theme, surfaces, highlights []draw.Color) map[draw.Color]draw.Mark {
+func monochromeMarks(th *theme.Theme, highlights []draw.Color) map[draw.Color]draw.Mark {
 	marks := map[draw.Color]draw.Mark{}
 	for _, role := range underlinedHighlightRoles {
 		if bg := draw.FromThemeColor(th.Style(role).BG); slices.Contains(highlights, bg) {

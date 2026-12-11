@@ -6,12 +6,6 @@ import (
 	"mdoffice/internal/core/diagram/graph"
 )
 
-type routedEdge struct {
-	index int
-	cells []int
-	pts   []graph.Point
-}
-
 func flowDir(d graph.Direction) int {
 	switch d {
 	case graph.BottomUp:

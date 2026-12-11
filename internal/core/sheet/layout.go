@@ -133,11 +133,6 @@ func placedDelimiter(old string, align Alignment, width int) string {
 	return strings.Repeat(" ", left) + delimiterCore(align, width-left-right) + strings.Repeat(" ", right)
 }
 
-type columnPatch struct {
-	col      int
-	replaced map[int]string
-}
-
 func (s *Sheet) lineOfRow(row int) int {
 	if row == 0 {
 		return 0

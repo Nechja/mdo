@@ -23,7 +23,7 @@ func snapFromStart(line string, col int) (snap, prev int) {
 }
 
 func TestSnappingFromANearbyBoundaryMatchesSnappingFromTheLineStart(t *testing.T) {
-	pieces := []string{"a", "b", " ", "\t", "\r", "\n", "é", "é", "👍🏽", "👨‍👩‍👧", "1️⃣", "🇳🇱", "中", "؀", "x‍", "กำ"}
+	pieces := []string{"a", "b", " ", "\t", "\r", "\n", "é", "é", "👍🏽", "👨‍👩‍👧", "1️⃣", "🇳🇱", "中", "؀", "x\u200d", "กำ"}
 	r := rand.New(rand.NewPCG(1, 2))
 	for range 300 {
 		var b strings.Builder

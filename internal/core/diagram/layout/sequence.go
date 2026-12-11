@@ -20,7 +20,6 @@ type seqLayout struct {
 	cx      []int
 	gap     int
 	scene   *graph.Scene
-	spans   []graph.Rect
 }
 
 func layoutSequence(d *graph.Diagram, o Options) *graph.Scene {

@@ -286,7 +286,7 @@ func (v *canvasView) DocumentChanged(change buffer.Change) {
 	if change.OldLastLine < start {
 		start += change.NewLastLine - change.OldLastLine
 	}
-	lines := documentLines(v.doc)
+	lines := v.doc.Buffer().Lines()
 	blocks := px.FindBlocks(lines)
 	index, found := v.locate(blocks, start)
 	if !found {

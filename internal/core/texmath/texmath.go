@@ -204,7 +204,7 @@ func (p *parser) items(s stops) []string {
 			p.variant = save
 			return append(out, rest...)
 		}
-		base, limits, function := p.atom(s)
+		base, limits, function := p.atom()
 		item := p.scripts(base, limits)
 		if function {
 			p.skipSpace()
@@ -294,7 +294,7 @@ func (p *parser) arg() string {
 	case "\\", "cr", "end", "right":
 		return empty
 	}
-	base, _, _ := p.atom(0)
+	base, _, _ := p.atom()
 	if base == "" {
 		return empty
 	}
@@ -315,7 +315,7 @@ func (p *parser) group() string {
 	return "<mrow>" + strings.Join(inner, "") + "</mrow>"
 }
 
-func (p *parser) atom(s stops) (out string, limits, function bool) {
+func (p *parser) atom() (out string, limits, function bool) {
 	p.depth++
 	defer func() { p.depth-- }()
 	if p.depth > maxDepth {
@@ -328,7 +328,7 @@ func (p *parser) atom(s stops) (out string, limits, function bool) {
 	case c == '^' || c == '_' || c == '\'':
 		return "", false, false
 	case c == '\\':
-		return p.control(s)
+		return p.control()
 	case c >= '0' && c <= '9' || c == '.' && p.pos+1 < len(p.src) && p.src[p.pos+1] >= '0' && p.src[p.pos+1] <= '9':
 		return p.number(), false, false
 	case c == '}' || c == ']' || c == '&':
@@ -387,7 +387,7 @@ func (p *parser) operator(r rune) string {
 	return mo(text, "")
 }
 
-func (p *parser) control(s stops) (string, bool, bool) {
+func (p *parser) control() (string, bool, bool) {
 	start := p.pos
 	name := p.command()
 	if text, ok := greek[name]; ok {

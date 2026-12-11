@@ -24,13 +24,6 @@ type listBox struct {
 	dragging bool
 }
 
-func clampInt(v, lo, hi int) int {
-	if hi < lo {
-		return lo
-	}
-	return min(hi, max(lo, v))
-}
-
 func (l *listBox) size() int { return l.count() }
 
 func (l *listBox) canSelect(i int) bool {
@@ -39,7 +32,7 @@ func (l *listBox) canSelect(i int) bool {
 
 func (l *listBox) nearest(i int) int {
 	n := l.size()
-	i = clampInt(i, 0, n-1)
+	i = draw.Clamp(i, 0, n-1)
 	for j := i; j < n; j++ {
 		if l.canSelect(j) {
 			return j
@@ -153,7 +146,7 @@ func (l *listBox) clampScroll(height int) {
 		}
 	}
 	l.reveal = false
-	l.offset = clampInt(l.offset, 0, l.size()-height)
+	l.offset = draw.Clamp(l.offset, 0, l.size()-height)
 }
 
 func (l *listBox) draw(c draw.Canvas, row func(c draw.Canvas, y, index int, selected bool)) {
@@ -175,14 +168,14 @@ func (l *listBox) draw(c draw.Canvas, row func(c draw.Canvas, y, index int, sele
 		row(rows, y, l.offset+y, l.offset+y == selected)
 	}
 	if rowW < w {
-		bar.Draw(c, draw.Rect{X: rowW, W: 1, H: h}, func(offset int) { l.offset = clampInt(offset, 0, l.size()-l.page) })
+		bar.Draw(c, draw.Rect{X: rowW, W: 1, H: h}, func(offset int) { l.offset = draw.Clamp(offset, 0, l.size()-l.page) })
 	}
 }
 
 func (l *listBox) mouse(e draw.MouseEvent) {
 	switch e.Action {
 	case draw.MouseWheel:
-		l.offset = clampInt(l.offset+3*e.WheelY, 0, l.size()-l.page)
+		l.offset = draw.Clamp(l.offset+3*e.WheelY, 0, l.size()-l.page)
 	case draw.MousePress:
 		if e.Button != draw.ButtonLeft {
 			return
@@ -204,7 +197,7 @@ func (l *listBox) mouse(e draw.MouseEvent) {
 		if !l.dragging {
 			return
 		}
-		to := clampInt(l.offset+e.Y, 0, l.size()-1)
+		to := draw.Clamp(l.offset+e.Y, 0, l.size()-1)
 		if to != l.selected && l.onMove(l.selected, to) {
 			l.selected = to
 			l.reveal = true

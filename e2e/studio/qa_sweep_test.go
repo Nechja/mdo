@@ -117,8 +117,6 @@ func (r *qaSweepRun) shot(name string, skip func(x, y int) bool) *rig.Screen {
 	return s
 }
 
-func (r *qaSweepRun) role(role theme.Role) theme.Style { return r.th.Style(role) }
-
 func qaSweepStyleDiffers(a, b rig.Cell) bool {
 	return a.Fg != b.Fg || a.Bg != b.Bg || a.Bold != b.Bold || a.Reverse != b.Reverse || a.Underline != b.Underline || a.Italic != b.Italic || a.Faint != b.Faint
 }

@@ -79,14 +79,6 @@ func (p *Plugin) documentEvent(e plugin.DocumentEvent) {
 	}
 }
 
-func snapshot(b *buffer.Buffer) []string {
-	lines := make([]string, b.LineCount())
-	for i := range lines {
-		lines[i] = b.Line(i)
-	}
-	return lines
-}
-
 func (p *Plugin) scan() {
 	d := p.document()
 	p.generation++
@@ -104,7 +96,7 @@ func (p *Plugin) scan() {
 		p.panel.reset()
 	}
 	p.hasDoc, p.docID = true, d.ID()
-	lines, version, generation := snapshot(b), b.Version(), p.generation
+	lines, version, generation := b.Lines(), b.Version(), p.generation
 	if len(lines) <= synchronousScan {
 		p.accept(d, scanHeadings(lines), version)
 		return
@@ -151,7 +143,7 @@ func (p *Plugin) freshHeadings(d plugin.Document) []heading {
 	}
 	p.generation++
 	p.hasDoc, p.docID = true, d.ID()
-	p.accept(d, scanHeadings(snapshot(d.Buffer())), d.Buffer().Version())
+	p.accept(d, scanHeadings(d.Buffer().Lines()), d.Buffer().Version())
 	return p.headings
 }
 

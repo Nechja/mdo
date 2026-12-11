@@ -98,7 +98,7 @@ func (lv *menuLevel) selectedEntry() (MenuEntry, bool) {
 func (lv *menuLevel) visibleRows() int { return max(0, lv.rect.H-2) }
 
 func (lv *menuLevel) scrollTo(offset int) {
-	lv.offset = clampInt(offset, 0, len(lv.entries)-lv.visibleRows())
+	lv.offset = draw.Clamp(offset, 0, len(lv.entries)-lv.visibleRows())
 }
 
 func (lv *menuLevel) clampScroll() {

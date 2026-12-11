@@ -480,7 +480,7 @@ func TestAutomaticReadsNeverRunRepoConfiguredCommands(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh")
 	}
-	dir, r := newRepo(t)
+	dir, _ := newRepo(t)
 	write(t, filepath.Join(dir, "b.txt"), "bee\n")
 	sh(t, dir, "add", "b.txt")
 	sh(t, dir, "commit", "-qm", "b")

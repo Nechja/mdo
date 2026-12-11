@@ -59,11 +59,6 @@ func (f *findRig) bg(role theme.Role) rig.Color { return color(f.theme.Style(rol
 
 func (f *findRig) fg(role theme.Role) rig.Color { return color(f.theme.Style(role).FG) }
 
-func (f *findRig) saved() string {
-	f.t.Helper()
-	return harness.ReadFile(f.t, f.path)
-}
-
 func (f *findRig) save(want string) {
 	f.t.Helper()
 	f.Press("ctrl+s")

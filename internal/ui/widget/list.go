@@ -56,7 +56,7 @@ func (l *List) selectable(i int) bool {
 }
 
 func (l *List) nearestSelectable(i int) int {
-	i = clampInt(i, 0, len(l.rows)-1)
+	i = draw.Clamp(i, 0, len(l.rows)-1)
 	for j := i; j < len(l.rows); j++ {
 		if l.selectable(j) {
 			return j
@@ -135,7 +135,7 @@ func (l *List) Move(delta int) {
 }
 
 func (l *List) movePage(direction int) {
-	target := clampInt(l.Selected()+direction*max(1, l.pageSize-1), 0, len(l.rows)-1)
+	target := draw.Clamp(l.Selected()+direction*max(1, l.pageSize-1), 0, len(l.rows)-1)
 	for i := target; i >= 0 && i < len(l.rows); i += direction {
 		if l.selectable(i) {
 			l.selectByUser(i, true)
@@ -208,11 +208,11 @@ func (l *List) clampScroll(height int) {
 		}
 	}
 	l.reveal = false
-	l.offset = clampInt(l.offset, 0, len(l.rows)-height)
+	l.offset = draw.Clamp(l.offset, 0, len(l.rows)-height)
 }
 
 func (l *List) scrollTo(offset int) {
-	l.offset = clampInt(offset, 0, len(l.rows)-l.pageSize)
+	l.offset = draw.Clamp(offset, 0, len(l.rows)-l.pageSize)
 }
 
 func (l *List) Draw(c draw.Canvas, focused bool) {

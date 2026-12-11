@@ -1,6 +1,7 @@
 package code
 
 import (
+	"slices"
 	"strings"
 
 	"mdoffice/internal/core/buffer"
@@ -47,21 +48,12 @@ func (p *Plugin) corpusFor(origin string, then func(corpus)) {
 			}
 		}
 		for f := range buffers {
-			if family(f) == want && !contains(same, f) {
+			if family(f) == want && !slices.Contains(same, f) {
 				same = append(same, f)
 			}
 		}
 		then(corpus{files: same, buffers: buffers, readFile: readFile})
 	})
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func (p *Plugin) heuristicDefinitions(q symbolQuery, done func([]cc.Candidate)) {
