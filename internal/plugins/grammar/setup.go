@@ -116,7 +116,7 @@ func (p *Plugin) newSetup() *setup {
 		filter: widget.NewInput(), models: widget.NewList(), targets: p.probeTargets(),
 	}
 	cfg := p.h.Settings().Grammar
-	s.url.Placeholder = "http://192.168.1.20:11434"
+	s.url.Placeholder = "http://my-server:11434"
 	s.url.SetValue(cfg.BaseURL)
 	s.key.SetValue(cfg.APIKey)
 	s.url.OnPress = func() { s.field = fieldURL }
@@ -355,7 +355,7 @@ func (s *setup) connect() {
 	base := strings.TrimSpace(s.url.Value())
 	checker, err := llm.New(llm.Config{BaseURL: base, APIKey: s.key.Value(), Timeout: s.p.h.Settings().Grammar.Timeout()})
 	if base == "" || err != nil {
-		s.serverProblem = "Enter a server URL such as http://192.168.1.20:11434"
+		s.serverProblem = "Enter a server URL such as http://my-server:11434"
 		s.field = fieldURL
 		return
 	}
