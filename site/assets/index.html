@@ -6,6 +6,7 @@
 <title>mdo</title>
 <meta name="description" content="mdo, a terminal office suite for plain markdown.">
 <style>
+:root{color-scheme:dark}
 :root{--bg:#0b0e14;--fg:#d8dee9;--panel:#151a23;--line:#222a36;--dim:#7a8496;--accent:#c792ea}
 *{box-sizing:border-box}
 body{font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-width:68rem;margin:3rem auto;padding:0 1rem;background:var(--bg);color:var(--fg)}
@@ -24,8 +25,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stage{position:relative}
 .stage figure{margin:0}
 .stage img{display:block;width:100%;height:auto;aspect-ratio:1080/612;border:1px solid var(--line);border-radius:6px;background:#000;touch-action:pan-y}
-.stage figcaption{display:flex;justify-content:space-between;gap:1rem;padding:.6rem .1rem 0}
-.count{color:var(--dim);flex:none}
 .nav{position:absolute;top:calc(50% - 1.6rem);transform:translateY(-50%);width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid var(--line);background:rgba(11,14,20,.8);font-size:1.2rem;line-height:1}
 .nav:hover{background:#1c2330}
 .prev{left:.5rem}.next{right:.5rem}
@@ -69,7 +68,6 @@ body{margin:1.5rem auto;font-size:14px}
 <div class="stage">
 <figure>
 <img id="main" src="/shots/theme-gothic-girlz.png" width="1080" height="612" alt="">
-<figcaption><span id="caption"></span><span class="count" id="count" aria-hidden="true"></span></figcaption>
 </figure>
 <button class="nav prev" type="button" id="prev" aria-label="Previous screenshot">&#8249;</button>
 <button class="nav next" type="button" id="next" aria-label="Next screenshot">&#8250;</button>
@@ -99,7 +97,7 @@ features:[
 ["feature-guide","A short setup guide on first launch","The Welcome to MDO setup guide with choices for notes folder, look, language, version history, extra copy and daily notes"]
 ]
 };
-var main=document.getElementById("main"),caption=document.getElementById("caption"),count=document.getElementById("count"),
+var main=document.getElementById("main"),
 thumbs=document.getElementById("thumbs"),live=document.getElementById("live"),panel=document.getElementById("panel"),
 set="features",index=0,
 still=window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -119,13 +117,11 @@ if(!still.matches){main.classList.add("fade");}
 main.onload=function(){main.classList.remove("fade")};
 main.src=src(item[0]);
 main.alt=item[2];
-caption.textContent=item[1];
-count.textContent=(index+1)+" / "+list.length;
 [].forEach.call(thumbs.querySelectorAll(".thumb"),function(b,n){
 if(n===index){b.setAttribute("aria-current","true");reveal(b.parentNode)}
 else{b.removeAttribute("aria-current")}
 });
-if(announce){live.textContent=item[1]+", "+(index+1)+" of "+list.length}
+if(announce){live.textContent=item[2]+", "+(index+1)+" of "+list.length}
 }
 
 function build(){
