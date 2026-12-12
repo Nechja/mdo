@@ -134,9 +134,9 @@ var looks = []look{
 			code:    codeSeeds("#6fa8d6", "#8fb36a", "#ff8a3d", "#7a8894", "#a6d8e8", "#d9b35b", "#9fb3c4", "#ff8a3d", "#a6d8e8", "#6fa8d6", "#d9b35b", "#b8cad8", "#ff9f5c", "#8fb36a", "#8fb36a", "#e86a45", "#6fa8d6"),
 		},
 		light: variant{
-			bg: "#f1efe8", fg: "#1f2a33",
-			accents: []string{"#2a6496", "#b5470f", "#4f6f22", "#86670f", "#1d7085", "#4a5560"},
-			code:    codeSeeds("#2a6496", "#4f6f22", "#b5470f", "#6a7680", "#1d7085", "#86670f", "#4a5560", "#b5470f", "#1d7085", "#2a6496", "#86670f", "#34505f", "#b5470f", "#4f6f22", "#4f6f22", "#b53a1a", "#2a6496"),
+			bg: "#f4efe2", fg: "#1f2a33",
+			accents: []string{"#b5470f", "#2a6496", "#4f6f22", "#86670f", "#1d7085", "#4a5560"},
+			code:    codeSeeds("#b5470f", "#4f6f22", "#86670f", "#6a7680", "#2a6496", "#1d7085", "#4a5560", "#86670f", "#1d7085", "#b5470f", "#86670f", "#34505f", "#b53a1a", "#4f6f22", "#4f6f22", "#b53a1a", "#b5470f"),
 		},
 	},
 	{
@@ -240,6 +240,118 @@ var looks = []look{
 		},
 	},
 	{
+		id: "dadfuture", name: "Dadfuture", collection: CollectionCore,
+		stripes: []string{"#ff6ad5", "#c774e8", "#ad8cff", "#8795e8", "#5ce1e6", "#ffad66"},
+		dark: variant{
+			bg: "#140d24", fg: "#f3e8ff",
+			accents: []string{"#ff6ad5", "#5ce1e6", "#ffad66", "#c774e8", "#7affc8", "#ffe066"},
+			code:    codeSeeds("#ff6ad5", "#5ce1e6", "#ffad66", "#9685b8", "#c774e8", "#7affc8", "#ff85b3", "#ffad66", "#5ce1e6", "#ff6ad5", "#c774e8", "#87b5ff", "#ffe066", "#7affc8", "#7affc8", "#ff5c7a", "#ff6ad5"),
+		},
+		light: variant{
+			bg: "#f4e8f8", fg: "#2a163b",
+			accents: []string{"#b5179e", "#006e80", "#b84500", "#642ca9", "#0f7a58", "#8c5c00"},
+			code:    codeSeeds("#b5179e", "#006e80", "#b84500", "#765d8a", "#642ca9", "#0f7a58", "#a82470", "#b84500", "#006e80", "#b5179e", "#642ca9", "#2a4db8", "#8c5c00", "#0f7a58", "#0f7a58", "#c21848", "#b5179e"),
+		},
+	},
+	{
+		id: "omgpixels", name: "OMGPixels", collection: CollectionCore,
+		stripes: []string{"#ff2e4c", "#ff8800", "#ffdd00", "#2eff7b", "#2ea8ff", "#ff44cc"},
+		dark: variant{
+			bg: "#070b1a", fg: "#eef4ff",
+			accents: []string{"#ffdd00", "#2ea8ff", "#ff2e4c", "#2eff7b", "#ff44cc", "#ff8800"},
+			code:    codeSeeds("#ff2e4c", "#2eff7b", "#ff8800", "#7c8cb5", "#2ea8ff", "#ffdd00", "#ff44cc", "#ff8800", "#2ea8ff", "#ffdd00", "#ff44cc", "#6ec2ff", "#ff8800", "#2eff7b", "#2eff7b", "#ff2e4c", "#ffdd00"),
+		},
+		light: variant{
+			bg: "#fff9e8", fg: "#121830",
+			accents: []string{"#0052b8", "#c41230", "#007530", "#a65500", "#991480", "#006b7a"},
+			code:    codeSeeds("#c41230", "#007530", "#a65500", "#616882", "#0052b8", "#8a5a00", "#991480", "#a65500", "#0052b8", "#8a5a00", "#991480", "#006b7a", "#a65500", "#007530", "#007530", "#c41230", "#0052b8"),
+		},
+	},
+	{
+		id: "aquateam", name: "Aquateam", collection: CollectionCore,
+		stripes: []string{"#04111d", "#0b3c5d", "#1d7874", "#38f2e6", "#66e6a8", "#ff6fa5"},
+		dark: variant{
+			bg: "#04111d", fg: "#dcf4f8",
+			accents: []string{"#38f2e6", "#ff6fa5", "#ffd15c", "#66e6a8", "#70b5ff", "#c49bff"},
+			code:    codeSeeds("#38f2e6", "#66e6a8", "#ffd15c", "#6e96a8", "#70b5ff", "#ff6fa5", "#8ce8ff", "#ffd15c", "#38f2e6", "#ff6fa5", "#c49bff", "#80d4ff", "#ffb366", "#66e6a8", "#66e6a8", "#ff6b7a", "#38f2e6"),
+		},
+		light: variant{
+			bg: "#dff4f7", fg: "#0b2838",
+			accents: []string{"#c42855", "#006870", "#995c00", "#14704c", "#1a4f99", "#6e3499"},
+			code:    codeSeeds("#1a4f99", "#006870", "#995c00", "#4b6f7d", "#c42855", "#14704c", "#005c7a", "#995c00", "#1a4f99", "#c42855", "#6e3499", "#1d5f80", "#a84600", "#14704c", "#14704c", "#bd2038", "#c42855"),
+		},
+	},
+	{
+		id: "mmmm", name: "Mmmm", collection: CollectionCore,
+		stripes: []string{"#4f772d", "#90a955", "#d9ed92", "#f5a3b7", "#f2d06b"},
+		dark: variant{
+			bg: "#151c14", fg: "#e8f0df",
+			accents: []string{"#a3db6b", "#f5a3b7", "#f2d06b", "#82d4c8", "#e8877a", "#c9a8e6"},
+			code:    codeSeeds("#a3db6b", "#f2d06b", "#f5a3b7", "#889982", "#82d4c8", "#e8877a", "#c2d6a0", "#f5a3b7", "#82d4c8", "#a3db6b", "#c9a8e6", "#b8e094", "#e8877a", "#f2d06b", "#a3db6b", "#f07a7a", "#a3db6b"),
+		},
+		light: variant{
+			bg: "#edf3e4", fg: "#1f2e1c",
+			accents: []string{"#2e6e1e", "#b0305a", "#855c00", "#146b60", "#9e3528", "#6b3e99"},
+			code:    codeSeeds("#2e6e1e", "#855c00", "#b0305a", "#5c6e58", "#146b60", "#9e3528", "#446638", "#b0305a", "#146b60", "#2e6e1e", "#6b3e99", "#2a5c32", "#9e3528", "#855c00", "#2e6e1e", "#b82838", "#2e6e1e"),
+		},
+	},
+	{
+		id: "not-for-moths", name: "Not for Moths", collection: CollectionCore,
+		stripes: []string{"#ff4785", "#ff7a29", "#ffcf40", "#d97aff", "#6a1b9a"},
+		dark: variant{
+			bg: "#1c0b14", fg: "#fbe8f0",
+			accents: []string{"#ff7a29", "#ff4785", "#ffcf40", "#d97aff", "#ff9e7a", "#66e0c2"},
+			code:    codeSeeds("#ff4785", "#ffcf40", "#d97aff", "#a87e92", "#ff7a29", "#66e0c2", "#ff9e7a", "#d97aff", "#ff7a29", "#ff4785", "#ff9e7a", "#f0a6ff", "#ffcf40", "#66e0c2", "#66e0c2", "#ff4d6a", "#ff7a29"),
+		},
+		light: variant{
+			bg: "#fdf0e2", fg: "#2b1218",
+			accents: []string{"#b83d00", "#a81454", "#855b00", "#6b2894", "#b52638", "#0d6e58"},
+			code:    codeSeeds("#a81454", "#855b00", "#6b2894", "#7d5d63", "#b83d00", "#0d6e58", "#9e3418", "#6b2894", "#b83d00", "#a81454", "#9e3418", "#7a2a6b", "#855b00", "#0d6e58", "#0d6e58", "#bd182e", "#b83d00"),
+		},
+	},
+	{
+		id: "lizard-mage", name: "Lizard Mage", collection: CollectionCore,
+		stripes: []string{"#1b204a", "#4e54c8", "#c48cff", "#f2c94c", "#4ce6a0"},
+		dark: variant{
+			bg: "#0e1024", fg: "#eae8f7",
+			accents: []string{"#f2c94c", "#c48cff", "#4ce6a0", "#66b2ff", "#ff7597", "#e8b070"},
+			code:    codeSeeds("#c48cff", "#4ce6a0", "#f2c94c", "#8388b0", "#66b2ff", "#e8b070", "#a3b5ff", "#f2c94c", "#66b2ff", "#c48cff", "#e8b070", "#99ccff", "#ff7597", "#4ce6a0", "#4ce6a0", "#ff6680", "#f2c94c"),
+		},
+		light: variant{
+			bg: "#f6eedc", fg: "#1d2042",
+			accents: []string{"#855800", "#6b2ca8", "#147047", "#1d4ea8", "#a81d48", "#994c14"},
+			code:    codeSeeds("#6b2ca8", "#147047", "#855800", "#636685", "#1d4ea8", "#994c14", "#3d4685", "#855800", "#1d4ea8", "#6b2ca8", "#994c14", "#284c8f", "#a81d48", "#147047", "#147047", "#b51835", "#855800"),
+		},
+	},
+	{
+		id: "stawburrymalk", name: "Stawburrymalk", collection: CollectionCore,
+		stripes: []string{"#ff5c8a", "#ff85b3", "#ffb8d1", "#fff0f5", "#8ee0a8"},
+		dark: variant{
+			bg: "#1f1018", fg: "#fcebf2",
+			accents: []string{"#ff85b3", "#8ee0a8", "#8cb4ff", "#ffb870", "#d49eff", "#ff6680"},
+			code:    codeSeeds("#ff85b3", "#8ee0a8", "#ffb870", "#ad8598", "#8cb4ff", "#d49eff", "#ffa3c4", "#ffb870", "#8cb4ff", "#ff85b3", "#d49eff", "#a8c7ff", "#ff6680", "#8ee0a8", "#8ee0a8", "#ff5c77", "#ff85b3"),
+		},
+		light: variant{
+			bg: "#ffeef4", fg: "#381728",
+			accents: []string{"#b81d5c", "#177048", "#1d52a8", "#9c4800", "#752899", "#a81c38"},
+			code:    codeSeeds("#b81d5c", "#177048", "#9c4800", "#825c6e", "#1d52a8", "#752899", "#9e295c", "#9c4800", "#1d52a8", "#b81d5c", "#752899", "#2c4c8f", "#a81c38", "#177048", "#177048", "#bd1535", "#b81d5c"),
+		},
+	},
+	{
+		id: "girl-from-arazona", name: "girl from arazona", collection: CollectionCore,
+		stripes: []string{"#c44536", "#ff8a5c", "#ffd166", "#45dfd0", "#2a9d8f"},
+		dark: variant{
+			bg: "#1c1210", fg: "#f5e9de",
+			accents: []string{"#45dfd0", "#ff8a5c", "#ffd166", "#ff75a0", "#8fd488", "#8ab4ff"},
+			code:    codeSeeds("#ff8a5c", "#ffd166", "#ff75a0", "#a38d82", "#45dfd0", "#8fd488", "#f0b08a", "#ff75a0", "#45dfd0", "#ff8a5c", "#8fd488", "#7ce6db", "#ffd166", "#8fd488", "#8fd488", "#ff6666", "#45dfd0"),
+		},
+		light: variant{
+			bg: "#f7ead9", fg: "#2e1d16",
+			accents: []string{"#006965", "#b03914", "#8a5a00", "#a31c55", "#2d6b30", "#225299"},
+			code:    codeSeeds("#b03914", "#8a5a00", "#a31c55", "#7a6459", "#006965", "#2d6b30", "#994828", "#a31c55", "#006965", "#b03914", "#2d6b30", "#0c5c63", "#8a5a00", "#2d6b30", "#2d6b30", "#b81d2c", "#006965"),
+		},
+	},
+	{
 		id: "solarized", name: "Solarized", collection: CollectionClassic,
 		stripes: []string{"#b58900", "#cb4b16", "#dc322f", "#d33682", "#6c71c4", "#268bd2", "#2aa198", "#859900"},
 		dark: variant{
@@ -276,7 +388,7 @@ var looks = []look{
 			code:    codeSeeds("#81a1c1", "#a3be8c", "#b48ead", "#7b88a1", "#88c0d0", "#8fbcbb", "#81a1c1", "#b48ead", "#88c0d0", "#81a1c1", "#8fbcbb", "#88c0d0", "#ebcb8b", "#ebcb8b", "#a3be8c", "#bf616a", "#88c0d0"),
 		},
 		light: variant{
-			bg: "#eceff4", fg: "#2e3440",
+			bg: "#e5e9f0", fg: "#2e3440",
 			accents: []string{"#2e5e8a", "#1d6b7a", "#4f7339", "#8c6200", "#7a4873", "#a64628"},
 			code:    codeSeeds("#2e5e8a", "#4f7339", "#7a4873", "#5c677d", "#1d6b7a", "#266b69", "#2e5e8a", "#7a4873", "#1d6b7a", "#2e5e8a", "#266b69", "#1d6b7a", "#8c6200", "#8c6200", "#4f7339", "#a3333d", "#2e5e8a"),
 		},
@@ -304,9 +416,9 @@ var looks = []look{
 			code:    codeSeeds("#f92672", "#e6db74", "#ae81ff", "#96907a", "#a6e22e", "#66d9ef", "#f92672", "#ae81ff", "#66d9ef", "#f92672", "#a6e22e", "#66d9ef", "#fd971f", "#e6db74", "#a6e22e", "#f92672", "#66d9ef"),
 		},
 		light: variant{
-			bg: "#fafafa", fg: "#272822",
-			accents: []string{"#c41655", "#4c7a00", "#006e82", "#826900", "#6e3cc4", "#ad4f00"},
-			code:    codeSeeds("#c41655", "#826900", "#6e3cc4", "#6e6b5e", "#4c7a00", "#006e82", "#c41655", "#6e3cc4", "#006e82", "#c41655", "#4c7a00", "#006e82", "#ad4f00", "#826900", "#4c7a00", "#c41655", "#006e82"),
+			bg: "#f5f5f0", fg: "#272822",
+			accents: []string{"#006e82", "#4c7a00", "#c41655", "#995c00", "#6e3cc4", "#ad4f00"},
+			code:    codeSeeds("#006e82", "#995c00", "#6e3cc4", "#6e6b5e", "#4c7a00", "#c41655", "#006e82", "#6e3cc4", "#4c7a00", "#c41655", "#4c7a00", "#006e82", "#ad4f00", "#995c00", "#4c7a00", "#c41655", "#006e82"),
 		},
 	},
 	{

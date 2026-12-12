@@ -526,7 +526,7 @@ func (m *Model) drawTabBar(c draw.Canvas) {
 	if overflow {
 		m.drawTabScroller(c, limit-2, icons.ScrollRight, 1)
 	} else {
-		m.drawCrawlingBugs(c, x+1, limit-x-2, m.tabStyles(c).strip.BG)
+		m.drawAmbientStrip(c, x+1, limit-x-2, m.tabStyles(c).strip.BG)
 	}
 	c.OnMouse(draw.Rect{X: x, W: max(0, limit-x-2), H: c.Height()}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft && e.Clicks == 2 {
@@ -573,19 +573,62 @@ func bugGlyph(c draw.Canvas, step int) string {
 	return "•"
 }
 
-func (m *Model) drawCrawlingBugs(c draw.Canvas, from, span int, bg draw.Color) {
+func bubbleGlyph(c draw.Canvas, stage int) string {
+	idx := ((stage % 4) + 4) % 4
+	if c.Icon(icons.BorderVertical) == "|" {
+		return [4]string{".", "o", "O", "*"}[idx]
+	}
+	return [4]string{"·", "°", "o", "."}[idx]
+}
+
+func catGlyph(step int) string {
+	if step%2 == 0 {
+		return "=^.^="
+	}
+	return "=^o^="
+}
+
+func (m *Model) drawAmbientStrip(c draw.Canvas, from, span int, bg draw.Color) {
 	th := m.activeTheme()
-	if th.Animation.Kind != theme.AnimBugs || m.settings.UI.ReducedMotion || span < 6 {
+	if !th.HasAnimation() || m.settings.UI.ReducedMotion {
 		return
 	}
-	count := 1
-	if span >= 20 {
-		count = 2
-	}
 	phase := m.themePhase()
-	for i, bug := range theme.BugPositions(phase, span, count) {
-		fg := draw.FromThemeColor(th.AnimatedAccent(phase, i, bg.Color, 3.0))
-		c.Set(from+bug.Pos, 0, bugGlyph(c, bug.Step), 1, draw.Style{FG: fg, BG: bg})
+	switch th.Animation.Kind {
+	case theme.AnimBugs:
+		if span < 6 {
+			return
+		}
+		count := 1
+		if span >= 20 {
+			count = 2
+		}
+		for i, bug := range theme.BugPositions(phase, span, count) {
+			fg := draw.FromThemeColor(th.AnimatedAccent(phase, i, bg.Color, 3.0))
+			c.Set(from+bug.Pos, 0, bugGlyph(c, bug.Step), 1, draw.Style{FG: fg, BG: bg})
+		}
+	case theme.AnimBeer:
+		if span < 6 {
+			return
+		}
+		count := min(max(span/8, 2), 6)
+		for i, b := range theme.BeerBubbles(phase, span, count) {
+			fg := draw.FromThemeColor(th.AnimatedAccent(phase, i+b.Stage, bg.Color, 3.0))
+			c.Set(from+b.Pos, 0, bubbleGlyph(c, b.Stage), 1, draw.Style{FG: fg, BG: bg})
+		}
+	case theme.AnimCats:
+		const catWidth = 5
+		if span < 10 {
+			return
+		}
+		count := 1
+		if span >= 24 {
+			count = 2
+		}
+		for _, cat := range theme.CatParade(phase, span, catWidth, count) {
+			fg := draw.FromThemeColor(th.AnimatedAccent(phase, cat.Accent, bg.Color, 4.5))
+			c.Text(from+cat.Pos, 0, catGlyph(cat.Step), draw.Style{FG: fg, BG: bg})
+		}
 	}
 }
 

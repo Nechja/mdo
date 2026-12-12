@@ -12,6 +12,8 @@ const (
 	AnimFlame   AnimationKind = "flame"
 	AnimBugs    AnimationKind = "bugs"
 	AnimRGB     AnimationKind = "rgb"
+	AnimBeer    AnimationKind = "beer"
+	AnimCats    AnimationKind = "cats"
 )
 
 // Animation describes optional, subtle accent animation for a theme.
@@ -104,6 +106,27 @@ func (t *Theme) GlowColor(base, bg Color, phase, minContrast float64) Color {
 		l = clampFloat(0.76+0.04*amp*wave, 0.12, 0.94)
 		c = clampFloat(0.22, 0, 0.30)
 		h = math.Mod(p*360, 360)
+	case AnimBeer:
+		if c < 0.10 {
+			c = 0.10
+			if _, _, ah := t.Accent(0).OKLCH(); ah != 0 {
+				h = ah
+			}
+		}
+		slosh := 0.7*math.Sin(2*math.Pi*p) + 0.3*math.Sin(4*math.Pi*p+0.9)
+		l = clampFloat(l+0.14*amp*slosh, 0.12, 0.96)
+		c = clampFloat(c+0.06*amp*slosh, 0.04, 0.32)
+		h = math.Mod(h+18*amp*slosh+360, 360)
+	case AnimCats:
+		if c < 0.10 {
+			c = 0.10
+			if _, _, ah := t.Accent(0).OKLCH(); ah != 0 {
+				h = ah
+			}
+		}
+		l = clampFloat(l+0.12*amp*wave, 0.12, 0.96)
+		c = clampFloat(c+0.05*amp*wave, 0.04, 0.30)
+		h = math.Mod(h+20*amp*wave+360, 360)
 	default: // AnimGlow
 		if c < 0.10 {
 			c = 0.10
@@ -145,13 +168,13 @@ func (t *Theme) AnimatedAccent(phase float64, offset int, bg Color, minContrast 
 			out = out.WithContrast(minContrast, bg)
 		}
 		return out
-	case AnimGlow, AnimAurora, AnimShimmer, AnimFlame:
+	case AnimGlow, AnimAurora, AnimShimmer, AnimFlame, AnimBeer, AnimCats:
 		ring := t.animRing()
 		if len(ring) >= 2 {
 			stepPhase := p
 			if t.Animation.Kind == AnimFlame {
 				stepPhase = wrapPhase(phase + float64(offset)*0.08)
-			} else if t.Animation.Kind == AnimGlow {
+			} else if t.Animation.Kind == AnimGlow || t.Animation.Kind == AnimBeer || t.Animation.Kind == AnimCats {
 				stepPhase = wrapPhase(phase + float64(offset)*0.07)
 			}
 			pos := stepPhase * float64(len(ring))
@@ -181,7 +204,7 @@ func (t *Theme) GlowSurface(baseBG, accent Color, phase float64) Color {
 	switch t.Animation.Kind {
 	case AnimGlow, AnimRGB, AnimFlame:
 		lo, hi = 0.12, 0.32
-	case AnimAurora:
+	case AnimAurora, AnimBeer:
 		lo, hi = 0.12, 0.30
 	}
 	mix := lo + (hi-lo)*pulse*amp
@@ -242,6 +265,87 @@ func BugPositions(phase float64, span, count int) []BugState {
 		}
 		step := int(math.Floor(p*float64(max(span, 4))*2)) & 1
 		out = append(out, BugState{Pos: pos, Right: right, Step: step})
+	}
+	return out
+}
+
+// BubbleState describes a single fizzing carbonation bubble within [0, span).
+// Stage cycles 0..3 (tiny dot -> rising bubble -> pop).
+type BubbleState struct {
+	Pos   int
+	Stage int
+}
+
+// BeerBubbles returns up to count deterministic, non-overlapping fizzing
+// bubbles distributed across [0, span).
+func BeerBubbles(phase float64, span, count int) []BubbleState {
+	if span <= 0 || count <= 0 {
+		return nil
+	}
+	if count > span {
+		count = span
+	}
+	p := wrapPhase(phase)
+	out := make([]BubbleState, 0, count)
+	used := make(map[int]bool, count)
+	for i := range count {
+		// Spread bubbles across the strip with a gentle drift and staggered fizz stage.
+		bp := wrapPhase(p + float64(i)*0.29)
+		base := (i*span)/count + span/(2*count)
+		drift := int(math.Round(math.Sin(2 * math.Pi * bp)))
+		pos := ((base+drift)%span + span) % span
+		for used[pos] {
+			pos = (pos + 1) % span
+		}
+		used[pos] = true
+		stage := int(math.Floor(bp*8)) % 4
+		out = append(out, BubbleState{Pos: pos, Stage: stage})
+	}
+	return out
+}
+
+// CatState describes a single marching cat of width catWidth within
+// [0, span-catWidth].
+type CatState struct {
+	Pos    int
+	Step   int
+	Accent int
+}
+
+// CatParade returns up to count non-overlapping cats marching smoothly
+// left-to-right across [0, span-catWidth].
+func CatParade(phase float64, span, catWidth, count int) []CatState {
+	if span <= 0 || catWidth <= 0 || count <= 0 || span < catWidth {
+		return nil
+	}
+	// Cap count so cats keep at least 2 cells of breathing room between them.
+	slot := catWidth + 2
+	maxCats := max(1, span/slot)
+	if count > maxCats {
+		count = maxCats
+	}
+	travel := span - catWidth + 1 // number of valid starting positions [0..span-catWidth]
+	p := wrapPhase(phase)
+	out := make([]CatState, 0, count)
+	for i := range count {
+		cp := wrapPhase(p + float64(i)/float64(count))
+		pos := int(math.Floor(cp * float64(travel)))
+		if pos >= travel {
+			pos = travel - 1
+		}
+		// Ensure strict non-overlap with previously placed cats.
+		overlaps := false
+		for _, prev := range out {
+			if pos < prev.Pos+catWidth+1 && prev.Pos < pos+catWidth+1 {
+				overlaps = true
+				break
+			}
+		}
+		if overlaps {
+			continue
+		}
+		step := int(math.Floor(cp*float64(max(travel, 4))*2)) & 1
+		out = append(out, CatState{Pos: pos, Step: step, Accent: i % 4})
 	}
 	return out
 }

@@ -623,3 +623,34 @@ func TestClassicAndAccessibilityCollectionsAreFilledOut(t *testing.T) {
 		}
 	}
 }
+
+func TestCoreThemesStayVisuallyDistinctFromClassicThemes(t *testing.T) {
+	var coreThemes, classicThemes []*Theme
+	for _, th := range Builtins() {
+		switch th.Collection {
+		case CollectionCore:
+			coreThemes = append(coreThemes, th)
+		case CollectionClassic:
+			classicThemes = append(classicThemes, th)
+		}
+	}
+	if len(coreThemes) < 40 {
+		t.Fatalf("expected expanded Core collection, got %d themes", len(coreThemes))
+	}
+	for _, c := range coreThemes {
+		for _, cl := range classicThemes {
+			if c.Dark != cl.Dark {
+				continue
+			}
+			bgD := Distance(c.Style(EditorBG).BG, cl.Style(EditorBG).BG)
+			h1D := Distance(c.Style(MDHeading1).FG, cl.Style(MDHeading1).FG)
+			kwD := Distance(c.Style(CodeKeyword).FG, cl.Style(CodeKeyword).FG)
+			strD := Distance(c.Style(CodeString).FG, cl.Style(CodeString).FG)
+			combined := bgD*2 + h1D + kwD + strD
+			if combined < 0.25 {
+				t.Errorf("Core theme %s looks too similar to Classic theme %s (bg=%.3f h1=%.3f kw=%.3f str=%.3f, combined=%.3f)",
+					c.ID, cl.ID, bgD, h1D, kwD, strD, combined)
+			}
+		}
+	}
+}

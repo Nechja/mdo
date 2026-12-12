@@ -12,6 +12,8 @@ func TestAnimatedBuiltinThemesExistAndPassContrastAtEveryPhase(t *testing.T) {
 		"dragon-fire-dark",
 		"bugs-dark",
 		"rgbhell-dark",
+		"spilled-beer-dark",
+		"here-come-the-cats-dark",
 	}
 	phases := []float64{0.0, 0.25, 0.5, 0.75}
 
@@ -178,5 +180,66 @@ func TestRGBHellSweepsFullHueSpectrumWithContrast(t *testing.T) {
 	}
 	if len(hues) < 5 {
 		t.Errorf("rgbhell covered only %d/6 hue sextants: %v", len(hues), hues)
+	}
+}
+
+func TestBeerBubblesAndCatParadeAreInBoundsNonOverlappingAndDeterministic(t *testing.T) {
+	if got := BeerBubbles(0.5, 0, 3); len(got) != 0 {
+		t.Errorf("BeerBubbles(span=0) = %v, want empty", got)
+	}
+	if got := CatParade(0.5, 4, 5, 2); len(got) != 0 {
+		t.Errorf("CatParade(span < catWidth) = %v, want empty", got)
+	}
+
+	seenStages := map[int]bool{}
+	seenCatPos := map[int]bool{}
+	for _, phase := range []float64{0.0, 0.15, 0.35, 0.55, 0.75, 0.9} {
+		bubbles := BeerBubbles(phase, 18, 4)
+		if len(bubbles) != 4 {
+			t.Fatalf("phase %.2f: BeerBubbles len = %d, want 4", phase, len(bubbles))
+		}
+		used := map[int]bool{}
+		for _, b := range bubbles {
+			if b.Pos < 0 || b.Pos >= 18 {
+				t.Errorf("phase %.2f: bubble pos %d out of [0, 18)", phase, b.Pos)
+			}
+			if used[b.Pos] {
+				t.Errorf("phase %.2f: bubbles overlapped at %d", phase, b.Pos)
+			}
+			used[b.Pos] = true
+			if b.Stage < 0 || b.Stage > 3 {
+				t.Errorf("phase %.2f: bubble stage %d out of 0..3", phase, b.Stage)
+			}
+			seenStages[b.Stage] = true
+		}
+
+		cats := CatParade(phase, 24, 5, 2)
+		if len(cats) == 0 {
+			t.Fatalf("phase %.2f: CatParade returned no cats", phase)
+		}
+		for i, c := range cats {
+			if c.Pos < 0 || c.Pos+5 > 24 {
+				t.Errorf("phase %.2f: cat %d pos %d out of [0, 19]", phase, i, c.Pos)
+			}
+			if i == 0 {
+				seenCatPos[c.Pos] = true
+			}
+			for j := i + 1; j < len(cats); j++ {
+				if c.Pos < cats[j].Pos+5 && cats[j].Pos < c.Pos+5 {
+					t.Errorf("phase %.2f: cats %d (%d) and %d (%d) overlapped", phase, i, c.Pos, j, cats[j].Pos)
+				}
+			}
+		}
+		// Deterministic check
+		again := CatParade(phase, 24, 5, 2)
+		if len(again) != len(cats) || again[0] != cats[0] {
+			t.Errorf("CatParade not deterministic at phase %.2f", phase)
+		}
+	}
+	if len(seenStages) < 3 {
+		t.Errorf("BeerBubbles barely fizzed across phases: %v", seenStages)
+	}
+	if len(seenCatPos) < 4 {
+		t.Errorf("CatParade barely moved across phases: %v", seenCatPos)
 	}
 }

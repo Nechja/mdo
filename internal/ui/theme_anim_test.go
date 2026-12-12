@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -233,5 +234,60 @@ func TestAnimatedThemeStartsGlowingImmediatelyOnInit(t *testing.T) {
 	sb0, sbMid := fRGB.CellAt(0, sbY).Style.BG, fRGB.CellAt(50, sbY).Style.BG
 	if sb0 == sbMid {
 		t.Fatalf("expected RGB Hell status bar to sweep rainbow across columns, got identical %+v", sb0)
+	}
+}
+
+func TestSpilledBeerAndHereComeTheCatsAnimations(t *testing.T) {
+	p := &listeningPlugin{}
+	h := newHarness(t, map[string]string{"note.md": "hello world\n"}, p)
+	h.resize(100, 30)
+	if err := h.m.updateSettings(func(s *settings.Settings) { s.UI.ReducedMotion = false }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.m.openPath(h.m.absPath("note.md")); err != nil {
+		t.Fatal(err)
+	}
+	tabEnd := h.m.tabWidth(h.m.tabs[0])
+
+	// Spilled Beer renders fizzing bubbles in unused tab bar space and hides them under ReducedMotion.
+	if err := h.m.setTheme("spilled-beer-dark", false); err != nil {
+		t.Fatal(err)
+	}
+	h.m.themeAnimStart = time.Now()
+	fBeer := h.m.render()
+	foundBubble := false
+	for x := tabEnd + 1; x < 99; x++ {
+		if cell := fBeer.CellAt(x, 1).Text; cell != " " && cell != "" {
+			foundBubble = true
+			break
+		}
+	}
+	if !foundBubble {
+		t.Fatal("Spilled Beer should draw fizzing bubbles in unused tab bar space when ReducedMotion=false")
+	}
+
+	// Here Come the Cats marches =^.^= / =^o^= cats in unused tab bar space without touching tabs.
+	if err := h.m.setTheme("here-come-the-cats-dark", false); err != nil {
+		t.Fatal(err)
+	}
+	h.m.themeAnimStart = time.Now()
+	fCats := h.m.render()
+	var emptyTabSpace strings.Builder
+	for x := tabEnd + 1; x < 99; x++ {
+		emptyTabSpace.WriteString(fCats.CellAt(x, 1).Text)
+	}
+	if s := emptyTabSpace.String(); !strings.Contains(s, "=^.^=") && !strings.Contains(s, "=^o^=") {
+		t.Fatalf("Here Come the Cats should draw marching cats in unused tab bar space, got %q", s)
+	}
+
+	// ReducedMotion hides ambient cats/bubbles cleanly.
+	if err := h.m.updateSettings(func(s *settings.Settings) { s.UI.ReducedMotion = true }); err != nil {
+		t.Fatal(err)
+	}
+	fFrozen := h.m.render()
+	for x := tabEnd + 1; x < 99; x++ {
+		if cell := fFrozen.CellAt(x, 1).Text; cell != " " && cell != "" {
+			t.Fatalf("Here Come the Cats must hide ambient cats under ReducedMotion=true, found %q at col %d", cell, x)
+		}
 	}
 }

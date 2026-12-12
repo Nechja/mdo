@@ -76,6 +76,8 @@ func TestAnimatedPlayfulThemesRenderCleanlyAndFreezeUnderReducedMotion(t *testin
 		{"dragon-fire-dark", "Dragon Fire"},
 		{"bugs-dark", "BUGS"},
 		{"rgbhell-dark", "RGB Hell"},
+		{"spilled-beer-dark", "Spilled Beer"},
+		{"here-come-the-cats-dark", "Here Come the Cats"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.id, func(t *testing.T) {

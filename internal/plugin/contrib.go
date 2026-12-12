@@ -367,6 +367,7 @@ type Overlay struct {
 	Anchor         Anchor
 	X, Y           int
 	Modal          bool
+	NoDim          bool
 	Borderless     bool
 	KeepOnEsc      bool
 	DismissOutside bool
@@ -427,6 +428,7 @@ type PickOptions struct {
 	OnAccept    func(item PickItem)
 	OnCancel    func()
 	EmptyText   string
+	NoDim       bool
 }
 
 type Picker interface {

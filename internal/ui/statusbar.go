@@ -164,7 +164,7 @@ func (m *Model) drawStatusBar(c draw.Canvas) {
 		rx -= widths[i]
 		m.drawSegment(c, rx, widths[i], segments[i])
 	}
-	m.drawCrawlingBugs(c, x+1, rx-x-2, bar.BG)
+	m.drawAmbientStrip(c, x+1, rx-x-2, bar.BG)
 	if th := m.activeTheme(); th.Animation.Kind == theme.AnimRGB && !m.settings.UI.ReducedMotion {
 		phase := m.themePhase()
 		for col := 0; col < c.Width(); col++ {

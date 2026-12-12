@@ -96,7 +96,7 @@ func (d *dialog) buildPages() {
 		add(f.page, &row{kind: rowField, label: f.label, help: f.help, keywords: f.keywords, field: f, versions: fieldVersions[f.key]})
 	}
 	if d.commandExists(studioCommand) {
-		add(pageAppearance, &row{kind: rowButton, label: d.h.Icons().Label("Open Theme Studio…"), help: "Build your own flag theme and preview every colour role.",
+		add(pageAppearance, &row{kind: rowButton, label: d.h.Icons().Label("Open Theme Studio…"), help: "Build your own theme and preview every colour role.",
 			run: func() { d.leaveAndRun(studioCommand) }})
 	}
 	add(pageFiles, &row{kind: rowInfo, label: "Settings file", help: "Everything here is stored in this file; unknown keys are kept.",

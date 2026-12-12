@@ -235,7 +235,7 @@ func (p *Plugin) themePicker() {
 		})
 	}
 	p.h.Pick(plugin.PickOptions{
-		Title: "Color Theme", Placeholder: "Pick a theme (↑↓ to preview)", Items: items, Actions: actions,
+		Title: "Color Theme", Placeholder: "Pick a theme (↑↓ to preview)", Items: items, Actions: actions, NoDim: true,
 		OnHighlight: func(item plugin.PickItem) {
 			if t, ok := themes.Get(item.Data.(string)); ok {
 				p.h.PreviewTheme(t)

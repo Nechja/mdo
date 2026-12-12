@@ -113,7 +113,7 @@ func (p *Plugin) open() {
 	p.dialog = d
 	themeAtOpen := p.h.Theme().ID
 	p.handle = p.h.OpenOverlay(plugin.Overlay{
-		Component: d, Title: "Preferences", Modal: true, DismissOutside: true, Measure: measureDialog,
+		Component: d, Title: "Preferences", Modal: true, NoDim: true, DismissOutside: true, Measure: measureDialog,
 		OnClose: func() {
 			p.dialog, p.handle = nil, nil
 			p.keepThemeChosenWhileOpen(themeAtOpen)

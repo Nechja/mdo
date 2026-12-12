@@ -28,7 +28,7 @@ type Plugin struct {
 func New() *Plugin { return &Plugin{pick: rand.IntN} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{ID: ID, Name: "Theme Studio", Description: "Build, preview and manage colour themes, including your own flag"}
+	return plugin.Manifest{ID: ID, Name: "Theme Studio", Description: "Build, preview and manage colour themes"}
 }
 
 func (p *Plugin) Activate(h plugin.Host) {

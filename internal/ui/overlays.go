@@ -297,7 +297,9 @@ func (m *Model) drawOverlay(c draw.Canvas, frame *draw.Frame, o *overlay, top bo
 	progress := m.overlayProgress(o)
 	if o.spec.Modal {
 		frame.HideCursor()
-		m.dim(c, progress)
+		if !o.spec.NoDim {
+			m.dim(c, progress)
+		}
 		c.OnMouse(screen, func(e draw.MouseEvent) {
 			if e.Action == draw.MousePress && o.dismissOutside {
 				m.cancelOverlay(o)
@@ -438,7 +440,7 @@ func (m *Model) pick(owner string, o plugin.PickOptions) plugin.Picker {
 		}
 	})
 	handle = m.openOverlay(owner, plugin.Overlay{
-		Component: pickerBody{picker}, Title: o.Title, Anchor: plugin.AnchorTop, Modal: true, KeepOnEsc: true,
+		Component: pickerBody{picker}, Title: o.Title, Anchor: plugin.AnchorTop, Modal: true, NoDim: o.NoDim, KeepOnEsc: true,
 	}, picker.Measure, true)
 	return picker
 }

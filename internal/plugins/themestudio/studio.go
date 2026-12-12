@@ -50,7 +50,7 @@ func (p *Plugin) openStudio(then func(*studio)) {
 		s.screens = []screen{s.browse}
 		p.studio = s
 		s.handle = p.h.OpenOverlay(plugin.Overlay{
-			Component: s, Title: "Theme Studio", Modal: true, KeepOnEsc: true, DismissOutside: true,
+			Component: s, Title: "Theme Studio", Modal: true, NoDim: true, KeepOnEsc: true, DismissOutside: true,
 			Measure: func(maxW, maxH int) (int, int) { return min(maxW, studioMaxWidth), min(maxH, studioMaxHeight) },
 			OnClose: s.closed,
 		})

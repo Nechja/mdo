@@ -187,6 +187,24 @@ var (
 			ExactAccents: true,
 			Animation:    Animation{Kind: AnimRGB, PeriodMS: 1400, Intensity: 0.85},
 		},
+		{
+			ID: "spilled-beer-dark", Name: "Spilled Beer", Family: "spilled-beer", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#140d07"), Foreground: MustHex("#f6ead8"),
+			Stripes:      hexes("#f5a623", "#e07b18", "#fff1d0", "#f5c242"),
+			Accents:      hexes("#f5a623", "#fff1d0", "#ff9d3b", "#d9822b", "#8fd49a", "#78b8e0"),
+			Tint:         MustHex("#f5a623"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimBeer, PeriodMS: 2600, Intensity: 0.85},
+		},
+		{
+			ID: "here-come-the-cats-dark", Name: "Here Come the Cats", Family: "here-come-the-cats", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#151018"), Foreground: MustHex("#f5ebdf"),
+			Stripes:      hexes("#ff9f5a", "#ffd166", "#f4a8c4", "#fff3e2"),
+			Accents:      hexes("#ff9f5a", "#ffd166", "#f4a8c4", "#fff3e2", "#9fd8b8", "#b89cf0"),
+			Tint:         MustHex("#ff9f5a"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimCats, PeriodMS: 3200, Intensity: 0.85},
+		},
 	}
 )
 

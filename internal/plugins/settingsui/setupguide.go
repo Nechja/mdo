@@ -119,7 +119,7 @@ func (p *Plugin) openGuide(first bool) {
 		title = "Welcome to MDO"
 	}
 	p.guideHandle = p.h.OpenOverlay(plugin.Overlay{
-		Component: g, Title: title, Modal: true, Measure: measureGuide,
+		Component: g, Title: title, Modal: true, NoDim: true, Measure: measureGuide,
 		OnClose: func() {
 			p.guideHandle = nil
 			if !g.done {

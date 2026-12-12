@@ -192,7 +192,7 @@ func (b *browser) edit() {
 
 func (b *browser) promptName(title, label, initial, keepID string, accept func(name string)) {
 	b.s.h.Prompt(plugin.PromptOptions{
-		Title: title, Label: label, Initial: initial, Placeholder: "My flag",
+		Title: title, Label: label, Initial: initial, Placeholder: "My theme",
 		Validate: func(value string) string { return b.s.lib.nameProblem(value, keepID) },
 		OnAccept: func(value string) { accept(strings.TrimSpace(value)) },
 	})
@@ -397,7 +397,7 @@ func (b *browser) export() {
 
 func (b *browser) importTheme() {
 	b.s.h.Prompt(plugin.PromptOptions{
-		Title: "Import Theme", Label: "Path to theme .toml file", Placeholder: "~/Downloads/my-flag.toml",
+		Title: "Import Theme", Label: "Path to theme .toml file", Placeholder: "~/Downloads/my-theme.toml",
 		Validate: func(value string) string {
 			if strings.TrimSpace(value) == "" {
 				return "Enter a .toml path"
