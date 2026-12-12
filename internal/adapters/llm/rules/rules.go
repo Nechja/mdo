@@ -63,31 +63,40 @@ func (d *doc) add(start, end int, msg, repl string) {
 func isApostrophe(r rune) bool { return r == '\'' || r == '’' }
 
 func (d *doc) tokenize() {
-	t := d.text
-	for i := 0; i < len(t); {
-		r, n := utf8.DecodeRuneInString(t[i:])
+	for i := 0; i < len(d.text); {
+		r, n := utf8.DecodeRuneInString(d.text[i:])
 		if d.m[i] || !unicode.IsLetter(r) {
 			i += n
 			continue
 		}
-		j := i + n
-		for j < len(t) && !d.m[j] {
-			r, n = utf8.DecodeRuneInString(t[j:])
-			if unicode.IsLetter(r) || unicode.IsMark(r) {
-				j += n
-				continue
-			}
-			if isApostrophe(r) && j+n < len(t) && !d.m[j+n] {
-				if r2, _ := utf8.DecodeRuneInString(t[j+n:]); unicode.IsLetter(r2) {
-					j += n
-					continue
-				}
-			}
-			break
-		}
-		d.words = append(d.words, word{i, j})
-		i = j
+		end := d.wordEnd(i + n)
+		d.words = append(d.words, word{i, end})
+		i = end
 	}
+}
+
+func (d *doc) wordEnd(j int) int {
+	for j < len(d.text) && !d.m[j] {
+		r, n := utf8.DecodeRuneInString(d.text[j:])
+		if unicode.IsLetter(r) || unicode.IsMark(r) {
+			j += n
+			continue
+		}
+		if isApostrophe(r) && d.unmaskedLetterAt(j+n) {
+			j += n
+			continue
+		}
+		break
+	}
+	return j
+}
+
+func (d *doc) unmaskedLetterAt(i int) bool {
+	if i >= len(d.text) || d.m[i] {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(d.text[i:])
+	return unicode.IsLetter(r)
 }
 
 func (d *doc) before(i int) rune {

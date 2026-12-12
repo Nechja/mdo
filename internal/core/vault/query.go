@@ -166,7 +166,7 @@ func (v *Vault) Backlinks(p string) []Backlink {
 		return nil
 	}
 	var out []Backlink
-	for _, src := range sortedSet(v.back[t]) {
+	for _, src := range sortedSet(v.idx.back[t]) {
 		for i := range src.links {
 			if src.out[i] == t {
 				l := src.linkAt(i)
@@ -371,7 +371,7 @@ func (v *Vault) Orphans() []NoteInfo {
 	defer v.mu.RUnlock()
 	var out []NoteInfo
 	for _, n := range v.sortedNotes() {
-		if len(v.back[n]) == 0 {
+		if len(v.idx.back[n]) == 0 {
 			out = append(out, n.info())
 		}
 	}
@@ -385,7 +385,7 @@ func (v *Vault) neighbours(n *note) []*note {
 			out = append(out, t)
 		}
 	}
-	for _, src := range v.back[n] {
+	for _, src := range v.idx.back[n] {
 		if !slices.Contains(out, src) {
 			out = append(out, src)
 		}

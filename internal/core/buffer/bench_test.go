@@ -69,7 +69,6 @@ func TestMemBufferEditChurnBounded(t *testing.T) {
 	buf := NewFromBytes(largeMarkdownBytes(500), Options{})
 	chunk := strings.Repeat("abcdefghij", 100) + "\n"
 
-	// Warm up.
 	for range 20 {
 		buf.BreakUndo()
 		buf.InsertText(chunk)
@@ -97,7 +96,7 @@ func TestMemBufferEditChurnBounded(t *testing.T) {
 	if buf.undoBytes > undoLimit {
 		t.Fatalf("undoBytes = %d, exceeds undoLimit %d", buf.undoBytes, undoLimit)
 	}
-	// 300 iterations * 1KB = 300KB+ churn; live heap growth must stay well below 2MB.
+
 	const maxGrowth = 2 << 20
 	if after.HeapAlloc > before.HeapAlloc && after.HeapAlloc-before.HeapAlloc > maxGrowth {
 		t.Fatalf("live heap grew by %d bytes after 300 edit cycles (before=%d, after=%d)",

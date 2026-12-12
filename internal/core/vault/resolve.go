@@ -57,7 +57,7 @@ func (v *Vault) resolveRef(from *note, kind mdlink.Kind, linkTarget string, exte
 		} else {
 			p = path.Join(from.relDir, key)
 		}
-		if n := v.byPath[p]; n != nil {
+		if n := v.idx.byPath[p]; n != nil {
 			return n, false
 		}
 
@@ -71,10 +71,10 @@ func (v *Vault) resolveName(from *note, key string) *note {
 	}
 	if strings.Contains(key, "/") {
 		clean := path.Clean(key)
-		if n := v.byPath[clean]; n != nil {
+		if n := v.idx.byPath[clean]; n != nil {
 			return n
 		}
-		if n := v.byPath[path.Join(from.relDir, key)]; n != nil {
+		if n := v.idx.byPath[path.Join(from.relDir, key)]; n != nil {
 			return n
 		}
 		if strings.HasPrefix(clean, "../") {
@@ -82,17 +82,17 @@ func (v *Vault) resolveName(from *note, key string) *note {
 		}
 
 		var cands []*note
-		for _, n := range v.byName[path.Base(clean)] {
+		for _, n := range v.idx.byName[path.Base(clean)] {
 			if strings.HasSuffix(n.rel, "/"+clean) {
 				cands = append(cands, n)
 			}
 		}
 		return pick(from, cands)
 	}
-	if cands := v.byName[key]; len(cands) > 0 {
+	if cands := v.idx.byName[key]; len(cands) > 0 {
 		return pick(from, cands)
 	}
-	return pick(from, v.byAlias[key])
+	return pick(from, v.idx.byAlias[key])
 }
 
 func pick(from *note, cands []*note) *note {

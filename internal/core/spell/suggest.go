@@ -121,27 +121,32 @@ func soundAlikeWords(d *dictionary, low string) map[string]struct{} {
 	for range 2 {
 		var next []string
 		for _, w := range frontier {
-			for _, sa := range soundAlikes {
-				for i := 0; ; i++ {
-					j := strings.Index(w[i:], sa[0])
-					if j < 0 {
-						break
-					}
-					i += j
-					v := w[:i] + sa[1] + w[i+len(sa[0]):]
-					if _, seen := out[v]; seen || v == low {
-						continue
-					}
-					if _, ok := d.lowerRank(v); ok {
-						out[v] = struct{}{}
-					}
-					next = append(next, v)
-				}
-			}
+			next = expandSoundAlikes(d, low, w, out, next)
 		}
 		frontier = next
 	}
 	return out
+}
+
+func expandSoundAlikes(d *dictionary, low, w string, out map[string]struct{}, next []string) []string {
+	for _, sa := range soundAlikes {
+		for i := 0; ; i++ {
+			j := strings.Index(w[i:], sa[0])
+			if j < 0 {
+				break
+			}
+			i += j
+			v := w[:i] + sa[1] + w[i+len(sa[0]):]
+			if _, seen := out[v]; seen || v == low {
+				continue
+			}
+			if _, ok := d.lowerRank(v); ok {
+				out[v] = struct{}{}
+			}
+			next = append(next, v)
+		}
+	}
+	return next
 }
 
 func (c *Checker) suggestWord(d *dictionary, word string, n int) []string {

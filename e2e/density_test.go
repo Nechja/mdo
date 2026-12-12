@@ -24,7 +24,6 @@ func TestUIDensitySwitchesLiveFromMenuAndChangesSpacing(t *testing.T) {
 	tm := start(t, launch{home: home, dir: dir, args: []string{"a.md", "b.md"}, cols: 120, rows: 36})
 	s := tm.WaitFor("bravo")
 
-	// Default is Cozy: menuTitleGap=1 -> " File   Edit " (3 spaces between titles), 1-row tab bar.
 	if !strings.Contains(s.Line(0), " File   Edit ") {
 		t.Fatalf("Cozy default menu bar should have 1-cell gap between titles: %q", s.Line(0))
 	}
@@ -32,7 +31,6 @@ func TestUIDensitySwitchesLiveFromMenuAndChangesSpacing(t *testing.T) {
 	cozyTextX, _, _ := s.Find("bravo")
 	_, cozyFilesY, _ := s.Find("Files")
 
-	// Switch to Bigus Monitor via View > Appearance > Density.
 	selectDensityFromMenu(t, tm, "Bigus Monitor")
 	s = tm.WaitForFunc("Bigus Monitor menu bar gap", func(s *rig.Screen) bool {
 		return strings.Contains(s.Line(0), " File    Edit ")
@@ -54,7 +52,6 @@ func TestUIDensitySwitchesLiveFromMenuAndChangesSpacing(t *testing.T) {
 		t.Fatalf("Bigus Monitor gutter margin (text at x=%d) should exceed Cozy (x=%d)", bigusTextX, cozyTextX)
 	}
 
-	// Verify Bigus Monitor dropdown has top blank padding row and 3-cell horizontal padding.
 	harness.ClickMenu(t, tm, "File")
 	s = tm.WaitFor("Open File…")
 	box := menuBoxes(s)[0]
@@ -64,7 +61,6 @@ func TestUIDensitySwitchesLiveFromMenuAndChangesSpacing(t *testing.T) {
 	tm.Press("esc")
 	menuClosed(tm)
 
-	// Switch to Compact via View > Appearance > Density.
 	selectDensityFromMenu(t, tm, "Compact")
 	s = tm.WaitForFunc("Compact menu bar gap", func(s *rig.Screen) bool {
 		return strings.Contains(s.Line(0), " File  Edit ")
@@ -79,7 +75,6 @@ func TestUIDensitySwitchesLiveFromMenuAndChangesSpacing(t *testing.T) {
 		t.Fatalf("Compact gutter margin (text at x=%d) should be tighter than Cozy (x=%d)", compactTextX, cozyTextX)
 	}
 
-	// Verify Compact dropdown has no top blank padding row.
 	harness.ClickMenu(t, tm, "File")
 	s = tm.WaitFor("Open File…")
 	box = menuBoxes(s)[0]
@@ -89,7 +84,6 @@ func TestUIDensitySwitchesLiveFromMenuAndChangesSpacing(t *testing.T) {
 	tm.Press("esc")
 	menuClosed(tm)
 
-	// Switch to So Smol via View > Appearance > Density.
 	selectDensityFromMenu(t, tm, "So Smol")
 	chromeWaitConfig(t, tm, `density = "so-smol"`)
 	tm.WaitForFunc("So Smol tighter tab stride", func(s *rig.Screen) bool {
@@ -99,7 +93,6 @@ func TestUIDensitySwitchesLiveFromMenuAndChangesSpacing(t *testing.T) {
 	})
 	quit(t, tm)
 
-	// Persistence across restart: So Smol stays active on relaunch.
 	again := start(t, launch{home: home, dir: dir, args: []string{"a.md", "b.md"}, cols: 120, rows: 36})
 	s = again.WaitFor("bravo")
 	if !strings.Contains(s.Line(0), " File  Edit ") {
@@ -118,7 +111,6 @@ func TestUIDensityCommandPaletteAndNarrowTerminalSafety(t *testing.T) {
 	tm := start(t, launch{dir: dir, args: []string{"note.md"}, cols: 100, rows: 30})
 	tm.WaitFor("Body text.")
 
-	// Switch via Command Palette "UI Density…".
 	harness.RunPalette(tm, "UI Density", "View: UI Density…")
 	tm.WaitFor("Bigus Monitor")
 	tm.Type("bigus")
@@ -127,7 +119,6 @@ func TestUIDensityCommandPaletteAndNarrowTerminalSafety(t *testing.T) {
 		return strings.Contains(s.Line(0), " File    Edit ")
 	})
 
-	// Resize to a very narrow/short terminal and open menus across densities without crashing.
 	tm.Resize(40, 12)
 	tm.WaitFor("Body text.")
 	tm.Press("alt+f")
@@ -135,7 +126,6 @@ func TestUIDensityCommandPaletteAndNarrowTerminalSafety(t *testing.T) {
 	tm.Press("esc")
 	menuClosed(tm)
 
-	// Switch to So Smol on narrow terminal via palette.
 	harness.RunPalette(tm, "UI Density", "View: UI Density…")
 	tm.WaitFor("So Smol")
 	tm.Type("smol")

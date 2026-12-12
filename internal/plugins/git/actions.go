@@ -265,31 +265,34 @@ func (p *Plugin) commit(r *repoState, message string, amend bool) {
 		return
 	}
 	p.saveRepoDocs(r)
-	staged := len(r.status.Staged()) > 0
-	paths, held := commitAllPaths(r.status.Entries)
-	changes := len(paths) > 0
-	switch {
-	case staged || amend || r.inMerge():
+	if len(r.status.Staged()) > 0 || amend || r.inMerge() {
 		p.runCommit(r, gitstate.CommitOptions{Message: message, Amend: amend})
-	case !changes:
+		return
+	}
+	paths, held := commitAllPaths(r.status.Entries)
+	if len(paths) == 0 {
 		p.h.Toast(plugin.ToastInfo, "Nothing to commit: the working tree is clean.")
+		return
+	}
+	p.commitUnstaged(r, message, paths, held)
+}
+
+func (p *Plugin) commitUnstaged(r *repoState, message string, paths, held []string) {
+	switch p.textOption(optionCommitAll, commitAllAsk) {
+	case commitAllAlways:
+		p.commitEverything(r, message, paths, held)
+	case commitAllNever:
+		p.h.Toast(plugin.ToastInfo, "Nothing is staged. Stage the changes you want to commit first.")
 	default:
-		switch p.textOption(optionCommitAll, commitAllAsk) {
-		case commitAllAlways:
-			p.commitEverything(r, message, paths, held)
-		case commitAllNever:
-			p.h.Toast(plugin.ToastInfo, "Nothing is staged. Stage the changes you want to commit first.")
-		default:
-			p.h.Confirm(plugin.ConfirmOptions{
-				Title: "Nothing Staged", Message: "There are no staged changes. Commit " + listPaths(paths) + "?" + heldNote(held),
-				Buttons: []plugin.Button{{Label: "Commit All", Default: true}, {Label: "Cancel"}},
-				OnChoice: func(i int) {
-					if i == 0 {
-						p.commitEverything(r, message, paths, held)
-					}
-				},
-			})
-		}
+		p.h.Confirm(plugin.ConfirmOptions{
+			Title: "Nothing Staged", Message: "There are no staged changes. Commit " + listPaths(paths) + "?" + heldNote(held),
+			Buttons: []plugin.Button{{Label: "Commit All", Default: true}, {Label: "Cancel"}},
+			OnChoice: func(i int) {
+				if i == 0 {
+					p.commitEverything(r, message, paths, held)
+				}
+			},
+		})
 	}
 }
 

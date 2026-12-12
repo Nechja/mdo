@@ -314,78 +314,106 @@ func (s Settings) PluginEnabled(id string, def bool) bool {
 	return def
 }
 
-func (s *Settings) Validate() []string {
-	var notes []string
-	d := Default()
-	note := func(format string, args ...any) { notes = append(notes, fmt.Sprintf(format, args...)) }
+type validator struct {
+	notes []string
+}
 
-	clamp := func(key string, v *int, lo, hi int) {
-		if *v < lo || *v > hi {
-			fixed := min(hi, max(lo, *v))
-			note("%s = %d is out of range %d..%d; using %d", key, *v, lo, hi, fixed)
-			*v = fixed
+func (v *validator) note(format string, args ...any) {
+	v.notes = append(v.notes, fmt.Sprintf(format, args...))
+}
+
+func (v *validator) clamp(key string, val *int, lo, hi int) {
+	if *val < lo || *val > hi {
+		fixed := min(hi, max(lo, *val))
+		v.note("%s = %d is out of range %d..%d; using %d", key, *val, lo, hi, fixed)
+		*val = fixed
+	}
+}
+
+func (v *validator) oneOf(key string, val *string, def string, valid ...string) {
+	norm := strings.ToLower(strings.TrimSpace(*val))
+	norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
+	for _, ok := range valid {
+		if norm == strings.ToLower(strings.ReplaceAll(ok, "_", "-")) {
+			*val = ok
+			return
 		}
 	}
-	oneOf := func(key string, v *string, def string, valid ...string) {
-		norm := strings.ToLower(strings.TrimSpace(*v))
-		norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
-		for _, ok := range valid {
-			if norm == strings.ToLower(strings.ReplaceAll(ok, "_", "-")) {
-				*v = ok
-				return
-			}
-		}
-		note("%s = %q is not one of %s; using %q", key, *v, strings.Join(valid, ", "), def)
-		*v = def
-	}
+	v.note("%s = %q is not one of %s; using %q", key, *val, strings.Join(valid, ", "), def)
+	*val = def
+}
+
+func (s *Settings) Validate() []string {
+	var v validator
+	d := Default()
 
 	if s.Version <= 0 {
 		s.Version = CurrentVersion
 	}
 	if strings.TrimSpace(s.Theme) == "" {
-		note("theme is empty; using %q", d.Theme)
+		v.note("theme is empty; using %q", d.Theme)
 		s.Theme = d.Theme
 	}
-
 	if !datefmt.Valid(s.DateFormat) {
-		note("date_format = %q is not a date format (try YYYY-MM-DD or DD/MM/YYYY); using %q", s.DateFormat, d.DateFormat)
+		v.note("date_format = %q is not a date format (try YYYY-MM-DD or DD/MM/YYYY); using %q", s.DateFormat, d.DateFormat)
 		s.DateFormat = d.DateFormat
 	}
 
-	clamp("editor.tab_width", &s.Editor.TabWidth, 1, 16)
-	if s.Editor.WrapColumn != 0 {
-		clamp("editor.wrap_column", &s.Editor.WrapColumn, 20, 400)
+	s.validateEditor(&v, d)
+	s.validateUI(&v, d)
+	s.validateProofing(&v, d)
+	s.validateVaultAndNotes(&v)
+	s.validateKeys(&v, d)
+
+	if s.Plugins == nil {
+		s.Plugins = map[string]Plugin{}
 	}
-	clamp("editor.scroll_speed", &s.Editor.ScrollSpeed, 1, 20)
-	oneOf("autosave.mode", &s.Autosave.Mode, d.Autosave.Mode, AutosaveOff, AutosaveAfterDelay, AutosaveFocusChange)
-	clamp("autosave.delay_ms", &s.Autosave.DelayMS, 250, 600000)
-	clamp("sidebar.width", &s.Sidebar.Width, 12, 80)
-	oneOf("ui.icons", &s.UI.Icons, d.UI.Icons, IconsNerd, IconsUnicode, IconsASCII)
+	return v.notes
+}
+
+func (s *Settings) validateEditor(v *validator, d Settings) {
+	v.clamp("editor.tab_width", &s.Editor.TabWidth, 1, 16)
+	if s.Editor.WrapColumn != 0 {
+		v.clamp("editor.wrap_column", &s.Editor.WrapColumn, 20, 400)
+	}
+	v.clamp("editor.scroll_speed", &s.Editor.ScrollSpeed, 1, 20)
+	v.oneOf("autosave.mode", &s.Autosave.Mode, d.Autosave.Mode, AutosaveOff, AutosaveAfterDelay, AutosaveFocusChange)
+	v.clamp("autosave.delay_ms", &s.Autosave.DelayMS, 250, 600000)
+}
+
+func (s *Settings) validateUI(v *validator, d Settings) {
+	v.clamp("sidebar.width", &s.Sidebar.Width, 12, 80)
+	v.oneOf("ui.icons", &s.UI.Icons, d.UI.Icons, IconsNerd, IconsUnicode, IconsASCII)
 	if strings.TrimSpace(s.UI.Density) == "" {
 		s.UI.Density = d.UI.Density
 	} else {
-		oneOf("ui.density", &s.UI.Density, d.UI.Density, Densities...)
+		v.oneOf("ui.density", &s.UI.Density, d.UI.Density, Densities...)
 	}
-	oneOf("ui.cursor_shape", &s.UI.CursorShape, d.UI.CursorShape, CursorBar, CursorBlock, CursorUnderline)
-	clamp("ui.right_panel_width", &s.UI.RightPanelWidth, 12, 120)
-	clamp("ui.bottom_panel_height", &s.UI.BottomPanelHeight, 3, 60)
+	v.oneOf("ui.cursor_shape", &s.UI.CursorShape, d.UI.CursorShape, CursorBar, CursorBlock, CursorUnderline)
+	v.clamp("ui.right_panel_width", &s.UI.RightPanelWidth, 12, 120)
+	v.clamp("ui.bottom_panel_height", &s.UI.BottomPanelHeight, 3, 60)
 	if s.UI.ZenWidth != 0 {
-		clamp("ui.zen_width", &s.UI.ZenWidth, ZenWidthMin, ZenWidthMax)
+		v.clamp("ui.zen_width", &s.UI.ZenWidth, ZenWidthMin, ZenWidthMax)
 	}
-	oneOf("spell.language", &s.Spell.Language, d.Spell.Language, Languages...)
-	oneOf("grammar.provider", &s.Grammar.Provider, d.Grammar.Provider, GrammarOff, GrammarRules, GrammarOpenAI)
+}
+
+func (s *Settings) validateProofing(v *validator, d Settings) {
+	v.oneOf("spell.language", &s.Spell.Language, d.Spell.Language, Languages...)
+	v.oneOf("grammar.provider", &s.Grammar.Provider, d.Grammar.Provider, GrammarOff, GrammarRules, GrammarOpenAI)
 	s.Grammar.BaseURL = strings.TrimRight(strings.TrimSpace(s.Grammar.BaseURL), "/")
 	if u := strings.ToLower(s.Grammar.BaseURL); !(strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")) ||
 		strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://") == "" {
-		note("grammar.base_url = %q is not an http(s) URL; using %q", s.Grammar.BaseURL, d.Grammar.BaseURL)
+		v.note("grammar.base_url = %q is not an http(s) URL; using %q", s.Grammar.BaseURL, d.Grammar.BaseURL)
 		s.Grammar.BaseURL = d.Grammar.BaseURL
 	}
-	clamp("grammar.timeout_seconds", &s.Grammar.TimeoutSeconds, 1, 600)
+	v.clamp("grammar.timeout_seconds", &s.Grammar.TimeoutSeconds, 1, 600)
+}
 
+func (s *Settings) validateVaultAndNotes(v *validator) {
 	s.Notes.Folder = strings.Trim(strings.ReplaceAll(strings.TrimSpace(s.Notes.Folder), "\\", "/"), "/")
 	for _, part := range strings.Split(s.Notes.Folder, "/") {
 		if part == ".." {
-			note("notes.folder = %q must stay inside the vault; using the vault root", s.Notes.Folder)
+			v.note("notes.folder = %q must stay inside the vault; using the vault root", s.Notes.Folder)
 			s.Notes.Folder = ""
 			break
 		}
@@ -394,7 +422,7 @@ func (s *Settings) Validate() []string {
 	s.Notes.TemplatesFolder = strings.Trim(strings.ReplaceAll(strings.TrimSpace(s.Notes.TemplatesFolder), "\\", "/"), "/")
 	for _, part := range strings.Split(s.Notes.TemplatesFolder, "/") {
 		if part == ".." {
-			note("notes.templates_folder = %q must stay inside the vault; using %q", s.Notes.TemplatesFolder, DefaultTemplatesFolder)
+			v.note("notes.templates_folder = %q must stay inside the vault; using %q", s.Notes.TemplatesFolder, DefaultTemplatesFolder)
 			s.Notes.TemplatesFolder = ""
 			break
 		}
@@ -412,14 +440,16 @@ func (s *Settings) Validate() []string {
 	case "":
 		s.Vault.ShowHidden = HiddenAuto
 	default:
-		note("vault.show_hidden = %q is not auto, show or hide; using auto", s.Vault.ShowHidden)
+		v.note("vault.show_hidden = %q is not auto, show or hide; using auto", s.Vault.ShowHidden)
 		s.Vault.ShowHidden = HiddenAuto
 	}
+}
 
+func (s *Settings) validateKeys(v *validator, d Settings) {
 	if strings.TrimSpace(s.Keymap) == "" {
 		s.Keymap = d.Keymap
 	} else {
-		oneOf("keymap", &s.Keymap, d.Keymap, Keymaps...)
+		v.oneOf("keymap", &s.Keymap, d.Keymap, Keymaps...)
 	}
 
 	if s.Keybindings == nil {
@@ -432,7 +462,7 @@ func (s *Settings) Validate() []string {
 	sort.Strings(ids)
 	for _, id := range ids {
 		if strings.TrimSpace(id) == "" {
-			note("keybindings: ignoring a binding with an empty command id")
+			v.note("keybindings: ignoring a binding with an empty command id")
 			delete(s.Keybindings, id)
 			continue
 		}
@@ -444,8 +474,4 @@ func (s *Settings) Validate() []string {
 		}
 		s.Keybindings[id] = keys
 	}
-	if s.Plugins == nil {
-		s.Plugins = map[string]Plugin{}
-	}
-	return notes
 }

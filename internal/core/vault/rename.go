@@ -74,129 +74,35 @@ func (v *Vault) RenameNote(oldPath, newPath string) []FileEdit {
 	moved := fold(newDir) != old.relDir
 
 	ambiguous := false
-	for _, other := range v.byName[fold(newBase)] {
+	for _, other := range v.idx.byName[fold(newBase)] {
 		if other != old {
 			ambiguous = true
 		}
 	}
 
-	relAfter := func(n *note) string {
-		if n == old {
-			return newRel
-		}
-		return n.relPath
+	plan := renamePlan{
+		old:       old,
+		newRel:    newRel,
+		newNoExt:  newNoExt,
+		newBase:   newBase,
+		moved:     moved,
+		ambiguous: ambiguous,
+		edits:     map[*note][]TextEdit{},
 	}
 
-	sources := sortedSet(v.back[old])
+	sources := sortedSet(v.idx.back[old])
 	if !slices.Contains(sources, old) {
 		sources = append(sources, old)
 	}
-	edits := map[*note][]TextEdit{}
 	for _, src := range sources {
-		rewritten := map[string]bool{}
-		links := src.fullLinks()
-		for i := range links {
-			l := &links[i]
-			t := src.out[i]
-			if t == nil || l.Target == "" {
-				continue
-			}
-			if l.Ref != "" {
-				if (t == old || (src == old && moved)) && !rewritten[l.Ref] {
-					rewritten[l.Ref] = true
-					if edit, ok := definitionEdit(src, l, dirOf(relAfter(src)), relAfter(t)); ok {
-						edits[src] = append(edits[src], edit)
-					}
-				}
-				continue
-			}
-			line := src.line(l.Line)
-			if l.TargetEnd > len(line) || l.TargetStart > l.TargetEnd {
-				continue
-			}
-			raw := line[l.TargetStart:l.TargetEnd]
-			var replacement string
-			switch {
-			case l.Kind == mdlink.Wiki && t == old:
-				rawNoExt := trimMD(raw)
-				qualified := strings.Contains(raw, "/")
-				if !qualified && fold(rawNoExt) != old.base {
-
-					continue
-				}
-				switch {
-				case qualified || ambiguous:
-					replacement = newNoExt
-				case fold(rawNoExt) == fold(newBase):
-
-					continue
-				default:
-					replacement = newBase
-				}
-				replacement += raw[len(rawNoExt):]
-				if !wikiTargetSafe(replacement) {
-					edits[src] = append(edits[src], TextEdit{Line: l.Line, Start: l.Start, End: l.End, NewText: wikiAsMarkdown(l, path.Base(newNoExt), relLink(dirOf(relAfter(src)), newRel))})
-					continue
-				}
-			case l.Kind == mdlink.Markdown && (t == old || (src == old && moved)):
-				replacement = rewriteDest(l, line, dirOf(relAfter(src)), relAfter(t))
-			default:
-				continue
-			}
-			if replacement != raw {
-				edits[src] = append(edits[src], TextEdit{Line: l.Line, Start: l.TargetStart, End: l.TargetEnd, NewText: replacement})
-			}
-		}
+		plan.rewriteSource(src)
 	}
-
 	if ambiguous {
-
-		ghost := &note{}
-		ghost.setPath(v, newPath)
-		key := fold(newBase)
-		cands := []*note{ghost}
-		for _, other := range v.byName[key] {
-			if other != old {
-				cands = append(cands, other)
-			}
-		}
-		for _, other := range cands[1:] {
-			srcs := sortedSet(v.back[other])
-			srcs = append(srcs, other)
-			for _, src := range srcs {
-				from := src
-				if src == old {
-					from = ghost
-				}
-				if pick(from, cands) == other {
-					continue
-				}
-				links := src.fullLinks()
-				for i := range links {
-					l := &links[i]
-					if src.out[i] != other || l.Kind != mdlink.Wiki {
-						continue
-					}
-					line := src.line(l.Line)
-					if l.TargetEnd > len(line) || l.TargetStart > l.TargetEnd {
-						continue
-					}
-					raw := line[l.TargetStart:l.TargetEnd]
-					rawNoExt := trimMD(raw)
-					if strings.Contains(raw, "/") || fold(rawNoExt) != key {
-						continue
-					}
-					edits[src] = append(edits[src], TextEdit{
-						Line: l.Line, Start: l.TargetStart, End: l.TargetEnd,
-						NewText: trimMD(other.relPath) + raw[len(rawNoExt):],
-					})
-				}
-			}
-		}
+		plan.disambiguate(v, newPath)
 	}
 
-	out := make([]FileEdit, 0, len(edits))
-	for src, es := range edits {
+	out := make([]FileEdit, 0, len(plan.edits))
+	for src, es := range plan.edits {
 		slices.SortFunc(es, func(a, b TextEdit) int { return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Start, b.Start)) })
 		out = append(out, FileEdit{Path: src.path, Edits: es})
 	}
@@ -205,6 +111,144 @@ func (v *Vault) RenameNote(oldPath, newPath string) []FileEdit {
 		return nil
 	}
 	return out
+}
+
+type renamePlan struct {
+	old       *note
+	newRel    string
+	newNoExt  string
+	newBase   string
+	moved     bool
+	ambiguous bool
+	edits     map[*note][]TextEdit
+}
+
+func (p *renamePlan) relAfter(n *note) string {
+	if n == p.old {
+		return p.newRel
+	}
+	return n.relPath
+}
+
+func (p *renamePlan) rewriteSource(src *note) {
+	rewritten := map[string]bool{}
+	links := src.fullLinks()
+	for i := range links {
+		l := &links[i]
+		t := src.out[i]
+		if t == nil || l.Target == "" {
+			continue
+		}
+		if l.Ref != "" {
+			p.rewriteRefDef(src, l, t, rewritten)
+			continue
+		}
+		if edit, ok := p.rewriteInline(src, l, t); ok {
+			p.edits[src] = append(p.edits[src], edit)
+		}
+	}
+}
+
+func (p *renamePlan) rewriteRefDef(src *note, l *mdlink.Link, target *note, rewritten map[string]bool) {
+	if (target != p.old && (src != p.old || !p.moved)) || rewritten[l.Ref] {
+		return
+	}
+	rewritten[l.Ref] = true
+	if edit, ok := definitionEdit(src, l, dirOf(p.relAfter(src)), p.relAfter(target)); ok {
+		p.edits[src] = append(p.edits[src], edit)
+	}
+}
+
+func (p *renamePlan) rewriteInline(src *note, l *mdlink.Link, target *note) (TextEdit, bool) {
+	line := src.line(l.Line)
+	if l.TargetEnd > len(line) || l.TargetStart > l.TargetEnd {
+		return TextEdit{}, false
+	}
+	raw := line[l.TargetStart:l.TargetEnd]
+	if l.Kind == mdlink.Wiki && target == p.old {
+		return p.rewriteWiki(src, l, raw)
+	}
+	if l.Kind == mdlink.Markdown && (target == p.old || (src == p.old && p.moved)) {
+		replacement := rewriteDest(l, line, dirOf(p.relAfter(src)), p.relAfter(target))
+		if replacement == raw {
+			return TextEdit{}, false
+		}
+		return TextEdit{Line: l.Line, Start: l.TargetStart, End: l.TargetEnd, NewText: replacement}, true
+	}
+	return TextEdit{}, false
+}
+
+func (p *renamePlan) rewriteWiki(src *note, l *mdlink.Link, raw string) (TextEdit, bool) {
+	rawNoExt := trimMD(raw)
+	qualified := strings.Contains(raw, "/")
+	if !qualified && fold(rawNoExt) != p.old.base {
+		return TextEdit{}, false
+	}
+	var replacement string
+	switch {
+	case qualified || p.ambiguous:
+		replacement = p.newNoExt
+	case fold(rawNoExt) == fold(p.newBase):
+		return TextEdit{}, false
+	default:
+		replacement = p.newBase
+	}
+	replacement += raw[len(rawNoExt):]
+	if !wikiTargetSafe(replacement) {
+		md := wikiAsMarkdown(l, path.Base(p.newNoExt), relLink(dirOf(p.relAfter(src)), p.newRel))
+		return TextEdit{Line: l.Line, Start: l.Start, End: l.End, NewText: md}, true
+	}
+	if replacement == raw {
+		return TextEdit{}, false
+	}
+	return TextEdit{Line: l.Line, Start: l.TargetStart, End: l.TargetEnd, NewText: replacement}, true
+}
+
+func (p *renamePlan) disambiguate(v *Vault, newPath string) {
+	ghost := &note{}
+	ghost.setPath(v, newPath)
+	key := fold(p.newBase)
+	cands := []*note{ghost}
+	for _, other := range v.idx.byName[key] {
+		if other != p.old {
+			cands = append(cands, other)
+		}
+	}
+	for _, other := range cands[1:] {
+		srcs := append(sortedSet(v.idx.back[other]), other)
+		for _, src := range srcs {
+			from := src
+			if src == p.old {
+				from = ghost
+			}
+			if pick(from, cands) != other {
+				p.qualifyWikiLinks(src, other, key)
+			}
+		}
+	}
+}
+
+func (p *renamePlan) qualifyWikiLinks(src, other *note, key string) {
+	links := src.fullLinks()
+	for i := range links {
+		l := &links[i]
+		if src.out[i] != other || l.Kind != mdlink.Wiki {
+			continue
+		}
+		line := src.line(l.Line)
+		if l.TargetEnd > len(line) || l.TargetStart > l.TargetEnd {
+			continue
+		}
+		raw := line[l.TargetStart:l.TargetEnd]
+		rawNoExt := trimMD(raw)
+		if strings.Contains(raw, "/") || fold(rawNoExt) != key {
+			continue
+		}
+		p.edits[src] = append(p.edits[src], TextEdit{
+			Line: l.Line, Start: l.TargetStart, End: l.TargetEnd,
+			NewText: trimMD(other.relPath) + raw[len(rawNoExt):],
+		})
+	}
 }
 
 func wikiTargetSafe(target string) bool {

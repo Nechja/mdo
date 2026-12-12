@@ -103,13 +103,9 @@ type Vault struct {
 	fs   ports.FS
 	root string
 
-	mu      sync.RWMutex
-	notes   map[string]*note
-	byPath  map[string]*note
-	byName  map[string][]*note
-	byAlias map[string][]*note
-
-	back map[*note][]*note
+	mu    sync.RWMutex
+	notes map[string]*note
+	idx   linkIndex
 
 	stamps map[string]uint64
 
@@ -137,14 +133,11 @@ func New(fsys ports.FS, root string) *Vault {
 		root = ""
 	}
 	return &Vault{
-		fs:      fsys,
-		root:    root,
-		notes:   map[string]*note{},
-		byPath:  map[string]*note{},
-		byName:  map[string][]*note{},
-		byAlias: map[string][]*note{},
-		back:    map[*note][]*note{},
-		stamps:  map[string]uint64{},
+		fs:     fsys,
+		root:   root,
+		notes:  map[string]*note{},
+		idx:    newLinkIndex(),
+		stamps: map[string]uint64{},
 	}
 }
 
@@ -504,48 +497,15 @@ func (v *Vault) Len() int {
 func (v *Vault) Root() string { return v.root }
 
 func (v *Vault) unlink(n *note) {
-	for _, t := range n.out {
-		if t != nil && t != n {
-			if i := slices.Index(v.back[t], n); i >= 0 {
-				v.back[t] = slices.Delete(v.back[t], i, i+1)
-			}
-		}
-	}
+	v.idx.unlink(n)
 }
 
 func (v *Vault) link(n *note) {
-	n.out = make([]*note, len(n.links))
-	for i, l := range n.links {
-		t, _ := v.resolveRef(n, l.kind, l.target, l.external)
-		n.out[i] = t
-		if t != nil && t != n {
-			if srcs := v.back[t]; len(srcs) == 0 || srcs[len(srcs)-1] != n {
-				v.back[t] = append(srcs, n)
-			}
-		}
-	}
+	v.idx.link(n, v.resolveRef)
 }
 
 func (v *Vault) relinkAll() {
-	v.byPath = make(map[string]*note, len(v.notes))
-	v.byName = make(map[string][]*note, len(v.notes))
-	v.byAlias = map[string][]*note{}
-	for _, n := range v.notes {
-
-		if cur := v.byPath[n.rel]; cur == nil || n.path < cur.path {
-			v.byPath[n.rel] = n
-		}
-		v.byName[n.base] = append(v.byName[n.base], n)
-		for _, a := range n.aliases {
-			if !slices.Contains(v.byAlias[a], n) {
-				v.byAlias[a] = append(v.byAlias[a], n)
-			}
-		}
-	}
-	v.back = make(map[*note][]*note, len(v.notes))
-	for _, n := range v.notes {
-		v.link(n)
-	}
+	v.idx.rebuild(v.notes, v.resolveRef)
 }
 
 func (v *Vault) sortedNotes() []*note {

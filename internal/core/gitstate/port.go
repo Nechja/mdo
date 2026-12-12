@@ -35,16 +35,18 @@ type Watcher interface {
 	Close()
 }
 
-type Repo interface {
+type RepoMeta interface {
 	Root() string
 	GitDir() string
 	Bare() bool
 	Untrusted() Repo
 	Rel(path string) (string, bool)
 	Abs(rel string) string
+	WatchPaths() []string
+}
+
+type IndexOps interface {
 	Status(ctx context.Context) (Status, error)
-	Show(ctx context.Context, rev, path string) ([]byte, error)
-	Exists(ctx context.Context, rev, path string) bool
 	Stage(ctx context.Context, paths ...string) error
 	StageAll(ctx context.Context) error
 	Unstage(ctx context.Context, paths ...string) error
@@ -54,6 +56,13 @@ type Repo interface {
 	WriteIndex(ctx context.Context, path string, content []byte) error
 	Commit(ctx context.Context, o CommitOptions) (string, error)
 	LastMessage(ctx context.Context) string
+	EnsureIdentity(ctx context.Context, name, email string) error
+	ExcludeLocally(ctx context.Context, pattern string) error
+}
+
+type HistoryReader interface {
+	Show(ctx context.Context, rev, path string) ([]byte, error)
+	Exists(ctx context.Context, rev, path string) bool
 	Refs(ctx context.Context) ([]Ref, error)
 	Switch(ctx context.Context, ref Ref) error
 	CreateBranch(ctx context.Context, name string) error
@@ -61,46 +70,61 @@ type Repo interface {
 	Log(ctx context.Context, path string, limit int) ([]Commit, error)
 	RootCommits(ctx context.Context) ([]Commit, error)
 	LogSince(ctx context.Context, start string) ([]Commit, error)
+	LogRange(ctx context.Context, from, to string, limit int) ([]Commit, error)
 	CommitFiles(ctx context.Context, rev string) ([]string, error)
 	ShowCommit(ctx context.Context, rev string) ([]byte, error)
 	MergeBase(ctx context.Context, a, b string) (string, error)
 	DiffNames(ctx context.Context, base, head string) ([]ChangedFile, error)
 	Blame(ctx context.Context, path string, contents []byte) ([]BlameLine, error)
+	TreeFiles(ctx context.Context, rev string) ([]string, error)
+	CommitBefore(ctx context.Context, date string) (string, error)
+}
+
+type RemoteOps interface {
 	Remotes(ctx context.Context) []string
 	AddRemote(ctx context.Context, name, url string) error
-	EnsureIdentity(ctx context.Context, name, email string) error
+	RemoveRemote(ctx context.Context, name string) error
+	RemoteURL(ctx context.Context, name string) string
 	Fetch(ctx context.Context) error
+	FetchRemote(ctx context.Context, remote string) error
 	Pull(ctx context.Context) error
 	Push(ctx context.Context) error
 	Publish(ctx context.Context, remote, branch string) error
+	Upstream(ctx context.Context) (Upstream, error)
+	FastForward(ctx context.Context) error
+	ReplaceUpstream(ctx context.Context, u Upstream) error
+}
+
+type MergeOps interface {
 	Merge(ctx context.Context, ref Ref) (string, error)
 	MergeInProgress() bool
 	AbortMerge(ctx context.Context) error
 	RebaseInProgress() bool
 	Rebase(ctx context.Context, step RebaseStep) error
+	RebaseOnto(ctx context.Context, onto, from string) error
 	OperationInProgress() bool
 	Operation(ctx context.Context) Operation
 	Sequence(ctx context.Context, kind OpKind, step RebaseStep) error
-	Upstream(ctx context.Context) (Upstream, error)
-	RebaseOnto(ctx context.Context, onto, from string) error
-	FastForward(ctx context.Context) error
-	LogRange(ctx context.Context, from, to string, limit int) ([]Commit, error)
-	RemoteURL(ctx context.Context, name string) string
-	RemoveRemote(ctx context.Context, name string) error
-	FetchRemote(ctx context.Context, remote string) error
-	TreeFiles(ctx context.Context, rev string) ([]string, error)
 	MergeUnrelated(ctx context.Context, rev, message, name, email string) error
 	Unmerge(ctx context.Context, path string, base, ours, theirs []byte) error
 	MergeUpstream(ctx context.Context, message string) error
-	ReplaceUpstream(ctx context.Context, u Upstream) error
+}
+
+type StashOps interface {
 	Stash(ctx context.Context, message string) error
 	Stashes(ctx context.Context) ([]Stash, error)
 	ApplyStash(ctx context.Context, ref string) error
-	CommitBefore(ctx context.Context, date string) (string, error)
-	ExcludeLocally(ctx context.Context, pattern string) error
-	WatchPaths() []string
 	StaleLock(maxAge time.Duration) (string, bool)
 	RemoveStaleLock(maxAge time.Duration) error
+}
+
+type Repo interface {
+	RepoMeta
+	IndexOps
+	HistoryReader
+	RemoteOps
+	MergeOps
+	StashOps
 }
 
 type Upstream struct {

@@ -382,10 +382,8 @@ func welcomeColumnsFor(set icons.Set, rows []welcomeAction) welcomeColumns {
 }
 
 func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
-	th := m.activeTheme()
 	bg := c.Style(theme.EditorBG)
-	animated := th.HasAnimation() && !m.settings.UI.ReducedMotion
-	phase := m.themePhase()
+	th, phase, animated := m.themeAnimFrame()
 	title := c.StyleOn(theme.MDHeading1, theme.EditorBG).With(draw.Bold)
 	if animated {
 		title.FG = draw.FromThemeColor(th.AnimatedAccent(phase, 0, bg.BG.Color, 4.5))
@@ -425,10 +423,10 @@ func (m *Model) drawWelcomeRow(c draw.Canvas, x, y, width int, columns welcomeCo
 	iconStyle := muted
 	if a.app {
 		text = text.With(draw.Bold)
-		th := m.activeTheme()
+		th, phase, ok := m.themeAnimFrame()
 		col := th.Accent(a.accent)
-		if th.HasAnimation() && !m.settings.UI.ReducedMotion {
-			col = th.AnimatedAccent(m.themePhase(), a.accent, text.BG.Color, 4.5)
+		if ok {
+			col = th.AnimatedAccent(phase, a.accent, text.BG.Color, 4.5)
 		}
 		iconStyle = draw.Style{FG: draw.FromThemeColor(col), BG: text.BG}
 	}

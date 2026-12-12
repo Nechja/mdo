@@ -31,7 +31,7 @@ func (m *Model) switchFolderNow(dir string) {
 		finish()
 		return
 	}
-	m.recoveryPath = nil
+	m.recovery.paths = nil
 	finish = func() {
 		m.workspace.DiscardAllRecovery()
 		m.relaunch = dir
@@ -55,8 +55,8 @@ func (m *Model) keptEveryEdit() bool {
 	if dirty == 0 {
 		return true
 	}
-	m.recoveryPath = m.workspace.WriteRecovery()
-	return m.workspace.RecoveryError() == nil && len(m.recoveryPath) == dirty
+	m.recovery.paths = m.workspace.WriteRecovery()
+	return m.workspace.RecoveryError() == nil && len(m.recovery.paths) == dirty
 }
 
 func (m *Model) switchNext(dirty []*tab, finish, cancelled func()) {

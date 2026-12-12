@@ -225,30 +225,35 @@ func replaceInNoteTool(env *Env) Tool {
 			}
 			line := 0
 			hash, err := editNote(env, abs, in.ExpectedHash, history.BeforeReplacing(in.OldText, in.NewText), func(old []byte) ([]byte, error) {
-				text := string(old)
-				find, with := in.OldText, in.NewText
-				if splitNote(old).eol == "\r\n" {
-					with = crlf(with)
-					if strings.Count(text, find) == 0 {
-						find = crlf(find)
-					}
-				}
-				switch count := strings.Count(text, find); count {
-				case 0:
-					return nil, refuse("old_text does not occur in %s; nothing was changed.", env.Workspace.Rel(abs))
-				case 1:
-				default:
-					return nil, refuse("old_text occurs %d times in %s; include more of the surrounding text so it occurs once.", count, env.Workspace.Rel(abs))
-				}
-				at := strings.Index(text, find)
-				line = strings.Count(strings.TrimPrefix(text[:at], byteOrderMark), "\n") + 1
-				return []byte(text[:at] + with + text[at+len(find):]), nil
+				next, changedLine, err := replaceOnce(old, env.Workspace.Rel(abs), in.OldText, in.NewText)
+				line = changedLine
+				return next, err
 			})
 			if err != nil {
 				return Result{}, err
 			}
 			return written(env, abs, hash, fmt.Sprintf("Replaced the text on line %d of %s.", line, env.Workspace.Rel(abs)), map[string]any{"line": line}), nil
 		})
+}
+
+func replaceOnce(old []byte, rel, find, with string) ([]byte, int, error) {
+	text := string(old)
+	if splitNote(old).eol == "\r\n" {
+		with = crlf(with)
+		if strings.Count(text, find) == 0 {
+			find = crlf(find)
+		}
+	}
+	switch count := strings.Count(text, find); count {
+	case 0:
+		return nil, 0, refuse("old_text does not occur in %s; nothing was changed.", rel)
+	case 1:
+	default:
+		return nil, 0, refuse("old_text occurs %d times in %s; include more of the surrounding text so it occurs once.", count, rel)
+	}
+	at := strings.Index(text, find)
+	line := strings.Count(strings.TrimPrefix(text[:at], byteOrderMark), "\n") + 1
+	return []byte(text[:at] + with + text[at+len(find):]), line, nil
 }
 
 func crlf(s string) string {
@@ -279,18 +284,9 @@ func restoreVersionTool(env *Env) Tool {
 			if err := historyReady(env); err != nil {
 				return Result{}, err
 			}
-			var data []byte
-			found := false
-			for _, v := range env.Workspace.Versions(abs) {
-				if v.ID == in.VersionID {
-					found = true
-					if data, err = env.Workspace.ReadVersion(abs, v); err != nil {
-						return Result{}, err
-					}
-				}
-			}
-			if !found {
-				return Result{}, refuse("%s has no Local History version %q.", env.Workspace.Rel(abs), in.VersionID)
+			data, err := readHistoryVersion(env, abs, in.VersionID)
+			if err != nil {
+				return Result{}, err
 			}
 			if err := Readable(env, abs, data); err != nil {
 				return Result{}, err
@@ -303,6 +299,15 @@ func restoreVersionTool(env *Env) Tool {
 			}
 			return written(env, abs, hash, fmt.Sprintf("Restored %s to version %s; the text it replaced is in Local History.", env.Workspace.Rel(abs), in.VersionID), nil), nil
 		})
+}
+
+func readHistoryVersion(env *Env, abs, versionID string) ([]byte, error) {
+	for _, v := range env.Workspace.Versions(abs) {
+		if v.ID == versionID {
+			return env.Workspace.ReadVersion(abs, v)
+		}
+	}
+	return nil, refuse("%s has no Local History version %q.", env.Workspace.Rel(abs), versionID)
 }
 
 func renameNoteTool(env *Env) Tool {

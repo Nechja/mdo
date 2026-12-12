@@ -29,7 +29,6 @@ func TestDensityModesLiveSwitchAcrossShellAndWidgets(t *testing.T) {
 		h.m.View()
 	}
 
-	// Verify monotonic ordering of tab widths and gutter extra across all 4 modes.
 	tabW := map[string]int{}
 	gutterExtra := map[string]int{}
 	menuW := map[string]int{}
@@ -76,7 +75,6 @@ func TestDensityModesLiveSwitchAcrossShellAndWidgets(t *testing.T) {
 		t.Fatalf("unexpected menu bar widths: %v", menuW)
 	}
 
-	// Verify So Smol truncates long tab names to 16 columns and uses tabGap=0.
 	setMode(settings.DensitySoSmol)
 	longName := "very-long-document-title-that-exceeds-so-smol.md"
 	if err := h.m.workspace.CreateFile(h.m.absPath(longName)); err != nil {
@@ -94,7 +92,6 @@ func TestDensityModesLiveSwitchAcrossShellAndWidgets(t *testing.T) {
 		t.Fatalf("so-smol should truncate long tab names, got %q", tabRow)
 	}
 
-	// Verify Bigus Monitor keeps 1-row tab height (matching text) with wide horizontal sizing and crisp ▎ accent.
 	h.m.activateTab(0)
 	setMode(settings.DensityBigusMonitor)
 	if h.m.layout.tabBar.H != 1 {
@@ -109,7 +106,6 @@ func TestDensityModesLiveSwitchAcrossShellAndWidgets(t *testing.T) {
 		t.Fatalf("bigus-monitor active tab accent contrast = %.2f < 3.0", ratio)
 	}
 
-	// Verify Welcome tab also renders a clearly visible accent bar.
 	h.resize(100, 30)
 	h.m.showWelcome()
 	h.m.dirty = true
@@ -142,7 +138,7 @@ func TestDensityModesDegradeGracefullyOnNarrowAndShortTerminals(t *testing.T) {
 			if len(strings.Split(screen, "\n")) != sz[1] {
 				t.Fatalf("mode=%s size=%dx%d: unexpected row count", mode, sz[0], sz[1])
 			}
-			// Also exercise menu, confirm, and prompt measurement/draw at tight bounds.
+
 			d := h.m.density().widget
 			m := widget.NewMenu([]widget.MenuEntry{
 				{Title: "Cut", Shortcut: "Ctrl+X", Enabled: true},

@@ -27,7 +27,7 @@ func TestPrefsTourInDarkAndLightThemes(t *testing.T) {
 			tm.WaitFor(prefsPlaceholder)
 			prefsPage(tm, "Appearance", "Cursor shape")
 			tm.Press("right", "enter")
-			tm.WaitFor("Aromantic Dark")
+			tm.WaitFor("Enter select")
 			tm.SnapshotPNG("dropdown")
 			tm.Press("esc")
 			prefsKeyboardPage(t, tm)

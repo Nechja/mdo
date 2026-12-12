@@ -64,25 +64,30 @@ func loose(fields []string) finder {
 				return -1, -1
 			}
 			s := pos + i
-			e := s + len(fields[0])
-			ok := true
-			for _, f := range fields[1:] {
-				k := e
-				for k < len(text) && (text[k] == ' ' || text[k] == '\n' || text[k] == '\t' || text[k] == '\r') {
-					k++
-				}
-				if k == e || !strings.HasPrefix(text[k:], f) {
-					ok = false
-					break
-				}
-				e = k + len(f)
-			}
-			if ok {
+			if e, ok := matchLoose(text, s+len(fields[0]), fields[1:]); ok {
 				return s, e
 			}
 			pos = s + 1
 		}
 	}
+}
+
+func matchLoose(text string, e int, rest []string) (int, bool) {
+	for _, f := range rest {
+		k := skipSpace(text, e)
+		if k == e || !strings.HasPrefix(text[k:], f) {
+			return 0, false
+		}
+		e = k + len(f)
+	}
+	return e, true
+}
+
+func skipSpace(text string, i int) int {
+	for i < len(text) && (text[i] == ' ' || text[i] == '\n' || text[i] == '\t' || text[i] == '\r') {
+		i++
+	}
+	return i
 }
 
 func (l *locator) search(find finder, from int) (int, int, bool) {

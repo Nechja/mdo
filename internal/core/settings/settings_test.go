@@ -212,14 +212,12 @@ func TestUIDensityValidationAndNormalization(t *testing.T) {
 		t.Fatalf("Default().UI.Density = %q, want %q", Default().UI.Density, DensityCozy)
 	}
 
-	// Empty value (backward compatibility with older configs) defaults silently.
 	s := Default()
 	s.UI.Density = ""
 	if notes := s.Validate(); len(notes) != 0 || s.UI.Density != DensityCozy {
 		t.Errorf("empty density: got %q, notes %v", s.UI.Density, notes)
 	}
 
-	// Reasonable spellings normalize cleanly without notes.
 	for in, want := range map[string]string{
 		"bigus-monitor": DensityBigusMonitor,
 		"Bigus Monitor": DensityBigusMonitor,
@@ -241,7 +239,6 @@ func TestUIDensityValidationAndNormalization(t *testing.T) {
 		}
 	}
 
-	// Unknown value resets to cozy and reports a note.
 	s = Default()
 	s.UI.Density = "gigantic"
 	notes := s.Validate()
@@ -252,7 +249,6 @@ func TestUIDensityValidationAndNormalization(t *testing.T) {
 		t.Errorf("NormalizeDensity(gigantic) = %q, want %q", NormalizeDensity("gigantic"), DensityCozy)
 	}
 
-	// Labels match display names.
 	wantLabels := map[string]string{
 		DensityBigusMonitor: "Bigus Monitor",
 		DensityCozy:         "Cozy",
@@ -272,14 +268,12 @@ func TestKeymapValidationAndNormalization(t *testing.T) {
 		t.Fatalf("Default().Keymap = %q, want %q", Default().Keymap, KeymapMDOBasic)
 	}
 
-	// Empty value (backward compatibility with older configs) defaults silently.
 	s := Default()
 	s.Keymap = ""
 	if notes := s.Validate(); len(notes) != 0 || s.Keymap != KeymapMDOBasic {
 		t.Errorf("empty keymap: got %q, notes %v", s.Keymap, notes)
 	}
 
-	// Reasonable spellings normalize cleanly without notes.
 	for in, want := range map[string]string{
 		"mdo-basic":   KeymapMDOBasic,
 		"MDO Basic":   KeymapMDOBasic,
@@ -303,7 +297,6 @@ func TestKeymapValidationAndNormalization(t *testing.T) {
 		}
 	}
 
-	// Unknown value resets to mdo-basic and reports a note.
 	s = Default()
 	s.Keymap = "nano-chaos"
 	notes := s.Validate()
@@ -314,7 +307,6 @@ func TestKeymapValidationAndNormalization(t *testing.T) {
 		t.Errorf("NormalizeKeymap(nano-chaos) = %q, want %q", NormalizeKeymap("nano-chaos"), KeymapMDOBasic)
 	}
 
-	// Labels and descriptions are populated for all presets.
 	wantLabels := map[string]string{
 		KeymapMDOBasic:   "MDO Basic",
 		KeymapThePro:     "The Pro",

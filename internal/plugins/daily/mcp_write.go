@@ -1,10 +1,6 @@
 package daily
 
-import (
-	"errors"
-
-	"mdoffice/internal/plugin"
-)
+import "errors"
 
 type TodayNote struct {
 	Note
@@ -13,7 +9,7 @@ type TodayNote struct {
 	carried carried
 }
 
-func Today(h plugin.Host) (TodayNote, error) {
+func Today(h TodayHost) (TodayNote, error) {
 	p := headless(h)
 	day := p.today()
 	n := p.noteFor(day)

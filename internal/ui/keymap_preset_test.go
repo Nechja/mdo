@@ -14,7 +14,6 @@ func TestKeymapPresetsSwitchLiveAndRespectUserOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Switch to The Pro (Vim-inspired): alt+j moves down.
 	if err := h.m.updateSettings(func(s *settings.Settings) { s.Keymap = settings.KeymapThePro }); err != nil {
 		t.Fatal(err)
 	}
@@ -28,8 +27,6 @@ func TestKeymapPresetsSwitchLiveAndRespectUserOverrides(t *testing.T) {
 		t.Fatalf("the-pro ctrl+r = %q, want editor.redo", got)
 	}
 
-	// Switch to The Wizard (Emacs-inspired): ctrl+n moves down, ctrl+a goes to line start,
-	// and alt+f is shadowed by cursor-word-right so File menu mnemonic moves off 'f'.
 	if err := h.m.updateSettings(func(s *settings.Settings) { s.Keymap = settings.KeymapTheWizard }); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +40,6 @@ func TestKeymapPresetsSwitchLiveAndRespectUserOverrides(t *testing.T) {
 		t.Fatalf("the-wizard shadows alt+f, so File menu must not keep 'f' mnemonic")
 	}
 
-	// User override beats active preset.
 	if err := h.m.updateSettings(func(s *settings.Settings) {
 		s.Keybindings = map[string][]string{"editor.cursor-down": {"alt+shift+j"}}
 	}); err != nil {
@@ -56,7 +52,6 @@ func TestKeymapPresetsSwitchLiveAndRespectUserOverrides(t *testing.T) {
 		t.Fatalf("preset binding ctrl+n should be superseded by user override")
 	}
 
-	// Switch back to MDO Basic (clearing override): default bindings return.
 	if err := h.m.updateSettings(func(s *settings.Settings) {
 		s.Keymap = settings.KeymapMDOBasic
 		s.Keybindings = nil

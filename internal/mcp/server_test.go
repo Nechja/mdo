@@ -382,7 +382,6 @@ func TestContextCancelExitsWhenCallQueueIsFull(t *testing.T) {
 		_ = outW.Close()
 	}()
 
-	// Fill active worker (1) + 64-slot queue + 1 overflowing call so read() blocks on queue <- c.
 	go func() {
 		for i := 1; i <= 70; i++ {
 			if _, err := fmt.Fprintf(inW, `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"block"}}`+"\n", i); err != nil {

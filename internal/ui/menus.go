@@ -247,7 +247,7 @@ func (m *Model) mnemonicShadowed(title string, letter rune) bool {
 		return true
 	case resolved.Command == "":
 		return false
-	case title != m.viewMenuTitle || title == "":
+	case title != m.menuSync.viewTitle || title == "":
 		return true
 	}
 	cmd, _ := m.registry.Command(resolved.Command)
@@ -261,11 +261,11 @@ func (m *Model) syncMenuBar() {
 	}
 	titles := m.currentMenuTitles()
 	editorFocused := m.textEditorFocused()
-	if m.menuSynced && m.menuSyncGen == m.keymapGen && m.menuSyncEditor == editorFocused &&
-		viewTitle == m.viewMenuTitle && slices.Equal(titles, m.menuBar.Titles()) {
+	if m.menuSync.synced && m.menuSync.syncGen == m.menuSync.keymapGen && m.menuSync.editorFocused == editorFocused &&
+		viewTitle == m.menuSync.viewTitle && slices.Equal(titles, m.menuBar.Titles()) {
 		return
 	}
-	m.menuSynced, m.menuSyncGen, m.menuSyncEditor, m.viewMenuTitle = true, m.keymapGen, editorFocused, viewTitle
+	m.menuSync.synced, m.menuSync.syncGen, m.menuSync.editorFocused, m.menuSync.viewTitle = true, m.menuSync.keymapGen, editorFocused, viewTitle
 	m.menuBar.MnemonicBlocked = m.mnemonicShadowed
 	m.menuBar.StableMnemonics = plugin.StandardMenus
 	m.menuBar.SetDensity(m.density().widget)
@@ -281,7 +281,7 @@ func (m *Model) viewMenuMnemonic(e plugin.KeyEvent) bool {
 		return false
 	}
 	m.syncMenuBar()
-	if title, ok := m.menuBar.MnemonicTitle(letter); !ok || title != m.viewMenuTitle {
+	if title, ok := m.menuBar.MnemonicTitle(letter); !ok || title != m.menuSync.viewTitle {
 		return false
 	}
 	m.context = nil

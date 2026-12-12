@@ -88,21 +88,7 @@ func conflictWithDisk(mine, disk []string, mineOnTop bool) ([]string, int) {
 	var ranges []keptRange
 	for i := 0; i < len(hunks); i++ {
 		r := keptRange{ds: hunks[i].NewStart, de: hunks[i].NewStart + hunks[i].NewCount, first: i, last: i}
-		for grown := true; grown; {
-			grown = false
-			for _, c := range marked {
-				if overlaps(r, c) && (c.Start < r.ds || c.End+1 > r.de) {
-					r.ds, r.de = min(r.ds, c.Start), max(r.de, c.End+1)
-					grown = true
-				}
-			}
-			for i+1 < len(hunks) && hunks[i+1].NewStart < r.de {
-				i++
-				r.last = i
-				r.de = max(r.de, hunks[i].NewStart+hunks[i].NewCount)
-				grown = true
-			}
-		}
+		r, i = expandConflictRange(r, i, hunks, marked)
 		ranges = append(ranges, r)
 	}
 	var out []string
@@ -125,6 +111,27 @@ func conflictWithDisk(mine, disk []string, mineOnTop bool) ([]string, int) {
 		pos = r.de
 	}
 	return append(out, disk[pos:]...), len(ranges)
+}
+
+func expandConflictRange(r keptRange, i int, hunks []gitstate.Hunk, marked []gitstate.Conflict) (keptRange, int) {
+	for {
+		grown := false
+		for _, c := range marked {
+			if overlaps(r, c) && (c.Start < r.ds || c.End+1 > r.de) {
+				r.ds, r.de = min(r.ds, c.Start), max(r.de, c.End+1)
+				grown = true
+			}
+		}
+		for i+1 < len(hunks) && hunks[i+1].NewStart < r.de {
+			i++
+			r.last = i
+			r.de = max(r.de, hunks[i].NewStart+hunks[i].NewCount)
+			grown = true
+		}
+		if !grown {
+			return r, i
+		}
+	}
 }
 
 func overlaps(r keptRange, c gitstate.Conflict) bool {

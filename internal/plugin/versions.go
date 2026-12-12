@@ -28,20 +28,20 @@ type VersionSource struct {
 
 type versionSources struct{ list []VersionSource }
 
-func versionSourcesOf(h Environment) *versionSources {
-	return h.Shared(sharedVersionSources, func() any { return &versionSources{} }).(*versionSources)
+func versionSourcesOf(h sharer) *versionSources {
+	return sharedOf(h, sharedVersionSources, func() *versionSources { return &versionSources{} })
 }
 
-func AddVersionSource(h Environment, s VersionSource) {
+func AddVersionSource(h sharer, s VersionSource) {
 	sources := versionSourcesOf(h)
 	sources.list = append(slices.DeleteFunc(sources.list, func(o VersionSource) bool { return o.Owner == s.Owner }), s)
 }
 
-func RemoveVersionSource(h Environment, owner string) {
+func RemoveVersionSource(h sharer, owner string) {
 	sources := versionSourcesOf(h)
 	sources.list = slices.DeleteFunc(sources.list, func(o VersionSource) bool { return o.Owner == owner })
 }
 
-func VersionSources(h Environment) []VersionSource {
+func VersionSources(h sharer) []VersionSource {
 	return slices.Clone(versionSourcesOf(h).list)
 }

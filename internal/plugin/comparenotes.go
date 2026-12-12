@@ -8,14 +8,10 @@ type CompareNotes struct {
 	notes []*CompareNote
 }
 
-type sharer interface {
-	Shared(key string, create func() any) any
-}
-
 const compareNotesKey = "plugin.compare-notes"
 
 func CompareNotesOf(h sharer) *CompareNotes {
-	return h.Shared(compareNotesKey, func() any { return &CompareNotes{} }).(*CompareNotes)
+	return sharedOf(h, compareNotesKey, func() *CompareNotes { return &CompareNotes{} })
 }
 
 func (c *CompareNotes) Add(note CompareNote) (remove func()) {

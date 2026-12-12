@@ -32,7 +32,6 @@ func TestAnimatedBuiltinThemesExistAndPassContrastAtEveryPhase(t *testing.T) {
 			t.Errorf("%s: static contrast issues: %v", id, issues)
 		}
 
-		// Verify AnimationPhase wraps cleanly in [0, 1).
 		for _, ms := range []int64{-500, 0, 1000, int64(th.Animation.PeriodMS), int64(th.Animation.PeriodMS)*3 + 123} {
 			p := th.AnimationPhase(ms)
 			if p < 0 || p >= 1 {
@@ -152,7 +151,7 @@ func TestBugPositionsStayInBoundsAndMoveDeterministically(t *testing.T) {
 				t.Errorf("phase %.3f bug %d: pos %d out of [0, 20)", phase, i, b.Pos)
 			}
 		}
-		// Deterministic check
+
 		again := BugPositions(phase, 20, 2)
 		if bugs[0] != again[0] || bugs[1] != again[1] {
 			t.Errorf("BugPositions not deterministic at phase %.3f", phase)
@@ -230,7 +229,7 @@ func TestBeerBubblesAndCatParadeAreInBoundsNonOverlappingAndDeterministic(t *tes
 				}
 			}
 		}
-		// Deterministic check
+
 		again := CatParade(phase, 24, 5, 2)
 		if len(again) != len(cats) || again[0] != cats[0] {
 			t.Errorf("CatParade not deterministic at phase %.2f", phase)
@@ -245,7 +244,7 @@ func TestBeerBubblesAndCatParadeAreInBoundsNonOverlappingAndDeterministic(t *tes
 }
 
 func TestGlowColorLiftsAchromaticBaseWithZeroHueAccent(t *testing.T) {
-	// Construct a theme whose Accent(0) is a vivid hue-0 (red/pink) color.
+
 	th := Build(Spec{
 		ID:           "zero-hue-test",
 		Name:         "Zero Hue Test",

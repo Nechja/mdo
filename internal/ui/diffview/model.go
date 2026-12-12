@@ -262,38 +262,50 @@ func (m *model) rows(side bool) []row {
 	var out []row
 	for bi, b := range m.blocks {
 		if !b.change {
-			from, to, folded := m.foldRange(bi)
-			for k := 0; k < b.newEnd-b.newStart; k++ {
-				if folded && k == from {
-					out = append(out, row{kind: fold, hunk: -1, fold: bi, folded: to - from})
-				}
-				if folded && k >= from && k < to {
-					continue
-				}
-				o, n := b.oldStart+k, b.newStart+k
-				r := row{kind: context, newNo: n + 1, text: m.cur[n], hunk: -1}
-				if !m.plain {
-					r.oldNo = o + 1
-				}
-				r.left = cell{kind: context, no: r.oldNo, text: r.text}
-				r.right = cell{kind: context, no: r.newNo, text: r.text}
-				out = append(out, r)
-			}
+			out = append(out, m.contextBlockRows(bi, b)...)
 			continue
 		}
-		oc, nc := b.oldEnd-b.oldStart, b.newEnd-b.newStart
 		if side {
 			out = append(out, m.sideRows(b)...)
 			continue
 		}
-		for k := 0; k < oc; k++ {
-			o := b.oldStart + k
-			out = append(out, row{kind: deleted, oldNo: o + 1, text: m.old[o], spans: m.oldSpans[o], hunk: b.hunk})
+		out = append(out, m.unifiedChangeRows(b)...)
+	}
+	return out
+}
+
+func (m *model) contextBlockRows(bi int, b block) []row {
+	from, to, folded := m.foldRange(bi)
+	var out []row
+	for k := 0; k < b.newEnd-b.newStart; k++ {
+		if folded && k == from {
+			out = append(out, row{kind: fold, hunk: -1, fold: bi, folded: to - from})
 		}
-		for k := 0; k < nc; k++ {
-			n := b.newStart + k
-			out = append(out, row{kind: inserted, newNo: n + 1, text: m.cur[n], spans: m.curSpans[n], hunk: b.hunk})
+		if folded && k >= from && k < to {
+			continue
 		}
+		o, n := b.oldStart+k, b.newStart+k
+		r := row{kind: context, newNo: n + 1, text: m.cur[n], hunk: -1}
+		if !m.plain {
+			r.oldNo = o + 1
+		}
+		r.left = cell{kind: context, no: r.oldNo, text: r.text}
+		r.right = cell{kind: context, no: r.newNo, text: r.text}
+		out = append(out, r)
+	}
+	return out
+}
+
+func (m *model) unifiedChangeRows(b block) []row {
+	oc, nc := b.oldEnd-b.oldStart, b.newEnd-b.newStart
+	out := make([]row, 0, oc+nc)
+	for k := 0; k < oc; k++ {
+		o := b.oldStart + k
+		out = append(out, row{kind: deleted, oldNo: o + 1, text: m.old[o], spans: m.oldSpans[o], hunk: b.hunk})
+	}
+	for k := 0; k < nc; k++ {
+		n := b.newStart + k
+		out = append(out, row{kind: inserted, newNo: n + 1, text: m.cur[n], spans: m.curSpans[n], hunk: b.hunk})
 	}
 	return out
 }
@@ -375,35 +387,45 @@ func wrapRows(rows []row, side bool, inline, left, right int) []row {
 			continue
 		}
 		if !side {
-			parts := wrapRanges(r.text, inline)
-			if parts == nil {
-				out = append(out, r)
-				continue
-			}
-			for i, rg := range parts {
-				nr := r
-				nr.from, nr.to = rg[0], rg[1]
-				if i > 0 {
-					nr.oldNo, nr.newNo, nr.cont = 0, 0, true
-				}
-				out = append(out, nr)
-			}
+			out = append(out, wrapInlineRow(r, inline)...)
 			continue
 		}
-		lp, rp := wrapCell(r.left, left), wrapCell(r.right, right)
-		n := max(len(lp), len(rp), 1)
-		if n == 1 {
-			out = append(out, r)
-			continue
+		out = append(out, wrapSideRow(r, left, right)...)
+	}
+	return out
+}
+
+func wrapInlineRow(r row, width int) []row {
+	parts := wrapRanges(r.text, width)
+	if parts == nil {
+		return []row{r}
+	}
+	out := make([]row, 0, len(parts))
+	for i, rg := range parts {
+		nr := r
+		nr.from, nr.to = rg[0], rg[1]
+		if i > 0 {
+			nr.oldNo, nr.newNo, nr.cont = 0, 0, true
 		}
-		for i := range n {
-			nr := r
-			nr.left, nr.right = partOf(r.left, lp, i), partOf(r.right, rp, i)
-			if i > 0 {
-				nr.oldNo, nr.newNo, nr.cont = 0, 0, true
-			}
-			out = append(out, nr)
+		out = append(out, nr)
+	}
+	return out
+}
+
+func wrapSideRow(r row, left, right int) []row {
+	lp, rp := wrapCell(r.left, left), wrapCell(r.right, right)
+	n := max(len(lp), len(rp), 1)
+	if n == 1 {
+		return []row{r}
+	}
+	out := make([]row, 0, n)
+	for i := range n {
+		nr := r
+		nr.left, nr.right = partOf(r.left, lp, i), partOf(r.right, rp, i)
+		if i > 0 {
+			nr.oldNo, nr.newNo, nr.cont = 0, 0, true
 		}
+		out = append(out, nr)
 	}
 	return out
 }

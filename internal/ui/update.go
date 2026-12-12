@@ -121,7 +121,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.ticking = false
 		m.advanceAnimations()
 	case themeAnimMsg:
-		m.themeAnimTicking = false
+		m.themeAnim.ticking = false
 		if !m.themeAnimated() {
 			quiet = true
 		}
@@ -169,22 +169,22 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 type TerminateMsg struct{}
 
 func (m *Model) terminate() {
-	m.recoveryPath = m.workspace.WriteRecovery()
+	m.recovery.paths = m.workspace.WriteRecovery()
 	m.saveSession()
 	m.terminated, m.quitting = true, true
 }
 
 func (m *Model) KeepUnsaved() []string {
-	if len(m.recoveryPath) == 0 {
-		m.recoveryPath = m.workspace.WriteRecovery()
+	if len(m.recovery.paths) == 0 {
+		m.recovery.paths = m.workspace.WriteRecovery()
 	}
-	return m.recoveryPath
+	return m.recovery.paths
 }
 
 func (m *Model) Terminated() bool { return m.terminated }
 
 func (m *Model) crashed(r any) {
-	m.recoveryPath = m.workspace.WriteRecovery()
+	m.recovery.paths = m.workspace.WriteRecovery()
 	m.opts.Logf("panic: %v\n%s", r, debug.Stack())
 	panic(fmt.Sprintf("%v\n\n%s", r, debug.Stack()))
 }
@@ -249,34 +249,6 @@ func (m *Model) ensureTicking() {
 	}
 	m.ticking = true
 	m.queue(tea.Tick(frameInterval, func(time.Time) tea.Msg { return frameMsg{} }))
-}
-
-func (m *Model) themeAnimated() bool {
-	return m.focused && !m.settings.UI.ReducedMotion && m.activeTheme().HasAnimation()
-}
-
-func (m *Model) themePhase() float64 {
-	th := m.activeTheme()
-	if !th.HasAnimation() || m.settings.UI.ReducedMotion {
-		return 0
-	}
-	return th.AnimationPhase(m.now().Sub(m.themeAnimStart).Milliseconds())
-}
-
-func (m *Model) startThemeAnim() tea.Cmd {
-	if !m.themeAnimated() {
-		return nil
-	}
-	m.themeAnimTicking = true
-	return tea.Tick(themeAnimInterval, func(time.Time) tea.Msg { return themeAnimMsg{} })
-}
-
-func (m *Model) ensureThemeAnimTick() {
-	if m.themeAnimTicking || !m.themeAnimated() {
-		return
-	}
-	m.themeAnimTicking = true
-	m.queue(tea.Tick(themeAnimInterval, func(time.Time) tea.Msg { return themeAnimMsg{} }))
 }
 
 func (m *Model) autoScrolling() bool {

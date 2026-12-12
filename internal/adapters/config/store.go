@@ -288,31 +288,9 @@ func sanitize(raw, def map[string]any, prefix string, warn func(string, ...any))
 			case !ok:
 				bad("a table")
 			case name == "keybindings":
-				kb := map[string]any{}
-				for id, v := range rm {
-					if list, ok := stringList(v); ok {
-						kb[id] = list
-					} else {
-						warn("keybindings.%q should be a list of key strings, not %s; ignoring it", id, typeName(v))
-					}
-				}
-				out[k] = kb
+				out[k] = sanitizeKeybindings(rm, warn)
 			case name == "plugins":
-				pl := map[string]any{}
-				for id, v := range rm {
-					table, ok := v.(map[string]any)
-					if !ok {
-						warn("plugins.%s should be a table, not %s; ignoring it", id, typeName(v))
-						continue
-					}
-					if e, has := table["enabled"]; has {
-						if _, ok := e.(bool); !ok {
-							warn("plugins.%s.enabled should be true/false, not %s; treating the plugin as enabled", id, typeName(e))
-						}
-					}
-					pl[id] = table
-				}
-				out[k] = pl
+				out[k] = sanitizePlugins(rm, warn)
 			default:
 				out[k] = sanitize(rm, dv, name+".", warn)
 			}
@@ -331,6 +309,37 @@ func sanitize(raw, def map[string]any, prefix string, warn func(string, ...any))
 		}
 	}
 	return out
+}
+
+func sanitizeKeybindings(rm map[string]any, warn func(string, ...any)) map[string]any {
+	kb := map[string]any{}
+	for id, v := range rm {
+		list, ok := stringList(v)
+		if !ok {
+			warn("keybindings.%q should be a list of key strings, not %s; ignoring it", id, typeName(v))
+			continue
+		}
+		kb[id] = list
+	}
+	return kb
+}
+
+func sanitizePlugins(rm map[string]any, warn func(string, ...any)) map[string]any {
+	pl := map[string]any{}
+	for id, v := range rm {
+		table, ok := v.(map[string]any)
+		if !ok {
+			warn("plugins.%s should be a table, not %s; ignoring it", id, typeName(v))
+			continue
+		}
+		if e, has := table["enabled"]; has {
+			if _, ok := e.(bool); !ok {
+				warn("plugins.%s.enabled should be true/false, not %s; treating the plugin as enabled", id, typeName(e))
+			}
+		}
+		pl[id] = table
+	}
+	return pl
 }
 
 func merge(disk, cur, def map[string]any, prefix string) map[string]any {

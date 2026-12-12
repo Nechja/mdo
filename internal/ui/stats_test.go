@@ -40,7 +40,6 @@ func TestStatsHUDRendersAndRefreshesOnPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Render twice so render duration is populated as well.
 	h.m.View()
 	screen := h.screen()
 	for _, want := range []string{"Stats", "[GC]", "Heap", "Peak", "Trend", "GC", "Gorout", "Render", "Tabs"} {
@@ -76,7 +75,6 @@ func TestStatsHUDClickGCAndClose(t *testing.T) {
 	}
 	before := h.m.perf.samples
 
-	// Click [GC] button on the top border.
 	closeX := r.X + r.W - 5
 	gcX := closeX - 5
 	h.click(gcX+1, r.Y)
@@ -84,7 +82,6 @@ func TestStatsHUDClickGCAndClose(t *testing.T) {
 		t.Fatalf("clicking [GC] did not trigger a new sample (before=%d, after=%d)", before, h.m.perf.samples)
 	}
 
-	// Click [×] close button.
 	h.click(closeX+1, r.Y)
 	if h.m.settings.UI.ShowStats {
 		t.Fatal("clicking [×] did not turn off ShowStats")

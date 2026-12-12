@@ -21,8 +21,7 @@ func liveHeapBytes() uint64 {
 }
 
 func TestMemOpenCloseTabsNoRetention(t *testing.T) {
-	// Generate 40 distinct 200KB markdown files (~8MB total) and open/close each.
-	// If closed tabs/documents/caches are retained, live heap will grow by ~8MB+.
+
 	const (
 		docCount = 40
 		docLines = 2500
@@ -35,7 +34,6 @@ func TestMemOpenCloseTabsNoRetention(t *testing.T) {
 
 	m := newBenchModel(t, files)
 
-	// Warm up a couple of open/close cycles so reusable buffers/pools settle.
 	for i := range 3 {
 		if _, err := m.openPath(m.absPath(fmt.Sprintf("doc-%02d.md", i))); err != nil {
 			t.Fatal(err)
@@ -57,7 +55,7 @@ func TestMemOpenCloseTabsNoRetention(t *testing.T) {
 	m.sessionWriter.wait()
 
 	after := liveHeapBytes()
-	// 37 docs * ~160KB = ~6MB of raw text (plus caches). Retained growth must stay small.
+
 	const maxGrowth = 4 << 20
 	if after > before && after-before > maxGrowth {
 		t.Fatalf("live heap grew by %.2f MB after opening/closing %d large tabs (before=%.2f MB, after=%.2f MB)",
@@ -72,7 +70,6 @@ func TestMemTypingAndScrollingBoundedHeap(t *testing.T) {
 	}
 	m.render()
 
-	// Warm up.
 	for range 20 {
 		m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 		m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
@@ -124,7 +121,7 @@ func TestMemAnimatedThemeNoLeak(t *testing.T) {
 			t.Fatal(err)
 		}
 		for step := range 120 {
-			m.themeAnimStart = start.Add(-time.Duration(step*40) * time.Millisecond)
+			m.themeAnim.start = start.Add(-time.Duration(step*40) * time.Millisecond)
 			m.render()
 		}
 	}
@@ -138,7 +135,7 @@ func TestMemAnimatedThemeNoLeak(t *testing.T) {
 }
 
 func TestGoroutineLeakSessionLifecycle(t *testing.T) {
-	// Settle any prior background work before taking baseline.
+
 	runtime.GC()
 	time.Sleep(20 * time.Millisecond)
 	baseline := runtime.NumGoroutine()
@@ -161,7 +158,6 @@ func TestGoroutineLeakSessionLifecycle(t *testing.T) {
 		m.opts.Workspace.FlushRecovery()
 	}
 
-	// Give short-lived runtime/worker goroutines a brief window to exit.
 	deadline := time.Now().Add(500 * time.Millisecond)
 	for time.Now().Before(deadline) {
 		runtime.GC()
@@ -182,7 +178,7 @@ func TestAllocBudgetIdleRender(t *testing.T) {
 	if _, err := m.openPath(m.absPath("note.md")); err != nil {
 		t.Fatal(err)
 	}
-	// Warm up both alternating frames and caches.
+
 	for range 5 {
 		m.render()
 	}
@@ -190,7 +186,7 @@ func TestAllocBudgetIdleRender(t *testing.T) {
 	allocs := testing.AllocsPerRun(50, func() {
 		_ = m.render()
 	})
-	// Guard against accidental per-frame allocation explosions on idle redraws.
+
 	const maxIdleAllocs = 250
 	if allocs > maxIdleAllocs {
 		t.Fatalf("idle m.render() allocated %.0f objects/frame, exceeding budget of %d", allocs, maxIdleAllocs)

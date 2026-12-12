@@ -159,24 +159,32 @@ func (m moneyUnit) dress(v Value) Value {
 
 func (series numberSeries) dress(v Value) Value { return series.money.dress(v) }
 
+func (series *numberSeries) add(v Value, number float64) {
+	series.numbers = append(series.numbers, number)
+	series.allDates = series.allDates && v.Layout == LayoutDate
+	series.money.add(v)
+}
+
+func (series *numberSeries) addGrid(grid [][]Value) (Value, bool) {
+	for _, row := range grid {
+		for _, v := range row {
+			switch v.Kind {
+			case KindError:
+				return v, false
+			case KindNumber:
+				series.add(v, v.Num)
+			}
+		}
+	}
+	return Value{}, true
+}
+
 func collectNumbers(args []Argument) (numberSeries, Value, bool) {
 	series := numberSeries{allDates: true}
-	add := func(v Value, number float64) {
-		series.numbers = append(series.numbers, number)
-		series.allDates = series.allDates && v.Layout == LayoutDate
-		series.money.add(v)
-	}
 	for _, arg := range args {
 		if arg.IsRange() {
-			for _, row := range arg.grid {
-				for _, v := range row {
-					switch v.Kind {
-					case KindError:
-						return series, v, false
-					case KindNumber:
-						add(v, v.Num)
-					}
-				}
+			if failure, ok := series.addGrid(arg.grid); !ok {
+				return series, failure, false
 			}
 			continue
 		}
@@ -188,7 +196,7 @@ func collectNumbers(args []Argument) (numberSeries, Value, bool) {
 		if !ok {
 			return series, Failure(ErrorValue), false
 		}
-		add(v, number)
+		series.add(v, number)
 	}
 	series.allDates = series.allDates && len(series.numbers) > 0
 	return series, Value{}, true

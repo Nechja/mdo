@@ -404,24 +404,26 @@ func (b *browser) importTheme() {
 			}
 			return ""
 		},
-		OnAccept: func(value string) {
-			plan, err := b.s.lib.planImport(value)
-			if b.s.p.fail("Import", err) {
-				return
-			}
-			if !plan.replaces {
+		OnAccept: b.confirmAndImport,
+	})
+}
+
+func (b *browser) confirmAndImport(value string) {
+	plan, err := b.s.lib.planImport(value)
+	if b.s.p.fail("Import", err) {
+		return
+	}
+	if !plan.replaces {
+		b.runImport(plan)
+		return
+	}
+	b.s.h.Confirm(plugin.ConfirmOptions{
+		Title: "Replace Theme", Message: "Theme " + plan.id + " already exists. Replace it?",
+		Buttons: []plugin.Button{{Label: "Replace", Danger: true}, {Label: "Cancel", Default: true}},
+		OnChoice: func(choice int) {
+			if choice == 0 {
 				b.runImport(plan)
-				return
 			}
-			b.s.h.Confirm(plugin.ConfirmOptions{
-				Title: "Replace Theme", Message: "Theme " + plan.id + " already exists. Replace it?",
-				Buttons: []plugin.Button{{Label: "Replace", Danger: true}, {Label: "Cancel", Default: true}},
-				OnChoice: func(choice int) {
-					if choice == 0 {
-						b.runImport(plan)
-					}
-				},
-			})
 		},
 	})
 }

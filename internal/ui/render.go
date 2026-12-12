@@ -401,18 +401,7 @@ func (m *Model) drawMenuBar(c draw.Canvas) {
 	mark := m.titleMark(c.Width() - m.menuBar.TitlesWidth())
 	titleW := c.Width() - mark.width()
 	m.menuBar.DrawTitles(c.Sub(draw.Rect{W: titleW, H: 1}), 0)
-	if th := m.activeTheme(); th.Animation.Kind == theme.AnimRGB && !m.settings.UI.ReducedMotion {
-		phase := m.themePhase()
-		for x := 0; x < titleW; x++ {
-			cell := c.Get(x, 0)
-			if cell.Text == "" || cell.Text == " " || cell.Style.BG != bar.BG {
-				continue
-			}
-			st := cell.Style
-			st.FG = draw.FromThemeColor(th.AnimatedAccent(phase, x/3, st.BG.Color, 4.5))
-			c.Set(x, 0, cell.Text, int(cell.Width), st)
-		}
-	}
+	m.sweepMenuBarRGB(c, titleW, bar.BG)
 	m.drawTitleMark(c, mark)
 }
 
@@ -449,9 +438,7 @@ func (m *Model) drawTitleMark(c draw.Canvas, mark titleMark) {
 	bar := menuBarStyle(c)
 	left := c.Width() - mark.width()
 	x := left + 1
-	th := m.activeTheme()
-	animated := th.HasAnimation() && !m.settings.UI.ReducedMotion
-	phase := m.themePhase()
+	th, phase, animated := m.themeAnimFrame()
 	for i, col := range th.StripeBar(mark.stripes) {
 		if animated {
 			col = th.AnimatedAccent(phase, i, bar.BG.Color, 3.0)

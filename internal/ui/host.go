@@ -515,12 +515,12 @@ func (h *host) ToastWithAction(level plugin.ToastLevel, text string, action plug
 func (h *host) Busy(label string) (done func()) { return h.m.startBusy(h.Owner, label) }
 
 func (h *host) HoldDiskChecks() (release func()) {
-	h.m.diskHolds++
+	h.m.diskWatch.holds++
 	released := false
 	return func() {
 		if !released {
 			released = true
-			h.m.diskHolds--
+			h.m.diskWatch.holds--
 		}
 	}
 }

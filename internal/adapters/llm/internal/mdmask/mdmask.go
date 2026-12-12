@@ -293,87 +293,11 @@ func inline(text string, from, end int, m []bool) {
 			fill(p, p+2)
 			p += 2
 		case c == '`':
-			n := 1
-			for p+n < end && text[p+n] == '`' {
-				n++
-			}
-			closeAt := -1
-			for q := p + n; q < end; {
-				if text[q] != '`' {
-					q++
-					continue
-				}
-				k := 1
-				for q+k < end && text[q+k] == '`' {
-					k++
-				}
-				if k == n {
-					closeAt = q
-					break
-				}
-				q += k
-			}
-			if closeAt < 0 {
-				p += n
-				continue
-			}
-			fill(p, closeAt+n)
-			p = closeAt + n
+			p = maskBackticks(text, p, end, fill)
 		case c == '$' && p+1 < end && text[p+1] != ' ' && text[p+1] != '$':
-			closeAt := -1
-			for q := p + 2; q < end; q++ {
-				if text[q] == '$' && text[q-1] != ' ' && text[q-1] != '\\' &&
-					(q+1 >= end || text[q+1] < '0' || text[q+1] > '9') {
-					closeAt = q
-					break
-				}
-			}
-			if closeAt < 0 {
-				p++
-				continue
-			}
-			fill(p, closeAt+1)
-			p = closeAt + 1
+			p = maskInlineMath(text, p, end, fill)
 		case c == '[':
-			image := p > from && text[p-1] == '!'
-			start := p
-			if image {
-				start = p - 1
-			}
-			if p+1 < end && text[p+1] == '[' {
-				if j := strings.Index(text[p+2:end], "]]"); j >= 0 {
-					fill(start, p+2+j+2)
-					p += 2 + j + 2
-					continue
-				}
-			}
-			closeAt := matching(text, p, end, '[', ']')
-			if closeAt < 0 {
-				p++
-				continue
-			}
-			switch {
-			case p+1 < end && text[p+1] == '^':
-				fill(p, closeAt+1)
-				p = closeAt + 1
-				continue
-			case closeAt+1 < end && text[closeAt+1] == '(':
-				if pe := matching(text, closeAt+1, end, '(', ')'); pe >= 0 {
-					if image {
-						fill(start, pe+1)
-						p = pe + 1
-						continue
-					}
-					fill(p, p+1)
-					fill(closeAt, pe+1)
-				}
-			case closeAt+1 < end && text[closeAt+1] == '[':
-				if j := strings.IndexByte(text[closeAt+1:end], ']'); j >= 0 {
-					fill(p, p+1)
-					fill(closeAt, closeAt+1+j+1)
-				}
-			}
-			p++
+			p = maskBracket(text, from, p, end, fill)
 		case c == '<':
 			if loc := reTag.FindStringIndex(text[p:end]); loc != nil {
 				fill(p, p+loc[1])
@@ -385,6 +309,85 @@ func inline(text string, from, end int, m []bool) {
 			p++
 		}
 	}
+}
+
+func maskBackticks(text string, p, end int, fill func(int, int)) int {
+	n := countRun(text, p, end, '`')
+	for q := p + n; q < end; {
+		if text[q] != '`' {
+			q++
+			continue
+		}
+		k := countRun(text, q, end, '`')
+		if k == n {
+			fill(p, q+n)
+			return q + n
+		}
+		q += k
+	}
+	return p + n
+}
+
+func countRun(text string, p, end int, ch byte) int {
+	n := 0
+	for p+n < end && text[p+n] == ch {
+		n++
+	}
+	return n
+}
+
+func maskInlineMath(text string, p, end int, fill func(int, int)) int {
+	for q := p + 2; q < end; q++ {
+		if text[q] != '$' || text[q-1] == ' ' || text[q-1] == '\\' {
+			continue
+		}
+		if q+1 < end && text[q+1] >= '0' && text[q+1] <= '9' {
+			continue
+		}
+		fill(p, q+1)
+		return q + 1
+	}
+	return p + 1
+}
+
+func maskBracket(text string, from, p, end int, fill func(int, int)) int {
+	image := p > from && text[p-1] == '!'
+	start := p
+	if image {
+		start = p - 1
+	}
+	if p+1 < end && text[p+1] == '[' {
+		if j := strings.Index(text[p+2:end], "]]"); j >= 0 {
+			fill(start, p+2+j+2)
+			return p + 2 + j + 2
+		}
+	}
+	closeAt := matching(text, p, end, '[', ']')
+	if closeAt < 0 {
+		return p + 1
+	}
+	if p+1 < end && text[p+1] == '^' {
+		fill(p, closeAt+1)
+		return closeAt + 1
+	}
+	if closeAt+1 < end && text[closeAt+1] == '(' {
+		if pe := matching(text, closeAt+1, end, '(', ')'); pe >= 0 {
+			if image {
+				fill(start, pe+1)
+				return pe + 1
+			}
+			fill(p, p+1)
+			fill(closeAt, pe+1)
+		}
+		return p + 1
+	}
+	if closeAt+1 < end && text[closeAt+1] == '[' {
+		if j := strings.IndexByte(text[closeAt+1:end], ']'); j >= 0 {
+			fill(p, p+1)
+			fill(closeAt, closeAt+1+j+1)
+		}
+	}
+	return p + 1
 }
 
 func matching(text string, open, end int, o, c byte) int {

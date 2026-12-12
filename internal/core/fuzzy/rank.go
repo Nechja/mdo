@@ -54,35 +54,7 @@ func RankFunc(pattern string, n int, text func(i int) string, limit int) []Resul
 				continue
 			}
 			hit := scored{idx: int32(i), score: int32(sc), size: int32(len(t))}
-			switch {
-			case limit <= 0:
-				dst = append(dst, hit)
-			case len(dst) < limit:
-				dst = append(dst, hit)
-				for c := len(dst) - 1; c > 0; {
-					parent := (c - 1) / 2
-					if compareScored(dst[c], dst[parent]) <= 0 {
-						break
-					}
-					dst[c], dst[parent] = dst[parent], dst[c]
-					c = parent
-				}
-			case compareScored(hit, dst[0]) < 0:
-				dst[0] = hit
-				for c := 0; ; {
-					worst := c
-					for _, k := range [2]int{2*c + 1, 2*c + 2} {
-						if k < len(dst) && compareScored(dst[k], dst[worst]) > 0 {
-							worst = k
-						}
-					}
-					if worst == c {
-						break
-					}
-					dst[c], dst[worst] = dst[worst], dst[c]
-					c = worst
-				}
-			}
+			dst = pushTopK(dst, hit, limit)
 		}
 		scratchPool.Put(s)
 		return dst
@@ -128,4 +100,48 @@ func RankFunc(pattern string, n int, text func(i int) string, limit int) []Resul
 
 func compareScored(a, b scored) int {
 	return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.size, b.size), cmp.Compare(a.idx, b.idx))
+}
+
+func pushTopK(dst []scored, hit scored, limit int) []scored {
+	if limit <= 0 {
+		return append(dst, hit)
+	}
+	if len(dst) < limit {
+		dst = append(dst, hit)
+		siftUpScored(dst, len(dst)-1)
+		return dst
+	}
+	if compareScored(hit, dst[0]) < 0 {
+		dst[0] = hit
+		siftDownScored(dst, 0)
+	}
+	return dst
+}
+
+func siftUpScored(heap []scored, c int) {
+	for c > 0 {
+		parent := (c - 1) / 2
+		if compareScored(heap[c], heap[parent]) <= 0 {
+			return
+		}
+		heap[c], heap[parent] = heap[parent], heap[c]
+		c = parent
+	}
+}
+
+func siftDownScored(heap []scored, c int) {
+	for {
+		worst := c
+		if left := 2*c + 1; left < len(heap) && compareScored(heap[left], heap[worst]) > 0 {
+			worst = left
+		}
+		if right := 2*c + 2; right < len(heap) && compareScored(heap[right], heap[worst]) > 0 {
+			worst = right
+		}
+		if worst == c {
+			return
+		}
+		heap[c], heap[worst] = heap[worst], heap[c]
+		c = worst
+	}
 }

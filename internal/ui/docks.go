@@ -459,25 +459,24 @@ func (m *Model) dockFocused(dock plugin.Dock) bool {
 func (m *Model) dockBorder(c draw.Canvas, dock plugin.Dock) draw.Style {
 	if m.dockFocused(dock) {
 		st := c.StyleOn(theme.BorderFocused, theme.Sidebar)
-		if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
-			st.FG = draw.FromThemeColor(th.GlowColor(st.FG.Color, st.BG.Color, m.themePhase(), 3.0))
+		if th, phase, ok := m.themeAnimFrame(); ok {
+			st.FG = draw.FromThemeColor(th.GlowColor(st.FG.Color, st.BG.Color, phase, 3.0))
 		}
 		return st
 	}
 	st := c.StyleOn(theme.Border, theme.Sidebar)
-	if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
-		st.FG = draw.FromThemeColor(th.GlowColor(st.FG.Color, st.BG.Color, m.themePhase(), 2.0))
+	if th, phase, ok := m.themeAnimFrame(); ok {
+		st.FG = draw.FromThemeColor(th.GlowColor(st.FG.Color, st.BG.Color, phase, 2.0))
 	}
 	return st
 }
 
 func (m *Model) dockBorderAt(c draw.Canvas, dock plugin.Dock, offset int) draw.Style {
 	st := m.dockBorder(c, dock)
-	th := m.activeTheme()
-	if !th.HasAnimation() || m.settings.UI.ReducedMotion {
+	th, phase, ok := m.themeAnimFrame()
+	if !ok {
 		return st
 	}
-	phase := m.themePhase()
 	accent := draw.FromThemeColor(th.AnimatedAccent(phase, offset, st.BG.Color, 3.0))
 	if m.dockFocused(dock) || th.Animation.Kind == theme.AnimRGB {
 		st.FG = accent
@@ -629,8 +628,8 @@ func (m *Model) drawDockHeader(c draw.Canvas, dock plugin.Dock, active plugin.Pa
 		st := muted
 		if p.ID == active.ID {
 			st = c.StyleOn(theme.SidebarDirectory, theme.Sidebar).With(draw.Bold)
-			if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
-				st.FG = draw.FromThemeColor(th.AnimatedAccent(m.themePhase(), 0, st.BG.Color, 4.5))
+			if th, phase, ok := m.themeAnimFrame(); ok {
+				st.FG = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 4.5))
 			}
 			if m.dockFocused(dock) {
 				st.Underline = draw.UnderlineSingle

@@ -9,22 +9,14 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
-	"mdoffice/internal/core/markdown"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
-	"mdoffice/internal/ui/draw"
 )
 
 type owned[T any] struct {
 	owner string
 	order int
 	value T
-}
-
-type MenuGroup struct {
-	Menu  string
-	Group int
-	Items []MenuItem
 }
 
 type IdleListener struct {
@@ -82,26 +74,6 @@ type Registry struct {
 	drawing         int
 	decorations     map[int]*docDecorations
 	decoratedEpoch  uint64
-}
-
-type decorationKey struct {
-	buf     *buffer.Buffer
-	md      *markdown.Cache
-	version uint64
-	sel     buffer.Selection
-	path    string
-}
-
-type docDecorations struct {
-	key   decorationKey
-	lines map[int]LineDecorations
-}
-
-const maxDecoratedDocs = 16
-
-type contextMenu struct {
-	target   ContextTarget
-	provider ContextMenuProvider
 }
 
 func NewRegistry() *Registry {
@@ -245,279 +217,6 @@ func add[T any](r *Registry, list *[]owned[T], owner string, order int, value T)
 	_ = r.next()
 }
 
-func (r *Registry) reindexCommands() {
-	r.commandIndex = map[string]int{}
-	for i, c := range r.commands {
-		r.commandIndex[c.value.ID] = i
-	}
-}
-
-func (r *Registry) AddCommand(owner string, c Command) {
-	if i, exists := r.commandIndex[c.ID]; exists {
-		r.commands[i] = owned[Command]{owner: owner, value: c}
-		return
-	}
-	r.commandIndex[c.ID] = len(r.commands)
-	r.commands = append(r.commands, owned[Command]{owner: owner, value: c})
-}
-
-func (r *Registry) Command(id string) (Command, bool) {
-	i, ok := r.commandIndex[id]
-	if !ok {
-		return Command{}, false
-	}
-	return r.commands[i].value, true
-}
-
-func (r *Registry) Commands() []Command {
-	out := make([]Command, len(r.commands))
-	for i, c := range r.commands {
-		out[i] = c.value
-	}
-	return out
-}
-
-func (r *Registry) CommandEnabled(id string) bool {
-	i, ok := r.commandIndex[id]
-	if !ok {
-		return false
-	}
-	c := r.commands[i]
-	if c.value.Enabled == nil {
-		return true
-	}
-	enabled := false
-	r.Guard(c.owner, func() { enabled = c.value.Enabled() })
-	return enabled
-}
-
-func (r *Registry) CommandReason(id string) string {
-	i, ok := r.commandIndex[id]
-	if !ok || r.commands[i].value.Reason == nil {
-		return ""
-	}
-	c := r.commands[i]
-	reason := ""
-	r.Guard(c.owner, func() { reason = c.value.Reason() })
-	return reason
-}
-
-func (r *Registry) CommandChecked(id string) bool {
-	i, ok := r.commandIndex[id]
-	if !ok || r.commands[i].value.Checked == nil {
-		return false
-	}
-	c := r.commands[i]
-	checked := false
-	r.Guard(c.owner, func() { checked = c.value.Checked() })
-	return checked
-}
-
-func (r *Registry) RunCommand(id string) bool {
-	i, ok := r.commandIndex[id]
-	if !ok {
-		return false
-	}
-	c := r.commands[i]
-	if c.value.Run == nil || !r.CommandEnabled(id) {
-		return false
-	}
-	return r.Guard(c.owner, c.value.Run)
-}
-
-func (r *Registry) AddMenuItems(owner, menu string, group int, items ...MenuItem) {
-	r.menus = append(r.menus, owned[MenuGroup]{owner: owner, order: r.next(), value: MenuGroup{Menu: menu, Group: group, Items: items}})
-}
-
-type menuCondition struct {
-	menu    string
-	visible func() bool
-}
-
-func (r *Registry) ShowMenuWhen(owner, menu string, visible func() bool) {
-	add(r, &r.menuShown, owner, r.next(), menuCondition{menu: menu, visible: visible})
-}
-
-func (r *Registry) menuHidden(menu string) bool {
-	for _, c := range r.menuShown {
-		if c.value.menu != menu {
-			continue
-		}
-		shown := false
-		r.Guard(c.owner, func() { shown = c.value.visible() })
-		if !shown {
-			return true
-		}
-	}
-	return false
-}
-
-func (r *Registry) MenuTitles() []string {
-	titles := slices.Clone(StandardMenus)
-	help := titles[len(titles)-1]
-	titles = titles[:len(titles)-1]
-	type mention struct {
-		order int
-		menu  string
-	}
-	var mentions []mention
-	for _, m := range r.menus {
-		mentions = append(mentions, mention{m.order, m.value.Menu})
-	}
-	for _, c := range r.menuShown {
-		mentions = append(mentions, mention{c.order, c.value.menu})
-	}
-	slices.SortStableFunc(mentions, func(a, b mention) int { return a.order - b.order })
-	for _, m := range mentions {
-		if !slices.Contains(titles, m.menu) && m.menu != help {
-			titles = append(titles, m.menu)
-		}
-	}
-	titles = append(titles, help)
-	return slices.DeleteFunc(titles, func(t string) bool { return len(r.MenuGroups(t)) == 0 || r.menuHidden(t) })
-}
-
-func (r *Registry) MenuGroups(menu string) []MenuGroup {
-	var groups []owned[MenuGroup]
-	for _, m := range r.menus {
-		if m.value.Menu == menu && len(m.value.Items) > 0 {
-			groups = append(groups, m)
-		}
-	}
-	sort.SliceStable(groups, func(i, j int) bool {
-		if groups[i].value.Group != groups[j].value.Group {
-			return groups[i].value.Group < groups[j].value.Group
-		}
-		return groups[i].order < groups[j].order
-	})
-	out := make([]MenuGroup, len(groups))
-	for i, g := range groups {
-		out[i] = g.value
-	}
-	return out
-}
-
-func (r *Registry) MenuItems(menu string) []MenuItem {
-	var items []MenuItem
-	last, started := 0, false
-	for _, g := range r.MenuGroups(menu) {
-		if started && g.Group != last {
-			items = append(items, Separator())
-		}
-		items = append(items, g.Items...)
-		last, started = g.Group, true
-	}
-	return items
-}
-
-func (r *Registry) AddContextMenu(owner string, target ContextTarget, provider ContextMenuProvider) {
-	add(r, &r.contextMenus, owner, 0, contextMenu{target: target, provider: provider})
-}
-
-func (r *Registry) ContextMenu(ctx ContextInfo) []MenuItem {
-	var primary, regular [][]MenuItem
-	for _, c := range slices.Clone(r.contextMenus) {
-		if c.value.target != ctx.Target {
-			continue
-		}
-		var contributed []MenuItem
-		r.Guard(c.owner, func() { contributed = c.value.provider(ctx) })
-		if len(contributed) == 0 {
-			continue
-		}
-		if hasPrimaryItem(contributed) {
-			primary = append(primary, contributed)
-		} else {
-			regular = append(regular, contributed)
-		}
-	}
-	var items []MenuItem
-	for _, group := range append(primary, regular...) {
-		if len(items) > 0 {
-			items = append(items, Separator())
-		}
-		items = append(items, group...)
-	}
-	return items
-}
-
-func hasPrimaryItem(items []MenuItem) bool {
-	for _, item := range items {
-		if item.Primary {
-			return true
-		}
-	}
-	return false
-}
-
-func (r *Registry) AddDecorator(owner string, d Decorator) { add(r, &r.decorators, owner, 0, d) }
-
-func (r *Registry) Decorate(d Document, line int) LineDecorations {
-	if d == nil || d.Buffer() == nil {
-		return r.decorate(d, line)
-	}
-	lines := r.decoratedLines(d)
-	if got, ok := lines[line]; ok {
-		return got
-	}
-	epoch := r.decorationEpoch
-	all := r.decorate(d, line)
-	if r.decorationEpoch == epoch {
-		lines[line] = all
-	}
-	return all
-}
-
-func (r *Registry) decoratedLines(d Document) map[int]LineDecorations {
-	if r.decorations == nil || r.decoratedEpoch != r.decorationEpoch || len(r.decorations) > maxDecoratedDocs {
-		r.decorations = map[int]*docDecorations{}
-		r.decoratedEpoch = r.decorationEpoch
-	}
-	buf := d.Buffer()
-	key := decorationKey{buf: buf, md: d.Markdown(), version: buf.Version(), sel: buf.Selection(), path: d.Path()}
-	cached := r.decorations[d.ID()]
-	if cached == nil || cached.key != key {
-		cached = &docDecorations{key: key, lines: map[int]LineDecorations{}}
-		r.decorations[d.ID()] = cached
-	}
-	return cached.lines
-}
-
-func (r *Registry) decorate(d Document, line int) LineDecorations {
-	var all LineDecorations
-	for _, dec := range r.decorators {
-		r.guard(dec.owner, func() {
-			got := dec.value(d, line)
-			for i := range got.Blocks {
-				got.Blocks[i] = r.guardBlock(dec.owner, got.Blocks[i])
-			}
-			all.Merge(got)
-		})
-	}
-	return all
-}
-
-func (r *Registry) guardBlock(owner string, b Block) Block {
-	if rows := b.Rows; rows != nil {
-		b.Rows = func(width int) int {
-			n := b.Height
-			r.guard(owner, func() { n = rows(width) })
-			return n
-		}
-	}
-	if paint := b.Draw; paint != nil {
-		b.Draw = func(c draw.Canvas, firstRow int) { r.guard(owner, func() { paint(c, firstRow) }) }
-	}
-	if mouse := b.Mouse; mouse != nil {
-		b.Mouse = func(e MouseEvent, row int) bool {
-			handled := false
-			r.Guard(owner, func() { handled = mouse(e, row) })
-			return handled
-		}
-	}
-	return b
-}
-
 func (r *Registry) AddFoldProvider(owner string, p FoldProvider) { add(r, &r.folds, owner, 0, p) }
 
 func (r *Registry) AddDocumentOptions(owner string, p DocumentOptionsProvider) {
@@ -575,8 +274,6 @@ func (r *Registry) Folds(d Document) []FoldRange {
 	slices.SortStableFunc(all, func(a, b FoldRange) int { return a.Start - b.Start })
 	return slices.CompactFunc(all, func(a, b FoldRange) bool { return a.Start == b.Start })
 }
-
-func (r *Registry) HasDecorators() bool { return len(r.decorators) > 0 }
 
 func (r *Registry) AddKeyInterceptor(owner string, priority int, k KeyInterceptor) {
 	r.interceptors = append(r.interceptors, owned[KeyInterceptor]{owner: owner, order: priority, value: k})

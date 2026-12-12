@@ -152,38 +152,12 @@ type Dialogs interface {
 	HoldDiskChecks() (release func())
 }
 
-type Environment interface {
+type VaultEnv interface {
 	Vault() *vault.Vault
 	VaultRoot() string
 	CodeProject() bool
-	RecordSetupGuide(state string)
-	Memory() Options
-	Remember(key string, value any)
 	SharedRepository() bool
-	Settings() settings.Settings
-	UpdateSettings(change func(s *settings.Settings)) error
-	Options() Options
-	OptionsOf(plugin string) Options
-	DeclaredOptions() []PluginOptions
-	PluginStatuses() []PluginStatus
-	EnhancedKeyboard() bool
-	SetOption(key string, value any) error
-	Theme() *theme.Theme
-	Themes() *theme.Registry
-	SetTheme(id string, persist bool) error
-	PreviewTheme(t *theme.Theme)
-	Style(role theme.Role) draw.Style
-	ColorDepth() (depth draw.Depth, monochrome bool)
-	Graphics() GraphicsCaps
-	Icons() icons.Set
-	FS() ports.FS
-	Opener() ports.Opener
-	Printer() ports.Printer
 	VaultFiles() ports.VaultFiles
-	Updates() ports.Updates
-	Executable() string
-	Getenv(key string) string
-	Shared(key string, create func() any) any
 	Files() []string
 	FilesAsync(done func(files []string))
 	ListDir(dir string) ([]FileEntry, error)
@@ -198,13 +172,55 @@ type Environment interface {
 	RelPath(path string) string
 	RecentFiles() []string
 	RecentFolders() []string
-	Version() string
+}
+
+type SettingsEnv interface {
+	RecordSetupGuide(state string)
+	Memory() Options
+	Remember(key string, value any)
+	Settings() settings.Settings
+	UpdateSettings(change func(s *settings.Settings)) error
+	Options() Options
+	OptionsOf(plugin string) Options
+	DeclaredOptions() []PluginOptions
+	PluginStatuses() []PluginStatus
+	SetOption(key string, value any) error
 	Config() ports.ConfigStore
-	CopyText(text string)
-	ClipboardText() string
 	StateDir() string
 	SettingsPath() string
+}
+
+type AppearanceEnv interface {
+	Theme() *theme.Theme
+	Themes() *theme.Registry
+	SetTheme(id string, persist bool) error
+	PreviewTheme(t *theme.Theme)
+	Style(role theme.Role) draw.Style
+	ColorDepth() (depth draw.Depth, monochrome bool)
+	Graphics() GraphicsCaps
+	Icons() icons.Set
+	EnhancedKeyboard() bool
+}
+
+type SystemEnv interface {
+	FS() ports.FS
+	Opener() ports.Opener
+	Printer() ports.Printer
+	Updates() ports.Updates
+	Executable() string
+	Getenv(key string) string
+	Shared(key string, create func() any) any
+	Version() string
+	CopyText(text string)
+	ClipboardText() string
 	Logf(format string, args ...any)
+}
+
+type Environment interface {
+	VaultEnv
+	SettingsEnv
+	AppearanceEnv
+	SystemEnv
 }
 
 type Scheduler interface {

@@ -56,14 +56,12 @@ func TestTableHighlightsPreserveReadableContrast(t *testing.T) {
 			}
 		}
 
-		// Current line on header row (row 0) + background-only span decorations on row 2.
 		r.buf.MoveTo(buffer.Pos{Line: 0, Col: 0}, false)
 		r.draw()
 		checkRange("current-line-header", 0, 0, len("| **Item** | Amount |"), "| **Item** | Amount |")
 		checkRange("decorated-bright-cell", 2, 2, 8, "| Apples | 12 |")
 		checkRange("decorated-dark-cell", 2, 11, 13, "| Apples | 12 |")
 
-		// Selection across the entire table (header, delimiter pipes, and body).
 		r.buf.SetSelection(buffer.Selection{Anchor: buffer.Pos{Line: 0, Col: 0}, Head: buffer.Pos{Line: 2, Col: 15}})
 		r.draw()
 		checkRange("selected-header", 0, 0, len("| **Item** | Amount |"), "| **Item** | Amount |")

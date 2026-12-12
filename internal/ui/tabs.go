@@ -560,78 +560,6 @@ func tabAccentGlyph(c draw.Canvas) string {
 	return "▎"
 }
 
-func bugGlyph(c draw.Canvas, step int) string {
-	if c.Icon(icons.BorderVertical) == "|" {
-		if step%2 == 0 {
-			return "m"
-		}
-		return "w"
-	}
-	if step%2 == 0 {
-		return "⁖"
-	}
-	return "•"
-}
-
-func bubbleGlyph(c draw.Canvas, stage int) string {
-	idx := ((stage % 4) + 4) % 4
-	if c.Icon(icons.BorderVertical) == "|" {
-		return [4]string{".", "o", "O", "*"}[idx]
-	}
-	return [4]string{"·", "°", "o", "."}[idx]
-}
-
-func catGlyph(step int) string {
-	if step%2 == 0 {
-		return "=^.^="
-	}
-	return "=^o^="
-}
-
-func (m *Model) drawAmbientStrip(c draw.Canvas, from, span int, bg draw.Color) {
-	th := m.activeTheme()
-	if !th.HasAnimation() || m.settings.UI.ReducedMotion {
-		return
-	}
-	phase := m.themePhase()
-	switch th.Animation.Kind {
-	case theme.AnimBugs:
-		if span < 6 {
-			return
-		}
-		count := 1
-		if span >= 20 {
-			count = 2
-		}
-		for i, bug := range theme.BugPositions(phase, span, count) {
-			fg := draw.FromThemeColor(th.AnimatedAccent(phase, i, bg.Color, 3.0))
-			c.Set(from+bug.Pos, 0, bugGlyph(c, bug.Step), 1, draw.Style{FG: fg, BG: bg})
-		}
-	case theme.AnimBeer:
-		if span < 6 {
-			return
-		}
-		count := min(max(span/8, 2), 6)
-		for i, b := range theme.BeerBubbles(phase, span, count) {
-			fg := draw.FromThemeColor(th.AnimatedAccent(phase, i+b.Stage, bg.Color, 3.0))
-			c.Set(from+b.Pos, 0, bubbleGlyph(c, b.Stage), 1, draw.Style{FG: fg, BG: bg})
-		}
-	case theme.AnimCats:
-		const catWidth = 5
-		if span < 10 {
-			return
-		}
-		count := 1
-		if span >= 24 {
-			count = 2
-		}
-		for _, cat := range theme.CatParade(phase, span, catWidth, count) {
-			fg := draw.FromThemeColor(th.AnimatedAccent(phase, cat.Accent, bg.Color, 4.5))
-			c.Text(from+cat.Pos, 0, catGlyph(cat.Step), draw.Style{FG: fg, BG: bg})
-		}
-	}
-}
-
 func (m *Model) drawTab(c draw.Canvas, i, x, w int) {
 	h := c.Height()
 	if w <= 0 || h <= 0 {
@@ -655,18 +583,9 @@ func (m *Model) drawTab(c draw.Canvas, i, x, w int) {
 		accent = st.FG
 	}
 	st.Underline, st.UL = draw.UnderlineNone, draw.Color{}
+	iconStyle := st
 	if active {
-		if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
-			phase := m.themePhase()
-			accent = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 3.0))
-			if st.BG.Set {
-				st.BG = draw.FromThemeColor(th.GlowSurface(st.BG.Color, accent.Color, phase))
-				if st.FG.Set && theme.Contrast(st.FG.Color, st.BG.Color) < 4.5 {
-					st.FG = draw.FromThemeColor(st.FG.Color.WithContrast(4.5, st.BG.Color))
-				}
-				accent = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 3.0))
-			}
-		}
+		st, accent, iconStyle = m.applyActiveTabAnimation(st, accent)
 	}
 	area := c.Sub(draw.Rect{X: x, W: w, H: h})
 	area.Clear(st)
@@ -682,11 +601,6 @@ func (m *Model) drawTab(c draw.Canvas, i, x, w int) {
 	closeGap := m.tabCloseGap(d)
 	closeW := max(draw.TextWidth(m.icons.Glyph(icons.Close)), draw.TextWidth(m.icons.Glyph(icons.Dirty)))
 	cx := d.tabLead
-	iconStyle := st
-	if active && m.activeTheme().HasAnimation() && !m.settings.UI.ReducedMotion {
-		iconFG := draw.FromThemeColor(m.activeTheme().AnimatedAccent(m.themePhase(), 0, st.BG.Color, 4.5))
-		iconStyle = draw.Style{FG: iconFG, BG: st.BG, Attr: st.Attr}
-	}
 	cx += area.Text(cx, 0, icon, iconStyle) + 1
 	nameMax := min(d.maxTabName, w-cx-closeW-closeGap-d.tabTrail)
 	cx += area.TextTruncated(cx, 0, nameMax, name, st) + closeGap
@@ -698,6 +612,24 @@ func (m *Model) drawTab(c draw.Canvas, i, x, w int) {
 		area.Text(closeX, 0, m.icons.Glyph(icons.Close), c.Style(theme.TextMuted).Over(st).WithBG(st.BG))
 	}
 	c.OnMouse(draw.Rect{X: x, W: w, H: h}, func(e draw.MouseEvent) { m.tabMouse(i, closeX, closeW, e) })
+}
+
+func (m *Model) applyActiveTabAnimation(st draw.Style, accent draw.Color) (draw.Style, draw.Color, draw.Style) {
+	th, phase, ok := m.themeAnimFrame()
+	if !ok {
+		return st, accent, st
+	}
+	accent = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 3.0))
+	if st.BG.Set {
+		st.BG = draw.FromThemeColor(th.GlowSurface(st.BG.Color, accent.Color, phase))
+		if st.FG.Set && theme.Contrast(st.FG.Color, st.BG.Color) < 4.5 {
+			st.FG = draw.FromThemeColor(st.FG.Color.WithContrast(4.5, st.BG.Color))
+		}
+		accent = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 3.0))
+	}
+	iconFG := draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 4.5))
+	iconStyle := draw.Style{FG: iconFG, BG: st.BG, Attr: st.Attr}
+	return st, accent, iconStyle
 }
 
 func (m *Model) tabMouse(i, closeX, closeW int, e draw.MouseEvent) {

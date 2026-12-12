@@ -38,12 +38,7 @@ func (p *Plugin) reconcileOutside(d plugin.Document, before, after *tableSet, ch
 		old, now := before.book.Sheet(table), after.book.Sheet(table)
 		if edit, ok := sheet.RowsAddedOrRemoved(old, now); ok {
 			if sameTables(before, after, table) {
-				version := d.Buffer().Version()
-				p.h.Post(func() {
-					if d.Buffer().Version() == version && !d.Modified() {
-						p.offerFollowRows(d, table, edit)
-					}
-				})
+				p.scheduleFollowRows(d, table, edit)
 			}
 			return
 		}
@@ -58,6 +53,15 @@ func (p *Plugin) reconcileOutside(d plugin.Document, before, after *tableSet, ch
 	default:
 		p.h.Toast(plugin.ToastWarn, strconv.Itoa(len(kinds))+" formulas refer to cells that changed kind · "+kinds[0])
 	}
+}
+
+func (p *Plugin) scheduleFollowRows(d plugin.Document, table int, edit sheet.RowEdit) {
+	version := d.Buffer().Version()
+	p.h.Post(func() {
+		if d.Buffer().Version() == version && !d.Modified() {
+			p.offerFollowRows(d, table, edit)
+		}
+	})
 }
 
 func rowWords(edit sheet.RowEdit) string {

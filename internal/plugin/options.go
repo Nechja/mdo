@@ -46,23 +46,22 @@ func (r *Registry) DeclaredDefault(owner, key string) (any, bool) {
 func (r *Registry) DeclareOptions(owner string, options ...OptionSpec) {
 	for i := range r.options {
 		if r.options[i].Plugin == owner {
-			for _, spec := range options {
-				replaced := false
-				for j := range r.options[i].Options {
-					if r.options[i].Options[j].Key == spec.Key {
-						r.options[i].Options[j] = spec
-						replaced = true
-						break
-					}
-				}
-				if !replaced {
-					r.options[i].Options = append(r.options[i].Options, spec)
-				}
-			}
+			r.options[i].Options = mergeOptions(r.options[i].Options, options)
 			return
 		}
 	}
 	r.options = append(r.options, PluginOptions{Plugin: owner, Options: slices.Clone(options)})
+}
+
+func mergeOptions(existing, incoming []OptionSpec) []OptionSpec {
+	for _, spec := range incoming {
+		if idx := slices.IndexFunc(existing, func(o OptionSpec) bool { return o.Key == spec.Key }); idx >= 0 {
+			existing[idx] = spec
+			continue
+		}
+		existing = append(existing, spec)
+	}
+	return existing
 }
 
 func (r *Registry) DeclaredOptions() []PluginOptions {

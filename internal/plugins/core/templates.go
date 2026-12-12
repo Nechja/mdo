@@ -399,28 +399,31 @@ func (p *Plugin) promptSaveAsTemplate(d plugin.Document) {
 			return ""
 		},
 		OnAccept: func(value string) {
-			target := templatePath(folder, value)
-			text := d.Buffer().Text()
-			line, heading := titleHeading(text)
-			if line < 0 {
+			p.saveTemplateWithTitleCheck(d, templatePath(folder, value))
+		},
+	})
+}
+
+func (p *Plugin) saveTemplateWithTitleCheck(d plugin.Document, target string) {
+	text := d.Buffer().Text()
+	line, heading := titleHeading(text)
+	if line < 0 {
+		p.writeTemplate(d, target, text)
+		return
+	}
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Save as Template",
+		Message: "Use the heading \"" + heading + "\" as the title? New notes from this template then ask for a title and put it there.",
+		Buttons: []plugin.Button{{Label: "Use the Heading as the Title", Default: true}, {Label: "Keep the Heading"}},
+		OnChoice: func(choice int) {
+			switch choice {
+			case 0:
+				lines := strings.Split(text, "\n")
+				lines[line] = "# {{title}}"
+				p.writeTemplate(d, target, strings.Join(lines, "\n"))
+			case 1:
 				p.writeTemplate(d, target, text)
-				return
 			}
-			p.h.Confirm(plugin.ConfirmOptions{
-				Title:   "Save as Template",
-				Message: "Use the heading \"" + heading + "\" as the title? New notes from this template then ask for a title and put it there.",
-				Buttons: []plugin.Button{{Label: "Use the Heading as the Title", Default: true}, {Label: "Keep the Heading"}},
-				OnChoice: func(choice int) {
-					switch choice {
-					case 0:
-						lines := strings.Split(text, "\n")
-						lines[line] = "# {{title}}"
-						p.writeTemplate(d, target, strings.Join(lines, "\n"))
-					case 1:
-						p.writeTemplate(d, target, text)
-					}
-				},
-			})
 		},
 	})
 }

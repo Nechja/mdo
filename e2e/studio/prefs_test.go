@@ -450,7 +450,7 @@ func TestPrefsTinyTerminalAndResizeWhileOpen(t *testing.T) {
 	tm.WaitFor("Blink the editor cursor")
 	tm.Press("space")
 	prefsWaitConfig(tm, "cursor_blink = false")
-	tm.Press("down", "down", "down", "down", "down", "down", "down", "down")
+	tm.Press("end")
 	tm.WaitFor("Open Theme Studio…")
 	tm.SnapshotPNG("tiny-scrolled")
 

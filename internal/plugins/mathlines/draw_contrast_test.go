@@ -40,7 +40,6 @@ func TestGridCellStylesMaintainReadableContrastAcrossThemes(t *testing.T) {
 		}
 		st := g.styles(c)
 
-		// Header, active header, active formula, active error, range selection, traced, formula refs.
 		sel := area{col0: 0, row0: 0, col1: 3, row1: 2}
 		cases := []struct {
 			name  string

@@ -287,10 +287,92 @@ func jsonChildPath(f jsonFrame, key string) string {
 	return f.path + "." + key
 }
 
+type jsonScanner struct {
+	syms    []Symbol
+	stack   []jsonFrame
+	keySym  int
+	keyName string
+}
+
+func (s *jsonScanner) onString(ln, i int, l string) int {
+	end := closingQuote(l, i+1, `"`)
+	if end < 0 {
+		end = len(l)
+	}
+	closeEnd := min(end+1, len(l))
+	if n := len(s.stack); n > 0 && s.stack[n-1].object && s.stack[n-1].expectKey {
+		s.stack[n-1].expectKey = false
+		s.keyName, s.keySym = l[i+1:end], -1
+		if n <= maxKeyDepth {
+			s.syms = append(s.syms, Symbol{
+				Name: s.keyName, Kind: SymbolKey, Container: s.stack[n-1].path, Depth: n - 1,
+				Range:  buffer.Range{Start: buffer.Pos{Line: ln, Col: i}, End: buffer.Pos{Line: ln, Col: closeEnd}},
+				Select: lineSpan(ln, i+1, end),
+			})
+			s.keySym = len(s.syms) - 1
+		}
+		return end
+	}
+	if s.keySym >= 0 {
+		s.syms[s.keySym].Range.End = buffer.Pos{Line: ln, Col: closeEnd}
+		s.syms[s.keySym].Detail = symbolDetail(l[i:closeEnd])
+	}
+	return end
+}
+
+func (s *jsonScanner) onOpen(c byte) {
+	path := ""
+	if n := len(s.stack); n > 0 {
+		path = jsonChildPath(s.stack[n-1], s.keyName)
+	}
+	s.stack = append(s.stack, jsonFrame{object: c == '{', path: path, sym: s.keySym, expectKey: c == '{'})
+	s.keySym = -1
+}
+
+func (s *jsonScanner) onClose(ln, i int) {
+	s.keySym = -1
+	n := len(s.stack)
+	if n == 0 {
+		return
+	}
+	f := s.stack[n-1]
+	s.stack = s.stack[:n-1]
+	if f.sym >= 0 {
+		s.syms[f.sym].Range.End = buffer.Pos{Line: ln, Col: i + 1}
+	}
+}
+
+func (s *jsonScanner) onComma() {
+	s.keySym = -1
+	n := len(s.stack)
+	if n == 0 {
+		return
+	}
+	if s.stack[n-1].object {
+		s.stack[n-1].expectKey = true
+	} else {
+		s.stack[n-1].index++
+	}
+}
+
+func (s *jsonScanner) onScalar(ln, i int, l string) int {
+	if s.keySym < 0 {
+		return i
+	}
+	end := i
+	for end < len(l) && l[end] != ',' && l[end] != '}' && l[end] != ']' {
+		end++
+	}
+	for end > i+1 && (l[end-1] == ' ' || l[end-1] == '\t') {
+		end--
+	}
+	s.syms[s.keySym].Detail = symbolDetail(l[i:end])
+	s.syms[s.keySym].Range.End = buffer.Pos{Line: ln, Col: end}
+	return end - 1
+}
+
 func jsonSymbols(lines []string) []Symbol {
-	var syms []Symbol
-	var stack []jsonFrame
-	keySym, keyName := -1, ""
+	sc := jsonScanner{keySym: -1}
 	for ln, l := range lines {
 		if len(l) > maxSymbolLine {
 			continue
@@ -301,68 +383,18 @@ func jsonSymbols(lines []string) []Symbol {
 			case c == '/' && i+1 < len(l) && l[i+1] == '/':
 				i = len(l)
 			case c == '"':
-				end := closingQuote(l, i+1, `"`)
-				if end < 0 {
-					end = len(l)
-				}
-				if n := len(stack); n > 0 && stack[n-1].object && stack[n-1].expectKey {
-					stack[n-1].expectKey = false
-					keyName, keySym = l[i+1:end], -1
-					if n <= maxKeyDepth {
-						syms = append(syms, Symbol{
-							Name: keyName, Kind: SymbolKey, Container: stack[n-1].path, Depth: n - 1,
-							Range:  buffer.Range{Start: buffer.Pos{Line: ln, Col: i}, End: buffer.Pos{Line: ln, Col: min(end+1, len(l))}},
-							Select: lineSpan(ln, i+1, end),
-						})
-						keySym = len(syms) - 1
-					}
-				} else if keySym >= 0 {
-					syms[keySym].Range.End = buffer.Pos{Line: ln, Col: min(end+1, len(l))}
-					syms[keySym].Detail = symbolDetail(l[i:min(end+1, len(l))])
-				}
-				i = end
+				i = sc.onString(ln, i, l)
 			case c == '{' || c == '[':
-				path := ""
-				if n := len(stack); n > 0 {
-					path = jsonChildPath(stack[n-1], keyName)
-				}
-				stack = append(stack, jsonFrame{object: c == '{', path: path, sym: keySym, expectKey: c == '{'})
-				keySym = -1
+				sc.onOpen(c)
 			case c == '}' || c == ']':
-				keySym = -1
-				if n := len(stack); n > 0 {
-					f := stack[n-1]
-					stack = stack[:n-1]
-					if f.sym >= 0 {
-						syms[f.sym].Range.End = buffer.Pos{Line: ln, Col: i + 1}
-					}
-				}
+				sc.onClose(ln, i)
 			case c == ',':
-				keySym = -1
-				if n := len(stack); n > 0 {
-					if stack[n-1].object {
-						stack[n-1].expectKey = true
-					} else {
-						stack[n-1].index++
-					}
-				}
+				sc.onComma()
 			case c == ':' || c == ' ' || c == '\t' || c == '\r':
 			default:
-				if keySym >= 0 {
-					syms[keySym].Range.End = buffer.Pos{Line: ln, Col: i + 1}
-					end := i
-					for end < len(l) && l[end] != ',' && l[end] != '}' && l[end] != ']' {
-						end++
-					}
-					for end > i+1 && (l[end-1] == ' ' || l[end-1] == '\t') {
-						end--
-					}
-					syms[keySym].Detail = symbolDetail(l[i:end])
-					syms[keySym].Range.End = buffer.Pos{Line: ln, Col: end}
-					i = end - 1
-				}
+				i = sc.onScalar(ln, i, l)
 			}
 		}
 	}
-	return syms
+	return sc.syms
 }

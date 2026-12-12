@@ -155,42 +155,52 @@ func (k *Keymap) startsChord(sequence string, active func(command string) bool) 
 func (k *Keymap) rebuild() {
 	k.index = map[string][]string{}
 	k.prefixes = map[string][]string{}
+	for _, command := range k.orderedCommands() {
+		k.indexCommand(command)
+	}
+	for _, candidates := range k.index {
+		sort.SliceStable(candidates, func(i, j int) bool { return k.weight(candidates[i]) < k.weight(candidates[j]) })
+	}
+	k.stale = false
+}
+
+func (k *Keymap) orderedCommands() []string {
 	commands := slices.Clone(k.order)
 	seen := make(map[string]bool, len(commands))
 	for _, c := range commands {
 		seen[c] = true
 	}
 	var extra []string
-	for command := range k.preset {
-		if !seen[command] {
-			seen[command] = true
-			extra = append(extra, command)
-		}
-	}
-	for command := range k.overrides {
-		if !seen[command] {
-			seen[command] = true
-			extra = append(extra, command)
-		}
-	}
-	slices.Sort(extra)
-	commands = append(commands, extra...)
-	for _, command := range commands {
-		for _, b := range k.Bindings(command) {
-			k.index[b] = append(k.index[b], command)
-			steps := strings.Fields(b)
-			for i := 1; i < len(steps); i++ {
-				prefix := strings.Join(steps[:i], " ")
-				if !slices.Contains(k.prefixes[prefix], command) {
-					k.prefixes[prefix] = append(k.prefixes[prefix], command)
-				}
+	collect := func(src map[string][]string) {
+		for command := range src {
+			if seen[command] {
+				continue
 			}
+			seen[command] = true
+			extra = append(extra, command)
 		}
 	}
-	for _, candidates := range k.index {
-		sort.SliceStable(candidates, func(i, j int) bool { return k.weight(candidates[i]) < k.weight(candidates[j]) })
+	collect(k.preset)
+	collect(k.overrides)
+	slices.Sort(extra)
+	return append(commands, extra...)
+}
+
+func (k *Keymap) indexCommand(command string) {
+	for _, b := range k.Bindings(command) {
+		k.index[b] = append(k.index[b], command)
+		k.indexPrefixes(b, command)
 	}
-	k.stale = false
+}
+
+func (k *Keymap) indexPrefixes(binding, command string) {
+	steps := strings.Fields(binding)
+	for i := 1; i < len(steps); i++ {
+		prefix := strings.Join(steps[:i], " ")
+		if !slices.Contains(k.prefixes[prefix], command) {
+			k.prefixes[prefix] = append(k.prefixes[prefix], command)
+		}
+	}
 }
 
 type Resolution struct {

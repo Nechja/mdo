@@ -14,10 +14,10 @@ type appearanceItems struct {
 }
 
 func appearanceItemsOf(h sharer) *appearanceItems {
-	return h.Shared(sharedAppearanceItems, func() any { return &appearanceItems{} }).(*appearanceItems)
+	return sharedOf(h, sharedAppearanceItems, func() *appearanceItems { return &appearanceItems{} })
 }
 
-func AddAppearanceItems(h Host, owner string, items ...MenuItem) {
+func AddAppearanceItems(h deactivateHost, owner string, items ...MenuItem) {
 	a := appearanceItemsOf(h)
 	a.entries = append(slices.DeleteFunc(a.entries, func(e appearanceEntry) bool { return e.owner == owner }), appearanceEntry{owner: owner, items: slices.Clone(items)})
 	h.AddDeactivateHook(func() {

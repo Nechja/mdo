@@ -25,7 +25,6 @@ func TestKeymapPresetsSwitchLiveAndPersist(t *testing.T) {
 	tm.WaitFor("third line")
 	chromeStatusHas(tm, "Ln 1, Col 1")
 
-	// 1. Switch to The Pro (Vim-inspired) via File > Keymap ▸.
 	selectKeymapFromMenu(t, tm, "The Pro")
 	chromeWaitConfig(t, tm, `keymap = "the-pro"`)
 	tm.Press("alt+j")
@@ -37,20 +36,18 @@ func TestKeymapPresetsSwitchLiveAndPersist(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Type a command")
 
-	// 2. Switch to Pretty Cool (VS Code) via File > Keymap ▸.
 	selectKeymapFromMenu(t, tm, "Pretty Cool")
 	chromeWaitConfig(t, tm, `keymap = "pretty-cool"`)
 	tm.Press("ctrl+h")
 	tm.WaitFor("Replace")
 	tm.Press("esc")
 	tm.WaitGone("Replace")
-	// Toggle sidebar with ctrl+b.
+
 	tm.Press("ctrl+b")
 	tm.ExpectNoText("Files")
 	tm.Press("ctrl+b")
 	tm.WaitFor("Files")
 
-	// 3. Switch to The Wizard (Emacs-inspired) via Command Palette.
 	harness.RunPalette(tm, "Keymap Preset", "View: Keymap Preset…")
 	tm.WaitFor("The Wizard")
 	tm.Type("wizard")
@@ -65,7 +62,6 @@ func TestKeymapPresetsSwitchLiveAndPersist(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Type a command")
 
-	// Type and save using Emacs chord Ctrl+X Ctrl+S.
 	tm.Type("!")
 	chromeStatusHas(tm, "note.md ●")
 	tm.Press("ctrl+x", "ctrl+s")
@@ -76,7 +72,6 @@ func TestKeymapPresetsSwitchLiveAndPersist(t *testing.T) {
 		t.Fatalf("The Wizard Ctrl+X Ctrl+C exited with %d", code)
 	}
 
-	// 4. Persistence across restart: The Wizard stays active.
 	again := start(t, launch{home: home, dir: dir, args: []string{"note.md"}, cols: 120, rows: 36, config: autosaveOff})
 	again.WaitFor("!first line")
 	again.Press("alt+x")
@@ -84,7 +79,6 @@ func TestKeymapPresetsSwitchLiveAndPersist(t *testing.T) {
 	again.Press("esc")
 	again.WaitGone("Type a command")
 
-	// Switch back to MDO Basic.
 	selectKeymapFromMenu(t, again, "MDO Basic")
 	chromeWaitConfig(t, again, `keymap = "mdo-basic"`)
 	quit(t, again)

@@ -16,5 +16,5 @@ type LocalAI struct {
 const localAIKey = "plugin.local-ai"
 
 func LocalAIOf(h sharer) *LocalAI {
-	return h.Shared(localAIKey, func() any { return &LocalAI{} }).(*LocalAI)
+	return sharedOf(h, localAIKey, func() *LocalAI { return &LocalAI{} })
 }

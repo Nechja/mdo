@@ -174,7 +174,7 @@ func TestQAPrefsFooterShowsKeyHintsForTheFocusedControl(t *testing.T) {
 	tm.Press("enter")
 	tm.WaitFor("Up/Down choose · Enter select · Esc cancel")
 	tm.Press("esc")
-	tm.Press("end", "up", "up")
+	tm.Press("end", "up", "up", "up")
 	tm.WaitFor("Left/Right adjust · Enter type · Ctrl+R reset")
 	tm.Press("enter")
 	tm.WaitFor("Enter save · Esc cancel")

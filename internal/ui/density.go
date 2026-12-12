@@ -64,7 +64,7 @@ func (m *Model) density() densityMetrics {
 func (m *Model) applyDensity() {
 	m.cachedDensity = densityMetricsFor(m.settings.UI.Density)
 	m.densityReady = true
-	m.menuSynced = false
+	m.menuSync.synced = false
 	wd := m.cachedDensity.widget
 	m.menuBar.SetDensity(wd)
 	if m.context != nil && m.context.menu != nil {

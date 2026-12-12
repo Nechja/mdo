@@ -172,29 +172,37 @@ func (c *composer) bigText(text string, width int, scales []int, color func(x, w
 			if height > c.opts.Height*3/5 {
 				continue
 			}
-			var rows []Row
-			for i, line := range lines {
-				if i > 0 {
-					rows = append(rows, blankRow(width, step))
-				}
-				art := font.renderScaled(line, scale)
-				w := len(art[0])
-				x0 := alignOffset(width, w, align)
-				for _, bits := range art {
-					row := blankRow(width, step)
-					for x, half := range bits {
-						if half == halfNone || x0+x >= width {
-							continue
-						}
-						row.Cells[x0+x] = draw.Cell{Text: halfBlocks[half], Width: 1, Style: draw.Style{FG: color(x, w), BG: c.k.bg}}
-					}
-					rows = append(rows, row)
-				}
-			}
-			return rows, true
+			return c.renderBigLines(font, lines, scale, width, align, step, color), true
 		}
 	}
 	return nil, false
+}
+
+func (c *composer) renderBigLines(font *bigFont, lines []string, scale, width int, align Align, step int, color func(x, w int) draw.Color) []Row {
+	var rows []Row
+	for i, line := range lines {
+		if i > 0 {
+			rows = append(rows, blankRow(width, step))
+		}
+		art := font.renderScaled(line, scale)
+		w := len(art[0])
+		x0 := alignOffset(width, w, align)
+		for _, bits := range art {
+			rows = append(rows, c.renderBigRow(bits, x0, w, width, step, color))
+		}
+	}
+	return rows
+}
+
+func (c *composer) renderBigRow(bits []uint8, x0, w, width, step int, color func(x, w int) draw.Color) Row {
+	row := blankRow(width, step)
+	for x, half := range bits {
+		if half == halfNone || x0+x >= width {
+			continue
+		}
+		row.Cells[x0+x] = draw.Cell{Text: halfBlocks[half], Width: 1, Style: draw.Style{FG: color(x, w), BG: c.k.bg}}
+	}
+	return row
 }
 
 func (c *composer) statement(blocks []Block, width int, number bool) []Row {

@@ -11,9 +11,10 @@ import (
 )
 
 type dailyHost struct {
-	plugin.Host
 	env *Env
 }
+
+var _ daily.TodayHost = dailyHost{}
 
 func (h dailyHost) FS() ports.FS                               { return h.env.Workspace.FS() }
 func (h dailyHost) VaultRoot() string                          { return h.env.Workspace.Root() }

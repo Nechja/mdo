@@ -395,7 +395,38 @@ func (b *builder) readableUnder(bg Color, l, c, h float64, toward float64, inks 
 	return bg
 }
 
-func (b *builder) fill(t *Theme) {
+type paintPalette struct {
+	p      [6]Color
+	vivids []Color
+
+	editor, current, sel                     Color
+	app, sidebar, raised, raised2, status    Color
+	codeBG, inlineBG, inputBG, tooltipBG     Color
+	buttonBG, findHue, findBG                Color
+	text, strong, muted, dim, faint          Color
+	red, amber, green, blue, conflict, untrk Color
+	softL, softC                             float64
+}
+
+func (pp *paintPalette) vivid(k int) Color { return pp.vivids[k%len(pp.vivids)] }
+
+func (pp *paintPalette) soft(c Color) Color {
+	_, ch, h := c.OKLCH()
+	return FromOKLCH(pp.softL, math.Min(ch, pp.softC), h)
+}
+
+func styleFG(c Color) Style                      { return Style{FG: c} }
+func styleOn(c, bg Color) Style                  { return Style{FG: c, BG: bg} }
+func (pp *paintPalette) solid(c Color) Style     { return Style{FG: pp.editor, BG: c} }
+func styleBold(s Style) Style                    { s.Bold = true; return s }
+func styleItalic(s Style) Style                  { s.Italic = true; return s }
+func styleUnder(s Style, u UnderlineStyle) Style { s.Underline = u; return s }
+func styleSquiggle(s Style, c Color, u UnderlineStyle) Style {
+	s.Underline, s.UnderlineColor = u, c
+	return s
+}
+
+func (b *builder) newPaintPalette(t *Theme) *paintPalette {
 	lv := b.lv
 	p := t.palette
 
@@ -409,37 +440,43 @@ func (b *builder) fill(t *Theme) {
 		vivids = p[:]
 	}
 	vivids = b.leadWithTint(vivids)
-	vivid := func(k int) Color { return vivids[k%len(vivids)] }
-
-	editor, current, sel := b.surfaces[0], b.surfaces[1], b.surfaces[2]
-	app := b.surf(lv.app, lv.bgC)
-	sidebar := b.surf(lv.sidebar, lv.bgC)
-	raised := b.surf(lv.raised, lv.bgC*1.25)
-	raised2 := b.surf(lv.raised2, lv.selC)
-	status := b.surf(lv.status, lv.bgC*1.6)
-	codeBG := b.surf(lv.code, lv.bgC)
-	inlineBG := b.surf(lv.inline, lv.bgC*1.4)
-	inputBG := b.surf(lv.input, lv.bgC)
-	tooltipBG := b.surf(lv.tooltip, lv.bgC*1.4)
-	buttonBG := b.surf(lv.button, lv.bgC*1.6)
-
-	text := b.surf(lv.text, 0.012)
-	strong := b.surf(lv.strong, 0.008)
-	muted := b.surf(lv.muted, 0.02)
-	dim := b.surf(lv.dim, 0.025)
-	faint := b.surf(lv.faint, 0.03)
 
 	sem := func(hue float64) Color {
 		return FromOKLCH((lv.accentLo+lv.accentHi)/2, 0.16, hue).WithContrast(b.bodyMin, b.surfaces...)
 	}
-	red, amber, green, blue := sem(25), sem(80), sem(150), sem(250)
 
-	soft := func(c Color) Color {
-		_, ch, h := c.OKLCH()
-		return FromOKLCH(lv.softL, math.Min(ch, lv.softC), h)
+	pp := &paintPalette{
+		p:         p,
+		vivids:    vivids,
+		editor:    b.surfaces[0],
+		current:   b.surfaces[1],
+		sel:       b.surfaces[2],
+		app:       b.surf(lv.app, lv.bgC),
+		sidebar:   b.surf(lv.sidebar, lv.bgC),
+		raised:    b.surf(lv.raised, lv.bgC*1.25),
+		raised2:   b.surf(lv.raised2, lv.selC),
+		status:    b.surf(lv.status, lv.bgC*1.6),
+		codeBG:    b.surf(lv.code, lv.bgC),
+		inlineBG:  b.surf(lv.inline, lv.bgC*1.4),
+		inputBG:   b.surf(lv.input, lv.bgC),
+		tooltipBG: b.surf(lv.tooltip, lv.bgC*1.4),
+		buttonBG:  b.surf(lv.button, lv.bgC*1.6),
+		text:      b.surf(lv.text, 0.012),
+		strong:    b.surf(lv.strong, 0.008),
+		muted:     b.surf(lv.muted, 0.02),
+		dim:       b.surf(lv.dim, 0.025),
+		faint:     b.surf(lv.faint, 0.03),
+		red:       sem(25),
+		amber:     sem(80),
+		green:     sem(150),
+		blue:      sem(250),
+		conflict:  sem(355),
+		untrk:     FromOKLCH((lv.accentLo+lv.accentHi)/2, 0.09, 205).WithContrast(b.bodyMin, b.surfaces...),
+		softL:     lv.softL,
+		softC:     lv.softC,
 	}
 
-	findHue := vivid(2)
+	findHue := pp.vivid(2)
 	if b.tinted {
 		best := -1.0
 		for _, c := range vivids {
@@ -461,152 +498,163 @@ func (b *builder) fill(t *Theme) {
 		if !b.dark {
 			toward = lv.editor
 		}
-		findBG = b.readableUnder(findBG, findL, math.Min(findC, lv.softC+0.03), findH, toward, append([]Color{text}, p[:]...))
+		findBG = b.readableUnder(findBG, findL, math.Min(findC, lv.softC+0.03), findH, toward, append([]Color{pp.text}, p[:]...))
 	}
-	fg := func(c Color) Style { return Style{FG: c} }
-	on := func(c, bg Color) Style { return Style{FG: c, BG: bg} }
-	solid := func(c Color) Style { return Style{FG: editor, BG: c} }
-	bold := func(s Style) Style { s.Bold = true; return s }
-	italic := func(s Style) Style { s.Italic = true; return s }
-	under := func(s Style, u UnderlineStyle) Style { s.Underline = u; return s }
-	squiggle := func(s Style, c Color, u UnderlineStyle) Style {
-		s.Underline, s.UnderlineColor = u, c
-		return s
-	}
+	pp.findHue, pp.findBG = findHue, findBG
+	return pp
+}
 
+func (b *builder) fill(t *Theme) {
+	pp := b.newPaintPalette(t)
 	s := &t.styles
-	s[AppBG] = on(text, app)
-	s[EditorBG] = on(text, editor)
-	s[Text] = fg(text)
-	s[TextMuted] = fg(muted)
-	s[LineNumber] = fg(dim)
-	s[LineNumberActive] = bold(fg(vivid(0)))
-	s[CurrentLine] = Style{BG: current}
-	s[Selection] = Style{BG: sel}
-	s[Cursor] = solid(vivid(0))
-	s[FindMatch] = on(text, findBG)
-	s[FindMatchActive] = bold(solid(findHue))
-	s[MatchingBracket] = bold(on(strong, soft(vivid(0))))
-	s[IndentGuide] = fg(faint)
-	s[Whitespace] = fg(faint)
-	s[ScrollbarTrack] = on(faint, editor)
-	s[ScrollbarThumb] = on(dim, editor)
-	s[Border] = fg(dim)
-	s[BorderFocused] = fg(vivid(0))
+	b.fillChrome(s, pp)
+	b.fillMarkdown(s, pp)
+	b.fillCode(s, pp)
+	b.fillDiagnosticsAndGit(s, pp)
+}
+
+func (b *builder) fillChrome(s *[roleCount]Style, pp *paintPalette) {
+	lv := b.lv
+	s[AppBG] = styleOn(pp.text, pp.app)
+	s[EditorBG] = styleOn(pp.text, pp.editor)
+	s[Text] = styleFG(pp.text)
+	s[TextMuted] = styleFG(pp.muted)
+	s[LineNumber] = styleFG(pp.dim)
+	s[LineNumberActive] = styleBold(styleFG(pp.vivid(0)))
+	s[CurrentLine] = Style{BG: pp.current}
+	s[Selection] = Style{BG: pp.sel}
+	s[Cursor] = pp.solid(pp.vivid(0))
+	s[FindMatch] = styleOn(pp.text, pp.findBG)
+	s[FindMatchActive] = styleBold(pp.solid(pp.findHue))
+	s[MatchingBracket] = styleBold(styleOn(pp.strong, pp.soft(pp.vivid(0))))
+	s[IndentGuide] = styleFG(pp.faint)
+	s[Whitespace] = styleFG(pp.faint)
+	s[ScrollbarTrack] = styleOn(pp.faint, pp.editor)
+	s[ScrollbarThumb] = styleOn(pp.dim, pp.editor)
+	s[Border] = styleFG(pp.dim)
+	s[BorderFocused] = styleFG(pp.vivid(0))
 
 	strip, tabInactive, tabHover, tabActive := b.tabSurfaces()
-	s[MenuBar] = on(text, status)
-	s[MenuItem] = on(text, raised)
-	s[MenuItemSelected] = on(strong, raised2)
-	s[MenuItemDisabled] = on(dim, raised)
-	s[MenuShortcut] = on(muted, raised)
-	s[TabBar] = on(muted, strip)
-	s[TabActive] = bold(on(strong, tabActive))
-	s[TabActive].UnderlineColor = vivid(0)
-	s[TabInactive] = on(muted, tabInactive)
-	s[TabModified] = fg(vivid(1))
-	s[TabHover] = on(text, tabHover)
-	s[Sidebar] = on(muted, sidebar)
-	s[SidebarItem] = on(text, sidebar)
-	s[SidebarItemSelected] = bold(on(strong, raised2))
-	s[SidebarDirectory] = on(vivid(0), sidebar)
-	s[StatusBar] = on(text, status)
-	s[StatusMode] = bold(solid(vivid(0)))
-	s[StatusAccent] = solid(vivid(1))
-	s[StatusMuted] = on(muted, status)
-	s[Dialog] = on(text, raised)
-	s[DialogBorder] = on(vivid(0), raised)
-	s[DialogTitle] = bold(on(vivid(0), raised))
+	s[MenuBar] = styleOn(pp.text, pp.status)
+	s[MenuItem] = styleOn(pp.text, pp.raised)
+	s[MenuItemSelected] = styleOn(pp.strong, pp.raised2)
+	s[MenuItemDisabled] = styleOn(pp.dim, pp.raised)
+	s[MenuShortcut] = styleOn(pp.muted, pp.raised)
+	s[TabBar] = styleOn(pp.muted, strip)
+	s[TabActive] = styleBold(styleOn(pp.strong, tabActive))
+	s[TabActive].UnderlineColor = pp.vivid(0)
+	s[TabInactive] = styleOn(pp.muted, tabInactive)
+	s[TabModified] = styleFG(pp.vivid(1))
+	s[TabHover] = styleOn(pp.text, tabHover)
+	s[Sidebar] = styleOn(pp.muted, pp.sidebar)
+	s[SidebarItem] = styleOn(pp.text, pp.sidebar)
+	s[SidebarItemSelected] = styleBold(styleOn(pp.strong, pp.raised2))
+	s[SidebarDirectory] = styleOn(pp.vivid(0), pp.sidebar)
+	s[StatusBar] = styleOn(pp.text, pp.status)
+	s[StatusMode] = styleBold(pp.solid(pp.vivid(0)))
+	s[StatusAccent] = pp.solid(pp.vivid(1))
+	s[StatusMuted] = styleOn(pp.muted, pp.status)
+	s[Dialog] = styleOn(pp.text, pp.raised)
+	s[DialogBorder] = styleOn(pp.vivid(0), pp.raised)
+	s[DialogTitle] = styleBold(styleOn(pp.vivid(0), pp.raised))
 	s[DialogShadow] = Style{BG: b.surf(lv.shadow, lv.bgC)}
 	s[Dim] = Style{FG: b.surf(lv.dim, 0.015), BG: b.surf(lv.backdrop, lv.bgC), Faint: true}
-	s[Input] = on(text, inputBG)
-	s[InputPlaceholder] = italic(on(dim, inputBG))
-	s[PickerItem] = on(text, raised)
-	s[PickerItemSelected] = on(strong, raised2)
-	s[PickerMatch] = bold(fg(vivid(1)))
-	s[Button] = on(text, buttonBG)
-	s[ButtonFocused] = bold(solid(vivid(0)))
-	s[ButtonDanger] = bold(solid(red))
-	s[Tooltip] = on(text, tooltipBG)
-	s[ToastInfo] = solid(blue)
-	s[ToastSuccess] = solid(green)
-	s[ToastWarn] = solid(amber)
-	s[ToastError] = bold(solid(red))
-	s[LinkHover] = under(fg(vivid(0)), UnderlineSingle)
+	s[Input] = styleOn(pp.text, pp.inputBG)
+	s[InputPlaceholder] = styleItalic(styleOn(pp.dim, pp.inputBG))
+	s[PickerItem] = styleOn(pp.text, pp.raised)
+	s[PickerItemSelected] = styleOn(pp.strong, pp.raised2)
+	s[PickerMatch] = styleBold(styleFG(pp.vivid(1)))
+	s[Button] = styleOn(pp.text, pp.buttonBG)
+	s[ButtonFocused] = styleBold(pp.solid(pp.vivid(0)))
+	s[ButtonDanger] = styleBold(pp.solid(pp.red))
+	s[Tooltip] = styleOn(pp.text, pp.tooltipBG)
+	s[ToastInfo] = pp.solid(pp.blue)
+	s[ToastSuccess] = pp.solid(pp.green)
+	s[ToastWarn] = pp.solid(pp.amber)
+	s[ToastError] = styleBold(pp.solid(pp.red))
+	s[LinkHover] = styleUnder(styleFG(pp.vivid(0)), UnderlineSingle)
+}
 
+func (b *builder) fillMarkdown(s *[roleCount]Style, pp *paintPalette) {
+	p := pp.p
 	for i := range 6 {
-		s[MDHeading1+Role(i)] = bold(fg(p[i]))
+		s[MDHeading1+Role(i)] = styleBold(styleFG(p[i]))
 	}
-	s[MDHeadingMarker] = fg(dim)
-	s[MDBold] = bold(fg(strong))
-	s[MDItalic] = italic(fg(text))
-	s[MDBoldItalic] = bold(italic(fg(strong)))
-	s[MDStrikethrough] = Style{FG: muted, Strike: true}
-	s[MDHighlight] = on(strong, soft(vivid(3)))
-	s[MDInlineCode] = on(p[4], inlineBG)
-	s[MDCodeBlock] = on(text, codeBG)
-	s[MDCodeFence] = fg(dim)
-	s[MDCodeInfo] = italic(fg(p[3]))
-	s[MDBlockquoteMarker] = fg(p[1])
-	s[MDBlockquote] = italic(fg(muted))
-	s[MDCallout] = bold(fg(p[2]))
-	s[MDListMarker] = bold(fg(p[0]))
-	s[MDOrderedMarker] = fg(p[1])
-	s[MDTaskUnchecked] = fg(p[2])
-	s[MDTaskChecked] = fg(green)
-	s[MDTaskCheckedText] = Style{FG: dim, Strike: true}
-	s[MDLinkText] = under(fg(vivid(1)), UnderlineSingle)
-	s[MDLinkURL] = fg(dim)
-	s[MDWikilink] = fg(vivid(0))
-	s[MDWikilinkBroken] = under(fg(red), UnderlineDashed)
-	s[MDEmbed] = italic(fg(vivid(2)))
-	s[MDTag] = fg(p[3])
-	s[MDFootnote] = fg(p[4])
-	s[MDTablePipe] = fg(dim)
-	s[MDTableHeader] = bold(fg(p[0]))
-	s[MDTableDelimiter] = fg(dim)
-	s[MDHorizontalRule] = fg(dim)
-	s[MDHTML] = fg(muted)
-	s[MDFrontMatterKey] = fg(p[1])
-	s[MDFrontMatterValue] = fg(text)
-	s[MDFrontMatterFence] = fg(dim)
-	s[MDMath] = fg(p[5])
-	s[MDEscape] = fg(p[5])
-	s[MDSyntaxMarker] = fg(dim)
+	s[MDHeadingMarker] = styleFG(pp.dim)
+	s[MDBold] = styleBold(styleFG(pp.strong))
+	s[MDItalic] = styleItalic(styleFG(pp.text))
+	s[MDBoldItalic] = styleBold(styleItalic(styleFG(pp.strong)))
+	s[MDStrikethrough] = Style{FG: pp.muted, Strike: true}
+	s[MDHighlight] = styleOn(pp.strong, pp.soft(pp.vivid(3)))
+	s[MDInlineCode] = styleOn(p[4], pp.inlineBG)
+	s[MDCodeBlock] = styleOn(pp.text, pp.codeBG)
+	s[MDCodeFence] = styleFG(pp.dim)
+	s[MDCodeInfo] = styleItalic(styleFG(p[3]))
+	s[MDBlockquoteMarker] = styleFG(p[1])
+	s[MDBlockquote] = styleItalic(styleFG(pp.muted))
+	s[MDCallout] = styleBold(styleFG(p[2]))
+	s[MDListMarker] = styleBold(styleFG(p[0]))
+	s[MDOrderedMarker] = styleFG(p[1])
+	s[MDTaskUnchecked] = styleFG(p[2])
+	s[MDTaskChecked] = styleFG(pp.green)
+	s[MDTaskCheckedText] = Style{FG: pp.dim, Strike: true}
+	s[MDLinkText] = styleUnder(styleFG(pp.vivid(1)), UnderlineSingle)
+	s[MDLinkURL] = styleFG(pp.dim)
+	s[MDWikilink] = styleFG(pp.vivid(0))
+	s[MDWikilinkBroken] = styleUnder(styleFG(pp.red), UnderlineDashed)
+	s[MDEmbed] = styleItalic(styleFG(pp.vivid(2)))
+	s[MDTag] = styleFG(p[3])
+	s[MDFootnote] = styleFG(p[4])
+	s[MDTablePipe] = styleFG(pp.dim)
+	s[MDTableHeader] = styleBold(styleFG(p[0]))
+	s[MDTableDelimiter] = styleFG(pp.dim)
+	s[MDHorizontalRule] = styleFG(pp.dim)
+	s[MDHTML] = styleFG(pp.muted)
+	s[MDFrontMatterKey] = styleFG(p[1])
+	s[MDFrontMatterValue] = styleFG(pp.text)
+	s[MDFrontMatterFence] = styleFG(pp.dim)
+	s[MDMath] = styleFG(p[5])
+	s[MDEscape] = styleFG(p[5])
+	s[MDSyntaxMarker] = styleFG(pp.dim)
+}
 
-	s[CodeKeyword] = fg(p[0])
-	s[CodeString] = fg(p[3])
-	s[CodeNumber] = fg(p[1])
-	s[CodeComment] = italic(fg(muted))
-	s[CodeFunction] = fg(p[4])
-	s[CodeType] = fg(p[2])
-	s[CodeOperator] = fg(p[5])
-	s[CodePunctuation] = fg(dim)
-	s[CodeVariable] = fg(text)
-	s[CodePlain] = fg(text)
-	s[CodeConstant] = fg(p[1])
-	s[CodeBuiltin] = fg(p[4])
-	s[CodeTag] = fg(p[0])
-	s[CodeAttribute] = fg(p[2])
-	s[CodeProperty] = fg(p[4])
-	s[CodeEscape] = fg(p[5])
-	s[CodeRegex] = fg(p[1])
-	s[CodeInserted] = fg(green)
-	s[CodeDeleted] = fg(red)
-	s[CodeHeading] = bold(fg(p[0]))
+func (b *builder) fillCode(s *[roleCount]Style, pp *paintPalette) {
+	p := pp.p
+	s[CodeKeyword] = styleFG(p[0])
+	s[CodeString] = styleFG(p[3])
+	s[CodeNumber] = styleFG(p[1])
+	s[CodeComment] = styleItalic(styleFG(pp.muted))
+	s[CodeFunction] = styleFG(p[4])
+	s[CodeType] = styleFG(p[2])
+	s[CodeOperator] = styleFG(p[5])
+	s[CodePunctuation] = styleFG(pp.dim)
+	s[CodeVariable] = styleFG(pp.text)
+	s[CodePlain] = styleFG(pp.text)
+	s[CodeConstant] = styleFG(p[1])
+	s[CodeBuiltin] = styleFG(p[4])
+	s[CodeTag] = styleFG(p[0])
+	s[CodeAttribute] = styleFG(p[2])
+	s[CodeProperty] = styleFG(p[4])
+	s[CodeEscape] = styleFG(p[5])
+	s[CodeRegex] = styleFG(p[1])
+	s[CodeInserted] = styleFG(pp.green)
+	s[CodeDeleted] = styleFG(pp.red)
+	s[CodeHeading] = styleBold(styleFG(p[0]))
+}
 
-	s[DiagSpelling] = squiggle(Style{}, red, UnderlineCurly)
-	s[DiagGrammar] = squiggle(Style{}, blue, UnderlineDotted)
-	s[DiagInfo] = squiggle(fg(blue), blue, UnderlineDotted)
-	s[DiagWarning] = squiggle(fg(amber), amber, UnderlineCurly)
-	s[DiagError] = squiggle(fg(red), red, UnderlineCurly)
-	s[GutterInfo] = fg(blue)
-	s[GutterWarning] = fg(amber)
-	s[GutterError] = fg(red)
-	s[GitAdded] = fg(green)
-	s[GitModified] = fg(amber)
-	s[GitDeleted] = fg(red)
-	s[GitUntracked] = fg(FromOKLCH((lv.accentLo+lv.accentHi)/2, 0.09, 205).WithContrast(b.bodyMin, b.surfaces...))
-	s[GitConflict] = bold(fg(sem(355)))
-	s[GitIgnored] = fg(dim)
+func (b *builder) fillDiagnosticsAndGit(s *[roleCount]Style, pp *paintPalette) {
+	s[DiagSpelling] = styleSquiggle(Style{}, pp.red, UnderlineCurly)
+	s[DiagGrammar] = styleSquiggle(Style{}, pp.blue, UnderlineDotted)
+	s[DiagInfo] = styleSquiggle(styleFG(pp.blue), pp.blue, UnderlineDotted)
+	s[DiagWarning] = styleSquiggle(styleFG(pp.amber), pp.amber, UnderlineCurly)
+	s[DiagError] = styleSquiggle(styleFG(pp.red), pp.red, UnderlineCurly)
+	s[GutterInfo] = styleFG(pp.blue)
+	s[GutterWarning] = styleFG(pp.amber)
+	s[GutterError] = styleFG(pp.red)
+	s[GitAdded] = styleFG(pp.green)
+	s[GitModified] = styleFG(pp.amber)
+	s[GitDeleted] = styleFG(pp.red)
+	s[GitUntracked] = styleFG(pp.untrk)
+	s[GitConflict] = styleBold(styleFG(pp.conflict))
+	s[GitIgnored] = styleFG(pp.dim)
 }

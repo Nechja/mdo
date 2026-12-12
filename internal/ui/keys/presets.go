@@ -2,8 +2,6 @@ package keys
 
 import "mdoffice/internal/core/settings"
 
-// PresetBindings returns the keybinding overrides for a named keymap preset.
-// MDO Basic returns nil so commands keep their built-in defaults.
 func PresetBindings(name string) map[string][]string {
 	switch settings.NormalizeKeymap(name) {
 	case settings.KeymapThePro:
@@ -25,7 +23,6 @@ func clonePreset(src map[string][]string) map[string][]string {
 	return out
 }
 
-// The Pro: Vim-inspired non-modal/chord bindings.
 var theProPreset = map[string][]string{
 	"editor.cursor-left":       {"left", "alt+h"},
 	"editor.cursor-down":       {"down", "alt+j"},
@@ -56,7 +53,6 @@ var theProPreset = map[string][]string{
 	"find.replace":             {"alt+r", "ctrl+shift+h"},
 }
 
-// Pretty Cool: VS Code-style bindings.
 var prettyCoolPreset = map[string][]string{
 	"view.command-palette":    {"ctrl+shift+p", "f1"},
 	"file.quick-open":         {"ctrl+p"},
@@ -81,7 +77,6 @@ var prettyCoolPreset = map[string][]string{
 	"editor.toggle-comment":   {"ctrl+/"},
 }
 
-// The Wizard: Emacs-inspired bindings and chords.
 var theWizardPreset = map[string][]string{
 	"file.save":                {"ctrl+x ctrl+s"},
 	"file.save-as":             {"ctrl+x ctrl+w"},

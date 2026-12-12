@@ -103,14 +103,14 @@ func (m *Model) noteConflicts(d *app.Document, theirs string, open int) {
 		m.settleConflicts(d)
 		return
 	}
-	if m.conflicts == nil {
-		m.conflicts = map[*app.Document]*openConflict{}
+	if m.diskWatch.conflicts == nil {
+		m.diskWatch.conflicts = map[*app.Document]*openConflict{}
 	}
-	m.conflicts[d] = &openConflict{theirs: theirs, count: open, version: d.Buffer().Version()}
+	m.diskWatch.conflicts[d] = &openConflict{theirs: theirs, count: open, version: d.Buffer().Version()}
 }
 
 func (m *Model) unresolved(d *app.Document) int {
-	c := m.conflicts[d]
+	c := m.diskWatch.conflicts[d]
 	if c == nil {
 		return 0
 	}
@@ -130,7 +130,7 @@ type conflictToast struct{ doc *app.Document }
 func (m *Model) settleConflicts(d *app.Document) {
 	m.toasts.Dismiss(conflictToast{d}, m.now())
 	m.dirty = true
-	delete(m.conflicts, d)
+	delete(m.diskWatch.conflicts, d)
 	m.workspace.ConflictsResolved(d)
 }
 
@@ -202,7 +202,7 @@ func (m *Model) explainHistoryBroken() {
 }
 
 func (m *Model) resolveConflicts(d *app.Document) {
-	if c := m.conflicts[d]; c != nil {
+	if c := m.diskWatch.conflicts[d]; c != nil {
 		m.openConflict(d, c.theirs)
 	}
 }
@@ -226,7 +226,7 @@ func (m *Model) confirmConflictSave(t *tab, then func()) {
 			case 0:
 				m.resolveConflicts(d)
 			case 1:
-				delete(m.conflicts, d)
+				delete(m.diskWatch.conflicts, d)
 				_ = m.saveTab(t, then)
 			}
 		},

@@ -22,6 +22,19 @@ func encodeSixel(data []byte, w, h int) string {
 	if src.Empty() {
 		return ""
 	}
+	pixels, used := quantizeImage(img, src, w, h)
+	var out strings.Builder
+	out.WriteString("\x1bP0;1;0q\"1;1;" + strconv.Itoa(w) + ";" + strconv.Itoa(h))
+	writeSixelPalette(&out, used)
+	row := make([]byte, w)
+	for band := 0; band < h; band += 6 {
+		writeSixelBand(&out, pixels, w, h, band, row)
+	}
+	out.WriteString("\x1b\\")
+	return out.String()
+}
+
+func quantizeImage(img image.Image, src image.Rectangle, w, h int) ([]int, map[int]bool) {
 	pixels := make([]int, w*h)
 	used := map[int]bool{}
 	for y := 0; y < h; y++ {
@@ -36,8 +49,10 @@ func encodeSixel(data []byte, w, h int) string {
 			used[idx] = true
 		}
 	}
-	var out strings.Builder
-	out.WriteString("\x1bP0;1;0q\"1;1;" + strconv.Itoa(w) + ";" + strconv.Itoa(h))
+	return pixels, used
+}
+
+func writeSixelPalette(out *strings.Builder, used map[int]bool) {
 	for idx := range sixelLevels * sixelLevels * sixelLevels {
 		if !used[idx] {
 			continue
@@ -45,41 +60,49 @@ func encodeSixel(data []byte, w, h int) string {
 		r, g, b := idx/(sixelLevels*sixelLevels), idx/sixelLevels%sixelLevels, idx%sixelLevels
 		out.WriteString("#" + strconv.Itoa(idx) + ";2;" + percent(r) + ";" + percent(g) + ";" + percent(b))
 	}
-	row := make([]byte, w)
-	for band := 0; band < h; band += 6 {
-		colours := map[int]bool{}
-		for y := band; y < min(band+6, h); y++ {
-			for x := 0; x < w; x++ {
-				if p := pixels[y*w+x]; p >= 0 {
-					colours[p] = true
-				}
+}
+
+func bandColours(pixels []int, w, h, band int) map[int]bool {
+	colours := map[int]bool{}
+	for y := band; y < min(band+6, h); y++ {
+		for x := 0; x < w; x++ {
+			if p := pixels[y*w+x]; p >= 0 {
+				colours[p] = true
 			}
 		}
-		first := true
-		for idx := range sixelLevels * sixelLevels * sixelLevels {
-			if !colours[idx] {
-				continue
-			}
-			if !first {
-				out.WriteByte('$')
-			}
-			first = false
-			for x := 0; x < w; x++ {
-				bits := 0
-				for dy := 0; dy < 6 && band+dy < h; dy++ {
-					if pixels[(band+dy)*w+x] == idx {
-						bits |= 1 << dy
-					}
-				}
-				row[x] = byte(63 + bits)
-			}
-			out.WriteString("#" + strconv.Itoa(idx))
-			writeRuns(&out, row)
-		}
-		out.WriteByte('-')
 	}
-	out.WriteString("\x1b\\")
-	return out.String()
+	return colours
+}
+
+func fillSixelRow(row []byte, pixels []int, w, h, band, idx int) {
+	limit := min(6, h-band)
+	for x := 0; x < w; x++ {
+		bits := 0
+		for dy := 0; dy < limit; dy++ {
+			if pixels[(band+dy)*w+x] == idx {
+				bits |= 1 << dy
+			}
+		}
+		row[x] = byte(63 + bits)
+	}
+}
+
+func writeSixelBand(out *strings.Builder, pixels []int, w, h, band int, row []byte) {
+	colours := bandColours(pixels, w, h, band)
+	first := true
+	for idx := range sixelLevels * sixelLevels * sixelLevels {
+		if !colours[idx] {
+			continue
+		}
+		if !first {
+			out.WriteByte('$')
+		}
+		first = false
+		fillSixelRow(row, pixels, w, h, band, idx)
+		out.WriteString("#" + strconv.Itoa(idx))
+		writeRuns(out, row)
+	}
+	out.WriteByte('-')
 }
 
 func level(c uint32) int { return int(c>>8) * (sixelLevels - 1) / 255 }

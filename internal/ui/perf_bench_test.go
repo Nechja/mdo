@@ -158,7 +158,7 @@ func BenchmarkUIAnimatedThemeFrame(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				step++
-				m.themeAnimStart = start.Add(-time.Duration(step*50) * time.Millisecond)
+				m.themeAnim.start = start.Add(-time.Duration(step*50) * time.Millisecond)
 				m.render()
 			}
 		})

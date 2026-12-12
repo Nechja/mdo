@@ -90,31 +90,33 @@ func (c *compilation) askTitle() {
 	p := c.p
 	p.h.Prompt(plugin.PromptOptions{
 		Title: "Set Title", Label: "Compiled title page (saved in folder settings)", Initial: p.stringOption(optionCompileTitle, ""),
-		OnAccept: func(value string) {
-			value = strings.TrimSpace(value)
-			if !plugin.CanKeepFolderSettings(p.h) || p.folderFileExists() {
-				p.storeTitle(value)
-				return
-			}
-			if !p.h.SharedRepository() {
+		OnAccept: p.saveCompileTitle,
+	})
+}
+
+func (p *Plugin) saveCompileTitle(value string) {
+	value = strings.TrimSpace(value)
+	if !plugin.CanKeepFolderSettings(p.h) || p.folderFileExists() {
+		p.storeTitle(value)
+		return
+	}
+	if !p.h.SharedRepository() {
+		p.ensureFolderFile()
+		p.storeTitle(value)
+		return
+	}
+	p.h.Confirm(plugin.ConfirmOptions{
+		Title:   "Save Title in Folder?",
+		Message: "Save title in .mdo? This adds .mdo to the shared repository. Choose Only for Me to keep it in your user config.",
+		Buttons: []plugin.Button{{Label: "Add .mdo"}, {Label: "Only for Me"}, {Label: "Cancel", Default: true}},
+		OnChoice: func(i int) {
+			switch i {
+			case 0:
 				p.ensureFolderFile()
 				p.storeTitle(value)
-				return
+			case 1:
+				p.storeTitle(value)
 			}
-			p.h.Confirm(plugin.ConfirmOptions{
-				Title:   "Save Title in Folder?",
-				Message: "Save title in .mdo? This adds .mdo to the shared repository. Choose Only for Me to keep it in your user config.",
-				Buttons: []plugin.Button{{Label: "Add .mdo"}, {Label: "Only for Me"}, {Label: "Cancel", Default: true}},
-				OnChoice: func(i int) {
-					switch i {
-					case 0:
-						p.ensureFolderFile()
-						p.storeTitle(value)
-					case 1:
-						p.storeTitle(value)
-					}
-				},
-			})
 		},
 	})
 }

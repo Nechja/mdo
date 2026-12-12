@@ -7,10 +7,10 @@ type OpenTasks struct {
 const openTasksKey = "plugin.open-tasks"
 
 func OpenTasksOf(h sharer) *OpenTasks {
-	return h.Shared(openTasksKey, func() any { return &OpenTasks{} }).(*OpenTasks)
+	return sharedOf(h, openTasksKey, func() *OpenTasks { return &OpenTasks{} })
 }
 
-func SetOpenTasks(h Host, list func() []string) {
+func SetOpenTasks(h deactivateHost, list func() []string) {
 	ot := OpenTasksOf(h)
 	ot.List = list
 	h.AddDeactivateHook(func() { ot.List = nil })

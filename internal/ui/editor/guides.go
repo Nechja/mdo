@@ -92,6 +92,7 @@ func (e *Editor) stickyHeaders() []int {
 
 func (p *painter) drawSticky() {
 	p.e.sticky = p.e.stickyHeaders()
+	last := len(p.e.sticky) - 1
 	for y, line := range p.e.sticky {
 		dec := p.e.decorate(line)
 		lp := p.linePaint(line, plugin.LineDecorations{Spans: dec.Spans, Inline: dec.Inline})
@@ -101,21 +102,25 @@ func (p *painter) drawSticky() {
 		p.c.Fill(draw.Rect{Y: y, W: p.m.gutterW, H: 1}, p.base)
 		p.drawGutter(y, line, nil)
 		p.drawRow(y, lp, 0)
-		if y == len(p.e.sticky)-1 {
-			for x := 0; x < p.m.textW; x++ {
-				cell := p.text.Get(x, y)
-				if cell.Width == 0 {
-					continue
-				}
-				st := cell.Style
-				st.Underline = draw.UnderlineSingle
-				text := cell.Text
-				if text == "" {
-					text = " "
-				}
-				p.text.Set(x, y, text, int(cell.Width), st)
-			}
+		if y == last {
+			p.underlineStickyRow(y)
 		}
+	}
+}
+
+func (p *painter) underlineStickyRow(y int) {
+	for x := 0; x < p.m.textW; x++ {
+		cell := p.text.Get(x, y)
+		if cell.Width == 0 {
+			continue
+		}
+		st := cell.Style
+		st.Underline = draw.UnderlineSingle
+		text := cell.Text
+		if text == "" {
+			text = " "
+		}
+		p.text.Set(x, y, text, int(cell.Width), st)
 	}
 }
 
