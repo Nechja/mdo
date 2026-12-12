@@ -28,9 +28,16 @@ var idAliases = map[string]string{
 	"bi":             "bisexual",
 	"pan":            "pansexual",
 	"enby":           "nonbinary", "non-binary": "nonbinary", "nb": "nonbinary",
-	"ace": "asexual",
-	"aro": "aromantic",
-	"hc":  "high-contrast",
+	"ace":          "asexual",
+	"aro":          "aromantic",
+	"hc":           "high-contrast",
+	"hc-warm":      "high-contrast-warm",
+	"rosepine":     "rose-pine",
+	"deuteranopia": "red-green-safe",
+	"protanopia":   "red-green-safe",
+	"tritanopia":   "tritanopia-safe",
+	"colorblind":   "okabe-ito",
+	"mono":         "monochrome",
 }
 
 func NormalizeID(s string) string {

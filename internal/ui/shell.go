@@ -49,7 +49,7 @@ type Options struct {
 }
 
 type Model struct {
-	stripe       stripeCache
+	hoveredTab   int
 	output       outputCache
 	colorDepth   draw.Depth
 	toastAvoid   draw.Rect
@@ -108,55 +108,57 @@ type Model struct {
 	program   *tea.Program
 	cmds      []tea.Cmd
 
-	lastCursor      cursorSnapshot
-	lastEdit        time.Time
-	lastInput       time.Time
-	unprompted      bool
-	waitingDialogs  []func()
-	lastKey         time.Time
-	autosaveSet     bool
-	autosaveErrors  map[int]string
-	unwritable      map[string]bool
-	hotExitArmed    bool
-	recoveryWarned  bool
-	historyWarned   bool
-	strandWarned    error
-	outsideHinted   bool
-	shared          map[string]any
-	vaultRefresh    vaultRefresh
-	dirty           bool
-	viewed          bool
-	rearmed         bool
-	lastView        tea.View
-	sessionSaved    string
-	sessionWriter   backgroundWriter
-	ticking         bool
-	recoveryPath    []string
-	shellFailure    *plugin.Failure
-	externalPrompts map[int]bool
-	heldPrompts     map[int]bool
-	diskHolds       int
-	conflicts       map[*app.Document]*openConflict
-	closeAsking     bool
-	closeQueue      []*tab
-	layout          frameLayout
-	hosts           map[string]*host
-	welcome         welcomeState
-	viewMenuTitle   string
-	recoveryOffers  []recoveryOffer
-	recoveryAsking  bool
-	startingUp      bool
-	memoryAdopted   bool
-	settingsUnsaved bool
-	replayPress     bool
-	primary         primarySelection
-	recentTabs      []*tab
-	lastSaveFolder  string
-	closedTabs      []closedTab
-	viewRect        draw.Rect
-	panelRects      [3]draw.Rect
-	sidebarMadeRoom bool
-	setupGuideAsked bool
+	lastCursor       cursorSnapshot
+	lastEdit         time.Time
+	lastInput        time.Time
+	unprompted       bool
+	waitingDialogs   []func()
+	lastKey          time.Time
+	autosaveSet      bool
+	autosaveErrors   map[int]string
+	unwritable       map[string]bool
+	hotExitArmed     bool
+	recoveryWarned   bool
+	historyWarned    bool
+	strandWarned     error
+	outsideHinted    bool
+	shared           map[string]any
+	vaultRefresh     vaultRefresh
+	dirty            bool
+	viewed           bool
+	rearmed          bool
+	lastView         tea.View
+	sessionSaved     string
+	sessionWriter    backgroundWriter
+	ticking          bool
+	themeAnimTicking bool
+	themeAnimStart   time.Time
+	recoveryPath     []string
+	shellFailure     *plugin.Failure
+	externalPrompts  map[int]bool
+	heldPrompts      map[int]bool
+	diskHolds        int
+	conflicts        map[*app.Document]*openConflict
+	closeAsking      bool
+	closeQueue       []*tab
+	layout           frameLayout
+	hosts            map[string]*host
+	welcome          welcomeState
+	viewMenuTitle    string
+	recoveryOffers   []recoveryOffer
+	recoveryAsking   bool
+	startingUp       bool
+	memoryAdopted    bool
+	settingsUnsaved  bool
+	replayPress      bool
+	primary          primarySelection
+	recentTabs       []*tab
+	lastSaveFolder   string
+	closedTabs       []closedTab
+	viewRect         draw.Rect
+	panelRects       [3]draw.Rect
+	sidebarMadeRoom  bool
+	setupGuideAsked  bool
 }
 
 type cursorSnapshot struct {
@@ -201,24 +203,27 @@ func New(o Options) *Model {
 		o.Logf = func(string, ...any) {}
 	}
 	m := &Model{
-		opts:      o,
-		workspace: o.Workspace,
-		registry:  plugin.NewRegistry(),
-		keymap:    keys.NewKeymap(),
-		settings:  o.Settings,
-		themes:    o.Themes,
-		menuBar:   widget.NewMenuBar(),
-		toasts:    widget.NewToasts(),
-		focused:   true,
-		hosts:     map[string]*host{},
-		active:    -1,
-		gfx:       newGraphics(),
+		opts:           o,
+		workspace:      o.Workspace,
+		registry:       plugin.NewRegistry(),
+		keymap:         keys.NewKeymap(),
+		settings:       o.Settings,
+		themes:         o.Themes,
+		menuBar:        widget.NewMenuBar(),
+		toasts:         widget.NewToasts(),
+		focused:        true,
+		hosts:          map[string]*host{},
+		active:         -1,
+		hoveredTab:     -1,
+		gfx:            newGraphics(),
+		themeAnimStart: time.Now(),
 	}
 	if f, ok := o.FS.(outsideLinkFollower); ok {
 		f.FollowOutsideLinks(m.settings.Vault.FollowOutsideSymlinks)
 	}
 	m.syncHidden()
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, o.Getenv))
+	m.applyDensity()
 	m.theme = m.resolveInitialTheme()
 	m.session, _ = o.Store.LoadSession()
 	m.adoptRememberedOptions()
@@ -339,12 +344,14 @@ func (m *Model) applyKeybindings() {
 		fresh.Bind(c.ID, c.Keys...)
 		fresh.SetRank(c.ID, int(c.Scope))
 	}
+	fresh.SetPreset(keys.PresetBindings(m.settings.Keymap))
 	fresh.SetOverrides(m.settings.Keybindings)
 	m.keymap = fresh
+	m.syncMenuBar()
 }
 
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.scanVaultCmd(), m.pollCmd(), m.startGraphics())
+	return tea.Batch(m.scanVaultCmd(), m.pollCmd(), m.startGraphics(), m.startThemeAnim())
 }
 
 func (m *Model) now() time.Time { return time.Now() }

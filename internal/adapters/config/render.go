@@ -21,7 +21,7 @@ type section struct {
 var layout = []section{
 	{"", "", []entry{
 		{"version", "Schema version of this file. Leave it alone; mdo uses it to migrate\nold configs."},
-		{"theme", "Color theme. The default is gothic-girlz-dark; gothic-girlz-light is its\nlight twin. These come as -dark and -light too: cyberpunk-tokyo, cat-cafe,\ngeocities, lemon-deamon, vikingers, ohcanada, nobark, kerrigan, synabun,\nzorbogorbo, gittish-hubbles, mac-guy, solarized, and every pride flag:\nrainbow, progress, trans, bisexual, pansexual, lesbian, nonbinary, asexual,\naromantic, genderfluid, genderqueer, intersex, agender.\nAlso: midnight, paper, high-contrast. Your own go in themes/*.toml."},
+		{"theme", "Color theme. The default is gothic-girlz-dark; gothic-girlz-light is its\nlight twin. These come as -dark and -light too: cyberpunk-tokyo, cat-cafe,\ngeocities, lemon-deamon, vikingers, ohcanada, nobark, kerrigan, synabun,\nzorbogorbo, gittish-hubbles, mac-guy; classic: solarized, gruvbox, nord,\ndracula, monokai, one, rose-pine, everforest; accessibility: high-contrast-warm,\nokabe-ito, red-green-safe, tritanopia-safe, low-glare, monochrome; and every\npride flag: rainbow, progress, trans, bisexual, pansexual, lesbian, nonbinary,\nasexual, aromantic, genderfluid, genderqueer, intersex, agender.\nAlso: midnight, paper, high-contrast, high-contrast-light.\nAnimated: neon-glow-dark, aurora-pulse-dark, ember-glow-dark,\nbioluminescence-dark, dragon-fire-dark, bugs-dark, rgbhell-dark.\nYour own go in themes/*.toml."},
 		{"date_format", "How dates look in Insert Date, {{date}} and daily-note headings.\nExamples: \"YYYY-MM-DD\", \"DD/MM/YYYY\", \"dddd D MMMM YYYY\"."},
 	}},
 	{"editor", "", []entry{

@@ -66,7 +66,7 @@ func (m *Model) computeLayout() frameLayout {
 		return l
 	}
 	l.menuBar, rest = rest.SplitTop(1)
-	l.tabBar, rest = rest.SplitTop(1)
+	l.tabBar, rest = rest.SplitTop(m.tabBarHeight())
 	rest, l.statusBar = rest.SplitBottom(1)
 	l.body = rest
 	rest, l.bottom = rest.SplitBottom(m.bottomDockHeight(rest.H))
@@ -190,7 +190,6 @@ func (m *Model) render() *draw.Frame {
 	if !m.chromeHidden() {
 		m.drawMenuBar(c.Sub(l.menuBar))
 		m.drawTabBar(c.Sub(l.tabBar))
-		m.drawStripe(c.Sub(l.tabBar))
 		m.drawStatusBar(c.Sub(l.statusBar))
 	} else {
 		c.Fill(l.screen, c.Style(theme.EditorBG))
@@ -382,34 +381,6 @@ func (m *Model) drawTooSmall(c draw.Canvas) {
 	}
 }
 
-type stripeCache struct {
-	theme  *theme.Theme
-	colors []draw.Color
-}
-
-func (m *Model) stripeColors(width int) []draw.Color {
-	th := m.activeTheme()
-	if m.stripe.theme != th || len(m.stripe.colors) != width {
-		m.stripe = stripeCache{theme: th, colors: make([]draw.Color, 0, width)}
-		for _, color := range th.StripeGradient(width) {
-			m.stripe.colors = append(m.stripe.colors, draw.FromThemeColor(color))
-		}
-	}
-	return m.stripe.colors
-}
-
-func (m *Model) drawStripe(c draw.Canvas) {
-	span := m.activeTabSpan()
-	colors := m.stripeColors(c.Width())
-	for x := span.X; x < span.X+span.W && x < c.Width() && x < len(colors); x++ {
-		accent := colors[x]
-		c.Restyle(draw.Rect{X: x, W: 1, H: 1}, func(st draw.Style) draw.Style {
-			st.Underline, st.UL = draw.UnderlineSingle, accent
-			return st
-		})
-	}
-}
-
 func menuBarStyle(c draw.Canvas) draw.Style {
 	return c.Style(theme.MenuBar)
 }
@@ -420,7 +391,20 @@ func (m *Model) drawMenuBar(c draw.Canvas) {
 	m.menuBar.Surface = &bar
 	m.syncMenuBar()
 	mark := m.titleMark(c.Width() - m.menuBar.TitlesWidth())
-	m.menuBar.DrawTitles(c.Sub(draw.Rect{W: c.Width() - mark.width(), H: 1}), 0)
+	titleW := c.Width() - mark.width()
+	m.menuBar.DrawTitles(c.Sub(draw.Rect{W: titleW, H: 1}), 0)
+	if th := m.activeTheme(); th.Animation.Kind == theme.AnimRGB && !m.settings.UI.ReducedMotion {
+		phase := m.themePhase()
+		for x := 0; x < titleW; x++ {
+			cell := c.Get(x, 0)
+			if cell.Text == "" || cell.Text == " " || cell.Style.BG != bar.BG {
+				continue
+			}
+			st := cell.Style
+			st.FG = draw.FromThemeColor(th.AnimatedAccent(phase, x/3, st.BG.Color, 4.5))
+			c.Set(x, 0, cell.Text, int(cell.Width), st)
+		}
+	}
 	m.drawTitleMark(c, mark)
 }
 
@@ -457,12 +441,22 @@ func (m *Model) drawTitleMark(c draw.Canvas, mark titleMark) {
 	bar := menuBarStyle(c)
 	left := c.Width() - mark.width()
 	x := left + 1
-	for _, col := range m.activeTheme().StripeBar(mark.stripes) {
+	th := m.activeTheme()
+	animated := th.HasAnimation() && !m.settings.UI.ReducedMotion
+	phase := m.themePhase()
+	for i, col := range th.StripeBar(mark.stripes) {
+		if animated {
+			col = th.AnimatedAccent(phase, i, bar.BG.Color, 3.0)
+		}
 		c.Set(x, 0, m.icons.Glyph(icons.Stripe), 1, draw.Style{FG: draw.FromThemeColor(col), BG: bar.BG})
 		x++
 	}
 	if mark.name != "" {
-		c.Text(x+1, 0, mark.name, bar.With(draw.Bold))
+		nameStyle := bar.With(draw.Bold)
+		if animated {
+			nameStyle.FG = draw.FromThemeColor(th.AnimatedAccent(phase, mark.stripes, bar.BG.Color, 4.5))
+		}
+		c.Text(x+1, 0, mark.name, nameStyle)
 	}
 	c.OnMouse(draw.Rect{X: left, W: mark.width(), H: 1}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress {

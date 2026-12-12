@@ -17,6 +17,7 @@ type Prompt struct {
 	close func()
 
 	input      *Input
+	density    Density
 	problem    string
 	candidates []string
 	closed     bool
@@ -29,7 +30,7 @@ var (
 )
 
 func NewPrompt(o plugin.PromptOptions, close func()) *Prompt {
-	p := &Prompt{opts: o, close: close, input: NewInput()}
+	p := &Prompt{opts: o, close: close, input: NewInput(), density: DefaultDensity()}
 	p.input.Prefix = " "
 	p.input.Placeholder = o.Placeholder
 	p.input.SetValue(o.Initial)
@@ -37,6 +38,8 @@ func NewPrompt(o plugin.PromptOptions, close func()) *Prompt {
 	p.input.OnChange = func(string) { p.valueChanged() }
 	return p
 }
+
+func (p *Prompt) SetDensity(d Density) { p.density = d }
 
 func (p *Prompt) Value() string { return p.input.Value() }
 
@@ -155,16 +158,49 @@ func (p *Prompt) CopyText(cut bool) (string, bool) { return p.input.CopyText(cut
 
 func (p *Prompt) HandleMouse(plugin.MouseEvent) bool { return false }
 
+func (p *Prompt) padX(width int) int {
+	want := max(1, p.density.DialogPadX)
+	if width < 2*want+4 {
+		return 1
+	}
+	return want
+}
+
 func (p *Prompt) labelLines(width int) []string {
 	if strings.TrimSpace(p.opts.Label) == "" {
 		return nil
 	}
-	return WrapText(p.opts.Label, max(1, width-2))
+	padX := p.padX(width)
+	return WrapText(p.opts.Label, max(1, width-2*padX))
+}
+
+func (p *Prompt) vertical(labelCount, maxH int) (padY, gap int) {
+	wantPadY := max(0, p.density.DialogPadY)
+	base := labelCount + 2
+	if labelCount > 0 {
+		if wantPadY > 0 && maxH >= base+1+2*wantPadY {
+			return wantPadY, 1
+		}
+		if wantPadY > 0 && maxH >= base+1 {
+			return 0, 1
+		}
+		return 0, 0
+	}
+	if wantPadY > 0 && maxH >= base+2*wantPadY {
+		return wantPadY, 0
+	}
+	return 0, 0
 }
 
 func (p *Prompt) Measure(maxW, maxH int) (w, h int) {
-	w = max(0, min(maxW, promptWidth))
-	return w, max(0, min(maxH, len(p.labelLines(w))+2))
+	wantW := p.density.PromptWidth
+	if wantW <= 0 {
+		wantW = promptWidth
+	}
+	w = max(0, min(maxW, wantW))
+	label := len(p.labelLines(w))
+	padY, gap := p.vertical(label, maxH)
+	return w, max(0, min(maxH, label+gap+2+2*padY))
 }
 
 func (p *Prompt) Draw(c draw.Canvas, focused bool) {
@@ -174,20 +210,25 @@ func (p *Prompt) Draw(c draw.Canvas, focused bool) {
 	}
 	surface := c.Style(theme.Dialog)
 	c.Fill(c.Bounds(), surface)
-	label := clampLines(p.labelLines(w), max(0, h-2), w-2, c.Icon(icons.Ellipsis))
+	padX := p.padX(w)
+	rawLabel := p.labelLines(w)
+	padY, gap := p.vertical(len(rawLabel), h)
+	label := clampLines(rawLabel, max(0, h-2-gap-2*padY), max(1, w-2*padX), c.Icon(icons.Ellipsis))
 	for y, line := range label {
-		c.Text(1, y, line, mutedOn(c, surface))
+		c.Text(padX, padY+y, line, mutedOn(c, surface))
 	}
-	p.input.Draw(c.Sub(draw.Rect{Y: len(label), W: w, H: 1}), focused)
-	p.drawMessage(c, len(label)+1, surface)
+	inputY := padY + len(label) + gap
+	inputX := max(0, padX-1)
+	p.input.Draw(c.Sub(draw.Rect{X: inputX, Y: inputY, W: max(0, w-2*inputX), H: 1}), focused)
+	p.drawMessage(c, inputY+1, padX, surface)
 }
 
-func (p *Prompt) drawMessage(c draw.Canvas, y int, surface draw.Style) {
-	width := c.Width() - 2
+func (p *Prompt) drawMessage(c draw.Canvas, y, padX int, surface draw.Style) {
+	width := max(0, c.Width()-2*padX)
 	switch {
 	case len(p.candidates) > 0:
-		c.TextTruncated(1, y, width, strings.Join(p.candidates, "  "), mutedOn(c, surface))
+		c.TextTruncated(padX, y, width, strings.Join(p.candidates, "  "), mutedOn(c, surface))
 	case p.problem != "":
-		c.TextTruncated(1, y, width, p.problem, withFG(c, theme.GutterError, surface))
+		c.TextTruncated(padX, y, width, p.problem, withFG(c, theme.GutterError, surface))
 	}
 }

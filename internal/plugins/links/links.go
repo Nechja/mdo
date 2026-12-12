@@ -56,9 +56,9 @@ func (p *Plugin) command(id, title string, run func(), keys ...string) {
 
 func (p *Plugin) registerMenus() {
 	h := p.h
+	h.AddMenuItems(plugin.MenuEdit, 55, plugin.CommandItem(ID+".rename-target"))
 	h.AddMenuItems(plugin.MenuGo, 30,
-		plugin.CommandItem(ID+".follow"), plugin.CommandItem(ID+".back"), plugin.CommandItem(ID+".forward"),
-		plugin.CommandItem(ID+".rename-target"))
+		plugin.CommandItem(ID+".follow"), plugin.CommandItem(ID+".back"), plugin.CommandItem(ID+".forward"))
 	h.AddMenuItems(plugin.MenuGo, 40,
 		plugin.CommandItem(ID+".search"), plugin.CommandItem(ID+".notes"), plugin.CommandItem(ID+".tags"),
 		plugin.CommandItem(ID+".headings"), plugin.CommandItem(ID+".open-tasks"), plugin.CommandItem(ID+".graph"))

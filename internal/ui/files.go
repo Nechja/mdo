@@ -692,6 +692,7 @@ func (m *Model) useIcons(set icons.Set) {
 
 func (m *Model) applySettings() {
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, m.opts.Getenv))
+	m.applyDensity()
 	for _, t := range m.tabs {
 		if t.welcome {
 			continue

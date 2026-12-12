@@ -65,9 +65,12 @@ func prefsKeyboardPage(t testing.TB, tm *rig.Term) (firstRow string) {
 		if !ok {
 			return false
 		}
-		parts := strings.Split(s.Line(y), "│")
+		if !strings.Contains(s.Line(y), "Keymap preset") {
+			return false
+		}
+		parts := strings.Split(s.Line(y+1), "│")
 		for i, part := range parts {
-			if strings.Contains(part, "Appearance") && i+1 < len(parts) {
+			if strings.Contains(part, "Editor") && i+1 < len(parts) {
 				firstRow = strings.TrimSpace(parts[i+1])
 				if cut := strings.Index(firstRow, "  "); cut > 0 {
 					firstRow = firstRow[:cut]
@@ -103,7 +106,7 @@ func TestPrefsOpensFromKeyTheFileMenuAndPalette(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone(prefsFooterHint)
 
-	clickMenu(t, tm, "File")
+	clickMenu(t, tm, "Preferences")
 	s := tm.WaitFor("Preferences…")
 	_, y := find(t, s, "Preferences…")
 	key := "Shift+F9"
@@ -117,7 +120,7 @@ func TestPrefsOpensFromKeyTheFileMenuAndPalette(t *testing.T) {
 	tm.WaitFor(prefsPlaceholder)
 	tm.ClickText("Close")
 	tm.WaitGone(prefsFooterHint)
-	for menu, last := range map[string]string{"Edit": "Change Indentation", "Tools": "Open Settings File"} {
+	for menu, last := range map[string]string{"Edit": "Change Indentation", "Tools": "Document Statistics"} {
 		clickMenu(t, tm, menu)
 		if s := tm.WaitFor(last); s.Contains("Preferences…") {
 			t.Fatalf("Preferences… lives in the File menu only, the %s menu repeats it:\n%s", menu, s.Text())
@@ -141,7 +144,7 @@ func TestPrefsOpensWithCtrlCommaOnKitty(t *testing.T) {
 	tm.WaitFor(prefsPlaceholder)
 	tm.Press("esc")
 	tm.WaitGone(prefsFooterHint)
-	clickMenu(t, tm, "File")
+	clickMenu(t, tm, "Preferences")
 	s := tm.WaitFor("Preferences…")
 	_, y := find(t, s, "Preferences…")
 	if !strings.Contains(s.Line(y), "Shift+F9") {
@@ -152,12 +155,12 @@ func TestPrefsOpensWithCtrlCommaOnKitty(t *testing.T) {
 func TestPrefsToggleAppliesLiveAndKeepsUnknownKeys(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{Config: "[editor]\nfuture_knob = \"keep me\"\n\n[custom]\nfoo = \"bar\"\n"})
-	tm.ExpectText("1 ---")
+	tm.ExpectText("1  ---")
 	prefsSearch(tm, "line_numbers", "Line numbers")
 	prefsRowHas(tm, "Line numbers", "[✓]")
 	tm.Press("space")
 	prefsRowHas(tm, "Line numbers", "[ ]")
-	tm.WaitGone("1 ---")
+	tm.WaitGone("1  ---")
 	prefsWaitConfig(tm, "line_numbers = false")
 	config := configFile(t, tm)
 	for _, kept := range []string{`future_knob = "keep me"`, "[custom]", `foo = "bar"`} {
@@ -170,13 +173,13 @@ func TestPrefsToggleAppliesLiveAndKeepsUnknownKeys(t *testing.T) {
 	x, y := find(t, s, "[ ]")
 	tm.Click(x+1, y)
 	prefsRowHas(tm, "Line numbers", "[✓]")
-	tm.WaitFor("1 ---")
+	tm.WaitFor("1  ---")
 	prefsWaitConfig(tm, "line_numbers = true")
 
 	tm.Press("enter")
 	prefsRowHas(tm, "Line numbers", "[ ]")
 	prefsClose(tm)
-	tm.ExpectNoText("1 ---")
+	tm.ExpectNoText("1  ---")
 	harness.Quit(t, tm)
 	if config := configFile(t, tm); !strings.Contains(config, `foo = "bar"`) || !strings.Contains(config, "line_numbers = false") {
 		t.Fatalf("config after quit:\n%s", config)
@@ -186,14 +189,14 @@ func TestPrefsToggleAppliesLiveAndKeepsUnknownKeys(t *testing.T) {
 func TestPrefsNumberStepperClampsTypesAndPersists(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{})
-	before, _ := find(t, tm.Screen(), "1 ---")
+	before, _ := find(t, tm.Screen(), "1  ---")
 	prefsSearch(tm, "sidebar.width", "Sidebar width")
 	prefsRowHas(tm, "Sidebar width", "‹ 28 ›")
 	tm.Press("right", "right")
 	prefsRowHas(tm, "Sidebar width", "‹ 30 ›")
 	prefsWaitConfig(tm, "width = 30")
 	tm.WaitForFunc("the sidebar to grow by two columns", func(s *rig.Screen) bool {
-		x, _, ok := s.Find("1 ---")
+		x, _, ok := s.Find("1  ---")
 		return ok && x == before+2
 	})
 	tm.Press("left")
@@ -443,7 +446,7 @@ func TestPrefsTinyTerminalAndResizeWhileOpen(t *testing.T) {
 		}
 	}
 	tm.SnapshotPNG("tiny")
-	tm.Press("right", "down", "down", "down")
+	tm.Press("right", "down", "down", "down", "down")
 	tm.WaitFor("Blink the editor cursor")
 	tm.Press("space")
 	prefsWaitConfig(tm, "cursor_blink = false")
@@ -482,7 +485,7 @@ func TestPrefsLightThemeAsciiIconsAndCellColours(t *testing.T) {
 	tm.ExpectCellBg(x, y, rigColor(light.Style(theme.PickerItem).BG))
 	tm.ExpectCellFg(x, y, rigColor(light.Style(theme.PickerItem).FG))
 
-	tm.Press("right", "down", "down", "down")
+	tm.Press("right", "down", "down", "down", "down")
 	tm.WaitFor("Blink the editor cursor")
 	s = tm.Screen()
 	x, y = find(t, s, "Blinking cursor")
@@ -509,7 +512,7 @@ func TestPrefsLightThemeAsciiIconsAndCellColours(t *testing.T) {
 func TestPrefsMouseDrivesEveryControl(t *testing.T) {
 	t.Parallel()
 	tm := prefsStart(t, harness.Launch{})
-	clickMenu(t, tm, "File")
+	clickMenu(t, tm, "Preferences")
 	tm.WaitFor("Preferences…")
 	tm.ClickText("Preferences…")
 	tm.WaitFor(prefsPlaceholder)

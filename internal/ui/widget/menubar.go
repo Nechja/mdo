@@ -18,6 +18,7 @@ const (
 	menuClosed   = -1
 	menuOverflow = -2
 	noMnemonic   = rune(0)
+	menuTitleGap = 1
 )
 
 type titleSpan struct{ x, w int }
@@ -36,9 +37,19 @@ type MenuBar struct {
 	spans     []titleSpan
 	fit       int
 	rowY      int
+	density   Density
 }
 
-func NewMenuBar() *MenuBar { return &MenuBar{open: menuClosed, fit: math.MaxInt} }
+func NewMenuBar() *MenuBar {
+	return &MenuBar{open: menuClosed, fit: math.MaxInt, density: DefaultDensity()}
+}
+
+func (b *MenuBar) SetDensity(d Density) {
+	b.density = d
+	if b.menu != nil {
+		b.menu.SetDensity(d)
+	}
+}
 
 func titleLetters(title string) []rune {
 	var letters []rune
@@ -147,6 +158,7 @@ func (b *MenuBar) Open(index int) {
 	default:
 		b.open = index
 		b.menu = NewMenu(b.entriesOf(b.titles[index]), b.finish)
+		b.menu.SetDensity(b.density)
 	}
 }
 
@@ -161,6 +173,7 @@ func (b *MenuBar) openOverflow() {
 	}
 	b.open = menuOverflow
 	b.menu = NewMenu(entries, b.finish)
+	b.menu.SetDensity(b.density)
 }
 
 func (b *MenuBar) overflowTitle(visible int) (int, bool) {
@@ -289,9 +302,15 @@ func (b *MenuBar) titleMouse(position int) draw.MouseHandler {
 	}
 }
 
+func (b *MenuBar) titleGap() int { return max(0, b.density.MenuTitleGap) }
+
 func (b *MenuBar) TitlesWidth() int {
 	total := 0
-	for _, title := range b.titles {
+	gap := b.titleGap()
+	for i, title := range b.titles {
+		if i > 0 {
+			total += gap
+		}
 		total += draw.TextWidth(title) + 2
 	}
 	return total
@@ -301,12 +320,14 @@ func (b *MenuBar) fittingTitles(available int, ellipsisW int) int {
 	if b.TitlesWidth() <= available {
 		return len(b.titles)
 	}
+	gap := b.titleGap()
 	used, shown := ellipsisW+2, 0
 	for _, title := range b.titles {
-		if used+draw.TextWidth(title)+2 > available {
+		need := draw.TextWidth(title) + 2 + gap
+		if used+need > available {
 			break
 		}
-		used += draw.TextWidth(title) + 2
+		used += need
 		shown++
 	}
 	return shown
@@ -324,7 +345,7 @@ func (b *MenuBar) refit(shown int) {
 	case !root.navigable(root.selected) || index >= len(b.titles):
 		b.reopenOverflow(noSelection, nil)
 	case index < b.visible() && len(deeper) > 0:
-		b.open, b.menu = index, &Menu{levels: slices.Clone(deeper), done: b.finish}
+		b.open, b.menu = index, &Menu{levels: slices.Clone(deeper), done: b.finish, density: b.density}
 	case index < b.visible():
 		b.Open(index)
 	default:
@@ -351,20 +372,29 @@ func (b *MenuBar) DrawTitles(c draw.Canvas, x int) (endX int) {
 	ellipsis := c.Icon(icons.Ellipsis)
 	shown := b.fittingTitles(c.Width()-x, draw.TextWidth(ellipsis))
 	b.refit(shown)
+	gap := b.titleGap()
 	for i, title := range b.titles[:shown] {
+		if i > 0 {
+			x += gap
+		}
 		w := draw.TextWidth(title) + 2
 		b.spans = append(b.spans, titleSpan{x: origin.X + x, w: w})
 		b.drawTitle(c, x, i, title)
 		c.OnMouse(draw.Rect{X: x, W: w, H: 1}, b.titleMouse(i))
 		x += w
 	}
-	if w := draw.TextWidth(ellipsis) + 2; shown < len(b.titles) && x+w <= c.Width() {
-		b.spans = append(b.spans, titleSpan{x: origin.X + x, w: w})
-		st := b.titleStyle(c, b.open == menuOverflow || b.open >= shown)
-		c.Fill(draw.Rect{X: x, W: w, H: 1}, st)
-		c.Text(x+1, 0, ellipsis, st)
-		c.OnMouse(draw.Rect{X: x, W: w, H: 1}, b.titleMouse(shown))
-		x += w
+	if shown < len(b.titles) {
+		if shown > 0 {
+			x += gap
+		}
+		if w := draw.TextWidth(ellipsis) + 2; x+w <= c.Width() {
+			b.spans = append(b.spans, titleSpan{x: origin.X + x, w: w})
+			st := b.titleStyle(c, b.open == menuOverflow || b.open >= shown)
+			c.Fill(draw.Rect{X: x, W: w, H: 1}, st)
+			c.Text(x+1, 0, ellipsis, st)
+			c.OnMouse(draw.Rect{X: x, W: w, H: 1}, b.titleMouse(shown))
+			x += w
+		}
 	}
 	return x
 }

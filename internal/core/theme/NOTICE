@@ -22,3 +22,25 @@ SOFTWARE.
 gittish hubbles colours come from the Primer primitives palette:
 Copyright (c) 2018 GitHub Inc., MIT License (same terms as above).
 https://github.com/primer/primitives
+
+Gruvbox palette: Copyright (c) 2012 Pavel Pertsev (morhetz), MIT License.
+https://github.com/morhetz/gruvbox
+
+Nord palette: Copyright (c) 2016 Arctic Ice Studio, MIT License.
+https://github.com/nordtheme/nord
+
+Dracula palette: Copyright (c) 2013 Dracula Theme, MIT License.
+https://github.com/dracula/dracula-theme
+
+One Dark / One Light palettes: Copyright (c) 2015 GitHub Inc. (Atom), MIT License.
+https://github.com/atom/one-dark-syntax
+
+Rosé Pine palette: Copyright (c) 2020 Rosé Pine, MIT License.
+https://github.com/rose-pine/rose-pine-theme
+
+Everforest palette: Copyright (c) 2020 sainnhe, MIT License.
+https://github.com/sainnhe/everforest
+
+Okabe-Ito colorblind-safe palette: Masataka Okabe and Kei Ito (2002),
+"Color Universal Design (CUD) - How to make figures and presentations that are
+friendly to Colorblind people".

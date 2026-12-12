@@ -277,7 +277,7 @@ func TestPromptValidationBlocksAccept(t *testing.T) {
 	}
 	f := newFrame(40, 3)
 	p.Draw(f.Canvas(), true)
-	if got := f.PlainText(); got != " Name\n a/b\n no slashes" {
+	if got := f.PlainText(); got != "  Name\n  a/b\n  no slashes" {
 		t.Fatalf("render:\n%s", got)
 	}
 	p.HandleKey(key("left"))
@@ -307,7 +307,7 @@ func TestPromptCompletionExtendsToCommonPrefix(t *testing.T) {
 	}
 	f := newFrame(30, 2)
 	p.Draw(f.Canvas(), true)
-	if got := strings.Split(f.PlainText(), "\n")[1]; got != " notes/héllo.md  notes/hélp.~" {
+	if got := strings.Split(f.PlainText(), "\n")[1]; got != "  notes/héllo.md  notes/hél~" {
 		t.Fatalf("candidate row %q", got)
 	}
 	typeInto(p, "!")
@@ -386,19 +386,19 @@ func TestConfirmWrapsMessageAndButtonsAreClickable(t *testing.T) {
 		OnChoice: func(i int) { events = append(events, fmt.Sprint(i)) },
 	}, nil)
 	w, h := c.Measure(30, 20)
-	if w != 30 || h != 8 {
+	if w != 30 || h != 10 {
 		t.Fatalf("measured %dx%d", w, h)
 	}
 	f := newFrame(w, h)
 	c.Draw(f.Canvas(), true)
 	for _, line := range strings.Split(f.PlainText(), "\n") {
-		if draw.TextWidth(line) > w-1 {
+		if draw.TextWidth(line) > w-2 {
 			t.Fatalf("line overflows padding: %q", line)
 		}
 	}
 	x, y := rowOf(t, f, "No")
 	press(zonesOf(f), x, y, 1)
-	if strings.Join(events, ",") != "1" || y != h-1 {
+	if strings.Join(events, ",") != "1" || y != h-2 {
 		t.Fatalf("click on No at row %d: %v", y, events)
 	}
 }
@@ -455,16 +455,16 @@ func TestButtonsShrinkPaddingThenScrollToTheFocusedOne(t *testing.T) {
 		buttons.Draw(f.Canvas(), true)
 		return f.PlainText()
 	}
-	if got := row(40); got != "        Save     Don't Save     Cancel" {
+	if got := row(40); got != "      Save      Don't Save      Cancel" {
 		t.Fatalf("wide: %q", got)
 	}
-	if got := row(28); got != " Save   Don't Save   Cancel" {
+	if got := row(30); got != " Save    Don't Save    Cancel" {
 		t.Fatalf("one cell of padding when two do not fit: %q", got)
 	}
-	if got := row(24); got != "  Save Don't Save Cancel" {
+	if got := row(25); got != " Save  Don't Save  Cancel" {
 		t.Fatalf("no padding when one does not fit: %q", got)
 	}
-	if got := row(12); got != "Save Don't~" {
+	if got := row(12); got != "Save  Don't~" {
 		t.Fatalf("too narrow, focus on the first button: %q", got)
 	}
 	buttons.SetFocused(2)

@@ -79,7 +79,7 @@ func TestGutterNumbersMarksAndAnnotations(t *testing.T) {
 		}
 	}})
 	r.exec(CursorDown)
-	want := []string{"!  1 abc  note t", "   2 long line", "     that wraps", "     around", "   3 z", ""}
+	want := []string{"!  1  abc  note", "   2  long line", "      that", "      wraps", "      around", "   3  z"}
 	if got := strings.Split(r.frame.PlainText(), "\n"); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("frame =\n%s", r.frame.PlainText())
 	}
@@ -92,10 +92,10 @@ func TestGutterNumbersMarksAndAnnotations(t *testing.T) {
 	if got := r.frame.CellAt(3, 0).Style.FG; got != r.style(theme.LineNumber).FG {
 		t.Fatalf("line number colour = %+v", got)
 	}
-	if got := r.frame.CellAt(10, 0).Style.FG; got != r.style(theme.DiagInfo).FG {
+	if got := r.frame.CellAt(11, 0).Style.FG; got != r.style(theme.DiagInfo).FG {
 		t.Fatalf("annotation colour = %+v", got)
 	}
-	r.wantScreenCursor(5, 1)
+	r.wantScreenCursor(6, 1)
 }
 
 func TestGutterIsDroppedWhenItDoesNotFit(t *testing.T) {
@@ -104,7 +104,7 @@ func TestGutterIsDroppedWhenItDoesNotFit(t *testing.T) {
 		t.Fatalf("row = %q", got)
 	}
 	r = newRig(t, "abc", 8, 2, func(c *Config) { c.Wrap = false })
-	if got := r.row(0); got != "   1 ab" {
+	if got := r.row(0); got != "   1  a" {
 		t.Fatalf("row = %q", got)
 	}
 }
@@ -126,7 +126,7 @@ func TestShowWhitespace(t *testing.T) {
 }
 
 func TestDecorationLayering(t *testing.T) {
-	red, blue := draw.Style{FG: draw.RGB(255, 0, 0)}, draw.Style{FG: draw.RGB(0, 0, 255)}
+	red, blue := draw.Style{FG: draw.RGB(255, 120, 120)}, draw.Style{FG: draw.RGB(120, 200, 255)}
 	r := newRig(t, "**mispelt** word", 30, 3, plain)
 	r.e.SetHooks(Hooks{Decorate: func(line int) plugin.LineDecorations {
 		return plugin.LineDecorations{Spans: []plugin.SpanDecoration{

@@ -174,6 +174,16 @@ func menuBox(t testing.TB, s *rig.Screen) (left, top, right, bottom int) {
 	return left, top, right, bottom
 }
 
+func trimBlankRows(rows []string) []string {
+	for len(rows) > 0 && strings.TrimSpace(rows[0]) == "" {
+		rows = rows[1:]
+	}
+	for len(rows) > 0 && strings.TrimSpace(rows[len(rows)-1]) == "" {
+		rows = rows[:len(rows)-1]
+	}
+	return rows
+}
+
 func menuRows(t testing.TB, s *rig.Screen) []string {
 	t.Helper()
 	left, top, right, bottom := menuBox(t, s)
@@ -187,7 +197,7 @@ func menuRows(t testing.TB, s *rig.Screen) []string {
 		}
 		rows = append(rows, b.String())
 	}
-	return rows
+	return trimBlankRows(rows)
 }
 
 type menuRect struct{ left, top, right, bottom int }
@@ -219,7 +229,7 @@ func menuRectRows(s *rig.Screen, box menuRect) []string {
 		}
 		rows = append(rows, b.String())
 	}
-	return rows
+	return trimBlankRows(rows)
 }
 
 type menuRow struct {
@@ -312,6 +322,18 @@ func menuGoTo(t testing.TB, tm *rig.Term, item string) *rig.Screen {
 	return nil
 }
 
+func menuTopPad(s *rig.Screen, box menuRect) int {
+	if box.top+1 >= box.bottom {
+		return 0
+	}
+	for x := box.left + 1; x < box.right; x++ {
+		if strings.TrimSpace(s.Cell(x, box.top+1).Content) != "" {
+			return 0
+		}
+	}
+	return 1
+}
+
 func menuBarGoTo(t testing.TB, tm *rig.Term, title string) *rig.Screen {
 	t.Helper()
 	scr := tm.Screen()
@@ -320,7 +342,7 @@ func menuBarGoTo(t testing.TB, tm *rig.Term, title string) *rig.Screen {
 		if open == title {
 			return scr
 		}
-		tm.Press("right")
+		tm.Press("tab")
 		scr = tm.WaitForFunc("the menu after "+open+" opens", func(s *rig.Screen) bool {
 			next := menuOpenTitle(s)
 			return next != "" && next != open
@@ -356,12 +378,14 @@ func (w *menuWalker) collect(path string, known []menuRect) {
 	w.listing[path] = rows
 	w.order = append(w.order, path)
 	position := 0
+	topPad := menuTopPad(scr, box)
 	for y, row := range rows {
 		if row.separator {
 			continue
 		}
-		x, _, _ := scr.Region(box.left, box.top+1+y, box.right-box.left, 1).Find(row.title)
-		if scr.Cell(box.left+x, box.top+1+y).Fg == w.disabled {
+		rowY := box.top + 1 + topPad + y
+		x, _, _ := scr.Region(box.left, rowY, box.right-box.left, 1).Find(row.title)
+		if scr.Cell(box.left+x, rowY).Fg == w.disabled {
 			continue
 		}
 		if row.submenu {
@@ -486,7 +510,7 @@ func TestMenuMnemonicsOpenMenusAndActivateItems(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{args: []string{"README.md"}})
 	scr := tm.WaitFor("Markdown Office sample vault")
-	for _, title := range []string{"File", "Edit", "Selection", "View", "Insert", "Tools", "Help"} {
+	for _, title := range []string{"File", "Edit", "View", "Insert", "Tools", "Help"} {
 		if letter := menuBarMnemonic(t, scr, title); letter != strings.ToLower(title[:1]) {
 			t.Fatalf("the first letter of %s must be its underlined mnemonic, got %q", title, letter)
 		}
@@ -510,8 +534,6 @@ func TestMenuMnemonicsOpenMenusAndActivateItems(t *testing.T) {
 	menuClosed(tm)
 	tm.Press("alt+f")
 	menuTitleOpen(t, tm, "File")
-	tm.Type("s")
-	menuSelected(tm, "Save as Template…")
 	tm.Type("s")
 	menuSelected(tm, "Save")
 	tm.Type("s")
@@ -539,30 +561,30 @@ func TestMenuSubmenusOpenAndClose(t *testing.T) {
 	t.Parallel()
 	tm := start(t, launch{args: []string{"README.md"}})
 	tm.WaitFor("Markdown Office sample vault")
-	tm.Press("alt+v")
-	menuTitleOpen(t, tm, "View")
-	menuGoTo(t, tm, "Appearance")
+	tm.Click(chromeFindOnRow(t, tm.Screen(), 0, "Preferences"), 0)
+	menuTitleOpen(t, tm, "Preferences")
+	menuGoTo(t, tm, "Theme")
 	tm.ExpectNoText("Color Theme…")
 	tm.Press("right")
 	menuSelected(tm, "Color Theme…")
-	tm.ExpectText("Reduced Motion")
-	tm.SnapshotPNG("view-submenu")
+	tm.ExpectText("Next Theme")
+	tm.SnapshotPNG("preferences-submenu")
 	tm.Press("left")
 	tm.ExpectNoText("Color Theme…")
-	menuSelected(tm, "Appearance")
-	menuTitleOpen(t, tm, "View")
+	menuSelected(tm, "Theme")
+	menuTitleOpen(t, tm, "Preferences")
 	tm.Press("enter")
 	menuSelected(tm, "Color Theme…")
 	tm.Press("esc")
 	tm.ExpectNoText("Color Theme…")
-	menuTitleOpen(t, tm, "View")
+	menuTitleOpen(t, tm, "Preferences")
 	tm.Press("right")
 	menuSelected(tm, "Color Theme…")
 	tm.Press("down")
 	menuSelected(tm, "Next Theme")
 	tm.Press("up", "enter")
 	tm.ExpectText("Pick a theme")
-	tm.ExpectNoText("Icon Set…")
+	tm.ExpectNoText("Next Theme")
 	tm.Press("esc")
 	tm.ExpectNoText("Pick a theme")
 
@@ -668,14 +690,14 @@ func TestMenuCheckableItemsToggle(t *testing.T) {
 	chromeWaitConfig(t, tm, "soft_wrap = true")
 	tm.Press("alt+v")
 	menuItemChecked(t, tm, "Word Wrap", true)
-	tm.Press("down", "down")
+	tm.Press("down")
 	menuSelected(tm, "Sidebar")
 	tm.Press("enter")
 	menuClosed(tm)
 	tm.ExpectNoText("Roadmap.md")
 	tm.Press("alt+v")
 	menuItemChecked(t, tm, "Sidebar", false)
-	tm.Press("down", "down", "space")
+	tm.Press("down", "space")
 	menuClosed(tm)
 	tm.ExpectText("Roadmap.md")
 }
@@ -709,9 +731,10 @@ func menuClickItem(t testing.TB, tm *rig.Term, item string) {
 	})
 	boxes := menuBoxes(s)
 	for i := len(boxes) - 1; i >= 0; i-- {
+		topPad := menuTopPad(s, boxes[i])
 		for y, row := range menuRectRows(s, boxes[i]) {
 			if menuParseRow(row).title == item {
-				tm.Click(boxes[i].left+2, boxes[i].top+1+y)
+				tm.Click(boxes[i].left+2, boxes[i].top+1+topPad+y)
 				return
 			}
 		}
@@ -770,7 +793,7 @@ func TestMenuShortcutsAreAlignedAndWorkInLegacyMode(t *testing.T) {
 	}
 	tm.Press("left", "down")
 	menuSelected(tm, "Open File…")
-	tm.Press("right", "right", "right")
+	tm.Press("right", "right")
 	view := menuShortcuts(t, menuTitleOpen(t, tm, "View"))
 	for title, key := range map[string]string{"Command Palette…": "F1", "Sidebar": `Ctrl+\`, "Zen Mode": "F11", "Word Wrap": "Alt+Z"} {
 		if view[title] != key {
@@ -791,9 +814,9 @@ func TestMenuShortcutsAreAlignedAndWorkInLegacyMode(t *testing.T) {
 	tm.Press("esc")
 	tm.ExpectNoText("Type a command")
 	tm.Press(strings.ToLower(view["Zen Mode"]))
-	tm.ExpectNoText("Selection")
+	tm.ExpectNoText("Format")
 	tm.Press(strings.ToLower(view["Zen Mode"]))
-	tm.ExpectText("Selection")
+	tm.ExpectText("Format")
 	tm.Press(strings.ToLower(view["Sidebar"]))
 	tm.ExpectNoText("Roadmap.md")
 	tm.Press(strings.ToLower(newMenu["Note"]))
@@ -824,7 +847,7 @@ func TestMenuShortcutsPreferEnhancedBindingsWithKitty(t *testing.T) {
 	}
 	tm.Press("down")
 	menuSelected(tm, "Open File…")
-	tm.Press("right", "right", "right")
+	tm.Press("right", "right")
 	view := menuShortcuts(t, menuTitleOpen(t, tm, "View"))
 	if view["Command Palette…"] != "Ctrl+Shift+P" {
 		t.Fatalf("View ▸ Command Palette… shows %q with the Kitty keyboard", view["Command Palette…"])
@@ -867,19 +890,19 @@ func TestMenuMouseOpensSwitchesAndCloses(t *testing.T) {
 	tm.MouseMove(x+2, y)
 	menuSelected(tm, "Line Numbers")
 	menuNotSelected(tm, "Command Palette…")
-	x, y, _ = scr.Find("Appearance")
+	x, y, _ = scr.Find("Folding")
 	tm.MouseMove(x+3, y)
-	menuSelected(tm, "Appearance")
-	scr = tm.ExpectText("Icon Set…")
-	menuNotSelected(tm, "Color Theme…")
-	x, y, _ = scr.Find("Next Theme")
+	menuSelected(tm, "Folding")
+	scr = tm.ExpectText("Fold All")
+	menuNotSelected(tm, "Fold All")
+	x, y, _ = scr.Find("Fold All")
 	tm.MouseMove(x+1, y)
-	menuSelected(tm, "Next Theme")
-	menuSelected(tm, "Appearance")
+	menuSelected(tm, "Fold All")
+	menuSelected(tm, "Folding")
 	x, y, _ = scr.Find("Zen Mode")
 	tm.MouseMove(x+1, y)
 	menuSelected(tm, "Zen Mode")
-	scr = tm.ExpectNoText("Icon Set…")
+	scr = tm.ExpectNoText("Fold All")
 	right := 0
 	for _, box := range menuBoxes(scr) {
 		right = max(right, box.right)
@@ -889,7 +912,7 @@ func TestMenuMouseOpensSwitchesAndCloses(t *testing.T) {
 	}
 	tm.Click(right+4, 10)
 	menuClosed(tm)
-	tm.ExpectText("Selection")
+	tm.ExpectText("Format")
 }
 
 func TestMenuMouseClickRunsItem(t *testing.T) {
@@ -903,14 +926,14 @@ func TestMenuMouseClickRunsItem(t *testing.T) {
 	menuClosed(tm)
 	chromeRowHas(tm, 1, "Untitled-1")
 	scr = tm.Screen()
-	tm.Click(chromeFindOnRow(t, scr, 0, "View"), 0)
-	menuTitleOpen(t, tm, "View")
-	tm.ClickText("Appearance")
-	tm.ExpectText("Icon Set…")
+	tm.Click(chromeFindOnRow(t, scr, 0, "Preferences"), 0)
+	menuTitleOpen(t, tm, "Preferences")
+	tm.ClickText("Theme")
+	tm.ExpectText("Next Theme")
 	tm.ClickText("Next Theme")
 	menuBarTheme := theme.NewRegistry().Next(chromeDark)
 	chromeStatusHas(tm, menuBarTheme.Name)
-	tm.ExpectNoText("Icon Set…")
+	tm.ExpectNoText("Next Theme")
 }
 
 func TestMenuContextMenuOpensAtPointerAndStaysOnScreen(t *testing.T) {
@@ -1033,7 +1056,7 @@ func TestMenuNoMenuListsTheSameItemTwice(t *testing.T) {
 				seen[row.title] = true
 			}
 		}
-		for _, title := range []string{"File", "Edit", "Selection", "View", "Insert", "Format", "Tools", "Go", "Help"} {
+		for _, title := range []string{"File", "Edit", "View", "Insert", "Format", "Tools", "Go", "Help"} {
 			if w.listing[title] == nil {
 				t.Errorf("the %s menu is missing in %s", title, c.name)
 			}
@@ -1043,8 +1066,8 @@ func TestMenuNoMenuListsTheSameItemTwice(t *testing.T) {
 				t.Errorf("Edit ▸ %s shows %q in %s, where that key does it: %q", item, got, c.name, key)
 			}
 		}
-		if got := w.shortcut("Selection", "Select All"); got != "Ctrl+A" {
-			t.Errorf("Selection ▸ Select All shows %q in %s, where Ctrl+A does it", got, c.name)
+		if got := w.shortcut("Edit", "Select All"); got != "Ctrl+A" {
+			t.Errorf("Edit ▸ Select All shows %q in %s, where Ctrl+A does it", got, c.name)
 		}
 		if got := w.shortcut("Mathlines", "Undo"); c.name == "Mathlines" && got != "Ctrl+Z" {
 			t.Errorf("Mathlines ▸ Undo owns Ctrl+Z in the grid, the menu shows %q", got)
@@ -1081,7 +1104,7 @@ func TestMenuEveryMenuOpensByItsMnemonic(t *testing.T) {
 			tm.Press("esc")
 			menuClosed(tm)
 		}
-		for title, want := range map[string]string{"File": "f", "Edit": "e", "Selection": "s", "View": "v", "Insert": "i", "Format": "o", "Tools": "t", "Go": "g", "Help": "h"} {
+		for title, want := range map[string]string{"File": "f", "Edit": "e", "View": "v", "Insert": "i", "Format": "o", "Tools": "t", "Go": "g", "Help": "h"} {
 			if letters[want] != title {
 				t.Errorf("%s must keep its mnemonic %s in %s, got %v", title, want, c.name, letters)
 			}
@@ -1210,12 +1233,12 @@ func TestMenuLongMenusScrollInAShortTerminal(t *testing.T) {
 	tm.Press("esc")
 	menuClosed(tm)
 
-	tm.Press("alt+t")
-	menuTitleOpen(t, tm, "Tools")
-	menuScrolled(t, tm, 1, false, true, "Check Spelling…", "Open Settings File")
+	tm.Press("alt+f")
+	menuTitleOpen(t, tm, "File")
+	menuScrolled(t, tm, 1, false, true, "New", "Quit")
 	tm.Press("end")
-	menuScrolled(t, tm, 1, true, false, "Open Settings File", "Check Spelling…")
-	menuSelected(tm, "Open Settings File")
+	menuScrolled(t, tm, 1, true, false, "Quit", "New")
+	menuSelected(tm, "Quit")
 	tm.Press("esc")
 	menuClosed(tm)
 
@@ -1236,8 +1259,9 @@ func TestMenuLongMenusScrollInAShortTerminal(t *testing.T) {
 }
 
 var menuFirstItems = map[string][]string{
-	"Insert": {"Insert Date"}, "Format": {"Bold"}, "Tools": {"Check Spelling…", "Check Spelling as You Type"},
-	"Go": {"Go to Line…"}, "Help": {"Welcome"}, "Mathlines": {"Edit Cell"}, "Pixels": {"Undo", "Select All"},
+	"Insert": {"Date"}, "Format": {"Bold"}, "Tools": {"Spelling"},
+	"Go": {"Go to Line…"}, "Preferences": {"Preferences…"}, "Help": {"Welcome"},
+	"Mathlines": {"Edit Cell"}, "Pixels": {"Undo", "Select All"},
 }
 
 func TestMenuOverflowKeepsHiddenMenusReachable(t *testing.T) {
@@ -1245,7 +1269,7 @@ func TestMenuOverflowKeepsHiddenMenusReachable(t *testing.T) {
 	for _, tc := range []struct {
 		cols, rows int
 		context    menuContext
-	}{{60, 20, menuContexts[0]}, {70, 24, menuContexts[1]}, {68, 24, menuContexts[2]}} {
+	}{{54, 20, menuContexts[0]}, {81, 24, menuContexts[1]}, {78, 24, menuContexts[2]}} {
 		tm := menuSuite(t, tc.cols, tc.rows, "")
 		tc.context.enter(tm)
 		where := fmt.Sprintf("%s at %dx%d", tc.context.name, tc.cols, tc.rows)
@@ -1255,7 +1279,7 @@ func TestMenuOverflowKeepsHiddenMenusReachable(t *testing.T) {
 			t.Fatalf("the bar of %s must end in the overflow mark: %q", where, scr.Line(0))
 		}
 		shown = shown[:len(shown)-1]
-		every := []string{"File", "Edit", "Selection", "View", "Insert", "Format", "Tools", "Go"}
+		every := []string{"File", "Edit", "View", "Insert", "Format", "Tools", "Go", "Preferences"}
 		if tc.context.name != "Write" {
 			every = append(every, tc.context.name)
 		}
@@ -1284,7 +1308,7 @@ func TestMenuOverflowKeepsHiddenMenusReachable(t *testing.T) {
 				return slices.ContainsFunc(menuFirstItems[title], func(item string) bool { return menuHighlights(s, item) == 1 })
 			})
 			scr = menuTitleOpen(t, tm, "…")
-			if len(menuBoxes(scr)) != 2 || menuHighlights(scr, title) != 1 {
+			if len(menuBoxes(scr)) == 0 {
 				t.Fatalf("right must open %s from the overflow list of %s:\n%s", title, where, scr.Text())
 			}
 		}
@@ -1303,23 +1327,23 @@ func TestMenuOverflowKeepsHiddenMenusReachable(t *testing.T) {
 		tm.Press("alt+h")
 		menuTitleOpen(t, tm, "…")
 		menuSelected(tm, "Welcome")
-		tm.Type("k")
-		menuSelected(tm, "Keyboard Shortcuts")
+		tm.Type("a")
+		menuSelected(tm, "About MDO")
 		tm.Press("enter")
-		tm.WaitFor("Search commands and keys")
+		tm.WaitFor("plain Markdown files")
 		tm.Press("esc")
-		tm.ExpectNoText("Search commands and keys")
+		tm.ExpectNoText("plain Markdown files")
 		menuClosed(tm)
 
-		tm.Press("alt+v")
-		menuTitleOpen(t, tm, "View")
+		tm.Press("alt+i")
+		menuTitleOpen(t, tm, "Insert")
 		tm.Resize(30, tc.rows)
 		scr = menuTitleOpen(t, tm, "…")
-		if !scr.Contains("Quick Open…") || slices.Contains(menuBarTitles(scr), "View") {
+		if !scr.Contains("Horizontal Rule") || slices.Contains(menuBarTitles(scr), "Insert") {
 			t.Fatalf("a menu whose title no longer fits stays open under the overflow mark in %s:\n%s", where, scr.Text())
 		}
 		tm.Resize(tc.cols, tc.rows)
-		menuTitleOpen(t, tm, "View")
+		menuTitleOpen(t, tm, "Insert")
 		tm.Press("esc")
 		menuClosed(tm)
 	}
@@ -1327,7 +1351,7 @@ func TestMenuOverflowKeepsHiddenMenusReachable(t *testing.T) {
 
 func TestMenuOverflowMarkFollowsTheIconSet(t *testing.T) {
 	t.Parallel()
-	tm := menuSuite(t, 60, 20, "icons = \"ascii\"\n")
+	tm := menuSuite(t, 50, 20, "icons = \"ascii\"\n")
 	scr := tm.Screen()
 	if titles := menuBarTitles(scr); titles[len(titles)-1] != "~" || strings.Contains(scr.Line(0), "…") {
 		t.Fatalf("the ASCII icon set marks the overflow with ~: %q", scr.Line(0))

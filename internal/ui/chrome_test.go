@@ -311,7 +311,7 @@ func TestDockHeaderNeverDropsATabSilently(t *testing.T) {
 	h.m.dirty = true
 	p.host.FocusPanel("listener.outline")
 	h.m.View()
-	if got := header(); !strings.HasPrefix(got, "  ◆  ◆ outline ") {
+	if got := header(); !strings.HasPrefix(got, "  ◆   ◆ outline ") {
 		t.Fatalf("a narrow dock abbreviates inactive tabs instead of dropping them: %q", got)
 	}
 	h.click(2, 2)

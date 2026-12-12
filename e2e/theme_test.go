@@ -29,7 +29,7 @@ func themeApplied(t testing.TB, tm *rig.Term, id string) *rig.Screen {
 	heading := chromeFg(id, theme.MDHeading1)
 	tm.ExpectStyleAt("Long file", func(c rig.Cell) bool { return c.Fg == heading && c.Bold })
 	menuBar := chromeBg(id, theme.StatusBar)
-	return tm.ExpectStyleAt("Selection", func(c rig.Cell) bool { return c.Bg == menuBar })
+	return tm.ExpectStyleAt("Format", func(c rig.Cell) bool { return c.Bg == menuBar })
 }
 
 func TestThemeF8CyclesAndKeepPersists(t *testing.T) {
@@ -109,9 +109,9 @@ func TestThemePickerFromMenuAppliesAndPersists(t *testing.T) {
 	tm := start(t, launch{home: chromeHome(t, "theme = \"midnight\"\n"), args: []string{"Long.md"}})
 	tm.WaitFor("# Long file")
 	themeApplied(t, tm, "midnight")
-	tm.Press("alt+v")
-	tm.WaitFor("Appearance")
-	tm.ClickText("Appearance")
+	tm.Click(chromeFindOnRow(t, tm.Screen(), 0, "Preferences"), 0)
+	tm.WaitFor("Theme")
+	tm.ClickText("Theme")
 	tm.WaitFor("Color Theme…")
 	tm.ClickText("Color Theme…")
 	tm.WaitFor("Pick a theme")
@@ -194,7 +194,7 @@ func TestThemeUserThemeFileIsListedAndSelectable(t *testing.T) {
 	tm.ExpectCellBg(themeEmptyX, themeEmptyRow, rig.Hex("#102030"))
 	tm.ExpectStyleAt("Long file", func(c rig.Cell) bool { return c.Fg == rig.Hex("#ff8800") })
 	midnight := chromeBg("midnight", theme.StatusBar)
-	tm.ExpectStyleAt("Selection", func(c rig.Cell) bool { return c.Bg == midnight })
+	tm.ExpectStyleAt("Format", func(c rig.Cell) bool { return c.Bg == midnight })
 	chromeWaitConfig(t, tm, `theme = "sunset"`)
 	quit(t, tm)
 

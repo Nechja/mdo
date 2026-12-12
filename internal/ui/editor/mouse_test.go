@@ -98,7 +98,7 @@ func TestLineNumberClicksSelectLines(t *testing.T) {
 	r.mouse(draw.MouseEvent{X: 1, Y: 3, Action: draw.MousePress, Button: draw.ButtonLeft, Clicks: 1, Shift: true})
 	r.wantSelection(at(1, 0), at(4, 0))
 	r.release(1, 3)
-	if got := r.click(7, 2); got != at(2, 2) {
+	if got := r.click(8, 2); got != at(2, 2) {
 		t.Fatalf("text click next to the gutter = %+v", got)
 	}
 }

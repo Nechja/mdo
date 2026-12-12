@@ -73,6 +73,7 @@ type painter struct {
 	pal     palette
 	base    draw.Style
 	current draw.Color
+	selFG   draw.Color
 	selBG   draw.Color
 	blank   draw.Color
 	sel     buffer.Range
@@ -82,6 +83,7 @@ type painter struct {
 func (e *Editor) newPainter(c draw.Canvas) *painter {
 	m := e.metrics()
 	pal := palette{c.Theme()}
+	sel := pal.role(theme.Selection)
 	return &painter{
 		e:       e,
 		c:       c,
@@ -90,7 +92,8 @@ func (e *Editor) newPainter(c draw.Canvas) *painter {
 		pal:     pal,
 		base:    draw.FromTheme(c.Theme().On(theme.Text, theme.EditorBG)),
 		current: pal.role(theme.CurrentLine).BG,
-		selBG:   pal.role(theme.Selection).BG,
+		selFG:   sel.FG,
+		selBG:   sel.BG,
 		blank:   pal.role(theme.Whitespace).FG,
 		sel:     e.buf.Selection().Range(),
 		cursor:  e.buf.Cursor(),
@@ -291,10 +294,14 @@ func (lp *linePaint) decorated(col int, st draw.Style) draw.Style {
 		if d.Style != nil {
 			layer = *d.Style
 		}
+		origFG := layer.FG
 		if d.KeepForeground && layer.BG.Set && readableOn(st.FG, layer.BG) {
 			layer.FG = draw.Color{}
 		}
 		st = layer.Over(st)
+		if layer.BG.Set && !readableOn(st.FG, st.BG) {
+			st.FG = lp.p.contrastFG(st.BG, origFG)
+		}
 	}
 	return st
 }
@@ -303,6 +310,29 @@ const readableContrast = 4.5
 
 func readableOn(fg, bg draw.Color) bool {
 	return fg.Set && theme.Contrast(theme.RGB(fg.R, fg.G, fg.B), theme.RGB(bg.R, bg.G, bg.B)) >= readableContrast
+}
+
+func (p *painter) contrastFG(bg draw.Color, preferred ...draw.Color) draw.Color {
+	candidates := append(preferred,
+		p.pal.role(theme.Text).FG,
+		p.base.BG,
+		draw.RGB(255, 255, 255),
+		draw.RGB(0, 0, 0),
+	)
+	best, bestRatio := draw.Color{}, -1.0
+	for _, fg := range candidates {
+		if !fg.Set {
+			continue
+		}
+		ratio := theme.Contrast(theme.RGB(fg.R, fg.G, fg.B), theme.RGB(bg.R, bg.G, bg.B))
+		if ratio >= readableContrast {
+			return fg
+		}
+		if ratio > bestRatio {
+			best, bestRatio = fg, ratio
+		}
+	}
+	return best
 }
 
 func (lp *linePaint) cellStyle(col int, virtual *insert) draw.Style {
@@ -318,9 +348,15 @@ func (lp *linePaint) cellStyle(col int, virtual *insert) draw.Style {
 func (lp *linePaint) overlay(st draw.Style, selected bool) draw.Style {
 	if lp.current && st.BG == lp.gap.BG {
 		st.BG = lp.p.current
+		if !readableOn(st.FG, st.BG) {
+			st.FG = lp.p.contrastFG(st.BG)
+		}
 	}
 	if selected && lp.p.selBG.Set {
 		st.BG = lp.p.selBG
+		if !readableOn(st.FG, st.BG) {
+			st.FG = lp.p.contrastFG(st.BG, lp.p.selFG)
+		}
 	}
 	return st
 }

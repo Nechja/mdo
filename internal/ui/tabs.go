@@ -95,6 +95,7 @@ func (m *Model) editorConfig() editor.Config {
 	cfg.ShowWhitespace = e.ShowWhitespace
 	cfg.ScrollSpeed = e.ScrollSpeed
 	cfg.CursorShape = cursorShape(m.settings.UI.CursorShape)
+	cfg.GutterExtra = m.density().gutterExtra
 	return cfg
 }
 
@@ -335,6 +336,7 @@ func (m *Model) removeTab(i int) {
 		m.registry.Guard(t.viewOwner, closer.Close)
 	}
 	m.noteTabClosed(t)
+	m.hoveredTab = -1
 	m.tabs = append(m.tabs[:i], m.tabs[i+1:]...)
 	if !t.welcome {
 		t.ed.Close()
@@ -370,6 +372,7 @@ func (m *Model) moveTab(from, to int) {
 	m.tabs = append(m.tabs[:from], m.tabs[from+1:]...)
 	m.tabs = append(m.tabs[:to], append([]*tab{t}, m.tabs[to:]...)...)
 	m.active = to
+	m.hoveredTab = -1
 }
 
 func (m *Model) tabLabel(t *tab) (icon, name string) {
@@ -434,25 +437,44 @@ func folderSuffix(folders []string, depth int) string {
 	return strings.Join(folders[max(0, len(folders)-depth):], "/")
 }
 
-func (m *Model) tabWidth(t *tab) int {
-	icon, name := m.tabLabel(t)
-	return 1 + draw.TextWidth(icon) + 1 + min(draw.TextWidth(name), maxTabName) + 1 + max(draw.TextWidth(m.icons.Glyph(icons.Close)), draw.TextWidth(m.icons.Glyph(icons.Dirty))) + 1
+func (m *Model) tabCloseGap(d densityMetrics) int {
+	if d.mode == settings.DensitySoSmol {
+		return 0
+	}
+	return 1
 }
 
-const (
-	maxTabName = 28
-	tabGap     = 1
-)
+func (m *Model) tabMinWidthFits(d densityMetrics) bool {
+	if d.tabMinWidth <= 0 {
+		return false
+	}
+	if m.layout.tabBar.W <= 0 {
+		return true
+	}
+	return len(m.tabs)*(d.tabMinWidth+d.tabGap) <= m.layout.tabBar.W
+}
+
+func (m *Model) tabWidth(t *tab) int {
+	d := m.density()
+	icon, name := m.tabLabel(t)
+	closeW := max(draw.TextWidth(m.icons.Glyph(icons.Close)), draw.TextWidth(m.icons.Glyph(icons.Dirty)))
+	natural := d.tabLead + draw.TextWidth(icon) + 1 + min(draw.TextWidth(name), d.maxTabName) + m.tabCloseGap(d) + closeW + d.tabTrail
+	if d.tabMinWidth > natural && m.tabMinWidthFits(d) {
+		return d.tabMinWidth
+	}
+	return natural
+}
 
 type tabStyles struct {
-	strip, inactive, active draw.Style
+	strip, inactive, active, hover draw.Style
 }
 
 func (m *Model) tabStyles(c draw.Canvas) tabStyles {
 	strip := c.Style(theme.TabBar)
 	inactive := c.StyleOn(theme.TabInactive, theme.TabBar)
 	active := c.StyleOn(theme.TabActive, theme.TabBar)
-	return tabStyles{strip: strip, inactive: inactive, active: active}
+	hover := c.StyleOn(theme.TabHover, theme.TabBar)
+	return tabStyles{strip: strip, inactive: inactive, active: active, hover: hover}
 }
 
 func (m *Model) revealActiveTab() {
@@ -463,6 +485,7 @@ func (m *Model) revealActiveTab() {
 	if avail <= 0 {
 		return
 	}
+	tabGap := m.density().tabGap
 	for m.tabScroll < m.active {
 		used := 0
 		for i := m.tabScroll; i <= m.active; i++ {
@@ -480,6 +503,7 @@ func (m *Model) drawTabBar(c draw.Canvas) {
 	if c.Height() == 0 {
 		return
 	}
+	tabGap := m.density().tabGap
 	m.tabScroll = min(max(0, m.tabScroll), max(0, len(m.tabs)-1))
 	x := 0
 	if m.tabScroll > 0 {
@@ -501,8 +525,10 @@ func (m *Model) drawTabBar(c draw.Canvas) {
 	}
 	if overflow {
 		m.drawTabScroller(c, limit-2, icons.ScrollRight, 1)
+	} else {
+		m.drawCrawlingBugs(c, x+1, limit-x-2, m.tabStyles(c).strip.BG)
 	}
-	c.OnMouse(draw.Rect{X: x, W: max(0, limit-x-2), H: 1}, func(e draw.MouseEvent) {
+	c.OnMouse(draw.Rect{X: x, W: max(0, limit-x-2), H: c.Height()}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft && e.Clicks == 2 {
 			m.runCommand("file.new")
 		}
@@ -519,7 +545,7 @@ func (m *Model) tabBarWheel(e draw.MouseEvent) {
 func (m *Model) drawTabScroller(c draw.Canvas, x int, icon icons.Name, delta int) int {
 	st := c.StyleOn(theme.TabInactive, theme.TabBar).WithBG(m.tabStyles(c).strip.BG)
 	c.Text(x, 0, m.icons.Glyph(icon), st)
-	c.OnMouse(draw.Rect{X: x, W: 2, H: 1}, func(e draw.MouseEvent) {
+	c.OnMouse(draw.Rect{X: x, W: 2, H: c.Height()}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress {
 			m.tabScroll = min(max(0, m.tabScroll+delta), max(0, len(m.tabs)-1))
 		}
@@ -527,35 +553,118 @@ func (m *Model) drawTabScroller(c draw.Canvas, x int, icon icons.Name, delta int
 	return x + 2
 }
 
+func tabAccentGlyph(c draw.Canvas) string {
+	if c.Icon(icons.BorderVertical) == "|" {
+		return "|"
+	}
+	return "▎"
+}
+
+func bugGlyph(c draw.Canvas, step int) string {
+	if c.Icon(icons.BorderVertical) == "|" {
+		if step%2 == 0 {
+			return "m"
+		}
+		return "w"
+	}
+	if step%2 == 0 {
+		return "⁖"
+	}
+	return "•"
+}
+
+func (m *Model) drawCrawlingBugs(c draw.Canvas, from, span int, bg draw.Color) {
+	th := m.activeTheme()
+	if th.Animation.Kind != theme.AnimBugs || m.settings.UI.ReducedMotion || span < 6 {
+		return
+	}
+	count := 1
+	if span >= 20 {
+		count = 2
+	}
+	phase := m.themePhase()
+	for i, bug := range theme.BugPositions(phase, span, count) {
+		fg := draw.FromThemeColor(th.AnimatedAccent(phase, i, bg.Color, 3.0))
+		c.Set(from+bug.Pos, 0, bugGlyph(c, bug.Step), 1, draw.Style{FG: fg, BG: bg})
+	}
+}
+
 func (m *Model) drawTab(c draw.Canvas, i, x, w int) {
-	if w <= 0 {
+	h := c.Height()
+	if w <= 0 || h <= 0 {
 		return
 	}
 	t := m.tabs[i]
 	styles := m.tabStyles(c)
+	active := i == m.active
 	st := styles.inactive
-	if i == m.active {
-		st = styles.active
+	switch {
+	case active:
+		st = styles.active.With(draw.Bold)
+	case i == m.hoveredTab:
+		st = styles.hover
 	}
-	area := c.Sub(draw.Rect{X: x, W: w, H: 1})
+	accent := st.UL
+	if !accent.Set || (st.BG.Set && theme.Contrast(accent.Color, st.BG.Color) < 3.0) {
+		accent = c.Style(theme.BorderFocused).FG
+	}
+	if !accent.Set || (st.BG.Set && theme.Contrast(accent.Color, st.BG.Color) < 3.0) {
+		accent = st.FG
+	}
+	st.Underline, st.UL = draw.UnderlineNone, draw.Color{}
+	if active {
+		if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
+			phase := m.themePhase()
+			accent = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 3.0))
+			if st.BG.Set {
+				st.BG = draw.FromThemeColor(th.GlowSurface(st.BG.Color, accent.Color, phase))
+				if st.FG.Set && theme.Contrast(st.FG.Color, st.BG.Color) < 4.5 {
+					st.FG = draw.FromThemeColor(st.FG.Color.WithContrast(4.5, st.BG.Color))
+				}
+				accent = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 3.0))
+			}
+		}
+	}
+	area := c.Sub(draw.Rect{X: x, W: w, H: h})
 	area.Clear(st)
+	if active {
+		bar := draw.Style{FG: accent, BG: st.BG}
+		glyph := tabAccentGlyph(c)
+		for row := 0; row < h; row++ {
+			area.Set(0, row, glyph, 1, bar)
+		}
+	}
+	d := m.density()
 	icon, name := m.tabLabel(t)
-	cx := 1
-	cx += area.Text(cx, 0, icon, st) + 1
+	closeGap := m.tabCloseGap(d)
 	closeW := max(draw.TextWidth(m.icons.Glyph(icons.Close)), draw.TextWidth(m.icons.Glyph(icons.Dirty)))
-	cx += area.TextTruncated(cx, 0, min(maxTabName, w-cx-closeW-2), name, st) + 1
-	closeX := cx
+	cx := d.tabLead
+	iconStyle := st
+	if active && m.activeTheme().HasAnimation() && !m.settings.UI.ReducedMotion {
+		iconFG := draw.FromThemeColor(m.activeTheme().AnimatedAccent(m.themePhase(), 0, st.BG.Color, 4.5))
+		iconStyle = draw.Style{FG: iconFG, BG: st.BG, Attr: st.Attr}
+	}
+	cx += area.Text(cx, 0, icon, iconStyle) + 1
+	nameMax := min(d.maxTabName, w-cx-closeW-closeGap-d.tabTrail)
+	cx += area.TextTruncated(cx, 0, nameMax, name, st) + closeGap
+	closeX := max(cx, w-closeW-d.tabTrail)
 	modified := !t.welcome && t.doc.Modified()
 	if modified {
 		area.Text(closeX, 0, m.icons.Glyph(icons.Dirty), c.Style(theme.TabModified).Over(st))
 	} else {
 		area.Text(closeX, 0, m.icons.Glyph(icons.Close), c.Style(theme.TextMuted).Over(st).WithBG(st.BG))
 	}
-	c.OnMouse(draw.Rect{X: x, W: w, H: 1}, func(e draw.MouseEvent) { m.tabMouse(i, closeX, closeW, e) })
+	c.OnMouse(draw.Rect{X: x, W: w, H: h}, func(e draw.MouseEvent) { m.tabMouse(i, closeX, closeW, e) })
 }
 
 func (m *Model) tabMouse(i, closeX, closeW int, e draw.MouseEvent) {
 	switch e.Action {
+	case draw.MouseHover:
+		m.hoveredTab = i
+	case draw.MouseLeave:
+		if m.hoveredTab == i {
+			m.hoveredTab = -1
+		}
 	case draw.MousePress:
 		switch {
 		case e.Button == draw.ButtonMiddle:
@@ -577,6 +686,7 @@ func (m *Model) tabMouse(i, closeX, closeW int, e draw.MouseEvent) {
 }
 
 func (m *Model) tabAtScreenX(sx int) int {
+	tabGap := m.density().tabGap
 	x := m.layout.tabBar.X
 	if m.tabScroll > 0 {
 		x += 2
@@ -602,21 +712,6 @@ func (m *Model) openTabContextMenu(i, x, y int) {
 	}
 	m.activateTab(i)
 	m.openContextMenu(info, x, y)
-}
-
-func (m *Model) activeTabSpan() draw.Rect {
-	x := 0
-	if m.tabScroll > 0 {
-		x = 2
-	}
-	for i := m.tabScroll; i < len(m.tabs) && i <= m.active; i++ {
-		w := m.tabWidth(m.tabs[i])
-		if i == m.active {
-			return draw.Rect{X: x, W: w, H: 1}
-		}
-		x += w + tabGap
-	}
-	return draw.Rect{}
 }
 
 func (m *Model) foldSource(doc *app.Document) func() []plugin.FoldRange {

@@ -132,17 +132,7 @@ func TestPresentFromCursorByKeyPaletteAndMenu(t *testing.T) {
 
 	tm.Press("ctrl+end")
 	tm.WaitFor("Slide 7/7")
-	clickMenu(t, tm, "Tools")
-	tm.WaitFor("Deck")
-	tm.ClickText("Deck")
-	s := tm.WaitFor("Present from Current Slide")
-	if _, y := find(t, s, "Present from First Slide"); !strings.Contains(s.Line(y), "F5") {
-		t.Fatalf("the menu does not show the F5 shortcut: %q", s.Line(y))
-	}
-	if _, y := find(t, s, "Present from Current Slide"); !strings.Contains(s.Line(y), "Shift+F5") {
-		t.Fatalf("the menu does not show the Shift+F5 shortcut: %q", s.Line(y))
-	}
-	tm.ClickText("Present from Current Slide")
+	runPalette(tm, "present current", "Deck: Present from Current Slide")
 	tm.WaitFor("7 / 7")
 	tm.Press("esc")
 	tm.WaitFor("Slide 7/7")

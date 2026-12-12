@@ -201,7 +201,7 @@ func TestButtonsAreRightAlignedAndClickable(t *testing.T) {
 	b := &Buttons{Items: []plugin.Button{{Label: "Yes"}, {Label: "日本"}}, OnPress: func(i int) { pressed = i }}
 	f := newFrame(30, 1)
 	b.Draw(f.Canvas(), true)
-	if got := f.PlainText(); got != strings.Repeat(" ", 30-b.Width()+2)+"Yes     日本" {
+	if got := f.PlainText(); got != strings.Repeat(" ", 30-b.Width()+2)+"Yes      日本" {
 		t.Fatalf("layout %q", got)
 	}
 	z := zonesOf(f)

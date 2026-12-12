@@ -7,6 +7,7 @@ type Spec struct {
 	Collection       string
 	Dark             bool
 	HighContrast     bool
+	Animation        Animation
 
 	Stripes []Color
 
@@ -67,6 +68,17 @@ var (
 		neutralLo: 0.84, neutralHi: 1,
 		softL: 0.38, softC: 0.12,
 	}
+	highContrastLightLevels = levels{
+		app: 0.94, editor: 1, sidebar: 0.96, current: 0.92, sel: 0.80,
+		raised: 0.96, raised2: 0.82, hover: 0.90, status: 0.88,
+		code: 0.95, inline: 0.89, input: 1, tooltip: 0.92, button: 0.86,
+		shadow: 0.70, backdrop: 0.82,
+		bgC: 0, selC: 0.08,
+		text: 0, strong: 0, muted: 0.24, dim: 0.36, faint: 0.56,
+		accentLo: 0.28, accentHi: 0.42, accentC: 0.22,
+		neutralLo: 0, neutralHi: 0.35,
+		softL: 0.86, softC: 0.10,
+	}
 )
 
 const (
@@ -90,16 +102,20 @@ func Build(spec Spec) *Theme {
 	t := &Theme{
 		ID: spec.ID, Name: spec.Name, Family: spec.Family, Collection: spec.Collection,
 		Dark: spec.Dark, HighContrast: spec.HighContrast,
-		spec:    spec,
-		stripes: append([]Color(nil), spec.Stripes...),
+		Animation: spec.Animation,
+		spec:      spec,
+		stripes:   append([]Color(nil), spec.Stripes...),
 	}
 	b := &builder{dark: spec.Dark, lv: lightLevels}
 	if spec.Dark {
 		b.lv = darkLevels
 	}
 	if spec.HighContrast {
-		b.lv, b.dark = highContrastLevels, true
-		t.Dark = true
+		if spec.Dark {
+			b.lv = highContrastLevels
+		} else {
+			b.lv = highContrastLightLevels
+		}
 	}
 	b.bodyMin = t.MinContrast(TierBody)
 	b.pickHue(spec)
@@ -132,8 +148,25 @@ func (b *builder) anchor(spec Spec) {
 		} {
 			*f = math.Min(1, math.Max(0, *f+d))
 		}
-		if b.dark && !spec.HighContrast {
-			b.lv.current, b.lv.hover, b.lv.sel = b.lv.editor+0.035, b.lv.editor+0.03, b.lv.editor+0.08
+		if b.dark {
+			if spec.HighContrast {
+				if b.lv.editor >= 0.08 {
+					b.lv.app = math.Max(0, b.lv.editor-0.025)
+					b.lv.sidebar = math.Max(0, b.lv.editor-0.01)
+					b.lv.current = math.Min(0.24, b.lv.editor+0.05)
+					b.lv.hover = math.Min(0.24, b.lv.editor+0.04)
+					b.lv.sel = math.Min(0.32, b.lv.editor+0.12)
+					b.lv.raised = math.Min(0.24, b.lv.editor+0.04)
+					b.lv.raised2 = math.Min(0.33, b.lv.editor+0.13)
+					b.lv.status = math.Min(0.25, b.lv.editor+0.05)
+					b.lv.code = math.Max(0, b.lv.editor-0.02)
+					b.lv.inline = math.Min(0.26, b.lv.editor+0.06)
+					b.lv.tooltip = math.Min(0.26, b.lv.editor+0.06)
+					b.lv.button = math.Min(0.28, b.lv.editor+0.08)
+				}
+			} else {
+				b.lv.current, b.lv.hover, b.lv.sel = b.lv.editor+0.035, b.lv.editor+0.03, b.lv.editor+0.08
+			}
 		}
 		b.lv.bgC = c
 		b.lv.selC = math.Max(b.lv.selC, c*1.5)
@@ -205,15 +238,29 @@ func (b *builder) pickHue(spec Spec) {
 	}
 }
 
-func (b *builder) tabSurfaces() (strip, block Color) {
+func (b *builder) tabSurfaces() (strip, inactive, tabHover, active Color) {
 	lv := b.lv
 	switch {
-	case b.lv.editor == 0 && b.lv.app == 0:
-		return b.surf(0, 0), b.surf(0.14, lv.bgC)
+	case lv.editor == 0 && lv.app == 0:
+		return b.surf(0, 0), b.surf(0.12, lv.bgC), b.surf(0.18, lv.bgC), b.surf(0.24, lv.bgC)
 	case b.dark:
-		return b.surf(math.Max(0, lv.app-0.025), lv.bgC), b.surf(lv.editor+0.05, lv.bgC*1.25)
+		stripL := math.Max(0, lv.app-0.025)
+		inactiveL := math.Max(stripL+0.035, lv.sidebar)
+		activeL := math.Min(1, lv.editor+0.065)
+		hoverL := (inactiveL + activeL) / 2
+		return b.surf(stripL, lv.bgC),
+			b.surf(inactiveL, lv.bgC),
+			b.surf(hoverL, lv.bgC*1.2),
+			b.surf(activeL, lv.bgC*1.35)
 	}
-	return b.surf(lv.status-0.035, lv.bgC*1.6), b.surf(lv.editor-0.05, lv.bgC*1.25)
+	stripL := math.Max(0, lv.status-0.04)
+	inactiveL := math.Max(stripL+0.035, lv.editor-0.06)
+	activeL := lv.editor
+	hoverL := (inactiveL + activeL) / 2
+	return b.surf(stripL, lv.bgC*1.6),
+		b.surf(inactiveL, lv.bgC*1.25),
+		b.surf(hoverL, lv.bgC*1.15),
+		b.surf(activeL, lv.bgC)
 }
 
 func (b *builder) surf(l, c float64) Color {
@@ -369,7 +416,6 @@ func (b *builder) fill(t *Theme) {
 	sidebar := b.surf(lv.sidebar, lv.bgC)
 	raised := b.surf(lv.raised, lv.bgC*1.25)
 	raised2 := b.surf(lv.raised2, lv.selC)
-	hover := b.surf(lv.hover, lv.bgC*1.25)
 	status := b.surf(lv.status, lv.bgC*1.6)
 	codeBG := b.surf(lv.code, lv.bgC)
 	inlineBG := b.surf(lv.inline, lv.bgC*1.4)
@@ -411,7 +457,11 @@ func (b *builder) fill(t *Theme) {
 	_, findC, findH := findHue.OKLCH()
 	findBG := FromOKLCH(findL, math.Min(findC, lv.softC+0.03), findH)
 	if t.HighContrast {
-		findBG = b.readableUnder(findBG, findL, math.Min(findC, lv.softC+0.03), findH, lv.sel, append([]Color{text}, p[:]...))
+		toward := lv.sel
+		if !b.dark {
+			toward = lv.editor
+		}
+		findBG = b.readableUnder(findBG, findL, math.Min(findC, lv.softC+0.03), findH, toward, append([]Color{text}, p[:]...))
 	}
 	fg := func(c Color) Style { return Style{FG: c} }
 	on := func(c, bg Color) Style { return Style{FG: c, BG: bg} }
@@ -444,18 +494,18 @@ func (b *builder) fill(t *Theme) {
 	s[Border] = fg(dim)
 	s[BorderFocused] = fg(vivid(0))
 
-	strip, block := b.tabSurfaces()
+	strip, tabInactive, tabHover, tabActive := b.tabSurfaces()
 	s[MenuBar] = on(text, status)
 	s[MenuItem] = on(text, raised)
 	s[MenuItemSelected] = on(strong, raised2)
 	s[MenuItemDisabled] = on(dim, raised)
 	s[MenuShortcut] = on(muted, raised)
 	s[TabBar] = on(muted, strip)
-	s[TabActive] = bold(on(strong, editor))
-	s[TabActive].UnderlineColor, s[TabActive].Underline = vivid(0), UnderlineSingle
-	s[TabInactive] = on(muted, block)
+	s[TabActive] = bold(on(strong, tabActive))
+	s[TabActive].UnderlineColor = vivid(0)
+	s[TabInactive] = on(muted, tabInactive)
 	s[TabModified] = fg(vivid(1))
-	s[TabHover] = on(text, hover)
+	s[TabHover] = on(text, tabHover)
 	s[Sidebar] = on(muted, sidebar)
 	s[SidebarItem] = on(text, sidebar)
 	s[SidebarItemSelected] = bold(on(strong, raised2))

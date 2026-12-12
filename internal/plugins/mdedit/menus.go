@@ -45,8 +45,20 @@ func (p *Plugin) registerMenus() {
 	h.AddMenuItems(plugin.MenuFormat, 30, tableMenu())
 	h.AddMenuItems(plugin.MenuFormat, 40, plugin.CommandItem("mdedit.toggle-auto-pair"))
 
-	h.AddMenuItems(plugin.MenuInsert, 20, commandItems("mdedit.insert-link", "mdedit.insert-image", "mdedit.insert-table", "mdedit.insert-callout", "mdedit.insert-footnote", insertCitationCommand, "mdedit.insert-equation")...)
-	h.AddMenuItems(plugin.MenuInsert, 30, commandItems("mdedit.insert-toc", "mdedit.update-toc", "mdedit.insert-front-matter")...)
+	h.AddMenuItems(plugin.MenuInsert, 20,
+		plugin.MenuItem{Command: "mdedit.insert-link", Title: "Link…"},
+		plugin.MenuItem{Command: "mdedit.insert-image", Title: "Image Link…"},
+		plugin.MenuItem{Command: "mdedit.insert-table", Title: "Table…"},
+		plugin.MenuItem{Command: "mdedit.insert-callout", Title: "Callout…"},
+		plugin.MenuItem{Command: "mdedit.insert-footnote", Title: "Footnote"},
+		plugin.MenuItem{Command: insertCitationCommand, Title: "Citation…"},
+		plugin.MenuItem{Command: "mdedit.insert-equation", Title: "Equation"},
+	)
+	h.AddMenuItems(plugin.MenuInsert, 30,
+		plugin.MenuItem{Command: "mdedit.insert-toc", Title: "Table of Contents"},
+		plugin.MenuItem{Command: "mdedit.update-toc", Title: "Update Table of Contents"},
+		plugin.MenuItem{Command: "mdedit.insert-front-matter", Title: "Front Matter"},
+	)
 
 	h.AddContextMenu(plugin.ContextEditor, p.contextMenu)
 }

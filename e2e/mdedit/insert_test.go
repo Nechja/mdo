@@ -15,11 +15,11 @@ func TestInsertMenuListsEveryInsertCommandOnce(t *testing.T) {
 	t.Parallel()
 	e := open(t, outlineDoc, harness.Launch{})
 	e.openMenu("Insert")
-	scr := e.WaitFor("Insert Drawing…")
+	scr := e.WaitFor("Drawing…")
 	for _, item := range []string{
-		"Insert Date", "Insert Horizontal Rule", "Insert Code Block…", "Insert Link…", "Insert Image…", "Insert Table…",
-		"Insert Callout…", "Insert Footnote", "Insert Table of Contents", "Update Table of Contents", "Insert Note Details (Title, Date, Tags)",
-		"Insert Sheet…", "New Slide", "Insert Drawing…",
+		"  Date  ", "  Horizontal Rule  ", "  Code Block…  ", "  Link…  ", "  Image Link…  ", "  Table…  ",
+		"  Callout…  ", "  Footnote  ", "  Table of Contents  ", "  Update Table of Contents  ", "  Front Matter  ",
+		"  Sheet…  ", "  New Slide  ", "  Drawing…  ",
 	} {
 		if n := len(scr.FindAll(item)); n != 1 {
 			t.Errorf("the Insert menu shows %q %d times", item, n)
@@ -31,7 +31,7 @@ func TestInsertMenuListsEveryInsertCommandOnce(t *testing.T) {
 		}
 	}
 	e.Press("esc")
-	e.WaitGone("Insert Drawing…")
+	e.WaitGone("Drawing…")
 	e.discard()
 }
 
@@ -39,7 +39,7 @@ func TestInsertTableAsksForASizeAndSelectsTheFirstHeader(t *testing.T) {
 	t.Parallel()
 	e := open(t, outlineDoc, harness.Launch{})
 	e.goTo(3, 6)
-	e.menu("Insert", "Insert Table…")
+	e.menu("Insert", "Table…")
 	e.WaitFor("Columns × rows, for example 3x2")
 	e.Press("esc")
 	e.WaitGone("Columns × rows")
@@ -91,7 +91,7 @@ func TestInsertLinkPromptsForTheTarget(t *testing.T) {
 	e := open(t, "read the manual today\n", harness.Launch{})
 	e.goTo(1, 10)
 	e.Press("ctrl+shift+right")
-	e.menu("Insert", "Insert Link…")
+	e.menu("Insert", "  Link…")
 	e.WaitFor("URL or path the link points to")
 	e.Press("enter")
 	e.WaitFor("Enter where the link should go")
@@ -124,8 +124,8 @@ func TestInsertImageCompletesVaultImagesAndSelectsTheAltText(t *testing.T) {
 	harness.WriteFile(t, filepath.Join(dir, "assets", "notes.md"), "catalogue")
 	e := openIn(t, dir, "A picture: \n", harness.Launch{})
 	e.Press("end")
-	e.menu("Insert", "Insert Image…")
-	e.WaitFor("Image path or URL (Tab completes pictures in this folder)")
+	e.menu("Insert", "Image Link…")
+	e.WaitFor("Image path or URL (Tab completes pictures in this")
 	e.Press("enter")
 	e.WaitFor("Enter the image path or URL")
 	e.Type("cat")
@@ -152,7 +152,7 @@ func TestInsertCodeBlockPicksALanguage(t *testing.T) {
 	t.Parallel()
 	e := open(t, "intro\n\nfmt.Println()\n", harness.Launch{})
 	e.Press("down")
-	e.menu("Insert", "Insert Code Block…")
+	e.menu("Insert", "Code Block…")
 	e.WaitFor("Language (type any name)")
 	e.WaitFor("Plain text  no language")
 	e.Press("esc")
@@ -188,7 +188,7 @@ func TestInsertCalloutWrapsTheSelectionOrStartsANewOne(t *testing.T) {
 	t.Parallel()
 	e := open(t, "first\nsecond\n\n", harness.Launch{})
 	e.Press("shift+down", "shift+end")
-	e.menu("Insert", "Insert Callout…")
+	e.menu("Insert", "Callout…")
 	e.WaitFor("general remark")
 	e.Press("esc")
 	e.WaitGone("general remark")
@@ -220,7 +220,7 @@ func TestInsertFootnoteNumbersNotesAndJumpsToTheDefinition(t *testing.T) {
 	t.Parallel()
 	e := open(t, "claim one and claim two\n\n\n", harness.Launch{})
 	e.goTo(1, 10)
-	e.menu("Insert", "Insert Footnote")
+	e.menu("Insert", "Footnote")
 	e.expectRows("claim one[^1] and claim two", "", "[^1]:")
 	e.at(3, 7)
 	e.WaitFor("Footnote 1 added: type the note")
@@ -247,7 +247,7 @@ func TestInsertTableOfContentsAndUpdateItAfterHeadingsChange(t *testing.T) {
 	e.Press("esc")
 	e.WaitGone("Command Palette")
 	e.goTo(3, 1)
-	e.menu("Insert", "Insert Table of Contents")
+	e.menu("Insert", "  Table of Contents")
 	toc := []string{"<!-- toc -->", "- [Doc](#doc)", "  - [Part \\[one\\]](#part-one)", "    - [Deep](#deep)", "  - [Part \\[one\\]](#part-one-1)", "<!-- /toc -->"}
 	e.expectRows(append([]string{"# Doc", "", "text", ""}, toc...)...)
 	e.Press("ctrl+z")
@@ -288,7 +288,7 @@ func TestInsertTableOfContentsNeedsHeadings(t *testing.T) {
 func TestInsertFrontMatterOnceWithTheTitleSelected(t *testing.T) {
 	t.Parallel()
 	e := open(t, "# Doc\n", harness.Launch{})
-	e.menu("Insert", "Insert Note Details (Title, Date, Tags)")
+	e.menu("Insert", "Front Matter")
 	scr := e.expectRows("---", "title: doc")
 	e.selected("3")
 	if date := e.textOf(scr, 2); !regexp.MustCompile(`^date: \d{4}-\d{2}-\d{2}$`).MatchString(date) {
@@ -312,7 +312,7 @@ func TestInsertPixelsDrawingAndMathlinesSheetSkeletons(t *testing.T) {
 	t.Parallel()
 	e := open(t, "intro\n", harness.Launch{})
 	e.Press("end")
-	e.menu("Insert", "Insert Drawing…")
+	e.menu("Insert", "Drawing…")
 	e.WaitFor("Canvas size in pixels")
 	e.Press("enter")
 	e.WaitFor("Palette for the 16×16 drawing")
@@ -334,7 +334,7 @@ func TestInsertPixelsDrawingAndMathlinesSheetSkeletons(t *testing.T) {
 	e.WaitGone("Canvas size in pixels")
 	e.expectSaved("intro\n")
 
-	e.menu("Insert", "Insert Sheet…")
+	e.menu("Insert", "  Sheet…")
 	e.WaitFor("Size (columns x rows)")
 	e.Press("ctrl+a")
 	e.Type("2x3")

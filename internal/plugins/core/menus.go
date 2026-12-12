@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 )
 
@@ -19,43 +20,119 @@ func (p *Plugin) registerMenus() {
 	h := p.h
 	h.AddMenuItems(plugin.MenuFile, 10, append([]plugin.MenuItem{plugin.Submenu("New", p.newMenu()...)}, items("file.open", openFolderCommand, "file.quick-open")...)...)
 	h.AddMenuItems(plugin.MenuFile, 10, plugin.DynamicSubmenu("Open Recent", p.recentMenu))
-	h.AddMenuItems(plugin.MenuFile, 12, items("file.save-as-template")...)
 	h.AddMenuItems(plugin.MenuFile, 20, items("file.save", "file.save-as", "file.save-all", "file.duplicate", "file.rename", "file.move", "file.reload")...)
+	h.AddMenuItems(plugin.MenuFile, 25, items("file.save-as-template")...)
 	h.AddMenuItems(plugin.MenuFile, 90, items("file.close", "file.reopen-closed-tab", "file.quit")...)
 
 	h.AddMenuItems(plugin.MenuEdit, 10, items("editor.undo", "editor.redo")...)
 	h.AddMenuItems(plugin.MenuEdit, 20, items("editor.cut", "editor.copy", "editor.paste")...)
+	h.AddMenuItems(plugin.MenuEdit, 25, plugin.CommandItem("editor.select-all"), plugin.Submenu("Select",
+		plugin.CommandItem("editor.select-line"), plugin.CommandItem("editor.select-word"),
+		plugin.Separator(),
+		plugin.CommandItem("editor.select-word-left"), plugin.CommandItem("editor.select-word-right"),
+		plugin.CommandItem("editor.select-line-start"), plugin.CommandItem("editor.select-line-end"),
+		plugin.Separator(),
+		plugin.CommandItem("editor.select-doc-start"), plugin.CommandItem("editor.select-doc-end"),
+	))
 	h.AddMenuItems(plugin.MenuEdit, 30, items("editor.duplicate-line", "editor.move-line-up", "editor.move-line-down", "editor.delete-line")...)
 	h.AddMenuItems(plugin.MenuEdit, 40, items("editor.indent", "editor.outdent")...)
 	h.AddMenuItems(plugin.MenuEdit, 80, plugin.CommandItem("edit.indentation"), plugin.MenuItem{Command: "edit.toggle-line-ending", Visible: p.lineEndingsShown})
 
-	h.AddMenuItems(plugin.MenuSelection, 10, items("editor.select-all", "editor.select-line", "editor.select-word")...)
-	h.AddMenuItems(plugin.MenuSelection, 20, items("editor.select-word-left", "editor.select-word-right", "editor.select-line-start", "editor.select-line-end")...)
-	h.AddMenuItems(plugin.MenuSelection, 30, items("editor.select-doc-start", "editor.select-doc-end")...)
-
-	h.AddMenuItems(plugin.MenuView, 10, items("view.command-palette", "file.quick-open")...)
+	h.AddMenuItems(plugin.MenuView, 10, items("view.command-palette")...)
 	h.AddMenuItems(plugin.MenuView, 20, items("view.toggle-sidebar", "view.zen")...)
 	h.AddMenuItems(plugin.MenuView, 30, plugin.DynamicSubmenu("Open As", p.viewsMenu),
 		plugin.MenuItem{Command: openAsCodeCommand, Visible: func() bool { return p.h.CommandEnabled(openAsCodeCommand) }},
 		plugin.MenuItem{Command: openAsDocumentCommand, Visible: func() bool { return p.h.CommandEnabled(openAsDocumentCommand) }})
 	h.AddMenuItems(plugin.MenuView, 40, items("view.toggle-wrap", "view.toggle-line-numbers", "view.toggle-whitespace", "view.toggle-current-line")...)
 	h.AddMenuItems(plugin.MenuView, 45, plugin.Submenu("Folding", items("editor.fold", "editor.unfold", "editor.fold-all", "editor.unfold-all")...))
-	h.AddMenuItems(plugin.MenuView, 50, plugin.Submenu("Appearance", items("view.theme-picker", "view.next-theme", "view.previous-theme", "view.icons", "view.toggle-reduced-motion")...))
 
-	h.AddMenuItems(plugin.MenuInsert, 10, items("edit.insert-date", "edit.insert-rule", "edit.insert-code-block")...)
-
-	h.AddMenuItems(plugin.MenuTools, 90, items("tools.open-settings")...)
+	h.AddMenuItems(plugin.MenuInsert, 10,
+		plugin.MenuItem{Command: "edit.insert-date", Title: "Date"},
+		plugin.MenuItem{Command: "edit.insert-rule", Title: "Horizontal Rule"},
+		plugin.MenuItem{Command: "edit.insert-code-block", Title: "Code Block…"},
+	)
 
 	h.AddMenuItems(plugin.MenuGo, 10, items("go.line", "editor.cursor-doc-start", "editor.cursor-doc-end")...)
 	h.AddMenuItems(plugin.MenuGo, 20, items("go.next-tab", "go.previous-tab", "view.focus-sidebar", "view.focus-editor")...)
 
-	h.AddMenuItems(plugin.MenuHelp, 10, items("help.welcome", toursCommand, "help.keyboard-shortcuts", "view.command-palette")...)
+	h.AddMenuItems(plugin.MenuPreferences, 15, items("tools.open-settings", "help.keyboard-shortcuts")...)
+	h.AddMenuItems(plugin.MenuPreferences, 20,
+		plugin.DynamicSubmenu("Theme", p.themeMenu),
+		plugin.DynamicSubmenu("Density", p.densityMenu),
+		plugin.DynamicSubmenu("Icons", p.iconsMenu),
+		plugin.DynamicSubmenu("Keymap", p.keymapMenu),
+		plugin.CommandItem("view.toggle-reduced-motion"),
+	)
+
+	h.AddMenuItems(plugin.MenuHelp, 10, items("help.welcome", toursCommand)...)
 	h.AddMenuItems(plugin.MenuHelp, 90, items("help.about")...)
 
 	h.AddContextMenu(plugin.ContextEditor, func(plugin.ContextInfo) []plugin.MenuItem {
 		return append(items("editor.cut", "editor.copy", "editor.paste"), plugin.Separator(), plugin.CommandItem("editor.select-all"), plugin.CommandItem("view.command-palette"))
 	})
 	h.AddContextMenu(plugin.ContextTab, p.tabContextMenu)
+}
+
+func (p *Plugin) themeMenu() []plugin.MenuItem {
+	out := items("view.theme-picker", "view.next-theme", "view.previous-theme")
+	if extra := plugin.AppearanceItems(p.h); len(extra) > 0 {
+		out = append(out, plugin.Separator())
+		out = append(out, extra...)
+	}
+	return out
+}
+
+func (p *Plugin) iconsMenu() []plugin.MenuItem {
+	current := p.h.Icons().Kind()
+	choices := []struct {
+		label string
+		kind  string
+	}{
+		{"Unicode", settings.IconsUnicode},
+		{"Nerd Font", settings.IconsNerd},
+		{"ASCII", settings.IconsASCII},
+	}
+	out := make([]plugin.MenuItem, 0, len(choices))
+	for _, ch := range choices {
+		k := ch.kind
+		out = append(out, plugin.MenuItem{
+			Title:   ch.label,
+			Radio:   true,
+			Checked: func() bool { return current == k },
+			Run:     func() { p.setIcons(k) },
+		})
+	}
+	return out
+}
+
+func (p *Plugin) densityMenu() []plugin.MenuItem {
+	current := settings.NormalizeDensity(p.h.Settings().UI.Density)
+	out := make([]plugin.MenuItem, 0, len(settings.Densities))
+	for _, mode := range settings.Densities {
+		m := mode
+		out = append(out, plugin.MenuItem{
+			Title:   settings.DensityLabel(m),
+			Radio:   true,
+			Checked: func() bool { return current == m },
+			Run:     func() { p.setDensity(m) },
+		})
+	}
+	return out
+}
+
+func (p *Plugin) keymapMenu() []plugin.MenuItem {
+	current := settings.NormalizeKeymap(p.h.Settings().Keymap)
+	out := make([]plugin.MenuItem, 0, len(settings.Keymaps))
+	for _, name := range settings.Keymaps {
+		n := name
+		out = append(out, plugin.MenuItem{
+			Title:   settings.KeymapLabel(n),
+			Radio:   true,
+			Checked: func() bool { return current == n },
+			Run:     func() { p.setKeymap(n) },
+		})
+	}
+	return out
 }
 
 func (p *Plugin) viewsMenu() []plugin.MenuItem {

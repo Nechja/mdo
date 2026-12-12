@@ -175,17 +175,6 @@ func (p *Plugin) registerMenus() {
 	presentItem.Title = "Present"
 	h.AddMenuItems(plugin.MenuView, 24, presentItem, plugin.CommandItem(cmdTogglePanel))
 	h.AddMenuItems(plugin.MenuGo, 20, plugin.CommandItem(cmdFocusPanel))
-	h.AddMenuItems(plugin.MenuTools, 30, plugin.Submenu("Deck",
-		plugin.CommandItem(cmdPresent), plugin.CommandItem(cmdPresentCurrent), plugin.CommandItem(cmdOverview),
-		plugin.Separator(),
-		plugin.CommandItem(cmdNewSlide), plugin.CommandItem(cmdSlideFromLayout), plugin.CommandItem(cmdDuplicateSlide), plugin.CommandItem(cmdDeleteSlide),
-		plugin.CommandItem(cmdMoveSlideUp), plugin.CommandItem(cmdMoveSlideDown), plugin.CommandItem(cmdFixSlideBreak),
-		plugin.Separator(),
-		plugin.CommandItem(cmdSlideElement), plugin.CommandItem(cmdSlideLayout), plugin.CommandItem(cmdSlideBackground),
-		plugin.CommandItem(cmdSlideTransition), plugin.CommandItem(cmdDeckStyle), plugin.CommandItem(cmdFixDirective), plugin.CommandItem(cmdTalkLength),
-		plugin.Separator(),
-		plugin.CommandItem(cmdTogglePanel), plugin.CommandItem("export.open"), plugin.CommandItem(cmdNewPresentation), plugin.CommandItem(cmdFromDocument), plugin.CommandItem(cmdNewExample),
-	))
 }
 
 func (p *Plugin) inDecks(item plugin.MenuItem) plugin.MenuItem {

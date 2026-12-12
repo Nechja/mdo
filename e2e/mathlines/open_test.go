@@ -41,7 +41,7 @@ func TestOpenSheetAtTheCursorByKeyMenuAndPalette(t *testing.T) {
 	tm.WaitFor("Ln 8, Col 15")
 	tm.Press("alt+a")
 	s := tm.WaitFor("Cell B3")
-	if !strings.Contains(s.Line(0), " Go  Mathlines  Help") {
+	if !strings.Contains(s.Line(0), " Go   Mathlines   Help") {
 		t.Fatalf("the Mathlines menu is not in the menu bar: %q", s.Line(0))
 	}
 	if s.Contains("Back to [[Roadmap]]") {
@@ -50,17 +50,6 @@ func TestOpenSheetAtTheCursorByKeyMenuAndPalette(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitFor("Back to [[Roadmap]].")
 	tm.WaitFor("Ln 8, Col 13")
-
-	clickMenu(t, tm, "View")
-	tm.WaitFor("Open As")
-	x, y := find(t, tm.Screen(), "Open Sheet")
-	if line := tm.Screen().Line(y); !strings.Contains(line, "Alt+A") {
-		t.Fatalf("the View menu entry shows no shortcut: %q", line)
-	}
-	tm.Click(x, y)
-	tm.WaitFor("Cell B3")
-	tm.Press("ctrl+e")
-	tm.WaitFor("Back to [[Roadmap]].")
 
 	clickMenu(t, tm, "View")
 	tm.ClickText("Open As")

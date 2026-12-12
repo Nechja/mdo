@@ -241,11 +241,11 @@ func TestSidebarRenameNoteRewritesLinksOnDiskAndInOpenBuffers(t *testing.T) {
 	prompt := tm.WaitForFunc("rename prompt pre-filled with the current name", func(s *rig.Screen) bool {
 		_, y, found := s.Find("New name for Roadmap.md")
 		labelY = y
-		return found && strings.Contains(s.Line(y+1), "Roadmap.md")
+		return found && strings.Contains(s.Line(y+2), "Roadmap.md")
 	})
 	tm.SnapshotPNG("rename-prompt")
 	_, selection := themeColor("rainbow-dark", theme.Selection)
-	tm.ExpectCellBg(findOnRow(t, prompt, labelY+1, "Roadmap.md"), labelY+1, selection)
+	tm.ExpectCellBg(findOnRow(t, prompt, labelY+2, "Roadmap.md"), labelY+2, selection)
 	tm.Type("Plan.md")
 	tm.Press("enter")
 	tm.WaitFor("Renamed to Plan.md, updated 4 links")

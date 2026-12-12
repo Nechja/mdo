@@ -17,7 +17,7 @@ func threeTabs(t *testing.T, l launch) (*rig.Term, string) {
 	l.config += autosaveOff
 	tm := start(t, l)
 	tm.WaitFor("charlie")
-	rowContains(tm, tabRow, "a.md "+closeGlyph)
+	waitTabGlyph(tm, "a.md", closeGlyph)
 	return tm, l.dir
 }
 
@@ -50,9 +50,35 @@ func tabX(t testing.TB, tm *rig.Term, name string) int {
 	return findOnRow(t, rowContains(tm, tabRow, name), tabRow, name)
 }
 
+func tabHasGlyph(s *rig.Screen, name, glyph string) bool {
+	fields := strings.Fields(s.Line(tabRow))
+	for i := 0; i+1 < len(fields); i++ {
+		if fields[i] == name && fields[i+1] == glyph {
+			return true
+		}
+	}
+	return false
+}
+
+func waitTabGlyph(tm *rig.Term, name, glyph string) *rig.Screen {
+	return tm.WaitForFunc("tab "+name+" shows "+glyph, func(s *rig.Screen) bool {
+		return tabHasGlyph(s, name, glyph)
+	})
+}
+
 func closeX(t testing.TB, tm *rig.Term, name string) int {
 	t.Helper()
-	return tabX(t, tm, name) + len(name) + 1
+	s := rowContains(tm, tabRow, name)
+	x := findOnRow(t, s, tabRow, name) + len([]rune(name))
+	cols, _ := s.Size()
+	for ; x < cols; x++ {
+		c := s.Cell(x, tabRow).Content
+		if c == closeGlyph || c == dirtyGlyph {
+			return x
+		}
+	}
+	t.Fatalf("no close/dirty glyph after tab %q on row %d: %q", name, tabRow, s.Line(tabRow))
+	return -1
 }
 
 func TestTabBarListsOpenFilesAndHighlightsActive(t *testing.T) {
@@ -66,7 +92,7 @@ func TestTabBarListsOpenFilesAndHighlightsActive(t *testing.T) {
 	tm.ExpectCellBg(tabX(t, tm, "c.md"), tabRow, activeBg)
 	tm.ExpectCellFg(tabX(t, tm, "a.md"), tabRow, inactiveFg)
 	tm.Type("!")
-	rowContains(tm, tabRow, "c.md "+dirtyGlyph)
+	waitTabGlyph(tm, "c.md", dirtyGlyph)
 	tm.SnapshotPNG("tabs-one-modified")
 	modifiedFg, _ := themeColor("rainbow-dark", theme.TabModified)
 	tm.ExpectCellFg(closeX(t, tm, "c.md"), tabRow, modifiedFg)
@@ -169,7 +195,7 @@ func modifiedTabClosing(t *testing.T) (*rig.Term, string) {
 	tm.Press("alt+2")
 	expectActive(tm, "b.md", "bravo")
 	tm.Type("edit ")
-	rowContains(tm, tabRow, "b.md "+dirtyGlyph)
+	waitTabGlyph(tm, "b.md", dirtyGlyph)
 	tm.Press("ctrl+w")
 	tm.WaitFor("Unsaved changes")
 	tm.ExpectText("Save changes to b.md?")
@@ -212,7 +238,7 @@ func TestTabCloseModifiedEsc(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("Unsaved changes")
 	expectTabs(tm, "a.md", "b.md", "c.md")
-	rowContains(tm, tabRow, "b.md "+dirtyGlyph)
+	waitTabGlyph(tm, "b.md", dirtyGlyph)
 	expectFile(t, file, "bravo\n")
 	tm.Type("more ")
 	tm.ExpectText("edit more bravo")
@@ -339,7 +365,7 @@ func TestTabDragReorders(t *testing.T) {
 	expectActive(tm, "a.md", "alpha")
 	tm.Type("still editable ")
 	tm.Press("ctrl+s")
-	rowContains(tm, tabRow, "a.md "+closeGlyph)
+	waitTabGlyph(tm, "a.md", closeGlyph)
 	tm.ExpectText("Saved a.md")
 	expectFile(t, filepath.Join(dir, "a.md"), "still editable alpha\n")
 	quit(t, tm)
@@ -357,11 +383,11 @@ func TestTabCloseOtherTabsAsksForEachModifiedTab(t *testing.T) {
 	t.Parallel()
 	tm, dir := threeTabs(t, launch{})
 	tm.Type("C")
-	rowContains(tm, tabRow, "c.md "+dirtyGlyph)
+	waitTabGlyph(tm, "c.md", dirtyGlyph)
 	tm.Press("alt+1")
 	expectActive(tm, "a.md", "alpha")
 	tm.Type("A")
-	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
+	waitTabGlyph(tm, "a.md", dirtyGlyph)
 	tm.RightClick(tabX(t, tm, "b.md"), tabRow)
 	tm.WaitFor("Close Other Tabs")
 	tm.ClickText("Close Other Tabs")
@@ -394,7 +420,7 @@ func TestTabLongNameIsTruncatedWithEllipsis(t *testing.T) {
 	tm.WaitFor("bravo")
 	tm.WaitForFunc("long tab name truncated with an ellipsis", func(s *rig.Screen) bool {
 		line := s.Line(tabRow)
-		return strings.Contains(line, "b.md "+closeGlyph) && !strings.Contains(line, long) &&
+		return tabHasGlyph(s, "b.md", closeGlyph) && !strings.Contains(line, long) &&
 			strings.Contains(line, "a-really-quite-unreasonably") && strings.Contains(line, "… "+closeGlyph)
 	})
 	tm.SnapshotPNG("long-name")
@@ -408,9 +434,9 @@ func TestTabNarrowWindowStillShowsActiveTab(t *testing.T) {
 	dir := vaultWith(t, map[string]string{"a.md": "alpha\n", "b.md": "bravo\n", "c.md": "charlie\n"})
 	tm := start(t, launch{dir: dir, args: []string{"a.md", "b.md", "c.md"}, cols: 30, rows: 12})
 	tm.WaitFor("charlie")
-	rowContains(tm, tabRow, "c.md "+closeGlyph)
+	waitTabGlyph(tm, "c.md", closeGlyph)
 	tm.Press("alt+1")
-	rowContains(tm, tabRow, "a.md "+closeGlyph)
+	waitTabGlyph(tm, "a.md", closeGlyph)
 	tm.Resize(100, 20)
 	expectTabs(tm, "a.md", "b.md", "c.md")
 	quit(t, tm)
@@ -435,11 +461,11 @@ func TestTabCloseOtherTabsCancelStopsClosing(t *testing.T) {
 	t.Parallel()
 	tm, dir := threeTabs(t, launch{})
 	tm.Type("C")
-	rowContains(tm, tabRow, "c.md "+dirtyGlyph)
+	waitTabGlyph(tm, "c.md", dirtyGlyph)
 	tm.Press("alt+1")
 	expectActive(tm, "a.md", "alpha")
 	tm.Type("A")
-	rowContains(tm, tabRow, "a.md "+dirtyGlyph)
+	waitTabGlyph(tm, "a.md", dirtyGlyph)
 	tm.RightClick(tabX(t, tm, "b.md"), tabRow)
 	tm.WaitFor("Close Other Tabs")
 	tm.ClickText("Close Other Tabs")

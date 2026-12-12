@@ -49,7 +49,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Enabled: func() bool { _, ok := p.imageUnderCursor(); return ok },
 		Run:     p.viewImageUnderCursor,
 	})
-	h.AddMenuItems(plugin.MenuInsert, 20, plugin.CommandItem(insertCommand))
+	h.AddMenuItems(plugin.MenuInsert, 20, plugin.MenuItem{Command: insertCommand, Title: "Image from File…"})
 	p.registerFigures()
 	h.AddContextMenu(plugin.ContextEditor, p.contextItems)
 	h.AddDecorator(p.decorate)

@@ -56,13 +56,13 @@ func TestPrefsRebindTakesEffectImmediatelyAndResets(t *testing.T) {
 	tm.Type("ZZ")
 	tm.WaitFor(prefsToday() + "ZZ---")
 	clickMenu(t, tm, "Insert")
-	s := tm.WaitFor("Insert Horizontal Rule")
-	_, y := find(t, s, "Insert Date")
+	s := tm.WaitFor("Horizontal Rule")
+	_, y := find(t, s, "  Date")
 	if line := s.Line(y); !strings.Contains(line, "F4") || strings.Contains(line, "Alt+D") {
 		t.Fatalf("Insert menu still shows the old key: %q", line)
 	}
 	tm.Press("esc")
-	tm.WaitGone("Insert Horizontal Rule")
+	tm.WaitGone("Horizontal Rule")
 
 	prefsShow(tm)
 	prefsDateBinding(tm)

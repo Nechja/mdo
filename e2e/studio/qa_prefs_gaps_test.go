@@ -180,7 +180,7 @@ func TestQAPrefsFooterShowsKeyHintsForTheFocusedControl(t *testing.T) {
 	tm.WaitFor("Enter save · Esc cancel")
 	tm.Press("esc")
 	prefsKeyboardPage(t, tm)
-	tm.Press("right")
+	tm.Press("right", "down")
 	tm.WaitFor("Enter rebind · + add · Del remove")
 	tm.Press("ctrl+f")
 	tm.WaitFor("Type to search · Tab areas · Esc close")

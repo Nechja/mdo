@@ -61,8 +61,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		ID: previewCommand, Title: "Diagram Previews in Write", Category: category,
 		Checked: func() bool { return p.previews }, Run: p.togglePreviews,
 	})
-	h.AddMenuItems(plugin.MenuInsert, 62, plugin.CommandItem(insertCommand))
-	h.AddMenuItems(plugin.MenuTools, 31, plugin.CommandItem(editCommand))
+	h.AddMenuItems(plugin.MenuInsert, 60, plugin.MenuItem{Command: insertCommand, Title: "Diagram…"})
 	h.AddDecorator(p.decorate)
 	h.AddFoldProvider(p.foldProvider())
 	h.AddHoverProvider(p.hover)

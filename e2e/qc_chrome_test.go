@@ -33,18 +33,21 @@ func TestQCChromeSeparatesMenuBarTabsAndKeepsTheMarkOnTheRight(t *testing.T) {
 				t.Fatalf("tabs need their own backgrounds: strip %v inactive %v active %v", stripBg, inactiveBg, activeBg)
 			}
 			gap := closeX(t, tm, "a.md") + 2
-			if s.Cell(gap, tabRow).Bg != stripBg || s.Cell(gap+1, tabRow).Bg != activeBg {
-				t.Fatalf("a strip-coloured cell separates the tabs at column %d:\n%s", gap, s.Line(tabRow))
+			if s.Cell(gap, tabRow).Bg != stripBg || s.Cell(gap+1, tabRow).Bg != activeBg || s.Cell(gap+1, tabRow).Content != "▎" {
+				t.Fatalf("a strip-coloured cell and active accent bar separate the tabs at column %d:\n%s", gap, s.Line(tabRow))
 			}
-			if s.Cell(b, tabRow).Underline == rig.UnderlineNone || s.Cell(a, tabRow).Underline != rig.UnderlineNone {
-				t.Fatalf("only the active tab carries the accent edge")
+			if !s.Cell(b, tabRow).Bold || s.Cell(a, tabRow).Bold {
+				t.Fatalf("only the active tab is bold")
+			}
+			if s.Cell(b, tabRow).Underline != rig.UnderlineNone || s.Cell(a, tabRow).Underline != rig.UnderlineNone {
+				t.Fatalf("tabs do not underline their filenames")
 			}
 			tm.Type("!")
-			rowContains(tm, tabRow, "b.md "+dirtyGlyph)
+			waitTabGlyph(tm, "b.md", dirtyGlyph)
 			tm.SnapshotPNG(th)
 			tm.ClickText("MDO")
 			tm.WaitFor("Color Theme…")
-			tm.Resize(60, 16)
+			tm.Resize(50, 16)
 			narrow := tm.WaitForFunc("the menu bar overflows", func(s *rig.Screen) bool { return strings.Contains(s.Line(0), "…") })
 			if strings.Contains(narrow.Line(0), "▌") || strings.Contains(narrow.Line(0), "MDO") {
 				t.Fatalf("the mark goes before any menu does: %q", narrow.Line(0))

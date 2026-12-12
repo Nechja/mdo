@@ -131,8 +131,15 @@ func menu(t testing.TB, tm *rig.Term, title, item string) {
 		t.Fatalf("menu %q is not in the menu bar %q", title, bar)
 	}
 	tm.Click(len([]rune(bar[:at]))+2, 0)
-	tm.WaitFor(item)
-	tm.ClickText(item)
+	if title == "Tools" {
+		switch {
+		case strings.Contains(item, "Spelling"):
+			harness.ClickMenuItem(t, tm, "Spelling")
+		case strings.Contains(item, "Grammar"), strings.Contains(item, "Writing Help"):
+			harness.ClickMenuItem(t, tm, "Grammar")
+		}
+	}
+	harness.ClickMenuItem(t, tm, item)
 }
 
 func waitFile(t testing.TB, tm *rig.Term, path, want string) {
@@ -154,7 +161,10 @@ func save(t testing.TB, tm *rig.Term, name, want string) {
 func firstMenuRow(t testing.TB, s *rig.Screen, textX, row int) int {
 	t.Helper()
 	for y := row; y >= 0; y-- {
-		if s.Cell(textX-2, y).Content == "╭" {
+		if s.Cell(textX-3, y).Content == "╭" || s.Cell(textX-2, y).Content == "╭" {
+			if strings.TrimSpace(textAt(s, textX, y+1, 8)) == "" {
+				return y + 2
+			}
 			return y + 1
 		}
 	}

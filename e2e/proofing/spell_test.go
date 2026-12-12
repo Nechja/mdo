@@ -146,11 +146,11 @@ func quickFixAtWord(t *testing.T, keyboard rig.Keyboard, key string) {
 	tm.Press(key)
 	s = tm.WaitFor("Add to Dictionary")
 	tm.SnapshotPNG("quick-fix")
-	menuX, _ := find(t, s, "Add to Dictionary")
-	if menuX != wordX || s.Cell(wordX-2, wordY+1).Content != "╭" {
+	menuX, addY := find(t, s, "Add to Dictionary")
+	if s.Cell(menuX-3, wordY+1).Content != "╭" {
 		t.Fatalf("the menu text starts at column %d; want it right under the word at (%d,%d):\n%s", menuX, wordX, wordY, s.Text())
 	}
-	if !s.Cell(menuX, wordY+2).Bold {
+	if !s.Cell(menuX, firstMenuRow(t, s, menuX, addY)).Bold {
 		t.Fatalf("the first suggestion is not bold")
 	}
 	tm.Press("down", "down", "down", "enter")

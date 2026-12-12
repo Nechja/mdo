@@ -17,20 +17,28 @@ type Confirm struct {
 	opts    plugin.ConfirmOptions
 	close   func()
 	buttons Buttons
+	density Density
 	closed  bool
 }
 
 var _ Body = (*Confirm)(nil)
 
 func NewConfirm(o plugin.ConfirmOptions, close func()) *Confirm {
-	c := &Confirm{opts: o, close: close}
+	d := DefaultDensity()
+	c := &Confirm{opts: o, close: close, density: d}
 	c.buttons.Items = o.Buttons
 	if len(c.buttons.Items) == 0 {
 		c.buttons.Items = []plugin.Button{{Label: "OK", Default: true}}
 	}
+	c.buttons.Gap = d.ButtonGap
 	c.buttons.SetFocused(safeDefault(c.buttons.Items))
 	c.buttons.OnPress = c.choose
 	return c
+}
+
+func (c *Confirm) SetDensity(d Density) {
+	c.density = d
+	c.buttons.Gap = d.ButtonGap
 }
 
 func safeDefault(items []plugin.Button) int {
@@ -71,12 +79,32 @@ func (c *Confirm) HandleKey(e plugin.KeyEvent) bool {
 
 func (c *Confirm) HandleMouse(plugin.MouseEvent) bool { return false }
 
+func (c *Confirm) padX(width int) int {
+	want := max(1, c.density.DialogPadX)
+	if width < 2*want+4 {
+		return 1
+	}
+	return want
+}
+
+func (c *Confirm) padY(lineCount, height int) int {
+	want := max(0, c.density.DialogPadY)
+	if want > 0 && height >= lineCount+2+2*want {
+		return want
+	}
+	return 0
+}
+
 func (c *Confirm) Measure(maxW, maxH int) (w, h int) {
-	natural := widestLine(WrapText(c.opts.Message, confirmTextWidth(c.opts.Message, maxW-2)))
-	w = max(confirmMinWidth, natural+2, c.buttons.Width()+2)
+	padX := c.padX(maxW)
+	natural := widestLine(WrapText(c.opts.Message, confirmTextWidth(c.opts.Message, max(1, maxW-2*padX))))
+	w = max(confirmMinWidth, natural+2*padX, c.buttons.Width()+2*padX)
 	w = max(0, min(maxW, w))
-	lines := WrapText(c.opts.Message, max(1, w-2))
-	return w, max(0, min(maxH, len(lines)+2))
+	padX = c.padX(w)
+	lines := WrapText(c.opts.Message, max(1, w-2*padX))
+	padY := c.padY(len(lines), maxH)
+	h = len(lines) + 2 + 2*padY
+	return w, max(0, min(maxH, h))
 }
 
 func confirmTextWidth(message string, room int) int {
@@ -96,10 +124,12 @@ func (c *Confirm) Draw(cv draw.Canvas, focused bool) {
 	}
 	surface := cv.Style(theme.Dialog)
 	cv.Fill(cv.Bounds(), surface)
-	lines := WrapText(c.opts.Message, max(1, w-2))
-	lines = clampLines(lines, max(0, h-2), w-2, cv.Icon(icons.Ellipsis))
+	padX := c.padX(w)
+	lines := WrapText(c.opts.Message, max(1, w-2*padX))
+	padY := c.padY(len(lines), h)
+	lines = clampLines(lines, max(0, h-2-2*padY), max(1, w-2*padX), cv.Icon(icons.Ellipsis))
 	for y, line := range lines {
-		cv.Text(1, y, line, surface)
+		cv.Text(padX, padY+y, line, surface)
 	}
-	c.buttons.Draw(cv.Sub(draw.Rect{X: 1, Y: h - 1, W: w - 2, H: 1}), focused)
+	c.buttons.Draw(cv.Sub(draw.Rect{X: padX, Y: h - 1 - padY, W: max(0, w-2*padX), H: 1}), focused)
 }

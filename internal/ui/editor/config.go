@@ -18,6 +18,7 @@ type Config struct {
 	CursorShape          draw.CursorShape
 	IndentGuides         bool
 	StickyScroll         bool
+	GutterExtra          int
 }
 
 func DefaultConfig() Config {
@@ -29,6 +30,7 @@ func DefaultConfig() Config {
 		ScrollSpeed:          3,
 		ScrollOff:            3,
 		CursorShape:          draw.CursorBar,
+		GutterExtra:          1,
 	}
 }
 

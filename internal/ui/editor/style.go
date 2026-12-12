@@ -49,7 +49,7 @@ func standalone(k markdown.Kind) bool {
 
 func (p palette) flags(f markdown.Flags, st draw.Style) draw.Style {
 	level := f.HeadingLevel()
-	tinted := level > 0 || f.Has(markdown.FlagLink)
+	tinted := level > 0 || f.Has(markdown.FlagLink) || f.Has(markdown.FlagTableHeader)
 	if f.Has(markdown.FlagQuote) {
 		st = p.over(theme.MDBlockquote, st)
 	}

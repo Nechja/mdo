@@ -151,18 +151,18 @@ func TestMenuRendersColumnsAndFlipsSubmenuAtTheRightEdge(t *testing.T) {
 	entries[1].Checkable, entries[1].Checked = true, true
 	m := NewMenu(entries, probe.done)
 	w, h := m.Measure(100, 100)
-	f := newFrame(40, 12)
+	f := newFrame(44, 12)
 	m.HandleKey(typed("r"))
-	m.DrawAt(f.Canvas(), 40-w, 0)
+	m.DrawAt(f.Canvas(), 44-w, 0)
 	lines := strings.Split(f.PlainText(), "\n")
-	for row, want := range map[int]string{1: "|   Cut     ctrl+x   |", 2: "| x Copy             |", 3: "| ------------------ |", 5: "|   Recent         > |"} {
+	for row, want := range map[int]string{2: "|    Cut      ctrl+x    |", 3: "|  x Copy               |", 4: "| --------------------- |", 6: "|    Recent          >  |"} {
 		if !strings.HasSuffix(lines[row], want) {
 			t.Fatalf("row %d of a %dx%d menu:\n%s", row, w, h, f.PlainText())
 		}
 	}
 	x, y := rowOf(t, f, "one.md")
-	if w != 22 || h != 9 || x != 40-w-14+2 || y != 5 {
-		t.Fatalf("submenu should flip left and align with its parent row, got %d,%d\n%s", x, y, f.PlainText())
+	if w != 25 || h != 11 || x != 44-w-16+3 || y != 6 {
+		t.Fatalf("submenu should flip left and align with its parent row, got %d,%d (w=%d h=%d)\n%s", x, y, w, h, f.PlainText())
 	}
 }
 
@@ -310,37 +310,37 @@ func TestMenuBarMouseTogglesAndHoverSwitchesOnlyWhileOpen(t *testing.T) {
 	render := func() (*draw.Frame, *draw.Zones) {
 		f := newFrame(60, 12)
 		end := b.DrawTitles(f.Canvas().Sub(draw.Rect{X: 2, W: 58, H: 1}), 1)
-		if end != 21 {
+		if end != 23 {
 			t.Fatalf("endX %d", end)
 		}
 		b.DrawDropdown(f.Canvas())
 		return f, zonesOf(f)
 	}
 	f, z := render()
-	if got := strings.Split(f.PlainText(), "\n")[0]; got != "    File  Edit  Format" {
+	if got := strings.Split(f.PlainText(), "\n")[0]; got != "    File   Edit   Format" {
 		t.Fatalf("titles %q", got)
 	}
-	if f.CellAt(4, 0).Style.Underline == draw.UnderlineNone || f.CellAt(16, 0).Style.Underline != draw.UnderlineNone || f.CellAt(17, 0).Style.Underline == draw.UnderlineNone {
+	if f.CellAt(4, 0).Style.Underline == draw.UnderlineNone || f.CellAt(18, 0).Style.Underline != draw.UnderlineNone || f.CellAt(19, 0).Style.Underline == draw.UnderlineNone {
 		t.Fatal("File underlines F, Format cannot reuse it and underlines o")
 	}
-	hover(z, 11, 0)
+	hover(z, 12, 0)
 	if b.IsOpen() {
 		t.Fatal("hover opened a closed bar")
 	}
-	press(z, 11, 0, 1)
+	press(z, 12, 0, 1)
 	if b.OpenIndex() != 1 {
 		t.Fatalf("click opened %d", b.OpenIndex())
 	}
 	f, z = render()
-	if x, y := rowOf(t, f, "+"); x != 9 || y != 1 {
+	if x, y := rowOf(t, f, "+"); x != 10 || y != 1 {
 		t.Fatalf("dropdown at %d,%d\n%s", x, y, f.PlainText())
 	}
-	hover(z, 18, 0)
+	hover(z, 20, 0)
 	if b.OpenIndex() != 2 {
 		t.Fatalf("hover switched to %d", b.OpenIndex())
 	}
 	_, z = render()
-	press(z, 18, 0, 1)
+	press(z, 20, 0, 1)
 	if b.IsOpen() {
 		t.Fatal("click on the open title should close it")
 	}
@@ -348,9 +348,9 @@ func TestMenuBarMouseTogglesAndHoverSwitchesOnlyWhileOpen(t *testing.T) {
 
 func TestMenuBarDropsTitlesThatDoNotFit(t *testing.T) {
 	b, _ := newTestBar(&menuProbe{})
-	f := newFrame(16, 1)
+	f := newFrame(18, 1)
 	end := b.DrawTitles(f.Canvas(), 0)
-	if got := f.PlainText(); got != " File  Edit  ~" || end != 15 {
+	if got := f.PlainText(); got != " File   Edit   ~" || end != 17 {
 		t.Fatalf("titles %q end=%d", got, end)
 	}
 }
@@ -407,7 +407,7 @@ func TestMenuBarMnemonicsFollowWhatIsShadowed(t *testing.T) {
 	}
 	f := newFrame(40, 1)
 	b.DrawTitles(f.Canvas(), 0)
-	if f.CellAt(7, 0).Style.Underline != draw.UnderlineNone || f.CellAt(8, 0).Style.Underline == draw.UnderlineNone {
+	if f.CellAt(8, 0).Style.Underline != draw.UnderlineNone || f.CellAt(9, 0).Style.Underline == draw.UnderlineNone {
 		t.Fatalf("the bar must underline d, not the shadowed e: %q", f.PlainText())
 	}
 	if !b.HandleKey(key("alt+o")) || b.OpenIndex() != 2 {
@@ -434,21 +434,21 @@ func newOverflowBar(probe *menuProbe) (*MenuBar, func(width int) (*draw.Frame, *
 func TestMenuBarOverflowListsHiddenMenusAndKeepsThemReachable(t *testing.T) {
 	probe := &menuProbe{}
 	b, render := newOverflowBar(probe)
-	f, z := render(22)
-	if got := strings.Split(f.PlainText(), "\n")[0]; got != " File  Edit  View  ~" {
+	f, z := render(25)
+	if got := strings.Split(f.PlainText(), "\n")[0]; got != " File   Edit   View   ~" {
 		t.Fatalf("titles %q", got)
 	}
-	press(z, 19, 0, 1)
-	f, z = render(22)
+	press(z, 22, 0, 1)
+	f, z = render(25)
 	if !b.OverflowOpen() || !strings.Contains(f.PlainText(), "Tools") || !strings.Contains(f.PlainText(), "Help") || strings.Contains(f.PlainText(), "Tools one") {
 		t.Fatalf("a click on the overflow mark lists the hidden menus:\n%s", f.PlainText())
 	}
-	if f.CellAt(19, 0).Style != f.Canvas().Style(theme.MenuItemSelected) {
+	if f.CellAt(22, 0).Style != f.Canvas().Style(theme.MenuItemSelected) {
 		t.Fatal("the overflow mark is highlighted while its menu is open")
 	}
 	x, y := rowOf(t, f, "Help")
 	press(z, x, y, 1)
-	f, z = render(22)
+	f, z = render(25)
 	if b.OpenTitle() != "Help" || !strings.Contains(f.PlainText(), "Help two") {
 		t.Fatalf("a hidden menu opens as a submenu:\n%s", f.PlainText())
 	}
@@ -462,7 +462,7 @@ func TestMenuBarOverflowListsHiddenMenusAndKeepsThemReachable(t *testing.T) {
 	var visited []string
 	for range 7 {
 		b.HandleKey(key("right"))
-		render(22)
+		render(25)
 		visited = append(visited, fmt.Sprintf("%s/%v/%d", b.OpenTitle(), b.OverflowOpen(), b.Menu().Depth()))
 	}
 	if got := strings.Join(visited, " "); got != "Edit/false/1 View/false/1 /true/1 Tools/true/2 Help/true/2 File/false/1 Edit/false/1" {
@@ -478,7 +478,7 @@ func TestMenuBarOverflowListsHiddenMenusAndKeepsThemReachable(t *testing.T) {
 		t.Fatalf("left from the overflow list opens the last visible menu, got %q", b.OpenTitle())
 	}
 	b.Close()
-	render(22)
+	render(25)
 	if !b.OpenByMnemonic('h') || b.OpenTitle() != "Help" || !b.OverflowOpen() || b.Menu().Depth() != 2 {
 		t.Fatalf("the mnemonic of a hidden menu opens it inside the overflow list: %q", b.OpenTitle())
 	}
@@ -498,11 +498,11 @@ func TestMenuBarOverflowFollowsTheWidth(t *testing.T) {
 		t.Fatalf("a wide bar shows every title:\n%s", f.PlainText())
 	}
 	b.HandleKey(key("down"))
-	f, _ = render(22)
+	f, _ = render(25)
 	if b.OverflowOpen() || b.OpenIndex() != 4 || path(b.Menu()) != "[1]" || !strings.Contains(f.PlainText(), "Help one") {
 		t.Fatalf("narrowing keeps the open menu and its selection:\n%s", f.PlainText())
 	}
-	if x, y := rowOf(t, f, "+"); x != 8 || y != 1 || f.CellAt(19, 0).Style != f.Canvas().Style(theme.MenuItemSelected) {
+	if x, y := rowOf(t, f, "+"); x != 9 || y != 1 || f.CellAt(22, 0).Style != f.Canvas().Style(theme.MenuItemSelected) {
 		t.Fatalf("a menu whose title got hidden hangs from the highlighted overflow mark:\n%s", f.PlainText())
 	}
 	b.HandleKey(key("right"))
@@ -517,10 +517,10 @@ func TestMenuBarOverflowFollowsTheWidth(t *testing.T) {
 	if !b.IsOpen() || b.OverflowOpen() || b.OpenTitle() != "Tools" {
 		t.Fatalf("an open overflow list turns into the menu it had selected when everything fits, got %q", b.OpenTitle())
 	}
-	render(22)
+	render(25)
 	b.OpenByMnemonic('t')
 	b.HandleKey(key("down"))
-	render(16)
+	render(18)
 	if !b.OverflowOpen() || b.OpenTitle() != "Tools" || path(b.Menu()) != "[1 1]" {
 		t.Fatalf("a narrower bar keeps the hidden menu open inside a longer overflow list: %q %s", b.OpenTitle(), path(b.Menu()))
 	}

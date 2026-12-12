@@ -200,6 +200,7 @@ func (m *Model) popupMenu(x, y int, items []plugin.MenuItem) {
 			run()
 		}
 	})
+	ctx.menu.SetDensity(m.density().widget)
 	m.context = ctx
 }
 
@@ -260,6 +261,7 @@ func (m *Model) syncMenuBar() {
 	}
 	m.menuBar.MnemonicBlocked = m.mnemonicShadowed
 	m.menuBar.StableMnemonics = plugin.StandardMenus
+	m.menuBar.SetDensity(m.density().widget)
 	m.menuBar.SetMenus(m.currentMenuTitles(), m.menuEntriesFor)
 }
 

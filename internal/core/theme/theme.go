@@ -44,6 +44,8 @@ type Theme struct {
 
 	HighContrast bool
 
+	Animation Animation
+
 	spec    Spec
 	stripes []Color
 	palette [6]Color
@@ -211,6 +213,7 @@ func buildPairings() []Pairing {
 	add(TierDim, false, []Role{Dialog, MenuItem, PickerItem}, DialogBorder)
 	add(TierBody, false, []Role{PickerItem, PickerItemSelected}, PickerMatch)
 	add(TierDim, false, []Role{TabActive, TabInactive, TabHover}, TabModified)
+	add(TierDim, false, []Role{TabActive, TabInactive}, TextMuted)
 	return ps
 }
 

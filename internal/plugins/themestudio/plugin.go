@@ -40,15 +40,14 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.command(cmdImport, "Import Theme…", func() { p.openStudio((*studio).startImport) })
 	p.command(cmdToggle, "Toggle Dark/Light", p.toggleDarkLight, "f9")
 	p.command(cmdRandom, "Random Pride Theme", p.randomPrideTheme)
-	h.AddMenuItems(plugin.MenuView, 50,
+	plugin.AddAppearanceItems(h, ID,
 		plugin.MenuItem{Command: cmdOpen, Title: "Theme Studio…"},
 		plugin.MenuItem{Command: cmdToggle, Title: "Toggle Dark/Light Theme"},
-	)
-	h.AddMenuItems(plugin.MenuTools, 30, plugin.Submenu("Themes",
+		plugin.Separator(),
 		plugin.MenuItem{Command: cmdNew, Title: "New Theme…"},
 		plugin.MenuItem{Command: cmdImport, Title: "Import Theme…"},
 		plugin.MenuItem{Command: cmdRandom, Title: "Random Pride Theme"},
-	))
+	)
 }
 
 func (p *Plugin) command(id, title string, run func(), keys ...string) {

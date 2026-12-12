@@ -244,10 +244,10 @@ func (p *Plugin) registerCommands() {
 	})
 	h.AddCommand(plugin.Command{ID: LanguageCommand, Title: "Spelling Language…", Category: "Tools", Run: p.pickLanguage})
 	h.AddCommand(plugin.Command{ID: DictionaryCommand, Title: "Manage Dictionary…", Category: "Tools", Run: p.manageDictionary})
-	h.AddMenuItems(plugin.MenuTools, 10,
+	h.AddMenuItems(plugin.MenuTools, 10, plugin.Submenu("Spelling",
 		plugin.CommandItem(CheckCommand), plugin.CommandItem(ToggleCommand),
 		plugin.CommandItem(FolderCommand), plugin.CommandItem(NoteCommand),
-		plugin.CommandItem(LanguageCommand), plugin.CommandItem(DictionaryCommand))
+		plugin.CommandItem(LanguageCommand), plugin.CommandItem(DictionaryCommand)))
 }
 
 func (p *Plugin) registerStatus() {

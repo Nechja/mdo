@@ -184,7 +184,7 @@ func TestBlocksCanSizeThemselvesToTheTextWidth(t *testing.T) {
 	}
 	r.w = 50
 	r.draw()
-	if got := r.text(6); got != "line 2" {
+	if got := r.text(6); got != " line 2" {
 		t.Fatalf("at width 50 the block should take 4 rows:\n%s", r.frame.PlainText())
 	}
 	r.buf.MoveTo(at(1, 0), false)

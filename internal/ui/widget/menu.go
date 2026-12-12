@@ -21,9 +21,10 @@ type MenuEntry struct {
 }
 
 const (
-	menuMinInnerWidth = 12
+	menuMinInnerWidth = 14
+	menuPadX          = 2
 	menuGlyphColumn   = 2
-	menuShortcutGap   = 2
+	menuShortcutGap   = 3
 	menuWheelStep     = 3
 	noSelection       = -1
 )
@@ -34,16 +35,20 @@ type menuLevel struct {
 	offset   int
 	reveal   bool
 	rect     draw.Rect
+	padY     int
 }
 
 type Menu struct {
-	levels []*menuLevel
-	done   func(run func())
+	levels  []*menuLevel
+	done    func(run func())
+	density Density
 }
 
 func NewMenu(entries []MenuEntry, done func(run func())) *Menu {
-	return &Menu{levels: []*menuLevel{newMenuLevel(entries, true)}, done: done}
+	return &Menu{levels: []*menuLevel{newMenuLevel(entries, true)}, done: done, density: DefaultDensity()}
 }
+
+func (m *Menu) SetDensity(d Density) { m.density = d }
 
 func newMenuLevel(entries []MenuEntry, selectFirst bool) *menuLevel {
 	lv := &menuLevel{entries: entries, selected: noSelection, reveal: true}
@@ -95,7 +100,7 @@ func (lv *menuLevel) selectedEntry() (MenuEntry, bool) {
 	return lv.entries[lv.selected], true
 }
 
-func (lv *menuLevel) visibleRows() int { return max(0, lv.rect.H-2) }
+func (lv *menuLevel) visibleRows() int { return max(0, lv.rect.H-2-2*lv.padY) }
 
 func (lv *menuLevel) scrollTo(offset int) {
 	lv.offset = draw.Clamp(offset, 0, len(lv.entries)-lv.visibleRows())
@@ -116,10 +121,10 @@ func (lv *menuLevel) clampScroll() {
 }
 
 func (lv *menuLevel) rowAt(x, y int) (int, bool) {
-	if x < 1 || x >= lv.rect.W-1 || y < 1 || y >= lv.rect.H-1 {
+	if x < 1 || x >= lv.rect.W-1 || y < 1+lv.padY || y >= lv.rect.H-1-lv.padY {
 		return 0, false
 	}
-	index := lv.offset + y - 1
+	index := lv.offset + y - 1 - lv.padY
 	return index, lv.navigable(index)
 }
 
@@ -252,35 +257,42 @@ func measureColumns(entries []MenuEntry) menuColumns {
 	return cols
 }
 
-func (cols menuColumns) innerWidth() int {
-	w := 1 + cols.title + 1
+func (cols menuColumns) innerWidth(d Density) int {
+	padX := max(1, d.MenuPadX)
+	shortcutGap := max(1, d.MenuShortcutGap)
+	w := padX + cols.title + padX
 	if cols.check {
 		w += menuGlyphColumn
 	}
 	if cols.shortcut > 0 {
-		w += menuShortcutGap + cols.shortcut
+		w += shortcutGap + cols.shortcut
 	}
 	if cols.arrow {
 		w += menuGlyphColumn
 	}
-	return max(menuMinInnerWidth, w)
+	minW := 10 + 2*padX
+	return max(minW, w)
 }
 
-func menuBoxSize(entries []MenuEntry, maxW, maxH int) (w, h int) {
-	w = measureColumns(entries).innerWidth() + 2
-	return max(0, min(maxW, w)), max(0, min(maxH, len(entries)+2))
+func menuBoxSize(entries []MenuEntry, maxW, maxH int, d Density) (w, h int) {
+	w = measureColumns(entries).innerWidth(d) + 2
+	h = len(entries) + 2
+	if padY := max(0, d.MenuPadY); padY > 0 && maxH >= len(entries)+2+2*padY {
+		h = len(entries) + 2 + 2*padY
+	}
+	return max(0, min(maxW, w)), max(0, min(maxH, h))
 }
 
 func (m *Menu) Measure(maxW, maxH int) (w, h int) {
-	return menuBoxSize(m.levels[0].entries, maxW, maxH)
+	return menuBoxSize(m.levels[0].entries, maxW, maxH, m.density)
 }
 
-func (m *Menu) placeSubmenu(parent *menuLevel, w, h int, bounds draw.Rect) draw.Rect {
+func (m *Menu) placeSubmenu(parent *menuLevel, w, h, subPadY int, bounds draw.Rect) draw.Rect {
 	x := parent.rect.Right()
 	if x+w > bounds.Right() && parent.rect.X-w >= bounds.X {
 		x = parent.rect.X - w
 	}
-	y := parent.rect.Y + parent.selected - parent.offset
+	y := parent.rect.Y + parent.padY - subPadY + parent.selected - parent.offset
 	return draw.Rect{X: x, Y: y, W: w, H: h}.ClampInto(bounds)
 }
 
@@ -289,12 +301,17 @@ func (m *Menu) DrawAt(c draw.Canvas, x, y int) {
 	if bounds.Empty() {
 		return
 	}
+	wantPadY := max(0, m.density.MenuPadY)
 	for i, lv := range m.levels {
-		w, h := menuBoxSize(lv.entries, bounds.W, bounds.H)
+		w, h := menuBoxSize(lv.entries, bounds.W, bounds.H, m.density)
+		lv.padY = 0
+		if wantPadY > 0 && h >= len(lv.entries)+2+2*wantPadY {
+			lv.padY = wantPadY
+		}
 		if i == 0 {
 			lv.rect = draw.Rect{X: x, Y: y, W: w, H: h}.ClampInto(bounds)
 		} else {
-			lv.rect = m.placeSubmenu(m.levels[i-1], w, h, bounds)
+			lv.rect = m.placeSubmenu(m.levels[i-1], w, h, lv.padY, bounds)
 		}
 		lv.clampScroll()
 		c.Shadow(lv.rect, c.Style(theme.DialogShadow))
@@ -309,11 +326,11 @@ func (m *Menu) drawLevel(c draw.Canvas, index int) {
 	base, border := c.Style(theme.MenuItem), c.Style(theme.DialogBorder)
 	c.Fill(lv.rect, base)
 	c.Box(lv.rect, border)
-	inner := c.Sub(lv.rect.Inset(1, 1))
+	inner := c.Sub(lv.rect.Inset(1, 1+lv.padY))
 	cols := measureColumns(lv.entries)
 	for y := 0; y < inner.Height() && lv.offset+y < len(lv.entries); y++ {
 		row := lv.offset + y
-		drawMenuEntry(inner, y, lv.entries[row], cols, row == lv.selected)
+		drawMenuEntry(inner, y, lv.entries[row], cols, row == lv.selected, m.density)
 	}
 	m.drawScrollHints(c, lv, border)
 	c.OnMouse(lv.rect, m.levelMouse(index))
@@ -353,7 +370,7 @@ func menuEntryColours(c draw.Canvas, entry MenuEntry, selected bool) draw.Style 
 	return c.Style(theme.MenuItem)
 }
 
-func drawMenuEntry(c draw.Canvas, y int, entry MenuEntry, cols menuColumns, selected bool) {
+func drawMenuEntry(c draw.Canvas, y int, entry MenuEntry, cols menuColumns, selected bool, d Density) {
 	w := c.Width()
 	if entry.Separator {
 		c.FillWith(draw.Rect{X: 1, Y: y, W: w - 2, H: 1}, c.Icon(icons.BorderHorizontal), withFG(c, theme.Border, c.Style(theme.MenuItem)))
@@ -361,7 +378,12 @@ func drawMenuEntry(c draw.Canvas, y int, entry MenuEntry, cols menuColumns, sele
 	}
 	st := menuEntryStyle(c, entry, selected)
 	c.Fill(draw.Rect{Y: y, W: w, H: 1}, st)
-	x, right := 1, w-1
+	padX := max(1, d.MenuPadX)
+	if w < 2*padX+4 {
+		padX = 1
+	}
+	shortcutGap := max(1, d.MenuShortcutGap)
+	x, right := padX, w-padX
 	if cols.check {
 		if entry.Checked {
 			c.TextMax(x, y, menuGlyphColumn, checkGlyph(c, entry), st)
@@ -372,16 +394,16 @@ func drawMenuEntry(c draw.Canvas, y int, entry MenuEntry, cols menuColumns, sele
 		right -= menuGlyphColumn
 		if entry.Submenu != nil {
 			glyph := c.Icon(icons.Submenu)
-			c.TextMax(w-1-draw.TextWidth(glyph), y, menuGlyphColumn, glyph, st)
+			c.TextMax(w-padX-draw.TextWidth(glyph), y, menuGlyphColumn, glyph, st)
 		}
 	}
-	if shortcutW := draw.TextWidth(entry.Shortcut); shortcutW > 0 && right-shortcutW-menuShortcutGap > x {
+	if shortcutW := draw.TextWidth(entry.Shortcut); shortcutW > 0 && right-shortcutW-shortcutGap > x {
 		shortcut := st
 		if entry.Enabled {
 			shortcut = withFG(c, theme.MenuShortcut, st)
 		}
 		c.Text(right-shortcutW, y, entry.Shortcut, shortcut)
-		right -= shortcutW + menuShortcutGap
+		right -= shortcutW + shortcutGap
 	}
 	if entry.Primary {
 		st = st.With(draw.Bold)

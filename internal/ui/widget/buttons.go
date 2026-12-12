@@ -10,14 +10,22 @@ type Buttons struct {
 	Items        []plugin.Button
 	OnPress      func(index int)
 	SpaceIgnored bool
+	Gap          int
 
 	focused int
 }
 
 const (
 	buttonPadding = 2
-	buttonGap     = 1
+	buttonGap     = 2
 )
+
+func (b *Buttons) gap() int {
+	if b.Gap > 0 {
+		return b.Gap
+	}
+	return buttonGap
+}
 
 func (b *Buttons) Focused() int { return draw.Clamp(b.focused, 0, len(b.Items)-1) }
 
@@ -27,9 +35,10 @@ func (b *Buttons) Width() int { return b.widthWith(buttonPadding) }
 
 func (b *Buttons) widthWith(padding int) int {
 	total := 0
+	gap := b.gap()
 	for i, item := range b.Items {
 		if i > 0 {
-			total += buttonGap
+			total += gap
 		}
 		total += draw.TextWidth(item.Label) + 2*padding
 	}
@@ -50,9 +59,10 @@ func (b *Buttons) startFor(width, padding int) int {
 		return width - total
 	}
 	end := 0
+	gap := b.gap()
 	for i, item := range b.Items[:b.Focused()+1] {
 		if i > 0 {
-			end += buttonGap
+			end += gap
 		}
 		end += draw.TextWidth(item.Label) + 2*padding
 	}
@@ -139,6 +149,7 @@ func (b *Buttons) Draw(c draw.Canvas, focused bool) {
 	}
 	padding := b.paddingFor(w)
 	x := b.startFor(w, padding)
+	gap := b.gap()
 	for i, item := range b.Items {
 		bw := draw.TextWidth(item.Label) + 2*padding
 		rect := draw.Rect{X: x, W: bw, H: 1}
@@ -146,7 +157,7 @@ func (b *Buttons) Draw(c draw.Canvas, focused bool) {
 		c.Fill(rect, st)
 		c.TextTruncated(x+padding, 0, w-x-padding, item.Label, st)
 		c.OnMouse(rect, b.mouseHandler(i))
-		x += bw + buttonGap
+		x += bw + gap
 	}
 }
 

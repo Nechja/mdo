@@ -55,7 +55,18 @@ func ClickMenuItem(t testing.TB, tm *rig.Term, item string) {
 	tm.WaitForFunc("a menu row "+item, func(s *rig.Screen) bool {
 		found := false
 		for _, p := range s.FindAll(item) {
-			if p.X >= 2 && s.Cell(p.X-1, p.Y).Content == " " && s.Cell(p.X-2, p.Y).Content == "│" && (!found || p.X > at.X) {
+			inMenu := false
+			for dx := 1; dx <= 6 && p.X-dx >= 0; dx++ {
+				ch := s.Cell(p.X-dx, p.Y).Content
+				if ch == "│" {
+					inMenu = dx >= 2
+					break
+				}
+				if ch != " " && ch != "✓" && ch != "•" {
+					break
+				}
+			}
+			if inMenu && (!found || p.X > at.X) {
 				at, found = p, true
 			}
 		}

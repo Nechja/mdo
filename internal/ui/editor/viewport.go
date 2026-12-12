@@ -9,6 +9,7 @@ const (
 	horizontalMargin    = 4
 	minMarkColumnText   = 8
 	maxAutoScrollStep   = 3
+	roomyEditorWidth    = 40
 )
 
 type metrics struct {
@@ -29,14 +30,24 @@ func (e *Editor) metrics() metrics {
 		w--
 	}
 	m.barX = w
-	if digits := e.lineNumberDigits(); e.cfg.LineNumbers && w > digits+2 {
+	extra := max(e.cfg.GutterExtra, 0)
+	if digits := e.lineNumberDigits(); e.cfg.LineNumbers && w > digits+2+extra {
+		m.digits = digits
+		m.gutterW = digits + 2 + extra
+	} else if digits := e.lineNumberDigits(); e.cfg.LineNumbers && w > digits+2 {
 		m.digits = digits
 		m.gutterW = digits + 2
 	} else if (e.markColumn || len(e.hidden) > 0) && w > gutterMarkWidth+minMarkColumnText {
 		m.gutterW = gutterMarkWidth
+		if extra > 0 && w >= roomyEditorWidth {
+			m.gutterW = gutterMarkWidth + extra
+		}
 	}
 	m.textX = m.gutterW
-	m.textW = max(w-m.gutterW, 0)
+	if m.gutterW == 0 && extra > 0 && w >= roomyEditorWidth {
+		m.textX = extra
+	}
+	m.textW = max(w-m.textX, 0)
 	return m
 }
 
@@ -429,5 +440,8 @@ func (e *Editor) chevronX() (int, bool) {
 	if m.gutterW == 0 {
 		return 0, false
 	}
-	return m.gutterW - 1, true
+	if m.digits > 0 {
+		return gutterMarkWidth + m.digits, true
+	}
+	return 0, true
 }

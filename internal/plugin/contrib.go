@@ -34,18 +34,19 @@ type Command struct {
 }
 
 const (
-	MenuFile      = "File"
-	MenuEdit      = "Edit"
-	MenuSelection = "Selection"
-	MenuView      = "View"
-	MenuInsert    = "Insert"
-	MenuFormat    = "Format"
-	MenuTools     = "Tools"
-	MenuGo        = "Go"
-	MenuHelp      = "Help"
+	MenuFile        = "File"
+	MenuEdit        = "Edit"
+	MenuSelection   = "Selection"
+	MenuView        = "View"
+	MenuInsert      = "Insert"
+	MenuFormat      = "Format"
+	MenuTools       = "Tools"
+	MenuGo          = "Go"
+	MenuPreferences = "Preferences"
+	MenuHelp        = "Help"
 )
 
-var StandardMenus = []string{MenuFile, MenuEdit, MenuSelection, MenuView, MenuInsert, MenuFormat, MenuTools, MenuGo, MenuHelp}
+var StandardMenus = []string{MenuFile, MenuEdit, MenuView, MenuInsert, MenuFormat, MenuTools, MenuGo, MenuPreferences, MenuHelp}
 
 type MenuItem struct {
 	Command   string

@@ -549,3 +549,77 @@ func TestDeriveReportsUnknownRolesWithValidNames(t *testing.T) {
 		t.Errorf("typo suggestion missing: %v", err)
 	}
 }
+
+func TestClassicAndAccessibilityCollectionsAreFilledOut(t *testing.T) {
+	reg := NewRegistry()
+
+	classicFamilies := []string{"solarized", "gruvbox", "nord", "dracula", "monokai", "one", "rose-pine", "everforest"}
+	for _, fam := range classicFamilies {
+		dark, okD := reg.Get(fam + "-dark")
+		light, okL := reg.Get(fam + "-light")
+		if !okD || !okL {
+			t.Fatalf("classic family %s missing dark or light variant", fam)
+		}
+		if dark.Collection != CollectionClassic || light.Collection != CollectionClassic {
+			t.Errorf("classic family %s has collections %q / %q", fam, dark.Collection, light.Collection)
+		}
+		if !dark.Dark || light.Dark {
+			t.Errorf("classic family %s dark flags = %v / %v", fam, dark.Dark, light.Dark)
+		}
+		if c, ok := reg.Counterpart(dark.ID); !ok || c.ID != light.ID {
+			t.Errorf("Counterpart(%s) = %v, %v; want %s", dark.ID, c, ok, light.ID)
+		}
+	}
+
+	hcDark, okD := reg.Get("high-contrast")
+	hcLight, okL := reg.Get("high-contrast-light")
+	if !okD || !okL {
+		t.Fatal("high-contrast dark/light pair missing")
+	}
+	if !hcDark.HighContrast || !hcDark.Dark || !hcLight.HighContrast || hcLight.Dark {
+		t.Errorf("high-contrast flags wrong: dark=(%v,%v) light=(%v,%v)", hcDark.Dark, hcDark.HighContrast, hcLight.Dark, hcLight.HighContrast)
+	}
+	if c, ok := reg.Counterpart(hcDark.ID); !ok || c.ID != hcLight.ID {
+		t.Errorf("Counterpart(%s) = %v, %v; want %s", hcDark.ID, c, ok, hcLight.ID)
+	}
+
+	a11yFamilies := map[string]bool{
+		"high-contrast-warm": true,
+		"okabe-ito":          false,
+		"red-green-safe":     true,
+		"tritanopia-safe":    true,
+		"low-glare":          false,
+		"monochrome":         false,
+	}
+	for fam, wantHC := range a11yFamilies {
+		dark, okD := reg.Get(fam + "-dark")
+		light, okL := reg.Get(fam + "-light")
+		if !okD || !okL {
+			t.Fatalf("accessibility family %s missing dark or light variant", fam)
+		}
+		if dark.Collection != CollectionAccessibility || light.Collection != CollectionAccessibility {
+			t.Errorf("accessibility family %s has collections %q / %q", fam, dark.Collection, light.Collection)
+		}
+		if dark.HighContrast != wantHC || light.HighContrast != wantHC {
+			t.Errorf("accessibility family %s HighContrast = %v/%v, want %v", fam, dark.HighContrast, light.HighContrast, wantHC)
+		}
+		if c, ok := reg.Counterpart(dark.ID); !ok || c.ID != light.ID {
+			t.Errorf("Counterpart(%s) = %v, %v; want %s", dark.ID, c, ok, light.ID)
+		}
+	}
+
+	for alias, want := range map[string]string{
+		"hc-light":     "high-contrast-light",
+		"hc-warm":      "high-contrast-warm-dark",
+		"rosepine":     "rose-pine-dark",
+		"deuteranopia": "red-green-safe-dark",
+		"protanopia":   "red-green-safe-dark",
+		"tritanopia":   "tritanopia-safe-dark",
+		"colorblind":   "okabe-ito-dark",
+		"mono-light":   "monochrome-light",
+	} {
+		if got, ok := reg.Get(alias); !ok || got.ID != want {
+			t.Errorf("Get(%q) = %v, %v; want %s", alias, got, ok, want)
+		}
+	}
+}

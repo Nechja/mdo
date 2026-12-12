@@ -384,7 +384,12 @@ func welcomeColumnsFor(set icons.Set, rows []welcomeAction) welcomeColumns {
 func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
 	th := m.activeTheme()
 	bg := c.Style(theme.EditorBG)
+	animated := th.HasAnimation() && !m.settings.UI.ReducedMotion
+	phase := m.themePhase()
 	title := c.StyleOn(theme.MDHeading1, theme.EditorBG).With(draw.Bold)
+	if animated {
+		title.FG = draw.FromThemeColor(th.AnimatedAccent(phase, 0, bg.BG.Color, 4.5))
+	}
 	switch {
 	case rows == 0:
 		return y
@@ -397,12 +402,19 @@ func (m *Model) drawWelcomeLogo(c draw.Canvas, x, y, width, rows int) int {
 		if i >= 8 {
 			break
 		}
+		if animated {
+			col = th.AnimatedAccent(phase, i, bg.BG.Color, 3.0)
+		}
 		c.Text(x+i*2, y, strings.Repeat(m.icons.Glyph(icons.Block), 2), draw.Style{FG: draw.FromThemeColor(col), BG: bg.BG})
 	}
 	c.Text(x, y+1, "MDO", title)
 	gradient := th.StripeGradient(width)
 	for i := 0; i < width && i < len(gradient); i++ {
-		c.Set(x+i, y+2, m.icons.Glyph(icons.Overline), 1, draw.Style{FG: draw.FromThemeColor(gradient[i]), BG: bg.BG})
+		col := gradient[i]
+		if animated {
+			col = th.AnimatedAccent(phase, i/3, bg.BG.Color, 3.0)
+		}
+		c.Set(x+i, y+2, m.icons.Glyph(icons.Overline), 1, draw.Style{FG: draw.FromThemeColor(col), BG: bg.BG})
 	}
 	return y + rows
 }
@@ -413,7 +425,12 @@ func (m *Model) drawWelcomeRow(c draw.Canvas, x, y, width int, columns welcomeCo
 	iconStyle := muted
 	if a.app {
 		text = text.With(draw.Bold)
-		iconStyle = draw.Style{FG: draw.FromThemeColor(m.activeTheme().Accent(a.accent)), BG: text.BG}
+		th := m.activeTheme()
+		col := th.Accent(a.accent)
+		if th.HasAnimation() && !m.settings.UI.ReducedMotion {
+			col = th.AnimatedAccent(m.themePhase(), a.accent, text.BG.Color, 4.5)
+		}
+		iconStyle = draw.Style{FG: draw.FromThemeColor(col), BG: text.BG}
 	}
 	focused := m.focus.kind == focusEditor && len(m.overlays) == 0 && !m.menusOpen()
 	if index == m.welcome.selected && focused {

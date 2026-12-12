@@ -1,0 +1,182 @@
+package theme
+
+import "testing"
+
+func TestAnimatedBuiltinThemesExistAndPassContrastAtEveryPhase(t *testing.T) {
+	reg := NewRegistry()
+	wantIDs := []string{
+		"neon-glow-dark",
+		"aurora-pulse-dark",
+		"ember-glow-dark",
+		"bioluminescence-dark",
+		"dragon-fire-dark",
+		"bugs-dark",
+		"rgbhell-dark",
+	}
+	phases := []float64{0.0, 0.25, 0.5, 0.75}
+
+	for _, id := range wantIDs {
+		th, ok := reg.Get(id)
+		if !ok {
+			t.Fatalf("missing built-in animated theme %q", id)
+		}
+		if !th.HasAnimation() {
+			t.Errorf("%s: HasAnimation() = false, want true", id)
+		}
+		if th.Collection != CollectionAnimated {
+			t.Errorf("%s: Collection = %q, want %q", id, th.Collection, CollectionAnimated)
+		}
+		if issues := th.ContrastIssues(); len(issues) > 0 {
+			t.Errorf("%s: static contrast issues: %v", id, issues)
+		}
+
+		// Verify AnimationPhase wraps cleanly in [0, 1).
+		for _, ms := range []int64{-500, 0, 1000, int64(th.Animation.PeriodMS), int64(th.Animation.PeriodMS)*3 + 123} {
+			p := th.AnimationPhase(ms)
+			if p < 0 || p >= 1 {
+				t.Errorf("%s: AnimationPhase(%d) = %f, want [0, 1)", id, ms, p)
+			}
+		}
+
+		seenGlow := map[Color]bool{}
+		seenAccent := map[Color]bool{}
+		tabBG := th.Style(TabActive).BG
+		menuBG := th.Style(MenuBar).BG
+		editorBG := th.Style(EditorBG).BG
+		borderFG := th.Style(BorderFocused).FG
+		tabAccent := th.Style(TabActive).UnderlineColor
+		statusMode := th.Style(StatusMode)
+		statusAccent := th.Style(StatusAccent)
+
+		for _, phase := range phases {
+			gBorder := th.GlowColor(borderFG, editorBG, phase, 3.0)
+			if r := Contrast(gBorder, editorBG); r < 3.0 {
+				t.Errorf("%s phase %.2f: GlowColor(BorderFocused) contrast %.2f < 3.0", id, phase, r)
+			}
+			seenGlow[gBorder] = true
+
+			gTab := th.GlowColor(tabAccent, tabBG, phase, 3.0)
+			if r := Contrast(gTab, tabBG); r < 3.0 {
+				t.Errorf("%s phase %.2f: GlowColor(TabActive accent) contrast %.2f < 3.0", id, phase, r)
+			}
+
+			gText := th.GlowColor(borderFG, editorBG, phase, 4.5)
+			if r := Contrast(gText, editorBG); r < 4.5 {
+				t.Errorf("%s phase %.2f: GlowColor(text) contrast %.2f < 4.5", id, phase, r)
+			}
+
+			for offset := range 4 {
+				acc := th.AnimatedAccent(phase, offset, menuBG, 3.0)
+				if r := Contrast(acc, menuBG); r < 3.0 {
+					t.Errorf("%s phase %.2f offset %d: AnimatedAccent contrast %.2f < 3.0", id, phase, offset, r)
+				}
+				if offset == 0 {
+					seenAccent[acc] = true
+				}
+			}
+
+			mBG, mFG := th.AnimatedBadge(statusMode.BG, statusMode.FG, phase)
+			if r := Contrast(mFG, mBG); r < th.MinContrast(TierBody) {
+				t.Errorf("%s phase %.2f: AnimatedBadge(StatusMode) contrast %.2f < %.1f", id, phase, r, th.MinContrast(TierBody))
+			}
+
+			aBG, aFG := th.AnimatedBadge(statusAccent.BG, statusAccent.FG, phase)
+			if r := Contrast(aFG, aBG); r < th.MinContrast(TierBody) {
+				t.Errorf("%s phase %.2f: AnimatedBadge(StatusAccent) contrast %.2f < %.1f", id, phase, r, th.MinContrast(TierBody))
+			}
+
+			tabFG := th.Style(TabActive).FG
+			surf := th.GlowSurface(tabBG, th.AnimatedAccent(phase, 0, tabBG, 3.0), phase)
+			if r := Contrast(tabFG, surf); r < th.MinContrast(TierBody) {
+				t.Errorf("%s phase %.2f: TabActive FG on GlowSurface contrast %.2f < %.1f", id, phase, r, th.MinContrast(TierBody))
+			}
+		}
+
+		if len(seenGlow) < 2 {
+			t.Errorf("%s: GlowColor did not vary across phases (seen %d distinct colors)", id, len(seenGlow))
+		}
+		if len(seenAccent) < 2 {
+			t.Errorf("%s: AnimatedAccent did not vary across phases (seen %d distinct colors)", id, len(seenAccent))
+		}
+	}
+}
+
+func TestStaticThemesAreUnchangedByAnimationHelpers(t *testing.T) {
+	th := NewRegistry().GetOrDefault(DefaultID)
+	if th.HasAnimation() {
+		t.Fatalf("%s: expected static default theme", th.ID)
+	}
+	if p := th.AnimationPhase(1234); p != 0 {
+		t.Errorf("static AnimationPhase = %f, want 0", p)
+	}
+	base := th.Style(BorderFocused).FG
+	bg := th.Style(EditorBG).BG
+	if got := th.GlowColor(base, bg, 0.25, 0); got != base {
+		t.Errorf("static GlowColor changed %s -> %s", base, got)
+	}
+	if got := th.AnimatedAccent(0.5, 0, Color{}, 0); got != th.Accent(0) {
+		t.Errorf("static AnimatedAccent = %s, want %s", got, th.Accent(0))
+	}
+}
+
+func TestBugPositionsStayInBoundsAndMoveDeterministically(t *testing.T) {
+	if got := BugOffset(0.5, 0); got != 0 {
+		t.Errorf("BugOffset(0.5, 0) = %d, want 0", got)
+	}
+	if got := BugOffset(0.5, 1); got != 0 {
+		t.Errorf("BugOffset(0.5, 1) = %d, want 0", got)
+	}
+	if got := BugPositions(0.25, 0, 2); len(got) != 0 {
+		t.Errorf("BugPositions(span=0) = %v, want empty", got)
+	}
+
+	seen := map[int]bool{}
+	for _, phase := range []float64{0.0, 0.125, 0.25, 0.5, 0.75, 0.9} {
+		pos := BugOffset(phase, 20)
+		if pos < 0 || pos >= 20 {
+			t.Errorf("BugOffset(%.3f, 20) = %d out of [0, 20)", phase, pos)
+		}
+		seen[pos] = true
+
+		bugs := BugPositions(phase, 20, 2)
+		if len(bugs) != 2 {
+			t.Fatalf("BugPositions(%.3f, 20, 2) len = %d, want 2", phase, len(bugs))
+		}
+		if bugs[0].Pos == bugs[1].Pos {
+			t.Errorf("phase %.3f: bugs collided at %d", phase, bugs[0].Pos)
+		}
+		for i, b := range bugs {
+			if b.Pos < 0 || b.Pos >= 20 {
+				t.Errorf("phase %.3f bug %d: pos %d out of [0, 20)", phase, i, b.Pos)
+			}
+		}
+		// Deterministic check
+		again := BugPositions(phase, 20, 2)
+		if bugs[0] != again[0] || bugs[1] != again[1] {
+			t.Errorf("BugPositions not deterministic at phase %.3f", phase)
+		}
+	}
+	if len(seen) < 3 {
+		t.Errorf("BugOffset barely moved across phases: %v", seen)
+	}
+}
+
+func TestRGBHellSweepsFullHueSpectrumWithContrast(t *testing.T) {
+	th, ok := NewRegistry().Get("rgbhell-dark")
+	if !ok {
+		t.Fatal("missing rgbhell-dark")
+	}
+	bg := th.Style(EditorBG).BG
+	hues := map[int]bool{}
+	for i := range 12 {
+		c := th.AnimatedAccent(float64(i)/12.0, 0, bg, 4.5)
+		if r := Contrast(c, bg); r < 4.5 {
+			t.Errorf("rgbhell phase %d/12: contrast %.2f < 4.5", i, r)
+		}
+		_, _, h := c.OKLCH()
+		hues[int(h/60)] = true
+	}
+	if len(hues) < 5 {
+		t.Errorf("rgbhell covered only %d/6 hue sextants: %v", len(hues), hues)
+	}
+}

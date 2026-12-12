@@ -206,3 +206,128 @@ func TestOlderConfigsWithoutAThemeKeepTheOldDefault(t *testing.T) {
 		t.Errorf("new users start on %q", Default().Theme)
 	}
 }
+
+func TestUIDensityValidationAndNormalization(t *testing.T) {
+	if Default().UI.Density != DensityCozy {
+		t.Fatalf("Default().UI.Density = %q, want %q", Default().UI.Density, DensityCozy)
+	}
+
+	// Empty value (backward compatibility with older configs) defaults silently.
+	s := Default()
+	s.UI.Density = ""
+	if notes := s.Validate(); len(notes) != 0 || s.UI.Density != DensityCozy {
+		t.Errorf("empty density: got %q, notes %v", s.UI.Density, notes)
+	}
+
+	// Reasonable spellings normalize cleanly without notes.
+	for in, want := range map[string]string{
+		"bigus-monitor": DensityBigusMonitor,
+		"Bigus Monitor": DensityBigusMonitor,
+		"bigus_monitor": DensityBigusMonitor,
+		"cozy":          DensityCozy,
+		"COZY":          DensityCozy,
+		"compact":       DensityCompact,
+		"so-smol":       DensitySoSmol,
+		"So Smol":       DensitySoSmol,
+		"so_smol":       DensitySoSmol,
+	} {
+		s := Default()
+		s.UI.Density = in
+		if notes := s.Validate(); len(notes) != 0 || s.UI.Density != want {
+			t.Errorf("Validate(%q): got %q, notes %v; want %q", in, s.UI.Density, notes, want)
+		}
+		if got := NormalizeDensity(in); got != want {
+			t.Errorf("NormalizeDensity(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	// Unknown value resets to cozy and reports a note.
+	s = Default()
+	s.UI.Density = "gigantic"
+	notes := s.Validate()
+	if s.UI.Density != DensityCozy || len(notes) != 1 || !strings.Contains(notes[0], "ui.density") {
+		t.Errorf("unknown density: got %q, notes %v", s.UI.Density, notes)
+	}
+	if NormalizeDensity("gigantic") != DensityCozy {
+		t.Errorf("NormalizeDensity(gigantic) = %q, want %q", NormalizeDensity("gigantic"), DensityCozy)
+	}
+
+	// Labels match display names.
+	wantLabels := map[string]string{
+		DensityBigusMonitor: "Bigus Monitor",
+		DensityCozy:         "Cozy",
+		DensityCompact:      "Compact",
+		DensitySoSmol:       "So Smol",
+		"":                  "Cozy",
+	}
+	for k, want := range wantLabels {
+		if got := DensityLabel(k); got != want {
+			t.Errorf("DensityLabel(%q) = %q, want %q", k, got, want)
+		}
+	}
+}
+
+func TestKeymapValidationAndNormalization(t *testing.T) {
+	if Default().Keymap != KeymapMDOBasic {
+		t.Fatalf("Default().Keymap = %q, want %q", Default().Keymap, KeymapMDOBasic)
+	}
+
+	// Empty value (backward compatibility with older configs) defaults silently.
+	s := Default()
+	s.Keymap = ""
+	if notes := s.Validate(); len(notes) != 0 || s.Keymap != KeymapMDOBasic {
+		t.Errorf("empty keymap: got %q, notes %v", s.Keymap, notes)
+	}
+
+	// Reasonable spellings normalize cleanly without notes.
+	for in, want := range map[string]string{
+		"mdo-basic":   KeymapMDOBasic,
+		"MDO Basic":   KeymapMDOBasic,
+		"mdo_basic":   KeymapMDOBasic,
+		"the-pro":     KeymapThePro,
+		"The Pro":     KeymapThePro,
+		"THE_PRO":     KeymapThePro,
+		"pretty-cool": KeymapPrettyCool,
+		"Pretty Cool": KeymapPrettyCool,
+		"the-wizard":  KeymapTheWizard,
+		"The Wizard":  KeymapTheWizard,
+		"the_wizard":  KeymapTheWizard,
+	} {
+		s := Default()
+		s.Keymap = in
+		if notes := s.Validate(); len(notes) != 0 || s.Keymap != want {
+			t.Errorf("Validate(%q): got %q, notes %v; want %q", in, s.Keymap, notes, want)
+		}
+		if got := NormalizeKeymap(in); got != want {
+			t.Errorf("NormalizeKeymap(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	// Unknown value resets to mdo-basic and reports a note.
+	s = Default()
+	s.Keymap = "nano-chaos"
+	notes := s.Validate()
+	if s.Keymap != KeymapMDOBasic || len(notes) != 1 || !strings.Contains(notes[0], "keymap") {
+		t.Errorf("unknown keymap: got %q, notes %v", s.Keymap, notes)
+	}
+	if NormalizeKeymap("nano-chaos") != KeymapMDOBasic {
+		t.Errorf("NormalizeKeymap(nano-chaos) = %q, want %q", NormalizeKeymap("nano-chaos"), KeymapMDOBasic)
+	}
+
+	// Labels and descriptions are populated for all presets.
+	wantLabels := map[string]string{
+		KeymapMDOBasic:   "MDO Basic",
+		KeymapThePro:     "The Pro",
+		KeymapPrettyCool: "Pretty Cool",
+		KeymapTheWizard:  "The Wizard",
+		"":               "MDO Basic",
+	}
+	for k, want := range wantLabels {
+		if got := KeymapLabel(k); got != want {
+			t.Errorf("KeymapLabel(%q) = %q, want %q", k, got, want)
+		}
+		if KeymapDescription(k) == "" {
+			t.Errorf("KeymapDescription(%q) is empty", k)
+		}
+	}
+}

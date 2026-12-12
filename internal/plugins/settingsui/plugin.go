@@ -71,7 +71,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 			}
 		}
 	}
-	h.AddMenuItems(plugin.MenuFile, 80, plugin.CommandItem(openCommand))
+	h.AddMenuItems(plugin.MenuPreferences, 10, plugin.CommandItem(openCommand))
 	h.AddCommand(plugin.Command{
 		ID: guideCommand, Title: "Setup Guide…", Category: "Help",
 		Keywords: []string{"onboarding", "setup", "set up", "getting started", "first run", "notes folder", "start folder"},

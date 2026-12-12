@@ -37,7 +37,10 @@ func (p *Plugin) registerFigures() {
 		Enabled:  func() bool { return p.writable() != nil },
 		Run:      p.insertCrossReference,
 	})
-	p.h.AddMenuItems(plugin.MenuInsert, 21, plugin.CommandItem(figureCommand), plugin.CommandItem(crossRefCommand))
+	p.h.AddMenuItems(plugin.MenuInsert, 21,
+		plugin.MenuItem{Command: figureCommand, Title: "Figure…"},
+		plugin.MenuItem{Command: crossRefCommand, Title: "Cross-Reference…"},
+	)
 }
 
 type figureEntry struct {

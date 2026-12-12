@@ -9,6 +9,7 @@ import (
 type Keymap struct {
 	order     []string
 	defaults  map[string][]string
+	preset    map[string][]string
 	overrides map[string][]string
 	ranks     map[string]int
 	index     map[string][]string
@@ -17,7 +18,13 @@ type Keymap struct {
 }
 
 func NewKeymap() *Keymap {
-	return &Keymap{defaults: map[string][]string{}, overrides: map[string][]string{}, ranks: map[string]int{}, stale: true}
+	return &Keymap{
+		defaults:  map[string][]string{},
+		preset:    map[string][]string{},
+		overrides: map[string][]string{},
+		ranks:     map[string]int{},
+		stale:     true,
+	}
 }
 
 func (k *Keymap) Bind(command string, bindings ...string) {
@@ -42,9 +49,12 @@ func (k *Keymap) SetRank(command string, rank int) {
 func (k *Keymap) Rank(command string) int { return k.ranks[command] }
 
 func (k *Keymap) weight(command string) int {
-	w := k.ranks[command] * 2
+	w := k.ranks[command] * 3
 	if _, chosen := k.overrides[command]; chosen {
-		w++
+		return w + 2
+	}
+	if _, fromPreset := k.preset[command]; fromPreset {
+		return w + 1
 	}
 	return w
 }
@@ -52,6 +62,20 @@ func (k *Keymap) weight(command string) int {
 func (k *Keymap) Unbind(command string) {
 	delete(k.defaults, command)
 	k.order = slices.DeleteFunc(k.order, func(c string) bool { return c == command })
+	k.stale = true
+}
+
+func (k *Keymap) SetPreset(preset map[string][]string) {
+	k.preset = map[string][]string{}
+	for command, bindings := range preset {
+		normalized := []string{}
+		for _, b := range bindings {
+			if n := Normalize(b); n != "" {
+				normalized = append(normalized, n)
+			}
+		}
+		k.preset[command] = normalized
+	}
 	k.stale = true
 }
 
@@ -72,6 +96,9 @@ func (k *Keymap) SetOverrides(overrides map[string][]string) {
 func (k *Keymap) Bindings(command string) []string {
 	if o, ok := k.overrides[command]; ok {
 		return o
+	}
+	if p, ok := k.preset[command]; ok {
+		return p
 	}
 	return k.defaults[command]
 }
@@ -129,11 +156,25 @@ func (k *Keymap) rebuild() {
 	k.index = map[string][]string{}
 	k.prefixes = map[string][]string{}
 	commands := slices.Clone(k.order)
-	for command := range k.overrides {
-		if _, known := k.defaults[command]; !known {
-			commands = append(commands, command)
+	seen := make(map[string]bool, len(commands))
+	for _, c := range commands {
+		seen[c] = true
+	}
+	var extra []string
+	for command := range k.preset {
+		if !seen[command] {
+			seen[command] = true
+			extra = append(extra, command)
 		}
 	}
+	for command := range k.overrides {
+		if !seen[command] {
+			seen[command] = true
+			extra = append(extra, command)
+		}
+	}
+	slices.Sort(extra)
+	commands = append(commands, extra...)
 	for _, command := range commands {
 		for _, b := range k.Bindings(command) {
 			k.index[b] = append(k.index[b], command)

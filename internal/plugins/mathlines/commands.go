@@ -178,8 +178,7 @@ func gridItems(names ...string) []plugin.MenuItem {
 func (p *Plugin) registerMenus() {
 	h := p.h
 	h.AddMenuItems(plugin.MenuFile, 45, plugin.Submenu("Import and Export Sheets", items(commandImportHere, commandImportNew, "", commandExportValue, commandExportRaw)...))
-	h.AddMenuItems(plugin.MenuView, 30, plugin.CommandItem(commandOpen))
-	h.AddMenuItems(plugin.MenuInsert, 60, plugin.CommandItem(commandNewSheet))
+	h.AddMenuItems(plugin.MenuInsert, 60, plugin.MenuItem{Command: commandNewSheet, Title: "Sheet…"})
 	h.AddContextMenu(plugin.ContextEditor, func(ctx plugin.ContextInfo) []plugin.MenuItem {
 		if ctx.Doc == nil || p.tables(ctx.Doc).addressableAt(ctx.Pos.Line) < 0 {
 			return nil

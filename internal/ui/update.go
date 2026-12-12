@@ -17,15 +17,17 @@ import (
 
 type (
 	frameMsg      struct{}
+	themeAnimMsg  struct{}
 	pollMsg       struct{}
 	vaultReadyMsg struct{ err error }
 	postMsg       struct{ fns []func() }
 )
 
 const (
-	frameInterval = 33 * time.Millisecond
-	pollInterval  = time.Second
-	chordTimeout  = 3 * time.Second
+	frameInterval     = 33 * time.Millisecond
+	themeAnimInterval = 85 * time.Millisecond
+	pollInterval      = time.Second
+	chordTimeout      = 3 * time.Second
 )
 
 func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
@@ -36,7 +38,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 	}()
 	switch msg.(type) {
-	case pollMsg, tea.FocusMsg, tea.BlurMsg, timerMsg, vaultReadyMsg:
+	case pollMsg, themeAnimMsg, tea.FocusMsg, tea.BlurMsg, timerMsg, vaultReadyMsg:
 		m.unprompted = true
 	}
 	if m.quitWaiting > 0 {
@@ -68,6 +70,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.graphicsResized()
 		m.hover = nil
+		m.hoveredTab = -1
 		m.width, m.height, m.ready = msg.Width, msg.Height, true
 		m.layout = m.computeLayout()
 		m.pinRoomyDrawers()
@@ -117,6 +120,11 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case frameMsg:
 		m.ticking = false
 		m.advanceAnimations()
+	case themeAnimMsg:
+		m.themeAnimTicking = false
+		if !m.themeAnimated() {
+			quiet = true
+		}
 	case pollMsg:
 		m.retryUnwritable()
 		m.checkExternalChanges()
@@ -192,6 +200,9 @@ func (m *Model) afterUpdate() {
 	if !m.toasts.Empty() || m.overlaysAnimating() || len(m.busy) > 0 || m.autoScrolling() {
 		m.ensureTicking()
 	}
+	if m.themeAnimated() {
+		m.ensureThemeAnimTick()
+	}
 }
 
 func (m *Model) refusalPending() bool {
@@ -234,6 +245,34 @@ func (m *Model) ensureTicking() {
 	}
 	m.ticking = true
 	m.queue(tea.Tick(frameInterval, func(time.Time) tea.Msg { return frameMsg{} }))
+}
+
+func (m *Model) themeAnimated() bool {
+	return m.focused && !m.settings.UI.ReducedMotion && m.activeTheme().HasAnimation()
+}
+
+func (m *Model) themePhase() float64 {
+	th := m.activeTheme()
+	if !th.HasAnimation() || m.settings.UI.ReducedMotion {
+		return 0
+	}
+	return th.AnimationPhase(m.now().Sub(m.themeAnimStart).Milliseconds())
+}
+
+func (m *Model) startThemeAnim() tea.Cmd {
+	if !m.themeAnimated() {
+		return nil
+	}
+	m.themeAnimTicking = true
+	return tea.Tick(themeAnimInterval, func(time.Time) tea.Msg { return themeAnimMsg{} })
+}
+
+func (m *Model) ensureThemeAnimTick() {
+	if m.themeAnimTicking || !m.themeAnimated() {
+		return
+	}
+	m.themeAnimTicking = true
+	m.queue(tea.Tick(themeAnimInterval, func(time.Time) tea.Msg { return themeAnimMsg{} }))
 }
 
 func (m *Model) autoScrolling() bool {

@@ -66,12 +66,12 @@ func (g *gridView) styles(c draw.Canvas) gridStyles {
 	st := gridStyles{
 		base:        base,
 		band:        base.WithBG(bandBG),
-		label:       c.StyleOn(theme.LineNumber, theme.EditorBG).WithBG(bandBG),
-		labelActive: c.StyleOn(theme.LineNumberActive, theme.EditorBG).WithBG(bandBG).With(draw.Bold),
-		header:      c.StyleOn(theme.MDTableHeader, theme.EditorBG).WithBG(bandBG).With(draw.Bold),
+		label:       c.StyleOn(theme.LineNumber, theme.CurrentLine),
+		labelActive: c.StyleOn(theme.LineNumberActive, theme.CurrentLine).With(draw.Bold),
+		header:      c.StyleOn(theme.MDTableHeader, theme.CurrentLine).With(draw.Bold),
 		separator:   base.WithFG(base.BG.Mix(c.StyleOn(theme.Border, theme.EditorBG).FG, 0.5)),
 		selected:    selection.Over(base),
-		ranged:      base.WithBG(base.BG.Mix(selection.BG, 0.5)),
+		ranged:      base.WithBG(base.BG.Mix(selection.BG, 0.35)),
 		formula:     base.WithFG(base.FG.Mix(c.StyleOn(theme.MDMath, theme.EditorBG).FG, 0.55)).With(draw.Italic),
 		failure:     c.Style(theme.DiagError).Over(base),
 		warning:     c.Style(theme.DiagWarning).Over(base),
@@ -101,7 +101,29 @@ func (s gridStyles) traced(st draw.Style, accent draw.Color, line draw.Underline
 }
 
 func (s gridStyles) tint(st draw.Style, accent draw.Color, amount float64) draw.Style {
-	return st.WithBG(st.BG.Mix(accent, amount))
+	return s.onBG(st, st.BG.Mix(accent, amount), s.base.FG, s.selected.FG, s.base.BG)
+}
+
+func (s gridStyles) onBG(style draw.Style, bg draw.Color, fallbacks ...draw.Color) draw.Style {
+	style = style.WithBG(bg)
+	if !style.FG.Set || !bg.Set || theme.Contrast(style.FG.Color, bg.Color) >= 4.5 {
+		return style
+	}
+	best, bestRatio := style.FG, theme.Contrast(style.FG.Color, bg.Color)
+	for _, cand := range fallbacks {
+		if !cand.Set {
+			continue
+		}
+		if ratio := theme.Contrast(cand.Color, bg.Color); ratio >= 4.5 {
+			return style.WithFG(cand)
+		} else if ratio > bestRatio {
+			best, bestRatio = cand, ratio
+		}
+	}
+	if bestRatio < 4.5 {
+		best = draw.FromThemeColor(best.Color.WithContrast(4.5, bg.Color))
+	}
+	return style.WithFG(best)
 }
 
 func (g *gridView) maxAutoWidth() int {
@@ -325,11 +347,11 @@ func (g *gridView) cellStyle(ref sheet.Ref, st gridStyles, marks cellMarks, sel 
 	}
 	switch {
 	case g.sh.Value(ref).IsError() && g.sh.IsFormula(ref):
-		style = st.failure.WithBG(style.BG)
+		style = st.onBG(st.failure, style.BG, st.base.FG, st.base.BG)
 	case g.sh.IsFormula(ref) && ref.Row > 0:
-		style = st.formula.WithBG(style.BG)
+		style = st.onBG(st.formula, style.BG, st.base.FG, st.base.BG)
 		if g.flaggedShort(ref) {
-			style = st.warning.WithBG(style.BG)
+			style = st.onBG(st.warning, style.BG, st.base.FG, st.base.BG)
 		}
 	}
 	if marks.cutting && marks.cut.contains(ref) {
@@ -338,21 +360,21 @@ func (g *gridView) cellStyle(ref sheet.Ref, st gridStyles, marks cellMarks, sel 
 	for i, token := range marks.refs {
 		if g.refersHere(token) && token.area.contains(ref) {
 			accent := st.accent(refColorIndex(marks.refs, i))
-			style = st.tint(style, accent, 0.3)
+			style = st.tint(style, accent, 0.18)
 			style.Underline, style.UL = draw.UnderlineSingle, accent
 			return style
 		}
 	}
 	if fill := g.drag.fill; g.drag.kind == dragFill && fill.contains(ref) && !g.drag.source.contains(ref) {
-		style = style.WithBG(st.ranged.BG)
+		style = st.onBG(style, st.ranged.BG, st.base.FG, st.selected.FG, st.base.BG)
 		style.Underline, style.UL = draw.UnderlineDashed, st.selected.BG
 		return style
 	}
 	switch {
 	case g.edit == nil && ref == g.cur:
-		return style.WithBG(st.selected.BG)
+		return st.onBG(style, st.selected.BG, st.selected.FG, st.base.FG, st.base.BG)
 	case g.edit == nil && !sel.single() && sel.contains(ref):
-		style = style.WithBG(st.ranged.BG)
+		style = st.onBG(style, st.ranged.BG, st.base.FG, st.selected.FG, st.base.BG)
 		if st.ranged.Underline != draw.UnderlineNone {
 			style.Underline = st.ranged.Underline
 		}

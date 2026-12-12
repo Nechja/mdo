@@ -98,7 +98,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		ID: insertPageBreakCommand, Title: "Insert Page Break", Category: "Insert",
 		Enabled: p.hasDocument, Run: p.insertPageBreak,
 	})
-	h.AddMenuItems(plugin.MenuInsert, 40, plugin.CommandItem(insertPageBreakCommand))
+	h.AddMenuItems(plugin.MenuInsert, 40, plugin.MenuItem{Command: insertPageBreakCommand, Title: "Page Break"})
 	exported := func() bool { return plugin.LastExport(h) != "" }
 	h.AddCommand(plugin.Command{
 		ID: "export.open-last", Title: "Open Last Export", Category: "File",

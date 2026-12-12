@@ -117,6 +117,77 @@ var (
 		Stripes: hexes("#FFFF00", "#00FFFF", "#FF80FF", "#80FF80", "#FFA040", "#9FC0FF"),
 		Tint:    MustHex("#00FFFF"),
 	}
+	highContrastLightSpec = Spec{
+		ID: "high-contrast-light", Name: "High Contrast Light", Family: "high-contrast", Collection: CollectionAccessibility, Dark: false, HighContrast: true,
+		Stripes: hexes("#0044CC", "#8B008B", "#006644", "#993300", "#005577", "#AA0033"),
+		Tint:    MustHex("#0044CC"),
+	}
+
+	animatedSpecs = []Spec{
+		{
+			ID: "neon-glow-dark", Name: "Neon Glow", Family: "neon-glow", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#0d0f1e"), Foreground: MustHex("#e4e8ff"),
+			Stripes:      hexes("#00f5ff", "#b45cff", "#ff3ecf"),
+			Accents:      hexes("#00f5ff", "#ff3ecf", "#b45cff", "#39f5c0", "#ff8a5c", "#f5d76e"),
+			Tint:         MustHex("#00f5ff"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimGlow, PeriodMS: 2400, Intensity: 0.90},
+		},
+		{
+			ID: "aurora-pulse-dark", Name: "Aurora Pulse", Family: "aurora-pulse", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#0b121b"), Foreground: MustHex("#dfe9f2"),
+			Stripes:      hexes("#2effa8", "#38e8ff", "#a870ff", "#5cffd6"),
+			Accents:      hexes("#2effa8", "#38e8ff", "#a870ff", "#5cffd6", "#f2c97d", "#ff7aa2"),
+			Tint:         MustHex("#2effa8"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimAurora, PeriodMS: 3400, Intensity: 0.88},
+		},
+		{
+			ID: "ember-glow-dark", Name: "Ember Glow", Family: "ember-glow", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#16100e"), Foreground: MustHex("#f2e4d8"),
+			Stripes:      hexes("#ff9e44", "#ff6b4a", "#ffc46b", "#e85d75"),
+			Accents:      hexes("#ff9e44", "#ff6b4a", "#ffc46b", "#e87a90", "#98d4a0", "#8fb8de"),
+			Tint:         MustHex("#ff9e44"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimGlow, PeriodMS: 3200, Intensity: 0.72},
+		},
+		{
+			ID: "bioluminescence-dark", Name: "Bioluminescence", Family: "bioluminescence", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#07131c"), Foreground: MustHex("#d8f0f8"),
+			Stripes:      hexes("#2ef2d6", "#42d4ff", "#7af5a8", "#6b9eff"),
+			Accents:      hexes("#2ef2d6", "#42d4ff", "#7af5a8", "#88b4ff", "#d4a6ff", "#ffd166"),
+			Tint:         MustHex("#2ef2d6"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimShimmer, PeriodMS: 4400, Intensity: 0.42},
+		},
+		{
+			ID: "dragon-fire-dark", Name: "Dragon Fire", Family: "dragon-fire", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#120b0d"), Foreground: MustHex("#f5e9e4"),
+			Stripes:      hexes("#ff2a4b", "#ff8c1a", "#ffd83b", "#2ee68a", "#00e5ff", "#b84dff"),
+			Accents:      hexes("#ff3b5c", "#ff9624", "#39e68c", "#00d8ff", "#c46bff", "#ffd84d"),
+			Tint:         MustHex("#ff5a36"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimFlame, PeriodMS: 2200, Intensity: 0.65},
+		},
+		{
+			ID: "bugs-dark", Name: "BUGS", Family: "bugs", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#0e130c"), Foreground: MustHex("#e4ecd9"),
+			Stripes:      hexes("#a8e63d", "#d4b83b", "#5ec468", "#8f6e45"),
+			Accents:      hexes("#a8e63d", "#e8c547", "#6fd47a", "#c98b52", "#78d4c8", "#d496c0"),
+			Tint:         MustHex("#a8e63d"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimBugs, PeriodMS: 2800, Intensity: 0.45},
+		},
+		{
+			ID: "rgbhell-dark", Name: "RGB Hell", Family: "rgbhell", Collection: CollectionAnimated, Dark: true,
+			Background: MustHex("#050508"), Foreground: MustHex("#f2f5ff"),
+			Stripes:      hexes("#ff0040", "#ff9900", "#ffee00", "#00ff66", "#00e5ff", "#8833ff", "#ff00cc"),
+			Accents:      hexes("#ff2e63", "#00f5d4", "#ffe600", "#b54dff", "#39ff14", "#00b4ff"),
+			Tint:         MustHex("#00e5ff"),
+			ExactAccents: true,
+			Animation:    Animation{Kind: AnimRGB, PeriodMS: 1400, Intensity: 0.85},
+		},
+	}
 )
 
 func hexes(hs ...string) []Color {
@@ -153,13 +224,14 @@ func Builtins() []*Theme {
 			specs = append(specs, f.spec(true))
 		}
 		specs = append(specs, midnightSpec, highContrastSpec)
+		specs = append(specs, animatedSpecs...)
 		for _, l := range looks {
 			specs = append(specs, l.spec(true))
 		}
 		for _, f := range flags {
 			specs = append(specs, f.spec(false))
 		}
-		specs = append(specs, paperSpec)
+		specs = append(specs, paperSpec, highContrastLightSpec)
 		for _, l := range looks {
 			specs = append(specs, l.spec(false))
 		}

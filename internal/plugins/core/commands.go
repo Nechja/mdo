@@ -131,6 +131,16 @@ func (p *Plugin) registerViewCommands() {
 		Enabled: p.sessionThemeFresh, Run: p.backToSavedTheme})
 	p.command("view.icons", "Icon Set…", "View", p.pickIcons)
 	p.h.AddCommand(plugin.Command{
+		ID: "view.density", Title: "UI Density…", Category: "View",
+		Keywords: []string{"density", "spacing", "padding", "bigus monitor", "cozy", "compact", "so smol"},
+		Run:      p.pickDensity,
+	})
+	p.h.AddCommand(plugin.Command{
+		ID: "view.keymap", Title: "Keymap Preset…", Category: "View",
+		Keywords: []string{"keymap", "keybindings", "shortcuts", "preset", "vim", "vscode", "vs code", "emacs", "mdo basic", "the pro", "pretty cool", "the wizard"},
+		Run:      p.pickKeymap,
+	})
+	p.h.AddCommand(plugin.Command{
 		ID: "view.write", Title: "Back to Write", Category: "View", Keys: []string{"ctrl+e"},
 		Scope: plugin.ScopeView, View: plugin.AnyView,
 		Enabled: func() bool { d := p.h.ActiveDocument(); return d != nil && p.h.ActiveViewID(d) != "" },
@@ -236,6 +246,10 @@ func (p *Plugin) themePicker() {
 	})
 }
 
+func (p *Plugin) setIcons(kind string) {
+	p.fail("Settings", p.h.UpdateSettings(func(s *settings.Settings) { s.UI.Icons = kind }))
+}
+
 func (p *Plugin) pickIcons() {
 	items := []plugin.PickItem{
 		{Label: "Unicode", Detail: "works in any modern terminal", Data: settings.IconsUnicode},
@@ -247,9 +261,59 @@ func (p *Plugin) pickIcons() {
 	}
 	p.h.Pick(plugin.PickOptions{
 		Title: "Icon Set", Items: items,
-		OnAccept: func(item plugin.PickItem) {
-			p.fail("Settings", p.h.UpdateSettings(func(s *settings.Settings) { s.UI.Icons = item.Data.(string) }))
-		},
+		OnAccept: func(item plugin.PickItem) { p.setIcons(item.Data.(string)) },
+	})
+}
+
+func (p *Plugin) setDensity(mode string) {
+	mode = settings.NormalizeDensity(mode)
+	if err := p.h.UpdateSettings(func(s *settings.Settings) { s.UI.Density = mode }); err != nil {
+		p.fail("Settings", err)
+		return
+	}
+	p.h.SetStatusMessage("UI Density: " + settings.DensityLabel(mode))
+}
+
+func (p *Plugin) pickDensity() {
+	current := settings.NormalizeDensity(p.h.Settings().UI.Density)
+	items := []plugin.PickItem{
+		{Label: settings.DensityLabel(settings.DensityBigusMonitor), Detail: "extra room for big screens", Data: settings.DensityBigusMonitor},
+		{Label: settings.DensityLabel(settings.DensityCozy), Detail: "default spacing", Data: settings.DensityCozy},
+		{Label: settings.DensityLabel(settings.DensityCompact), Detail: "tighter spacing", Data: settings.DensityCompact},
+		{Label: settings.DensityLabel(settings.DensitySoSmol), Detail: "as tight as it gets", Data: settings.DensitySoSmol},
+	}
+	for i := range items {
+		items[i].Current = items[i].Data == current
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: "UI Density", Items: items,
+		OnAccept: func(item plugin.PickItem) { p.setDensity(item.Data.(string)) },
+	})
+}
+
+func (p *Plugin) setKeymap(name string) {
+	name = settings.NormalizeKeymap(name)
+	if err := p.h.UpdateSettings(func(s *settings.Settings) { s.Keymap = name }); err != nil {
+		p.fail("Settings", err)
+		return
+	}
+	p.h.SetStatusMessage("Keymap: " + settings.KeymapLabel(name))
+}
+
+func (p *Plugin) pickKeymap() {
+	current := settings.NormalizeKeymap(p.h.Settings().Keymap)
+	items := make([]plugin.PickItem, 0, len(settings.Keymaps))
+	for _, name := range settings.Keymaps {
+		items = append(items, plugin.PickItem{
+			Label:   settings.KeymapLabel(name),
+			Detail:  settings.KeymapDescription(name),
+			Current: name == current,
+			Data:    name,
+		})
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: "Keymap Preset", Items: items,
+		OnAccept: func(item plugin.PickItem) { p.setKeymap(item.Data.(string)) },
 	})
 }
 

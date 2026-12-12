@@ -28,10 +28,85 @@ const (
 	IconsUnicode = "unicode"
 	IconsASCII   = "ascii"
 
+	DensityBigusMonitor = "bigus-monitor"
+	DensityCozy         = "cozy"
+	DensityCompact      = "compact"
+	DensitySoSmol       = "so-smol"
+
+	KeymapMDOBasic   = "mdo-basic"
+	KeymapThePro     = "the-pro"
+	KeymapPrettyCool = "pretty-cool"
+	KeymapTheWizard  = "the-wizard"
+
 	CursorBar       = "bar"
 	CursorBlock     = "block"
 	CursorUnderline = "underline"
 )
+
+var Densities = []string{DensityBigusMonitor, DensityCozy, DensityCompact, DensitySoSmol}
+
+func NormalizeDensity(v string) string {
+	norm := strings.ToLower(strings.TrimSpace(v))
+	norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
+	for _, ok := range Densities {
+		if norm == ok {
+			return ok
+		}
+	}
+	return DensityCozy
+}
+
+func DensityLabel(v string) string {
+	switch NormalizeDensity(v) {
+	case DensityBigusMonitor:
+		return "Bigus Monitor"
+	case DensityCompact:
+		return "Compact"
+	case DensitySoSmol:
+		return "So Smol"
+	default:
+		return "Cozy"
+	}
+}
+
+var Keymaps = []string{KeymapMDOBasic, KeymapThePro, KeymapPrettyCool, KeymapTheWizard}
+
+func NormalizeKeymap(v string) string {
+	norm := strings.ToLower(strings.TrimSpace(v))
+	norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
+	for _, ok := range Keymaps {
+		if norm == ok {
+			return ok
+		}
+	}
+	return KeymapMDOBasic
+}
+
+func KeymapLabel(v string) string {
+	switch NormalizeKeymap(v) {
+	case KeymapThePro:
+		return "The Pro"
+	case KeymapPrettyCool:
+		return "Pretty Cool"
+	case KeymapTheWizard:
+		return "The Wizard"
+	default:
+		return "MDO Basic"
+	}
+}
+
+func KeymapDescription(v string) string {
+	switch NormalizeKeymap(v) {
+	case KeymapThePro:
+		return "Vim-style navigation and chords"
+	case KeymapPrettyCool:
+		return "VS Code shortcuts"
+	case KeymapTheWizard:
+		return "Emacs-style chords"
+	default:
+		return "Default MDO shortcuts"
+	}
+}
 
 const LanguageAuto = "auto"
 
@@ -53,6 +128,7 @@ type Settings struct {
 	Notes    Notes    `toml:"notes"`
 	History  History  `toml:"history"`
 
+	Keymap      string              `toml:"keymap"`
 	Keybindings map[string][]string `toml:"keybindings"`
 
 	Plugins map[string]Plugin `toml:"plugins"`
@@ -91,7 +167,8 @@ const (
 )
 
 type UI struct {
-	Icons string `toml:"icons"`
+	Icons   string `toml:"icons"`
+	Density string `toml:"density"`
 
 	ReducedMotion bool `toml:"reduced_motion"`
 
@@ -212,7 +289,7 @@ func Default() Settings {
 		Autosave: Autosave{Mode: AutosaveAfterDelay, DelayMS: 1000},
 		Sidebar:  Sidebar{Visible: true, Width: 28},
 		UI: UI{
-			Icons: IconsUnicode, ReducedMotion: false, CursorShape: CursorBar, CursorBlink: true,
+			Icons: IconsUnicode, Density: DensityCozy, ReducedMotion: false, CursorShape: CursorBar, CursorBlink: true,
 			RightPanelWidth: 32, BottomPanelHeight: 10,
 		},
 		Spell: Spell{Enabled: true, Language: LanguageAuto},
@@ -223,6 +300,7 @@ func Default() Settings {
 		Vault:       Vault{Ignore: []string{".git/**", "node_modules/**", ".obsidian/**", ".trash/**"}, ShowHidden: HiddenAuto},
 		Notes:       Notes{},
 		History:     History{Enabled: true},
+		Keymap:      KeymapMDOBasic,
 		Keybindings: map[string][]string{},
 		Plugins:     map[string]Plugin{},
 	}
@@ -282,6 +360,11 @@ func (s *Settings) Validate() []string {
 	clamp("autosave.delay_ms", &s.Autosave.DelayMS, 250, 600000)
 	clamp("sidebar.width", &s.Sidebar.Width, 12, 80)
 	oneOf("ui.icons", &s.UI.Icons, d.UI.Icons, IconsNerd, IconsUnicode, IconsASCII)
+	if strings.TrimSpace(s.UI.Density) == "" {
+		s.UI.Density = d.UI.Density
+	} else {
+		oneOf("ui.density", &s.UI.Density, d.UI.Density, Densities...)
+	}
 	oneOf("ui.cursor_shape", &s.UI.CursorShape, d.UI.CursorShape, CursorBar, CursorBlock, CursorUnderline)
 	clamp("ui.right_panel_width", &s.UI.RightPanelWidth, 12, 120)
 	clamp("ui.bottom_panel_height", &s.UI.BottomPanelHeight, 3, 60)
@@ -330,6 +413,12 @@ func (s *Settings) Validate() []string {
 	default:
 		note("vault.show_hidden = %q is not auto, show or hide; using auto", s.Vault.ShowHidden)
 		s.Vault.ShowHidden = HiddenAuto
+	}
+
+	if strings.TrimSpace(s.Keymap) == "" {
+		s.Keymap = d.Keymap
+	} else {
+		oneOf("keymap", &s.Keymap, d.Keymap, Keymaps...)
 	}
 
 	if s.Keybindings == nil {

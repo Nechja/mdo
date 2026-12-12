@@ -284,7 +284,7 @@ func (p *Plugin) registerCommands() {
 			p.update(func(g *settings.Grammar) { g.CheckOnSave = on })
 		},
 	})
-	h.AddMenuItems(plugin.MenuTools, 15,
+	h.AddMenuItems(plugin.MenuTools, 15, plugin.Submenu("Grammar",
 		plugin.CommandItem(CheckCommand), plugin.CommandItem(CancelCommand), plugin.CommandItem(FixAllCommand), plugin.CommandItem(DismissAllCommand),
-		plugin.CommandItem(ToggleCommand), plugin.CommandItem(CheckOnSaveCommand), plugin.CommandItem(SetupCommand), plugin.CommandItem(AgentCommand))
+		plugin.CommandItem(ToggleCommand), plugin.CommandItem(CheckOnSaveCommand), plugin.CommandItem(SetupCommand), plugin.CommandItem(AgentCommand)))
 }

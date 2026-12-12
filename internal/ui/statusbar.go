@@ -50,6 +50,11 @@ func (m *Model) statusSegments(c draw.Canvas) []shownSegment {
 		st := bar
 		if seg.HasRole {
 			st = c.Style(seg.Role).Over(bar)
+			if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion &&
+				(seg.Role == theme.StatusMode || seg.Role == theme.StatusAccent) && st.BG.Set && st.FG.Set {
+				bg, fg := th.AnimatedBadge(st.BG.Color, st.FG.Color, m.themePhase())
+				st.BG, st.FG = draw.FromThemeColor(bg), draw.FromThemeColor(fg)
+			}
 		}
 		shown := shownSegment{
 			text: text, style: st, onClick: seg.OnClick,
@@ -93,30 +98,88 @@ func (m *Model) drawStatusBar(c draw.Canvas) {
 		demands[i] = statusDemand{width: seg.width, narrow: seg.narrow, shrinkable: seg.shrinkable, fit: segmentFit(seg)}
 	}
 	messageWidth, widths := fitStatus(c.Width(), wanted, demands)
+	used := messageWidth
+	leftCount, rightCount := 0, 0
+	for i, w := range widths {
+		if w == 0 {
+			continue
+		}
+		used += w
+		if segments[i].side == plugin.SideLeft {
+			leftCount++
+		} else {
+			rightCount++
+		}
+	}
+	gaps := max(0, leftCount-1) + max(0, rightCount-1)
+	if messageWidth > 0 && leftCount > 0 {
+		gaps++
+	}
+	gap := 0
+	if gaps > 0 {
+		for try := m.density().statusGap; try > 0; try-- {
+			if used+try*gaps <= c.Width() {
+				gap = try
+				break
+			}
+		}
+	}
 	x, rx := 0, c.Width()
 	if messageWidth > 0 {
 		st := c.Style(theme.StatusAccent).Over(bar)
+		if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion && st.BG.Set && st.FG.Set {
+			bg, fg := th.AnimatedBadge(st.BG.Color, st.FG.Color, m.themePhase())
+			st.BG, st.FG = draw.FromThemeColor(bg), draw.FromThemeColor(fg)
+		}
 		c.Fill(draw.Rect{X: x, W: messageWidth, H: 1}, st)
 		c.TextTruncated(x+1, 0, messageWidth-2, message, st)
 		x += messageWidth
+		if leftCount > 0 {
+			x += gap
+		}
 	}
 	var right []int
+	drawnLeft := 0
 	for i, seg := range segments {
 		w := widths[i]
 		if w == 0 {
 			continue
 		}
 		if seg.side == plugin.SideLeft {
+			if drawnLeft > 0 {
+				x += gap
+			}
 			m.drawSegment(c, x, w, seg)
 			x += w
+			drawnLeft++
 			continue
 		}
 		right = append(right, i)
 	}
 	sort.SliceStable(right, func(a, b int) bool { return segments[right[a]].place > segments[right[b]].place })
-	for _, i := range right {
+	for idx, i := range right {
+		if idx > 0 {
+			rx -= gap
+		}
 		rx -= widths[i]
 		m.drawSegment(c, rx, widths[i], segments[i])
+	}
+	m.drawCrawlingBugs(c, x+1, rx-x-2, bar.BG)
+	if th := m.activeTheme(); th.Animation.Kind == theme.AnimRGB && !m.settings.UI.ReducedMotion {
+		phase := m.themePhase()
+		for col := 0; col < c.Width(); col++ {
+			cell := c.Get(col, 0)
+			if cell.Style.BG != bar.BG {
+				continue
+			}
+			st := cell.Style
+			accent := th.AnimatedAccent(phase, col/4, bar.BG.Color, 3.0)
+			st.BG = draw.FromThemeColor(th.GlowSurface(bar.BG.Color, accent, phase))
+			if cell.Text != "" && cell.Text != " " {
+				st.FG = draw.FromThemeColor(th.AnimatedAccent(phase, col/4, st.BG.Color, 4.5))
+			}
+			c.Set(col, 0, cell.Text, int(cell.Width), st)
+		}
 	}
 }
 

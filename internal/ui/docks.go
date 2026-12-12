@@ -458,15 +458,39 @@ func (m *Model) dockFocused(dock plugin.Dock) bool {
 
 func (m *Model) dockBorder(c draw.Canvas, dock plugin.Dock) draw.Style {
 	if m.dockFocused(dock) {
-		return c.StyleOn(theme.BorderFocused, theme.Sidebar)
+		st := c.StyleOn(theme.BorderFocused, theme.Sidebar)
+		if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
+			st.FG = draw.FromThemeColor(th.GlowColor(st.FG.Color, st.BG.Color, m.themePhase(), 3.0))
+		}
+		return st
 	}
-	return c.StyleOn(theme.Border, theme.Sidebar)
+	st := c.StyleOn(theme.Border, theme.Sidebar)
+	if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
+		st.FG = draw.FromThemeColor(th.GlowColor(st.FG.Color, st.BG.Color, m.themePhase(), 2.0))
+	}
+	return st
+}
+
+func (m *Model) dockBorderAt(c draw.Canvas, dock plugin.Dock, offset int) draw.Style {
+	st := m.dockBorder(c, dock)
+	th := m.activeTheme()
+	if !th.HasAnimation() || m.settings.UI.ReducedMotion {
+		return st
+	}
+	phase := m.themePhase()
+	accent := draw.FromThemeColor(th.AnimatedAccent(phase, offset, st.BG.Color, 3.0))
+	if m.dockFocused(dock) || th.Animation.Kind == theme.AnimRGB {
+		st.FG = accent
+		return st
+	}
+	st.FG = st.FG.Mix(accent, 0.55)
+	return st
 }
 
 func (m *Model) drawSplitter(c draw.Canvas, dock plugin.Dock, bar, dockRect draw.Rect) {
-	st := m.dockBorder(c, dock)
+	glyph := m.icons.Glyph(icons.Splitter)
 	for y := 0; y < bar.H; y++ {
-		c.Set(bar.X, bar.Y+y, m.icons.Glyph(icons.Splitter), 1, st)
+		c.Set(bar.X, bar.Y+y, glyph, 1, m.dockBorderAt(c, dock, y))
 	}
 	c.OnMouse(bar, func(e draw.MouseEvent) { m.resizeDock(dock, dockRect, e) })
 }
@@ -552,7 +576,10 @@ func (m *Model) drawDockHeader(c draw.Canvas, dock plugin.Dock, active plugin.Pa
 	muted := c.StyleOn(theme.TextMuted, theme.Sidebar)
 	c.Clear(surface)
 	if dock == plugin.DockBottom {
-		c.FillWith(c.Bounds(), m.icons.Glyph(icons.BorderHorizontal), m.dockBorder(c, dock))
+		glyph := m.icons.Glyph(icons.BorderHorizontal)
+		for x := 0; x < c.Width(); x++ {
+			c.Set(x, 0, glyph, 1, m.dockBorderAt(c, dock, x))
+		}
 		c.OnMouse(c.Bounds(), func(e draw.MouseEvent) { m.resizeDock(dock, dockRect, e) })
 	}
 	panels := m.registry.Panels(dock)
@@ -571,13 +598,40 @@ func (m *Model) drawDockHeader(c draw.Canvas, dock plugin.Dock, active plugin.Pa
 	if overflow {
 		limit -= draw.TextWidth(more)
 	}
+	shownCount, shownWidth := 0, 0
+	for i := range panels {
+		switch modes[i] {
+		case dockTabFull:
+			shownCount++
+			shownWidth += full[i]
+		case dockTabCompact:
+			shownCount++
+			shownWidth += compact[i]
+		}
+	}
+	gap := 0
+	if shownCount > 1 {
+		for try := m.density().dockTabGap; try > 0; try-- {
+			if shownWidth+try*(shownCount-1) <= limit-1 {
+				gap = try
+				break
+			}
+		}
+	}
+	drawn := 0
 	for i, p := range panels {
 		if modes[i] == dockTabHidden {
 			continue
 		}
+		if drawn > 0 {
+			x += gap
+		}
 		st := muted
 		if p.ID == active.ID {
 			st = c.StyleOn(theme.SidebarDirectory, theme.Sidebar).With(draw.Bold)
+			if th := m.activeTheme(); th.HasAnimation() && !m.settings.UI.ReducedMotion {
+				st.FG = draw.FromThemeColor(th.AnimatedAccent(m.themePhase(), 0, st.BG.Color, 4.5))
+			}
 			if m.dockFocused(dock) {
 				st.Underline = draw.UnderlineSingle
 			}
@@ -594,6 +648,7 @@ func (m *Model) drawDockHeader(c draw.Canvas, dock plugin.Dock, active plugin.Pa
 			}
 		})
 		x += w
+		drawn++
 	}
 	if !overflow {
 		return

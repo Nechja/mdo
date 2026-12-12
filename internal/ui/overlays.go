@@ -454,6 +454,7 @@ func (m *Model) prompt(owner string, o plugin.PromptOptions) {
 			handle.Close()
 		}
 	})
+	prompt.SetDensity(m.density().widget)
 	handle = m.openOverlay(owner, plugin.Overlay{
 		Component: promptBody{prompt}, Title: o.Title, Anchor: plugin.AnchorTop, Modal: true, KeepOnEsc: true,
 	}, prompt.Measure, true)
@@ -474,6 +475,7 @@ func (m *Model) confirm(owner string, o plugin.ConfirmOptions) {
 			handle.Close()
 		}
 	})
+	confirm.SetDensity(m.density().widget)
 	handle = m.openOverlay(owner, plugin.Overlay{
 		Component: confirm, Title: o.Title, Anchor: plugin.AnchorCenter, Modal: true, KeepOnEsc: true,
 	}, confirm.Measure, false)

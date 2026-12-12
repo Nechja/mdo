@@ -11,7 +11,7 @@ func TestUJInsertTableSaysTheHeaderRowIsExtra(t *testing.T) {
 	t.Parallel()
 	e := open(t, "", harness.Launch{})
 	e.palette("Insert Table…")
-	e.WaitFor("plus a header row on top")
+	e.WaitFor("plus a header row")
 	e.Press("ctrl+a")
 	e.Type("2x1")
 	e.Press("enter")

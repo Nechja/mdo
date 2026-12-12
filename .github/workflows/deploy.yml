@@ -1,0 +1,58 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - run: go vet ./...
+      - run: go test ./internal/... ./cmd/...
+
+      - name: build
+        run: |
+          set -eu
+          version="0.1.0-$(date -u +%Y%m%d).$(git rev-parse --short HEAD)"
+          built="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          rm -rf site/dist && mkdir -p site/dist
+          cp -r site/assets/. site/dist/
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            out="site/dist/mdo-$os-$arch"
+            [ "$os" = windows ] && out="$out.exe"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X mdoffice/cmd/mdo/launch.Version=$version" -o "$out" ./cmd/mdo
+          done
+          cd site/dist
+          for f in mdo-*; do
+            case "$f" in
+              *.exe) cp "$f" mdo.exe && zip -q -9 "${f%.exe}.zip" mdo.exe && rm mdo.exe "$f" ;;
+              *) gzip -9 "$f" ;;
+            esac
+          done
+          sha256sum mdo-* > SHA256SUMS
+          cd ../..
+          printf '{"version":"%s","commit":"%s","builtAt":"%s"}\n' "$version" "$GITHUB_SHA" "$built" > site/dist/latest.json
+          cat site/dist/SHA256SUMS site/dist/latest.json
+
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          command: deploy

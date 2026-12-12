@@ -54,7 +54,7 @@ const (
 	choiceOff     = "off"
 	choiceDark    = "dark"
 	choiceLight   = "light"
-	aiSetupHint   = "Tools ▸ AI Setup…"
+	aiSetupHint   = "Tools ▸ Grammar ▸ AI Setup…"
 )
 
 type guideChoice struct {
@@ -290,9 +290,10 @@ func (g *guide) themeGroups(dark bool) []theme.Group {
 
 var groupHelp = map[string]string{
 	theme.CollectionCore:          "Built-in MDO themes.",
+	theme.CollectionAnimated:      "Animated themes.",
 	theme.CollectionPride:         "Pride flag themes.",
-	theme.CollectionClassic:       "Classic themes.",
-	theme.CollectionAccessibility: "High-contrast themes.",
+	theme.CollectionClassic:       "Classic editor themes.",
+	theme.CollectionAccessibility: "High-contrast, colorblind-safe, and low-glare themes.",
 	theme.CollectionMine:          "Custom themes from Theme Studio.",
 }
 
