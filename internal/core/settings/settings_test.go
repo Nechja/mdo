@@ -323,3 +323,50 @@ func TestKeymapValidationAndNormalization(t *testing.T) {
 		}
 	}
 }
+
+func TestVoiceSettingsValidationAndNormalization(t *testing.T) {
+	d := Default()
+	if d.Voice.TTSBackend != TTSBackendAuto || d.Voice.STTBaseURL != DefaultSTTBaseURL || d.Voice.STTModel != DefaultSTTModel {
+		t.Fatalf("unexpected voice defaults: %+v", d.Voice)
+	}
+
+	s := Default()
+	s.Voice.TTSBackend = ""
+	s.Voice.STTBaseURL = ""
+	s.Voice.STTModel = ""
+	s.Voice.SummaryBaseURL = ""
+	if notes := s.Validate(); len(notes) != 0 {
+		t.Errorf("empty voice fields produced notes: %v", notes)
+	}
+	if s.Voice.TTSBackend != TTSBackendAuto || s.Voice.STTBaseURL != DefaultSTTBaseURL || s.Voice.STTModel != DefaultSTTModel {
+		t.Errorf("empty voice fields did not default: %+v", s.Voice)
+	}
+
+	for in, want := range map[string]string{
+		"auto":    TTSBackendAuto,
+		"PIPER":   TTSBackendPiper,
+		"espeak":  TTSBackendEspeak,
+		"spd_say": TTSBackendSpdSay,
+		"SPD SAY": TTSBackendSpdSay,
+		"say":     TTSBackendSay,
+		"unknown": TTSBackendAuto,
+	} {
+		if got := NormalizeTTSBackend(in); got != want {
+			t.Errorf("NormalizeTTSBackend(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	s = Default()
+	s.Voice.TTSBackend = "megaphone"
+	s.Voice.STTBaseURL = "not-a-url"
+	s.Voice.SummaryBaseURL = "ftp://bad"
+	notes := strings.Join(s.Validate(), "\n")
+	for _, key := range []string{"voice.tts_backend", "voice.stt_base_url", "voice.summary_base_url"} {
+		if !strings.Contains(notes, key) {
+			t.Errorf("missing validation note for %s:\n%s", key, notes)
+		}
+	}
+	if s.Voice.TTSBackend != TTSBackendAuto || s.Voice.STTBaseURL != DefaultSTTBaseURL || s.Voice.SummaryBaseURL != "" {
+		t.Errorf("invalid voice fields not repaired: %+v", s.Voice)
+	}
+}

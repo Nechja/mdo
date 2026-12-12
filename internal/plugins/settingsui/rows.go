@@ -66,7 +66,7 @@ type page struct {
 
 var pageIcons = map[string]icons.Name{
 	pageAppearance: icons.Palette, pageEditor: icons.Write, pageFiles: icons.File, pageSpelling: icons.Text,
-	pageGrammar: icons.Info, pageFolder: icons.Folder, pageKeyboard: icons.Keyboard, pagePlugins: icons.Plugin,
+	pageGrammar: icons.Info, pageVoice: icons.Info, pageFolder: icons.Folder, pageKeyboard: icons.Keyboard, pagePlugins: icons.Plugin,
 }
 
 var lockedPlugins = []string{"core", ID}
@@ -121,7 +121,7 @@ func (d *dialog) buildPages() {
 	d.orderFolderPage(index[pageFolder])
 }
 
-var optionPages = map[string]string{"grammar": pageGrammar, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageFolder}
+var optionPages = map[string]string{"grammar": pageGrammar, "voice": pageVoice, "spell": pageSpelling, "mdedit": pageEditor, "daily": pageFolder}
 
 const backupSwitch = "auto_commit"
 
@@ -172,7 +172,7 @@ func (d *dialog) addOptionRows(add func(title string, r *row)) {
 
 const studioCommand = "themestudio.open"
 
-var pageOwners = map[string]string{pageSpelling: "spell", pageGrammar: "grammar"}
+var pageOwners = map[string]string{pageSpelling: "spell", pageGrammar: "grammar", pageVoice: "voice"}
 
 func (d *dialog) pageSwitchedOff(title string) (name string, off bool) {
 	id, owned := pageOwners[title]

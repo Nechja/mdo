@@ -4,6 +4,7 @@ import (
 	gitcli "mdoffice/internal/adapters/git"
 	"mdoffice/internal/adapters/llm"
 	"mdoffice/internal/adapters/lsp"
+	voiceadapter "mdoffice/internal/adapters/voice"
 	"mdoffice/internal/plugin"
 	codeplugin "mdoffice/internal/plugins/code"
 	"mdoffice/internal/plugins/core"
@@ -24,6 +25,7 @@ import (
 	"mdoffice/internal/plugins/spell"
 	"mdoffice/internal/plugins/themestudio"
 	"mdoffice/internal/plugins/updates"
+	voiceplugin "mdoffice/internal/plugins/voice"
 	"mdoffice/internal/plugins/wordcount"
 )
 
@@ -49,5 +51,6 @@ func Plugins() []plugin.Plugin {
 		updates.New(),
 		git.New(gitcli.NewPort()),
 		codeplugin.New(lsp.New(lsp.Options{})),
+		voiceplugin.New(voiceadapter.NewPort()),
 	}
 }

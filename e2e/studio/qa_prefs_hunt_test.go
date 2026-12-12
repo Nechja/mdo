@@ -23,7 +23,7 @@ func TestQAPrefsPluginOptionsAreEditableAndApplyLive(t *testing.T) {
 	prefsRowHas(tm, "● Auto-pair brackets and quotes", "[ ]")
 	prefsWaitConfig(tm, "[plugins.mdedit]\nauto_pair = false\nenabled = true")
 
-	prefsPage(tm, "Plugins", "Plugin options")
+	prefsPage(tm, "Plugins", "Word Count")
 	tm.Press("right")
 	prefsSearch(tm, "plugins.mathlines.max_decimals", "Mathlines: Decimal places")
 	prefsRowHas(tm, "Mathlines: Decimal places", "‹ 2 ›")
@@ -67,7 +67,7 @@ func TestQAPrefsPluginOptionsAreEditableAndApplyLive(t *testing.T) {
 func TestQAPrefsPluginOptionsReadHandWrittenValues(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{Config: "[plugins.find]\nwrap = false\nhistory = 7\nfuture = \"kept\"\n\n[plugins.export]\nwrap = 60\n"})
-	prefsPage(tm, "Plugins", "Plugin options")
+	prefsPage(tm, "Plugins", "Word Count")
 	tm.Press("right")
 	prefsSearch(tm, "plugins.find", "Find & Replace: Wrap around")
 	prefsRowHas(tm, "● Find & Replace: Wrap around", "[ ]")

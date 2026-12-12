@@ -22,7 +22,15 @@ const (
 	GrammarOpenAI = "openai-compatible"
 
 	DefaultGrammarBaseURL = "http://localhost:11434/v1"
+	DefaultSTTBaseURL     = "http://localhost:8080/v1"
+	DefaultSTTModel       = "whisper-1"
 	DefaultDateFormat     = "YYYY-MM-DD"
+
+	TTSBackendAuto   = "auto"
+	TTSBackendPiper  = "piper"
+	TTSBackendEspeak = "espeak"
+	TTSBackendSpdSay = "spd-say"
+	TTSBackendSay    = "say"
 
 	IconsNerd    = "nerd"
 	IconsUnicode = "unicode"
@@ -42,6 +50,19 @@ const (
 	CursorBlock     = "block"
 	CursorUnderline = "underline"
 )
+
+var TTSBackends = []string{TTSBackendAuto, TTSBackendPiper, TTSBackendEspeak, TTSBackendSpdSay, TTSBackendSay}
+
+func NormalizeTTSBackend(v string) string {
+	norm := strings.ToLower(strings.TrimSpace(v))
+	norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
+	for _, ok := range TTSBackends {
+		if norm == ok {
+			return ok
+		}
+	}
+	return TTSBackendAuto
+}
 
 var Densities = []string{DensityBigusMonitor, DensityCozy, DensityCompact, DensitySoSmol}
 
@@ -124,6 +145,7 @@ type Settings struct {
 	UI       UI       `toml:"ui"`
 	Spell    Spell    `toml:"spell"`
 	Grammar  Grammar  `toml:"grammar"`
+	Voice    Voice    `toml:"voice"`
 	Vault    Vault    `toml:"vault"`
 	Notes    Notes    `toml:"notes"`
 	History  History  `toml:"history"`
@@ -204,6 +226,20 @@ type Grammar struct {
 func (g Grammar) Timeout() time.Duration { return time.Duration(g.TimeoutSeconds) * time.Second }
 
 func (g Grammar) Active() bool { return g.Enabled && g.Provider != GrammarOff }
+
+type Voice struct {
+	STTBaseURL     string `toml:"stt_base_url"`
+	STTModel       string `toml:"stt_model"`
+	STTAPIKey      string `toml:"stt_api_key"`
+	STTDevice      string `toml:"stt_device"`
+	STTLanguage    string `toml:"stt_language"`
+	TTSBackend     string `toml:"tts_backend"`
+	PiperDir       string `toml:"piper_dir"`
+	TTSVoice       string `toml:"tts_voice"`
+	SummaryBaseURL string `toml:"summary_base_url"`
+	SummaryModel   string `toml:"summary_model"`
+	SummaryAPIKey  string `toml:"summary_api_key"`
+}
 
 type Vault struct {
 	Root string `toml:"root"`
@@ -298,6 +334,11 @@ func Default() Settings {
 			Enabled: false, Provider: GrammarRules, BaseURL: DefaultGrammarBaseURL,
 			Model: "llama3.2", TimeoutSeconds: 30, CheckOnSave: false,
 		},
+		Voice: Voice{
+			STTBaseURL: DefaultSTTBaseURL,
+			STTModel:   DefaultSTTModel,
+			TTSBackend: TTSBackendAuto,
+		},
 		Vault:       Vault{Ignore: []string{".git/**", "node_modules/**", ".obsidian/**", ".trash/**"}, ShowHidden: HiddenAuto},
 		Notes:       Notes{},
 		History:     History{Enabled: true},
@@ -362,6 +403,7 @@ func (s *Settings) Validate() []string {
 	s.validateEditor(&v, d)
 	s.validateUI(&v, d)
 	s.validateProofing(&v, d)
+	s.validateVoice(&v, d)
 	s.validateVaultAndNotes(&v)
 	s.validateKeys(&v, d)
 
@@ -407,6 +449,43 @@ func (s *Settings) validateProofing(v *validator, d Settings) {
 		s.Grammar.BaseURL = d.Grammar.BaseURL
 	}
 	v.clamp("grammar.timeout_seconds", &s.Grammar.TimeoutSeconds, 1, 600)
+}
+
+func (s *Settings) validateVoice(v *validator, d Settings) {
+	s.Voice.STTBaseURL = strings.TrimRight(strings.TrimSpace(s.Voice.STTBaseURL), "/")
+	if s.Voice.STTBaseURL == "" {
+		s.Voice.STTBaseURL = d.Voice.STTBaseURL
+	} else if !isHTTPURL(s.Voice.STTBaseURL) {
+		v.note("voice.stt_base_url = %q is not an http(s) URL; using %q", s.Voice.STTBaseURL, d.Voice.STTBaseURL)
+		s.Voice.STTBaseURL = d.Voice.STTBaseURL
+	}
+	s.Voice.STTModel = strings.TrimSpace(s.Voice.STTModel)
+	if s.Voice.STTModel == "" {
+		s.Voice.STTModel = d.Voice.STTModel
+	}
+	s.Voice.STTDevice = strings.TrimSpace(s.Voice.STTDevice)
+	s.Voice.STTLanguage = strings.TrimSpace(s.Voice.STTLanguage)
+	if strings.TrimSpace(s.Voice.TTSBackend) == "" {
+		s.Voice.TTSBackend = d.Voice.TTSBackend
+	} else {
+		v.oneOf("voice.tts_backend", &s.Voice.TTSBackend, d.Voice.TTSBackend, TTSBackends...)
+	}
+	s.Voice.PiperDir = strings.TrimSpace(s.Voice.PiperDir)
+	s.Voice.TTSVoice = strings.TrimSpace(s.Voice.TTSVoice)
+	s.Voice.SummaryBaseURL = strings.TrimRight(strings.TrimSpace(s.Voice.SummaryBaseURL), "/")
+	if s.Voice.SummaryBaseURL != "" && !isHTTPURL(s.Voice.SummaryBaseURL) {
+		v.note("voice.summary_base_url = %q is not an http(s) URL; clearing it", s.Voice.SummaryBaseURL)
+		s.Voice.SummaryBaseURL = ""
+	}
+	s.Voice.SummaryModel = strings.TrimSpace(s.Voice.SummaryModel)
+}
+
+func isHTTPURL(raw string) bool {
+	u := strings.ToLower(raw)
+	if !(strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")) {
+		return false
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://") != ""
 }
 
 func (s *Settings) validateVaultAndNotes(v *validator) {

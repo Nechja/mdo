@@ -440,7 +440,7 @@ func TestPrefsTinyTerminalAndResizeWhileOpen(t *testing.T) {
 	t.Parallel()
 	tm := prefsOpen(t, harness.Launch{Cols: 60, Rows: 16})
 	s := tm.Screen()
-	for _, want := range []string{"Appearance", "Plugins", "Colour theme", "Close", "Reset page"} {
+	for _, want := range []string{"Appearance", "Keyboard", "Colour theme", "Close", "Reset page"} {
 		if !s.Contains(want) {
 			t.Fatalf("60x16 dialog lacks %q:\n%s", want, s.Text())
 		}

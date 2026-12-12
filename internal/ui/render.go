@@ -261,6 +261,10 @@ func (p *framePair) next() *draw.Frame {
 	return p.frames[p.last]
 }
 
+func (p *framePair) current() *draw.Frame {
+	return p.frames[p.last]
+}
+
 func depthOf(p colorprofile.Profile) draw.Depth {
 	switch p {
 	case colorprofile.ANSI256:

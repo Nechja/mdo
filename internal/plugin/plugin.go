@@ -213,6 +213,7 @@ type SystemEnv interface {
 	Version() string
 	CopyText(text string)
 	ClipboardText() string
+	ScreenText() string
 	Logf(format string, args ...any)
 }
 

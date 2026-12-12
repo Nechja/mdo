@@ -701,6 +701,17 @@ func (h *host) CopyText(text string) { h.m.copyText(text) }
 
 func (h *host) ClipboardText() string { return h.m.clipboardText() }
 
+func (h *host) ScreenText() string {
+	frame := h.m.output.frames.current()
+	if frame == nil {
+		if h.m.width <= 0 || h.m.height <= 0 {
+			return ""
+		}
+		frame = h.m.render()
+	}
+	return frame.PlainText()
+}
+
 func (h *host) StateDir() string { return h.m.opts.StateDir }
 
 func (h *host) SettingsPath() string { return h.m.opts.SettingsPath }
