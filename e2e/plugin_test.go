@@ -167,19 +167,18 @@ func TestPluginRunnerPromptValidatesAndCompletes(t *testing.T) {
 func TestPluginMenusGroupsSubmenusAndChecks(t *testing.T) {
 	t.Parallel()
 	tm := pluginDecorated(t, launch{cols: 170})
-	tm.Press("alt+p")
+	pluginClickMenu(t, tm, "Panic")
 	tm.WaitFor("Crash in a Menu Action")
 	tm.Press("esc")
 	tm.WaitGone("Crash in a Menu Action")
 
 	pluginClickMenu(t, tm, "Tools")
-	s := tm.WaitFor("Open Settings File")
+	s := tm.WaitFor("Upper-case Selection")
 	_, statistics := pluginFind(t, s, "Document Statistics")
 	_, count := pluginFind(t, s, "Count Globally")
 	_, upper := pluginFind(t, s, "Upper-case Selection")
-	_, settings := pluginFind(t, s, "Open Settings File")
-	if !(statistics < count && count < upper && upper < settings) {
-		t.Fatalf("Tools menu groups are out of order: statistics=%d count=%d upper=%d settings=%d\n%s", statistics, count, upper, settings, s.Text())
+	if !(statistics < count && count < upper) {
+		t.Fatalf("Tools menu groups are out of order: statistics=%d count=%d upper=%d\n%s", statistics, count, upper, s.Text())
 	}
 	if !strings.Contains(s.Line(count), "F5") {
 		t.Fatalf("the menu row does not show F5: %q", s.Line(count))
@@ -329,7 +328,7 @@ func TestPluginContextMenusForEditorTabAndSidebar(t *testing.T) {
 }
 
 const (
-	pluginTextX     = 33
+	pluginTextX     = 34
 	pluginFirstRow  = 2
 	pluginIdleQuiet = 1500 * time.Millisecond
 )
@@ -1017,7 +1016,7 @@ func TestPluginPickPromptConfirmAndMenus(t *testing.T) {
 
 	pluginRun(tm, "testplugin.popup")
 	s = tm.WaitFor("Popup Action")
-	if x, y := pluginFind(t, s, "Popup Action"); y != pluginFirstRow+2 || x < pluginTextX {
+	if x, y := pluginFind(t, s, "Popup Action"); y != pluginFirstRow+3 || x < pluginTextX {
 		t.Fatalf("the popup menu is not below the cursor: item at (%d,%d)", x, y)
 	}
 	tm.ClickText("Popup Action")

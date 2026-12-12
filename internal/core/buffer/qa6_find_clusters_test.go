@@ -78,7 +78,7 @@ func TestQA6DotOverAMegabyteOfAccentsAndEmojiStaysLinear(t *testing.T) {
 	if n := len(b.FindAll(q)); n != 6*60_000 {
 		t.Fatalf("%d matches, want one per character", n)
 	}
-	if took := time.Since(began); took > 3*time.Second {
+	if took := time.Since(began); took > 3*raceTimeoutScale {
 		t.Fatalf("took %v", took)
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"mdoffice/internal/adapters/llm"
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
@@ -29,7 +28,7 @@ type job struct {
 	stopped bool
 	finish  func()
 
-	progress func(llm.Progress)
+	progress func(ports.GrammarProgress)
 }
 
 type jobResult struct {
@@ -104,8 +103,8 @@ func (j *job) place(found ports.GrammarIssue) (issue, bool) {
 func (p *Plugin) launch(d plugin.Document, j *job, checker ports.GrammarChecker) {
 	st := p.state(d)
 	ctx, cancel := context.WithCancel(context.Background())
-	if j.progress != nil {
-		ctx = llm.WithProgress(ctx, j.progress)
+	if j.progress != nil && p.port != nil {
+		ctx = p.port.WithProgress(ctx, j.progress)
 	}
 	j.cancel = cancel
 	st.jobs = append(st.jobs, j)
@@ -164,7 +163,11 @@ func (p *Plugin) finish(j *job, result jobResult) {
 	if d == nil || st == nil || errors.Is(result.err, context.Canceled) {
 		return
 	}
-	failed := j.model && result.err != nil && llm.KindOf(result.err) != llm.KindBadOutput
+	var errKind ports.GrammarErrorKind
+	if result.err != nil && p.port != nil {
+		errKind = p.port.ErrorKind(result.err)
+	}
+	failed := j.model && result.err != nil && errKind != ports.GrammarErrBadOutput
 	placed, skipped := 0, 0
 	if !failed {
 		placed, skipped = p.merge(d, st, j, result.issues)
@@ -173,7 +176,7 @@ func (p *Plugin) finish(j *job, result jobResult) {
 	switch {
 	case j.model && result.err != nil:
 		p.lastError = result.err.Error()
-		missing := llm.KindOf(result.err) == llm.KindModelNotFound
+		missing := errKind == ports.GrammarErrModelNotFound
 		problem := p.h.Settings().Grammar.Model + " is not on " + hostOf(p.h.Settings().Grammar.BaseURL)
 		switch {
 		case missing && j.manual:
@@ -205,7 +208,7 @@ func summary(placed, skipped int) string {
 	return text
 }
 
-func (p *Plugin) mergePart(j *job, step llm.Progress) {
+func (p *Plugin) mergePart(j *job, step ports.GrammarProgress) {
 	d, st := p.document(j.docID), p.docs[j.docID]
 	if d == nil || st == nil {
 		return
@@ -363,7 +366,7 @@ func (p *Plugin) checkWithModel(d plugin.Document, manual bool) {
 	})
 }
 
-func (p *Plugin) startModelRun(d plugin.Document, checker *llm.Checker, manual bool) {
+func (p *Plugin) startModelRun(d plugin.Document, checker ports.ModelGrammarChecker, manual bool) {
 	p.cancelModelRun("")
 	if d.Buffer().LineCount() == 0 {
 		return
@@ -376,7 +379,7 @@ func (p *Plugin) startModelRun(d plugin.Document, checker *llm.Checker, manual b
 	} else {
 		j.finish = p.h.Busy(label + " · waiting for the model…")
 	}
-	j.progress = func(step llm.Progress) {
+	j.progress = func(step ports.GrammarProgress) {
 		p.h.Post(func() {
 			if p.modelRun != j {
 				return

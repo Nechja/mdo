@@ -72,6 +72,7 @@ type painter struct {
 	m       metrics
 	pal     palette
 	base    draw.Style
+	textFG  draw.Color
 	current draw.Color
 	selFG   draw.Color
 	selBG   draw.Color
@@ -91,6 +92,7 @@ func (e *Editor) newPainter(c draw.Canvas) *painter {
 		m:       m,
 		pal:     pal,
 		base:    draw.FromTheme(c.Theme().On(theme.Text, theme.EditorBG)),
+		textFG:  pal.role(theme.Text).FG,
 		current: pal.role(theme.CurrentLine).BG,
 		selFG:   sel.FG,
 		selBG:   sel.BG,
@@ -312,13 +314,14 @@ func readableOn(fg, bg draw.Color) bool {
 	return fg.Set && theme.Contrast(theme.RGB(fg.R, fg.G, fg.B), theme.RGB(bg.R, bg.G, bg.B)) >= readableContrast
 }
 
-func (p *painter) contrastFG(bg draw.Color, preferred ...draw.Color) draw.Color {
-	candidates := append(preferred,
-		p.pal.role(theme.Text).FG,
+func (p *painter) contrastFG(bg, preferred draw.Color) draw.Color {
+	candidates := [5]draw.Color{
+		preferred,
+		p.textFG,
 		p.base.BG,
 		draw.RGB(255, 255, 255),
 		draw.RGB(0, 0, 0),
-	)
+	}
 	best, bestRatio := draw.Color{}, -1.0
 	for _, fg := range candidates {
 		if !fg.Set {
@@ -349,7 +352,7 @@ func (lp *linePaint) overlay(st draw.Style, selected bool) draw.Style {
 	if lp.current && st.BG == lp.gap.BG {
 		st.BG = lp.p.current
 		if !readableOn(st.FG, st.BG) {
-			st.FG = lp.p.contrastFG(st.BG)
+			st.FG = lp.p.contrastFG(st.BG, draw.Color{})
 		}
 	}
 	if selected && lp.p.selBG.Set {

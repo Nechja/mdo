@@ -228,6 +228,12 @@ func (p *Plugin) registerCopyFolder() {
 		}
 	})
 	p.h.AddQuitHook(c.quitting)
+	p.h.AddDeactivateHook(func() {
+		if c.timer != nil {
+			c.timer()
+			c.timer = nil
+		}
+	})
 }
 
 func (c *folderCopy) available() bool {

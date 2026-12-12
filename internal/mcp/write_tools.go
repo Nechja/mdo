@@ -82,7 +82,7 @@ func appendToNoteTool(env *Env) Tool {
 				return Result{}, err
 			}
 			line := 0
-			hash, err := editNote(env, abs, in.ExpectedHash, "", func(old []byte) ([]byte, error) {
+			hash, err := editNote(env, abs, in.ExpectedHash, history.BeforeEditing, func(old []byte) ([]byte, error) {
 				n := splitNote(old)
 				at, err := n.sectionEnd(in.Heading)
 				if err != nil {
@@ -131,7 +131,7 @@ func addTaskTool(env *Env) Tool {
 				return Result{}, err
 			}
 			line := 0
-			hash, err := editNote(env, abs, "", "", func(old []byte) ([]byte, error) {
+			hash, err := editNote(env, abs, "", history.BeforeEditing, func(old []byte) ([]byte, error) {
 				n := splitNote(old)
 				at, err := n.sectionEnd(in.Heading)
 				if err != nil {
@@ -172,7 +172,7 @@ func setTaskTool(env *Env) Tool {
 			if want == "" && strings.TrimSpace(in.ExpectedHash) == "" {
 				return Result{}, refuse("Give the task's text or the note's expected_hash, so a line that moved is not checked by mistake.")
 			}
-			hash, err := editNote(env, abs, in.ExpectedHash, "", func(old []byte) ([]byte, error) {
+			hash, err := editNote(env, abs, in.ExpectedHash, history.BeforeEditing, func(old []byte) ([]byte, error) {
 				n := splitNote(old)
 				if in.Line < 1 || in.Line > len(n.lines) {
 					return nil, refuse("Line %d is not in this note; it has %d lines.", in.Line, len(n.lines))

@@ -126,7 +126,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Available: func(d plugin.Document, _ int) bool { return d.Markdown().IsMarkdown() },
 		Open:      func(d plugin.Document, line int) plugin.DocumentView { return p.openPresenter(d, line) },
 	})
-	plugin.TemplateKindsOf(h).Handle(string(templates.Deck), p.openCreated)
+	plugin.TemplateKindsOf(h).Register(h, string(templates.Deck), p.openCreated)
 	h.AddDocumentListener(func(e plugin.DocumentEvent) {
 		switch e.Kind {
 		case plugin.DocumentClosed:

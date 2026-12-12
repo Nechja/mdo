@@ -78,12 +78,21 @@ func (c Color) String() string {
 	return c.Hex()
 }
 
-func srgbToLinear(v uint8) float64 {
-	f := float64(v) / 255
-	if f <= 0.04045 {
-		return f / 12.92
+var srgbToLinearLUT [256]float64
+
+func init() {
+	for i := range srgbToLinearLUT {
+		f := float64(i) / 255
+		if f <= 0.04045 {
+			srgbToLinearLUT[i] = f / 12.92
+		} else {
+			srgbToLinearLUT[i] = math.Pow((f+0.055)/1.055, 2.4)
+		}
 	}
-	return math.Pow((f+0.055)/1.055, 2.4)
+}
+
+func srgbToLinear(v uint8) float64 {
+	return srgbToLinearLUT[v]
 }
 
 func linearToSRGB(f float64) uint8 {
@@ -189,6 +198,16 @@ func Distance(a, b Color) float64 {
 }
 
 func (c Color) WithContrast(target float64, bgs ...Color) Color {
+	if len(bgs) == 0 {
+		return c
+	}
+	if len(bgs) == 1 {
+		if Contrast(c, bgs[0]) >= target {
+			return c
+		}
+		reqs := [1]contrastReq{{bgs[0], target}}
+		return fitContrast(c, reqs[:])
+	}
 	reqs := make([]contrastReq, len(bgs))
 	for i, bg := range bgs {
 		reqs[i] = contrastReq{bg, target}

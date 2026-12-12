@@ -88,6 +88,7 @@ func (p *Plugin) registerLanguageServers() {
 	l := p.lsp
 	p.h.AddDocumentListener(l.documentEvent)
 	p.h.AddQuitHook(l.quit)
+	p.h.AddDeactivateHook(l.deactivate)
 	p.h.AddCommand(plugin.Command{
 		ID: "code.restart-server", Title: "Restart Language Server", Category: "Tools",
 		Enabled: p.codeActive, Run: l.restartActive,
@@ -607,6 +608,12 @@ func (l *clients) quit(done func()) {
 		}
 		l.p.h.Post(done)
 	}()
+}
+
+func (l *clients) deactivate() {
+	for _, c := range l.byKey {
+		l.stop(c)
+	}
 }
 
 func (l *clients) stopAll() {

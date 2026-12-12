@@ -177,11 +177,7 @@ type chatRequest struct {
 	ReasoningEffort string            `json:"reasoning_effort,omitempty"`
 }
 
-type Progress struct {
-	Done, Total int
-	Start, End  int
-	Issues      []ports.GrammarIssue
-}
+type Progress = ports.GrammarProgress
 
 type progressKey struct{}
 

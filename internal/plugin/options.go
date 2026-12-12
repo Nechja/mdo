@@ -46,7 +46,19 @@ func (r *Registry) DeclaredDefault(owner, key string) (any, bool) {
 func (r *Registry) DeclareOptions(owner string, options ...OptionSpec) {
 	for i := range r.options {
 		if r.options[i].Plugin == owner {
-			r.options[i].Options = append(r.options[i].Options, options...)
+			for _, spec := range options {
+				replaced := false
+				for j := range r.options[i].Options {
+					if r.options[i].Options[j].Key == spec.Key {
+						r.options[i].Options[j] = spec
+						replaced = true
+						break
+					}
+				}
+				if !replaced {
+					r.options[i].Options = append(r.options[i].Options, spec)
+				}
+			}
 			return
 		}
 	}

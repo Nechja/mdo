@@ -53,20 +53,21 @@ type job struct {
 
 type fakeHost struct {
 	plugin.Host
-	version   string
-	updates   *fakeUpdates
-	memory    map[string]any
-	options   map[string]any
-	setOption []string
-	confirms  []plugin.ConfirmOptions
-	toasts    []string
-	copied    string
-	timers    []*timer
-	jobs      []job
-	segment   plugin.StatusSegment
-	commands  []plugin.Command
-	menu      []string
-	settings  []func(settings.Settings)
+	version     string
+	updates     *fakeUpdates
+	memory      map[string]any
+	options     map[string]any
+	setOption   []string
+	confirms    []plugin.ConfirmOptions
+	toasts      []string
+	copied      string
+	timers      []*timer
+	jobs        []job
+	segment     plugin.StatusSegment
+	commands    []plugin.Command
+	menu        []string
+	settings    []func(settings.Settings)
+	deactivates []func()
 }
 
 func newHost(version string) *fakeHost {
@@ -75,6 +76,9 @@ func newHost(version string) *fakeHost {
 
 func (h *fakeHost) Version() string        { return h.version }
 func (h *fakeHost) Updates() ports.Updates { return h.updates }
+func (h *fakeHost) AddDeactivateHook(fn func()) {
+	h.deactivates = append(h.deactivates, fn)
+}
 func (h *fakeHost) Memory() plugin.Options {
 	return plugin.NewOptions(func(k string) (any, bool) { v, ok := h.memory[k]; return v, ok })
 }

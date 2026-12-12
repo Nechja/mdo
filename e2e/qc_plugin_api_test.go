@@ -33,9 +33,9 @@ func TestPluginGutterClicksCarryTheLineAndItsMarks(t *testing.T) {
 func TestPluginGutterMarksShowWithoutLineNumbers(t *testing.T) {
 	t.Parallel()
 	tm := pluginDecorated(t, launch{config: "[editor]\nline_numbers = false\n"})
-	s := tm.WaitFor("!This line is FIXME broken")
-	x, y, _ := s.Find("!This line")
-	if got := s.Region(x, y-4, 20, 1).Line(0); !strings.HasPrefix(got, " # Decorations") {
+	s := tm.WaitFor("! This line is FIXME broken")
+	x, y, _ := s.Find("! This line")
+	if got := s.Region(x, y-4, 20, 1).Line(0); !strings.HasPrefix(got, "  # Decorations") {
 		t.Fatalf("lines without marks are not shifted by the mark column:\n%s", s.Text())
 	}
 	tm.Click(x, y)
@@ -54,7 +54,7 @@ func TestPluginTreeBadgesMarkFilesAndTheirFolders(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is not in the tree:\n%s", name, tm.Screen().Text())
 		}
-		return x, y, strings.TrimRight(tm.Screen().Region(0, y, pluginTextX-6, 1).Line(0), " ")
+		return x, y, strings.TrimRight(tm.Screen().Region(0, y, pluginTextX-7, 1).Line(0), " ")
 	}
 	subX, subY, sub := treeRow(s, "sub")
 	if !strings.HasSuffix(sub, "•") {
@@ -166,12 +166,12 @@ func TestPluginMenusShownLaterKeepTheirDeclaredPlace(t *testing.T) {
 	t.Parallel()
 	tm := pluginDecorated(t, launch{cols: 150})
 	s := tm.Screen()
-	if bar := s.Line(0); strings.Contains(bar, "Late") || !strings.Contains(bar, " Test  Panic") {
+	if bar := s.Line(0); strings.Contains(bar, "Late") || !strings.Contains(bar, " Test   Panic") {
 		t.Fatalf("menu bar before the late menu: %q", bar)
 	}
 	pluginRun(tm, "testplugin.show-late-menu")
 	s = tm.WaitForFunc("the late menu", func(s *rig.Screen) bool { return strings.Contains(s.Line(0), "Late") })
-	if bar := s.Line(0); !strings.Contains(bar, " Test  Late  Panic") || !strings.Contains(bar, "Help") {
+	if bar := s.Line(0); !strings.Contains(bar, " Test   Late   Panic") || !strings.Contains(bar, "Help") {
 		t.Fatalf("the late menu is not in its declared slot: %q", bar)
 	}
 	pluginClickMenu(t, tm, "Late")

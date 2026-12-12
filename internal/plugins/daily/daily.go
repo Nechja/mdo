@@ -62,7 +62,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		done()
 	})
 	h.Post(p.offerObsidianSettings)
-	plugin.OpenTasksOf(h).List = p.openTaskLines
+	plugin.SetOpenTasks(h, p.openTaskLines)
 	h.AddCommand(plugin.Command{ID: "daily.today", Title: "Open Today's Note", Category: "File", Keys: []string{"alt+shift+d"}, Keywords: []string{"daily", "journal", "today"},
 		Run: p.openTodayOrOffer})
 	h.AddCommand(plugin.Command{ID: "daily.yesterday", Title: "Open Yesterday's Note", Category: "File",

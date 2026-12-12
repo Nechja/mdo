@@ -3,6 +3,7 @@ package launch
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/pprof"
 	"runtime/trace"
 )
@@ -20,9 +21,28 @@ func startProfile(dir string) (stop func()) {
 			stops = append(stops, trace.Stop, func() { events.Close() })
 		}
 	}
+	stops = append(stops, func() {
+		runtime.GC()
+		writeProfile(filepath.Join(dir, "heap.pprof"), "heap", 0)
+		writeProfile(filepath.Join(dir, "allocs.pprof"), "allocs", 0)
+		writeProfile(filepath.Join(dir, "goroutine.pprof"), "goroutine", 1)
+	})
 	return func() {
 		for _, stop := range stops {
 			stop()
 		}
 	}
+}
+
+func writeProfile(path, name string, debug int) {
+	p := pprof.Lookup(name)
+	if p == nil {
+		return
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return
+	}
+	_ = p.WriteTo(f, debug)
+	_ = f.Close()
 }

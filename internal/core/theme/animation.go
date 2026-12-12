@@ -82,12 +82,7 @@ func (t *Theme) GlowColor(base, bg Color, phase, minContrast float64) Color {
 
 	switch t.Animation.Kind {
 	case AnimAurora:
-		if c < 0.11 {
-			c = 0.11
-			if _, _, ah := t.Accent(0).OKLCH(); ah != 0 {
-				h = ah
-			}
-		}
+		c, h = t.liftChroma(c, h, 0.11)
 		l = clampFloat(l+0.14*amp*wave, 0.10, 0.96)
 		c = clampFloat(c+0.07*amp*wave, 0.04, 0.32)
 		h = math.Mod(h+32*amp*wave+360, 360)
@@ -107,33 +102,18 @@ func (t *Theme) GlowColor(base, bg Color, phase, minContrast float64) Color {
 		c = clampFloat(0.22, 0, 0.30)
 		h = math.Mod(p*360, 360)
 	case AnimBeer:
-		if c < 0.10 {
-			c = 0.10
-			if _, _, ah := t.Accent(0).OKLCH(); ah != 0 {
-				h = ah
-			}
-		}
+		c, h = t.liftChroma(c, h, 0.10)
 		slosh := 0.7*math.Sin(2*math.Pi*p) + 0.3*math.Sin(4*math.Pi*p+0.9)
 		l = clampFloat(l+0.14*amp*slosh, 0.12, 0.96)
 		c = clampFloat(c+0.06*amp*slosh, 0.04, 0.32)
 		h = math.Mod(h+18*amp*slosh+360, 360)
 	case AnimCats:
-		if c < 0.10 {
-			c = 0.10
-			if _, _, ah := t.Accent(0).OKLCH(); ah != 0 {
-				h = ah
-			}
-		}
+		c, h = t.liftChroma(c, h, 0.10)
 		l = clampFloat(l+0.12*amp*wave, 0.12, 0.96)
 		c = clampFloat(c+0.05*amp*wave, 0.04, 0.30)
 		h = math.Mod(h+20*amp*wave+360, 360)
 	default: // AnimGlow
-		if c < 0.10 {
-			c = 0.10
-			if _, _, ah := t.Accent(0).OKLCH(); ah != 0 {
-				h = ah
-			}
-		}
+		c, h = t.liftChroma(c, h, 0.10)
 		l = clampFloat(l+0.18*amp*wave, 0.12, 0.96)
 		c = clampFloat(c+0.08*amp*wave, 0.04, 0.34)
 		h = math.Mod(h+28*amp*wave+360, 360)
@@ -363,6 +343,16 @@ func (t *Theme) AnimatedBadge(baseBG, textFG Color, phase float64) (bg, fg Color
 		fg = fg.WithContrast(t.MinContrast(TierBody), bg)
 	}
 	return bg, fg
+}
+
+func (t *Theme) liftChroma(c, h, minC float64) (float64, float64) {
+	if c < minC {
+		c = minC
+		if _, ac, ah := t.Accent(0).OKLCH(); ac > 0 {
+			h = ah
+		}
+	}
+	return c, h
 }
 
 func (t *Theme) animRing() []Color {

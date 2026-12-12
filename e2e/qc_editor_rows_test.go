@@ -353,15 +353,15 @@ func TestPluginBreadcrumbsAppearOnlyWhenProvidedAndJumpWhenClicked(t *testing.T)
 	tm.Press("down", "down", "down")
 	s := tm.WaitFor("Guides.txt › outer: › inner:")
 	_, crumbY, _ := s.Find("Guides.txt › outer:")
-	if _, first, _ := s.Find("1 outer:"); first != crumbY+1 {
+	if _, first, _ := s.Find("1  outer:"); first != crumbY+1 {
 		t.Fatalf("the breadcrumb row is not above the text:\n%s", s.Text())
 	}
-	_, textY, _ := s.Find("1 outer:")
+	_, textY, _ := s.Find("1  outer:")
 	x, _, _ := s.Find("› outer:")
 	tm.Click(x+2, crumbY)
 	tm.WaitFor("Ln 1, Col 1")
 	s = tm.WaitGone("› outer:")
-	if _, y, _ := s.Find("1 outer:"); y != textY {
+	if _, y, _ := s.Find("1  outer:"); y != textY {
 		t.Fatalf("the text moved when the provider stopped returning crumbs:\n%s", s.Text())
 	}
 	tm.Press("alt+1")

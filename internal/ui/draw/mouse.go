@@ -47,7 +47,8 @@ type Zones struct {
 func (z *Zones) Observe(fn func(MouseEvent)) { z.observer = fn }
 
 func (z *Zones) reset(list []zone) {
-	z.list = list
+	clear(z.list)
+	z.list = append(z.list[:0], list...)
 }
 
 func (z *Zones) at(x, y int) *zone {

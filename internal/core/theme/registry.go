@@ -166,6 +166,9 @@ func (r *Registry) step(id string, d int) *Theme {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	n := len(r.themes)
+	if n == 0 {
+		return nil
+	}
 	i, ok := r.index(id)
 	if !ok {
 		if d > 0 {
@@ -173,7 +176,7 @@ func (r *Registry) step(id string, d int) *Theme {
 		}
 		return r.themes[n-1]
 	}
-	return r.themes[(i+d+n)%n]
+	return r.themes[((i+d)%n+n)%n]
 }
 
 func (r *Registry) Counterpart(id string) (*Theme, bool) {

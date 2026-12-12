@@ -171,6 +171,7 @@ type UI struct {
 	Density string `toml:"density"`
 
 	ReducedMotion bool `toml:"reduced_motion"`
+	ShowStats     bool `toml:"show_stats"`
 
 	CursorShape string `toml:"cursor_shape"`
 	CursorBlink bool   `toml:"cursor_blink"`

@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"mdoffice/internal/adapters/llm"
 	"mdoffice/internal/core/settings"
+	"mdoffice/internal/ports"
 )
 
 const (
@@ -52,25 +52,28 @@ func isLoopback(baseURL string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func parseProbeTargets(value any) []llm.ProbeTarget {
+func parseProbeTargets(value any) []ports.GrammarProbeTarget {
 	list, ok := value.([]any)
 	if !ok {
 		return nil
 	}
-	var targets []llm.ProbeTarget
+	var targets []ports.GrammarProbeTarget
 	for _, item := range list {
 		text, _ := item.(string)
 		name, base, found := strings.Cut(text, "=")
 		if !found || strings.TrimSpace(name) == "" || strings.TrimSpace(base) == "" {
 			continue
 		}
-		targets = append(targets, llm.ProbeTarget{Name: strings.TrimSpace(name), BaseURL: strings.TrimSpace(base)})
+		targets = append(targets, ports.GrammarProbeTarget{Name: strings.TrimSpace(name), BaseURL: strings.TrimSpace(base)})
 	}
 	return targets
 }
 
-func (p *Plugin) probeTargets() []llm.ProbeTarget {
-	targets := llm.DefaultProbeTargets()
+func (p *Plugin) probeTargets() []ports.GrammarProbeTarget {
+	var targets []ports.GrammarProbeTarget
+	if p.port != nil {
+		targets = p.port.DefaultProbeTargets()
+	}
 	if value, ok := p.h.Options().Value(detectOption); ok {
 		if listed := parseProbeTargets(value); len(listed) > 0 {
 			targets = listed
@@ -82,7 +85,7 @@ func (p *Plugin) probeTargets() []llm.ProbeTarget {
 	return targets
 }
 
-func withConfiguredServer(targets []llm.ProbeTarget, base, key string) []llm.ProbeTarget {
+func withConfiguredServer(targets []ports.GrammarProbeTarget, base, key string) []ports.GrammarProbeTarget {
 	host := hostOf(base)
 	if strings.TrimSpace(base) == "" || host == "" {
 		return targets
@@ -92,7 +95,7 @@ func withConfiguredServer(targets []llm.ProbeTarget, base, key string) []llm.Pro
 			return targets
 		}
 	}
-	return append(targets, llm.ProbeTarget{Name: configuredServer, BaseURL: base, APIKey: key})
+	return append(targets, ports.GrammarProbeTarget{Name: configuredServer, BaseURL: base, APIKey: key})
 }
 
 func (p *Plugin) confirmedHosts() []string {
@@ -122,15 +125,18 @@ func (p *Plugin) thinking() bool {
 	return p.h.Options().Bool(thinkingOption, false)
 }
 
-func (p *Plugin) newModelChecker(g settings.Grammar) (*llm.Checker, error) {
+func (p *Plugin) newModelChecker(g settings.Grammar) (ports.ModelGrammarChecker, error) {
+	if p.port == nil {
+		return nil, fmt.Errorf("grammar backend unavailable")
+	}
 	reasoning := "none"
 	if p.thinking() {
 		reasoning = ""
 	}
-	return llm.New(llm.Config{BaseURL: g.BaseURL, Model: g.Model, APIKey: g.APIKey, Timeout: g.Timeout(), Reasoning: reasoning})
+	return p.port.NewModel(ports.GrammarModelConfig{BaseURL: g.BaseURL, Model: g.Model, APIKey: g.APIKey, Timeout: g.Timeout(), Reasoning: reasoning})
 }
 
-func (p *Plugin) modelChecker(g settings.Grammar) (*llm.Checker, error) {
+func (p *Plugin) modelChecker(g settings.Grammar) (ports.ModelGrammarChecker, error) {
 	key := fmt.Sprint(backendOf(g), g.Timeout(), p.thinking())
 	if p.checker != nil && p.checkerKey == key {
 		return p.checker, nil

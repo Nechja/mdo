@@ -217,8 +217,19 @@ func (r *Registry) Plugins() []Plugin { return slices.Clone(r.plugins) }
 
 func (r *Registry) Activate(p Plugin, host Host) bool {
 	id := p.Manifest().ID
-	r.plugins = append(r.plugins, p)
+	replaced := false
+	for i, existing := range r.plugins {
+		if existing.Manifest().ID == id {
+			r.plugins[i] = p
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		r.plugins = append(r.plugins, p)
+	}
 	delete(r.disabled, id)
+	delete(r.failed, id)
 	defer r.InvalidateDecorations()
 	return r.Guard(id, func() { p.Activate(host) })
 }

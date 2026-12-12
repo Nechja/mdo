@@ -187,7 +187,11 @@ func (s *server) handle(ctx context.Context, line []byte, queue chan<- *call) {
 		s.list(m)
 	case "tools/call":
 		if c := s.prepare(ctx, m); c != nil {
-			queue <- c
+			select {
+			case queue <- c:
+			case <-ctx.Done():
+				s.abortCall(c)
+			}
 		}
 	default:
 		s.fail(m.ID, codeMethodNotFound, "method not found: "+m.Method)
@@ -206,6 +210,17 @@ func validID(id json.RawMessage) bool {
 	return false
 }
 
+func idKey(id json.RawMessage) string { return string(bytes.TrimSpace(id)) }
+
+func (s *server) abortCall(c *call) {
+	key := idKey(c.id)
+	s.mu.Lock()
+	delete(s.inflight, key)
+	delete(s.canceled, key)
+	s.mu.Unlock()
+	c.cancel()
+}
+
 func (s *server) notify(m message) {
 	if m.Method != "notifications/cancelled" {
 		return
@@ -216,7 +231,7 @@ func (s *server) notify(m message) {
 	if json.Unmarshal(m.Params, &p) != nil || len(p.RequestID) == 0 {
 		return
 	}
-	key := string(p.RequestID)
+	key := idKey(p.RequestID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c, ok := s.inflight[key]; ok {
@@ -285,7 +300,7 @@ func (s *server) prepare(ctx context.Context, m message) *call {
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage(`{}`)
 	}
-	key := string(m.ID)
+	key := idKey(m.ID)
 	s.mu.Lock()
 	if _, busy := s.inflight[key]; busy {
 		s.mu.Unlock()
@@ -301,7 +316,7 @@ func (s *server) prepare(ctx context.Context, m message) *call {
 
 func (s *server) run(c *call) {
 	result := s.invoke(c)
-	key := string(c.id)
+	key := idKey(c.id)
 	s.mu.Lock()
 	canceled := s.canceled[key]
 	delete(s.inflight, key)

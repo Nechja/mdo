@@ -63,6 +63,12 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Text: p.segmentText, OnClick: p.segmentClicked,
 	})
 	h.AddSettingsListener(func(settings.Settings) { p.armAuto(SettleDelay) })
+	h.AddDeactivateHook(func() {
+		if p.stopAuto != nil {
+			p.stopAuto()
+			p.stopAuto = nil
+		}
+	})
 	p.latest = p.rememberedRelease()
 	p.armAuto(SettleDelay)
 }

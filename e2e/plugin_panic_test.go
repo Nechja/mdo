@@ -71,7 +71,7 @@ func TestPluginPanicIsolation(t *testing.T) {
 		{"Timer", func(tm *rig.Term) { pluginRun(tm, "testpanic.crash-timer") }, "timer exploded"},
 		{"OverlayDraw", func(tm *rig.Term) { pluginRun(tm, "testpanic.crash-overlay") }, "overlay exploded while drawing"},
 		{"MenuAction", func(tm *rig.Term) {
-			tm.Press("alt+p")
+			pluginClickMenu(t, tm, "Panic")
 			tm.WaitFor("Crash in a Menu Action")
 			tm.ClickText("Crash in a Menu Action")
 		}, "menu action exploded"},

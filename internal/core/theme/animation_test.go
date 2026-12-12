@@ -243,3 +243,38 @@ func TestBeerBubblesAndCatParadeAreInBoundsNonOverlappingAndDeterministic(t *tes
 		t.Errorf("CatParade barely moved across phases: %v", seenCatPos)
 	}
 }
+
+func TestGlowColorLiftsAchromaticBaseWithZeroHueAccent(t *testing.T) {
+	// Construct a theme whose Accent(0) is a vivid hue-0 (red/pink) color.
+	th := Build(Spec{
+		ID:           "zero-hue-test",
+		Name:         "Zero Hue Test",
+		Dark:         true,
+		Background:   MustHex("#101010"),
+		Foreground:   MustHex("#f0f0f0"),
+		Accents:      []Color{FromOKLCH(0.65, 0.22, 0)},
+		ExactAccents: true,
+		Animation:    Animation{Kind: AnimGlow, PeriodMS: 2000, Intensity: 0.8},
+	})
+	gray := RGB(120, 120, 120)
+	got := th.GlowColor(gray, th.Style(EditorBG).BG, 0.25, 3.0)
+	_, ch, _ := got.OKLCH()
+	if ch < 0.08 {
+		t.Errorf("GlowColor(%s) stayed nearly grey (chroma %.3f); expected lifted chroma", gray, ch)
+	}
+}
+
+func TestRegistryStepHandlesEmptyAndLargeNegativeOffsets(t *testing.T) {
+	empty := &Registry{}
+	if got := empty.Next("anything"); got != nil {
+		t.Errorf("empty.Next = %v, want nil", got)
+	}
+	if got := empty.Prev("anything"); got != nil {
+		t.Errorf("empty.Prev = %v, want nil", got)
+	}
+
+	reg := NewRegistry()
+	if got := reg.step(DefaultID, -1000); got == nil {
+		t.Errorf("step with large negative offset returned nil")
+	}
+}

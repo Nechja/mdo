@@ -18,6 +18,7 @@ type backgroundWriter struct {
 	idle    *sync.Cond
 	pending func()
 	running bool
+	onPanic func(any)
 }
 
 func (w *backgroundWriter) push(job func()) {
@@ -46,7 +47,11 @@ func (w *backgroundWriter) drain() {
 		}
 		w.mu.Unlock()
 		func() {
-			defer func() { recover() }()
+			defer func() {
+				if r := recover(); r != nil && w.onPanic != nil {
+					w.onPanic(r)
+				}
+			}()
 			job()
 		}()
 	}

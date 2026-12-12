@@ -25,6 +25,7 @@ const (
 	deviceQuery          = "\x1b[c"
 	defaultCellWidth     = 10
 	defaultCellHeight    = 20
+	maxSixels            = 16
 )
 
 type graphicsProbeDoneMsg struct{}
@@ -146,6 +147,7 @@ func (m *Model) finishProbe(sixel bool) {
 
 func (m *Model) graphicsResized() {
 	clear(m.gfx.placed)
+	clear(m.gfx.sixels)
 }
 
 func (m *Model) planGraphics(frame *draw.Frame) {
@@ -253,6 +255,9 @@ func (m *Model) drawSixels() string {
 		seq, ok := g.sixels[key]
 		if !ok {
 			seq = encodeSixel(gr.Payload(), key.w, key.h)
+			if len(g.sixels) >= maxSixels {
+				clear(g.sixels)
+			}
 			g.sixels[key] = seq
 		}
 		if seq == "" {

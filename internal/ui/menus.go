@@ -255,14 +255,21 @@ func (m *Model) mnemonicShadowed(title string, letter rune) bool {
 }
 
 func (m *Model) syncMenuBar() {
-	m.viewMenuTitle = ""
+	viewTitle := ""
 	if view := m.activeViewMenu(); view != nil {
-		m.viewMenuTitle = view.title
+		viewTitle = view.title
 	}
+	titles := m.currentMenuTitles()
+	editorFocused := m.textEditorFocused()
+	if m.menuSynced && m.menuSyncGen == m.keymapGen && m.menuSyncEditor == editorFocused &&
+		viewTitle == m.viewMenuTitle && slices.Equal(titles, m.menuBar.Titles()) {
+		return
+	}
+	m.menuSynced, m.menuSyncGen, m.menuSyncEditor, m.viewMenuTitle = true, m.keymapGen, editorFocused, viewTitle
 	m.menuBar.MnemonicBlocked = m.mnemonicShadowed
 	m.menuBar.StableMnemonics = plugin.StandardMenus
 	m.menuBar.SetDensity(m.density().widget)
-	m.menuBar.SetMenus(m.currentMenuTitles(), m.menuEntriesFor)
+	m.menuBar.SetMenus(titles, m.menuEntriesFor)
 }
 
 func (m *Model) viewMenuMnemonic(e plugin.KeyEvent) bool {

@@ -400,11 +400,16 @@ func (v *Vault) update(p, content string, stamp uint64, checked bool) (uint64, b
 		return 0, false
 	}
 	p = cleanPath(p)
-	if v.excluder()(p) {
-		if _, indexed := v.Note(p); indexed {
-			v.Remove(p)
+	if v.excluder()(p) || int64(len(content)) > noteLimit {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		if checked && v.stamps[p] != stamp {
+			return v.stamps[p], false
 		}
-		return 0, false
+		if _, indexed := v.notes[p]; indexed {
+			v.remove(p)
+		}
+		return v.stamps[p], false
 	}
 	v.mu.RLock()
 	old := v.notes[p]

@@ -235,6 +235,7 @@ func (p *Plugin) prune() {
 
 func (p *Plugin) deactivate() {
 	plugin.RemoveVersionSource(p.h, ID)
+	plugin.RemoveVersionSource(p.h, ID+".history")
 	for _, r := range p.repos {
 		r.close()
 	}

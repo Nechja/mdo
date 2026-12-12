@@ -57,7 +57,7 @@ func TestPluginGridViewEditsTheTableThroughTheDocument(t *testing.T) {
 	tm.SnapshotPNG("grid")
 	tm.WaitFor("4 rows × 4 columns")
 	tm.WaitFor("grid opened at A2")
-	if menus := s.Line(0); !strings.Contains(menus, " Go  Test  Panic  Grid  Help") {
+	if menus := s.Line(0); !strings.Contains(menus, " Go   Preferences   Test   Panic   Grid   Help") {
 		t.Fatalf("the view's menu is not in the menu bar before Help: %q", menus)
 	}
 	if s.Contains("Back to [[Roadmap]]") {

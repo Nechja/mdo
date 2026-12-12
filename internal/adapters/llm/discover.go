@@ -9,12 +9,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"mdoffice/internal/ports"
 )
 
-type Model struct {
-	ID   string
-	Size string
-}
+type Model = ports.GrammarModel
 
 func (c *Checker) ListModels(ctx context.Context) ([]string, error) {
 	models, err := c.Models(ctx)
@@ -122,17 +121,9 @@ func (c *Checker) Ping(ctx context.Context) error {
 	return &Error{Kind: KindModelNotFound, Message: c.modelNotFoundMessage()}
 }
 
-type ProbeTarget struct {
-	Name    string
-	BaseURL string
-	APIKey  string
-}
+type ProbeTarget = ports.GrammarProbeTarget
 
-type Server struct {
-	Name    string
-	BaseURL string
-	Models  []Model
-}
+type Server = ports.GrammarServer
 
 func DefaultProbeTargets() []ProbeTarget {
 	return []ProbeTarget{

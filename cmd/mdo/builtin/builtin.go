@@ -2,6 +2,7 @@ package builtin
 
 import (
 	gitcli "mdoffice/internal/adapters/git"
+	"mdoffice/internal/adapters/llm"
 	"mdoffice/internal/adapters/lsp"
 	"mdoffice/internal/plugin"
 	codeplugin "mdoffice/internal/plugins/code"
@@ -36,7 +37,7 @@ func Plugins() []plugin.Plugin {
 		links.New(),
 		daily.New(),
 		spell.New(),
-		grammar.New(),
+		grammar.New(llm.NewPort()),
 		mathlines.New(),
 		deck.New(),
 		pixels.New(),

@@ -122,3 +122,36 @@ func TestRedirectsAreRefusedSoTextNeverLeavesTheConsentedServer(t *testing.T) {
 		}
 	}
 }
+
+func TestUnwatchPreventsConcurrentStillWorkingFromRearmingTimer(t *testing.T) {
+	c, err := New(Config{BaseURL: "http://127.0.0.1:1/v1", Model: "m", Timeout: 5 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fired := make(chan struct{}, 1)
+	other := &watchdog{timer: time.AfterFunc(time.Hour, func() {})}
+	defer other.timer.Stop()
+	c.watch(other)
+
+	for range 50 {
+		d := &watchdog{timer: time.AfterFunc(time.Hour, func() {
+			select {
+			case fired <- struct{}{}:
+			default:
+			}
+		})}
+		c.watch(d)
+		done := make(chan struct{})
+		go func() {
+			c.stillWorking(other)
+			close(done)
+		}()
+		c.unwatch(d)
+		<-done
+	}
+	select {
+	case <-fired:
+		t.Fatal("stopped watchdog timer fired after unwatch")
+	case <-time.After(25 * time.Millisecond):
+	}
+}

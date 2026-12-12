@@ -79,7 +79,7 @@ func TestUJMegabyteOfDollarsExportsQuickly(t *testing.T) {
 	} {
 		began := time.Now()
 		page := qa5Render(t, name, src)
-		if took := time.Since(began); took > 3*time.Second {
+		if took := time.Since(began); took > 3*time.Second*raceMultiplier {
 			t.Errorf("%s: took %v", name, took)
 		}
 		if strings.Contains(page, "<math") {

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"mdoffice/internal/adapters/llm"
+	"mdoffice/internal/ports"
 )
 
 var everydayFamilies = []string{"gemma", "llama3", "qwen", "mistral", "phi", "granite", "llama"}
@@ -20,7 +20,7 @@ func sameModel(a, b string) bool {
 	return a != "" && trim(a) == trim(b)
 }
 
-func billions(m llm.Model) (float64, bool) {
+func billions(m ports.GrammarModel) (float64, bool) {
 	for _, text := range []string{m.Size, m.ID} {
 		if match := parameterCount.FindStringSubmatch(text); match != nil {
 			n, err := strconv.ParseFloat(match[1], 64)
@@ -36,7 +36,7 @@ func billions(m llm.Model) (float64, bool) {
 	return 0, false
 }
 
-func modelRank(m llm.Model) (tier int, distance float64) {
+func modelRank(m ports.GrammarModel) (tier int, distance float64) {
 	name := strings.ToLower(m.ID)
 	tier = len(everydayFamilies)
 	for i, family := range everydayFamilies {
@@ -61,7 +61,7 @@ func modelRank(m llm.Model) (tier int, distance float64) {
 	return tier, distance
 }
 
-func preferredModel(models []llm.Model, configured string) int {
+func preferredModel(models []ports.GrammarModel, configured string) int {
 	for i, m := range models {
 		if sameModel(m.ID, configured) {
 			return i

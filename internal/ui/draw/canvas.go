@@ -60,7 +60,8 @@ func (f *Frame) Reset(w, h int, th *theme.Theme, ic icons.Set, bg Style) {
 	fillCells(f.cells, Cell{Text: " ", Width: 1, Style: bg})
 	clear(f.images)
 	f.w, f.h = w, h
-	f.zones = make([]zone, 0, len(f.zones))
+	clear(f.zones)
+	f.zones = f.zones[:0]
 	f.images = f.images[:0]
 	f.cursor = Cursor{}
 	f.theme, f.icons = th, ic

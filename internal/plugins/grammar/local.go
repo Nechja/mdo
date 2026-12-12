@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"mdoffice/internal/adapters/llm"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 )
 
 const localSearchTimeout = 4 * time.Second
@@ -17,8 +17,8 @@ func (p *Plugin) offerLocalAI() {
 	p.h.AddDeactivateHook(func() { ai.Find, ai.Use = nil, nil })
 }
 
-func onlyLocal(targets []llm.ProbeTarget) []llm.ProbeTarget {
-	var out []llm.ProbeTarget
+func onlyLocal(targets []ports.GrammarProbeTarget) []ports.GrammarProbeTarget {
+	var out []ports.GrammarProbeTarget
 	for _, t := range targets {
 		if isLoopback(t.BaseURL) {
 			out = append(out, t)
@@ -31,14 +31,14 @@ func (p *Plugin) findLocal(done func([]plugin.LocalServer)) {
 	targets := onlyLocal(p.probeTargets())
 	configured := p.h.Settings().Grammar.Model
 	p.h.Go(func() any {
-		if len(targets) == 0 {
-			return []llm.Server(nil)
+		if len(targets) == 0 || p.port == nil {
+			return []ports.GrammarServer(nil)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), localSearchTimeout)
 		defer cancel()
-		return llm.Detect(ctx, targets)
+		return p.port.Detect(ctx, targets)
 	}, func(result any) {
-		servers, _ := result.([]llm.Server)
+		servers, _ := result.([]ports.GrammarServer)
 		var out []plugin.LocalServer
 		for _, s := range servers {
 			best := preferredModel(s.Models, configured)

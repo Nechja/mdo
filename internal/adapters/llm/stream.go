@@ -126,10 +126,10 @@ func (c *Checker) watch(d *watchdog) {
 }
 
 func (c *Checker) unwatch(d *watchdog) {
-	d.timer.Stop()
 	c.watchMu.Lock()
 	defer c.watchMu.Unlock()
 	delete(c.watchdogs, d)
+	d.timer.Stop()
 }
 
 func (c *Checker) stillWorking(own *watchdog) {

@@ -22,6 +22,9 @@ func lockFile(path string) (unlock func(), err error) {
 		if err == nil {
 			break
 		}
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) {
 			f.Close()
 			if errors.Is(err, syscall.EWOULDBLOCK) {

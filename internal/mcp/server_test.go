@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -342,5 +343,64 @@ func TestDuplicateToolNamesRefused(t *testing.T) {
 	tools := []Tool{{Name: "a"}, {Name: "a"}}
 	if err := Serve(context.Background(), strings.NewReader(""), io.Discard, Options{Tools: tools}); err == nil {
 		t.Fatal("duplicate tool names were accepted")
+	}
+}
+
+func TestCancelMatchesIDWithWhitespace(t *testing.T) {
+	started := make(chan struct{})
+	p := start(t, fakeTools(started))
+	p.send(`{"jsonrpc":"2.0","id": "req-1" ,"method":"tools/call","params":{"name":"wait"}}`)
+	<-started
+	p.send(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"req-1"}}`)
+	p.send(`{"jsonrpc":"2.0","id":2,"method":"ping"}`)
+	if r := p.next(); string(r.ID) != "2" {
+		t.Fatalf("expected ping response (id 2) after cancelling whitespace-padded id, got %s", r.ID)
+	}
+}
+
+func TestContextCancelExitsWhenCallQueueIsFull(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	go func() { _, _ = io.Copy(io.Discard, outR) }()
+
+	started := make(chan struct{}, 1)
+	tools := []Tool{{
+		Name: "block",
+		Call: func(callCtx context.Context, _ json.RawMessage) (Result, error) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-callCtx.Done()
+			return Fail("cancelled"), nil
+		},
+	}}
+	done := make(chan error, 1)
+	go func() {
+		done <- Serve(ctx, inR, outW, Options{Name: "mdo", Version: "test", Tools: tools})
+		_ = outW.Close()
+	}()
+
+	// Fill active worker (1) + 64-slot queue + 1 overflowing call so read() blocks on queue <- c.
+	go func() {
+		for i := 1; i <= 70; i++ {
+			if _, err := fmt.Fprintf(inW, `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"block"}}`+"\n", i); err != nil {
+				return
+			}
+		}
+	}()
+	<-started
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	_ = inW.Close()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Serve returned error on cancel: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Serve deadlocked when context was canceled with a full call queue")
 	}
 }

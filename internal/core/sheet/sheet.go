@@ -348,7 +348,19 @@ func (s *Sheet) environment() Environment {
 }
 
 func (s *Sheet) evaluate(indices []int) {
+	if len(indices) == 0 {
+		return
+	}
 	evaluator := &evaluator{sheet: s, env: s.environment()}
+	if len(indices) == 1 {
+		index := indices[0]
+		if s.dependsOnItself(index) {
+			s.values[index] = Failure(ErrorCycle)
+		} else {
+			s.values[index] = s.compute(evaluator, index)
+		}
+		return
+	}
 	for _, component := range s.components(indices) {
 		if len(component) > 1 || s.dependsOnItself(component[0]) {
 			for _, index := range component {

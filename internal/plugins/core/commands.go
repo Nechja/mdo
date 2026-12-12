@@ -119,6 +119,17 @@ func (p *Plugin) registerViewCommands() {
 		func(s settings.Settings) bool { return s.UI.ReducedMotion },
 		func(s *settings.Settings, on bool) { s.UI.ReducedMotion = on })
 	p.h.AddCommand(plugin.Command{
+		ID:       "view.toggle-stats",
+		Title:    "Performance Stats",
+		Category: "View",
+		Keywords: []string{"memory", "heap", "gc", "goroutines", "fps", "render", "perf", "diagnostics", "hud"},
+		Checked:  func() bool { return p.h.Settings().UI.ShowStats },
+		Run: func() {
+			next := !p.h.Settings().UI.ShowStats
+			p.fail("Performance Stats", p.h.UpdateSettings(func(s *settings.Settings) { s.UI.ShowStats = next }))
+		},
+	})
+	p.h.AddCommand(plugin.Command{
 		ID: "view.zen", Title: "Zen Mode", Category: "View", Keys: []string{"f11", "alt+enter"},
 		Checked: p.h.ZenMode, Run: func() { p.h.SetZenMode(!p.h.ZenMode()) },
 	})

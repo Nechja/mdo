@@ -5,11 +5,10 @@ import (
 	"slices"
 	"time"
 
-	"mdoffice/internal/adapters/llm"
-	"mdoffice/internal/adapters/llm/rules"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/proofing"
+	"mdoffice/internal/ports"
 )
 
 const (
@@ -31,13 +30,14 @@ const (
 type Plugin struct {
 	h            plugin.Host
 	hub          *proofing.Hub
-	rules        *rules.Checker
+	port         ports.GrammarBackend
+	rules        ports.GrammarChecker
 	provider     string
 	backend      string
 	docs         map[int]*docIssues
 	revision     uint64
 	modelRun     *job
-	checker      *llm.Checker
+	checker      ports.ModelGrammarChecker
 	checkerKey   string
 	lastError    string
 	missingModel string
@@ -46,7 +46,13 @@ type Plugin struct {
 	savingByKey  int
 }
 
-func New() *Plugin { return &Plugin{docs: map[int]*docIssues{}, rules: rules.New()} }
+func New(backend ports.GrammarBackend) *Plugin {
+	var r ports.GrammarChecker
+	if backend != nil {
+		r = backend.Rules()
+	}
+	return &Plugin{docs: map[int]*docIssues{}, port: backend, rules: r}
+}
 
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{ID: ID, Name: "Grammar", Description: "Grammar checking with built-in rules or a local AI model"}

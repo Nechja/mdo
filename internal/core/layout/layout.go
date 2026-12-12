@@ -3,6 +3,7 @@ package layout
 import (
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -50,6 +51,13 @@ type glyph struct {
 	space, tab    bool
 }
 
+var glyphPool = sync.Pool{
+	New: func() any {
+		s := make([]glyph, 0, 128)
+		return &s
+	},
+}
+
 func New(text string, o Options) Line {
 	if o.TabWidth < 1 {
 		o.TabWidth = 4
@@ -73,7 +81,14 @@ func New(text string, o Options) Line {
 		}
 	}
 
-	gs := make([]glyph, 0, len(text))
+	gsp := glyphPool.Get().(*[]glyph)
+	gs := (*gsp)[:0]
+	defer func() {
+		if cap(gs) <= 4096 {
+			*gsp = gs[:0]
+			glyphPool.Put(gsp)
+		}
+	}()
 	buffer.EachCluster(text, func(start, end, w int) bool {
 		r, _ := utf8.DecodeRuneInString(text[start:])
 		gs = append(gs, glyph{start, end, w, unicode.IsSpace(r), r == '\t'})

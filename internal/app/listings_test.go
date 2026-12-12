@@ -112,3 +112,22 @@ func TestAFolderChangeSeenByTheTreeRefreshesTheFileList(t *testing.T) {
 		t.Fatalf("the file list missed a file created outside: %v", files)
 	}
 }
+
+func TestListingsFileListDoesNotClobberConcurrentMutation(t *testing.T) {
+	var l listings
+	now := time.Unix(1_700_000_000, 0)
+	got := l.fileList("k", now, func() []string {
+		l.changed()
+		return []string{"/a.md"}
+	})
+	if !slices.Equal(got, []string{"/a.md"}) {
+		t.Fatalf("got %v", got)
+	}
+	l.mu.Lock()
+	stale := l.stale
+	cached := l.files
+	l.mu.Unlock()
+	if !stale || cached != nil {
+		t.Fatalf("expected stale=true and uncached files after concurrent mutation, got stale=%v files=%v", stale, cached)
+	}
+}

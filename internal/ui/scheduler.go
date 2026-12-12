@@ -62,6 +62,14 @@ func (s *scheduler) fire(m *Model, id int) {
 	m.registry.Guard(t.owner, t.fn)
 }
 
+func (s *scheduler) cancelOwner(owner string) {
+	for id, t := range s.timers {
+		if t.owner == owner {
+			delete(s.timers, id)
+		}
+	}
+}
+
 func (m *Model) runAsync(owner string, work func() any, done func(result any)) {
 	m.queue(func() (msg tea.Msg) {
 		defer func() {

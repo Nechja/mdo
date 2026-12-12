@@ -101,10 +101,10 @@ func (c *conn) alive() bool {
 	}
 }
 
-func (c *conn) enqueue(v any) {
+func (c *conn) enqueue(v any) error {
 	body, err := json.Marshal(v)
 	if err != nil {
-		return
+		return err
 	}
 	frame := append([]byte("Content-Length: "+strconv.Itoa(len(body))+"\r\n\r\n"), body...)
 	c.mu.Lock()
@@ -114,6 +114,7 @@ func (c *conn) enqueue(v any) {
 	case c.wake <- struct{}{}:
 	default:
 	}
+	return nil
 }
 
 func (c *conn) write() {
@@ -165,19 +166,20 @@ func (c *conn) read(in io.Reader) {
 }
 
 func (c *conn) dispatch(m incoming) {
-	hasID := len(m.ID) > 0 && string(m.ID) != "null"
+	rawID := strings.TrimSpace(string(m.ID))
+	hasID := len(rawID) > 0 && rawID != "null"
 	switch {
 	case m.Method != "" && hasID:
 		result, err := c.request(m.Method, m.Params)
 		if err != nil {
-			c.enqueue(outError{JSONRPC: "2.0", ID: m.ID, Error: *err})
+			_ = c.enqueue(outError{JSONRPC: "2.0", ID: m.ID, Error: *err})
 			return
 		}
-		c.enqueue(outResponse{JSONRPC: "2.0", ID: m.ID, Result: result})
+		_ = c.enqueue(outResponse{JSONRPC: "2.0", ID: m.ID, Result: result})
 	case m.Method != "":
 		c.notify(m.Method, m.Params)
 	case hasID:
-		id, err := strconv.ParseInt(string(m.ID), 10, 64)
+		id, err := strconv.ParseInt(rawID, 10, 64)
 		if err != nil {
 			return
 		}
@@ -193,7 +195,7 @@ func (c *conn) dispatch(m incoming) {
 
 func (c *conn) Notify(method string, params any) {
 	if c.alive() {
-		c.enqueue(outNotification{JSONRPC: "2.0", Method: method, Params: params})
+		_ = c.enqueue(outNotification{JSONRPC: "2.0", Method: method, Params: params})
 	}
 }
 
@@ -207,7 +209,10 @@ func (c *conn) Call(ctx context.Context, method string, params any, result any) 
 	id := c.nextID
 	c.pending[id] = ch
 	c.mu.Unlock()
-	c.enqueue(outRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params})
+	if err := c.enqueue(outRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params}); err != nil {
+		c.forget(id)
+		return err
+	}
 	select {
 	case r := <-ch:
 		if r.err != nil {

@@ -99,6 +99,9 @@ func (w *Watcher) relevant(buf []byte) bool {
 	for off := 0; off+unix.SizeofInotifyEvent <= len(buf); {
 		ev := (*unix.InotifyEvent)(unsafe.Pointer(&buf[off]))
 		nameLen := int(ev.Len)
+		if nameLen < 0 || off+unix.SizeofInotifyEvent+nameLen > len(buf) {
+			return true
+		}
 		name := strings.TrimRight(string(buf[off+unix.SizeofInotifyEvent:off+unix.SizeofInotifyEvent+nameLen]), "\x00")
 		off += unix.SizeofInotifyEvent + nameLen
 		if ev.Mask&unix.IN_Q_OVERFLOW != 0 || !ignoredName(name) {

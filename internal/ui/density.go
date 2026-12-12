@@ -55,11 +55,17 @@ func (m *Model) tabBarHeight() int {
 }
 
 func (m *Model) density() densityMetrics {
+	if m.densityReady {
+		return m.cachedDensity
+	}
 	return densityMetricsFor(m.settings.UI.Density)
 }
 
 func (m *Model) applyDensity() {
-	wd := m.density().widget
+	m.cachedDensity = densityMetricsFor(m.settings.UI.Density)
+	m.densityReady = true
+	m.menuSynced = false
+	wd := m.cachedDensity.widget
 	m.menuBar.SetDensity(wd)
 	if m.context != nil && m.context.menu != nil {
 		m.context.menu.SetDensity(wd)

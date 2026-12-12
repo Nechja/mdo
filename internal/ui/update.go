@@ -132,6 +132,10 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.warnHistoryStranded()
 		m.refreshVaultIfFoldersChanged()
 		m.noticeFolderKind()
+		if m.settings.UI.ShowStats {
+			m.perf.sample(m.now())
+			quiet = false
+		}
 		m.queue(m.pollCmd())
 	case vaultReadyMsg:
 		if msg.err != nil {

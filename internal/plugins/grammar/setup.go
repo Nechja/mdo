@@ -5,13 +5,13 @@ import (
 	"strings"
 	"time"
 
-	"mdoffice/internal/adapters/llm"
 	"mdoffice/internal/core/buffer"
 	"mdoffice/internal/core/fuzzy"
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ports"
 	"mdoffice/internal/ui/draw"
 	"mdoffice/internal/ui/widget"
 )
@@ -46,8 +46,8 @@ const (
 
 type backendChoice struct {
 	kind   choiceKind
-	target llm.ProbeTarget
-	server llm.Server
+	target ports.GrammarProbeTarget
+	server ports.GrammarServer
 	alive  bool
 }
 
@@ -69,8 +69,8 @@ type setup struct {
 
 	choices   *widget.List
 	entries   []backendChoice
-	targets   []llm.ProbeTarget
-	servers   []llm.Server
+	targets   []ports.GrammarProbeTarget
+	servers   []ports.GrammarServer
 	detecting bool
 	offered   int
 
@@ -173,16 +173,19 @@ func (s *setup) detect() {
 	s.showChoices()
 	targets := s.targets
 	s.p.h.Go(func() any {
+		if s.p.port == nil {
+			return []ports.GrammarServer(nil)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
-		return llm.Detect(ctx, targets)
+		return s.p.port.Detect(ctx, targets)
 	}, func(result any) {
 		if s.stale(seq) {
 			return
 		}
 		s.idle()
 		s.detecting = false
-		s.servers, _ = result.([]llm.Server)
+		s.servers, _ = result.([]ports.GrammarServer)
 		s.showChoices()
 	})
 }
@@ -314,7 +317,7 @@ func (s *setup) choose(index int) {
 	}
 }
 
-func (s *setup) offerModels(models []llm.Model) {
+func (s *setup) offerModels(models []ports.GrammarModel) {
 	s.page, s.loading, s.modelProblem = pageModel, false, ""
 	s.available, s.sizes = nil, map[string]string{}
 	for _, m := range models {
@@ -354,7 +357,11 @@ func (s *setup) showModels() {
 
 func (s *setup) connect() {
 	base := strings.TrimSpace(s.url.Value())
-	checker, err := llm.New(llm.Config{BaseURL: base, APIKey: s.key.Value(), Timeout: s.p.h.Settings().Grammar.Timeout()})
+	if s.p.port == nil {
+		s.serverProblem = "Grammar backend unavailable"
+		return
+	}
+	checker, err := s.p.port.NewModel(ports.GrammarModelConfig{BaseURL: base, APIKey: s.key.Value(), Timeout: s.p.h.Settings().Grammar.Timeout()})
 	if base == "" || err != nil {
 		s.serverProblem = "Enter a server URL such as http://my-server:11434"
 		s.field = fieldURL
@@ -367,9 +374,9 @@ func (s *setup) connect() {
 	s.filter.Clear()
 	s.showModels()
 	seq := s.working("Listing models on " + s.serverName)
-	plugin.Async(s.p.h, func() ([]llm.Model, error) {
+	plugin.Async(s.p.h, func() ([]ports.GrammarModel, error) {
 		return checker.Models(context.Background())
-	}, func(models []llm.Model, err error) {
+	}, func(models []ports.GrammarModel, err error) {
 		if s.stale(seq) {
 			return
 		}
@@ -433,7 +440,7 @@ func (s *setup) test() {
 	})
 }
 
-func (s *setup) sendSample(checker *llm.Checker) {
+func (s *setup) sendSample(checker ports.ModelGrammarChecker) {
 	seq := s.working("Testing " + checker.Name())
 	s.testing = true
 	plugin.Async(s.p.h, func() (int, error) {

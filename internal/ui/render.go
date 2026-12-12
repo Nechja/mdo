@@ -169,6 +169,13 @@ func (m *Model) resizeZen(delta int) {
 }
 
 func (m *Model) render() *draw.Frame {
+	var renderStart time.Time
+	if m.settings.UI.ShowStats {
+		renderStart = time.Now()
+		defer func() {
+			m.perf.noteRender(time.Since(renderStart))
+		}()
+	}
 	m.frameSeq++
 	m.registry.BeginDraw()
 	defer m.registry.EndDraw()
@@ -204,6 +211,7 @@ func (m *Model) render() *draw.Frame {
 		m.drawDock(c, plugin.DockBottom, l.bottom)
 	}
 	m.drawDockedOverlays(c, frame)
+	m.drawStatsHUD(c)
 	m.drawCompletion(c)
 	m.drawHover(c)
 	m.drawMenus(c)

@@ -2,7 +2,9 @@
 *.test
 /mdo
 *.prof
+*.pprof
 *.out
+.perf/
 .env*
 zz_audit*
 zz_qc*

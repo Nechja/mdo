@@ -8,24 +8,20 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"mdoffice/internal/ports"
 )
 
-type ErrorKind int
+type ErrorKind = ports.GrammarErrorKind
 
 const (
-	KindUnreachable ErrorKind = iota + 1
-
-	KindModelNotFound
-
-	KindTimeout
-
-	KindBadOutput
-
-	KindAuth
-
-	KindServer
-
-	KindConfig
+	KindUnreachable   ErrorKind = ports.GrammarErrUnreachable
+	KindModelNotFound ErrorKind = ports.GrammarErrModelNotFound
+	KindTimeout       ErrorKind = ports.GrammarErrTimeout
+	KindBadOutput     ErrorKind = ports.GrammarErrBadOutput
+	KindAuth          ErrorKind = ports.GrammarErrAuth
+	KindServer        ErrorKind = ports.GrammarErrServer
+	KindConfig        ErrorKind = ports.GrammarErrConfig
 )
 
 type Error struct {

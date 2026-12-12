@@ -10,7 +10,15 @@ func TemplateKindsOf(h sharer) *TemplateKinds {
 	return h.Shared(templateKindsKey, func() any { return &TemplateKinds{open: map[string]func(Document) string{}} }).(*TemplateKinds)
 }
 
-func (k *TemplateKinds) Handle(kind string, open func(d Document) string) { k.open[kind] = open }
+func (k *TemplateKinds) Handle(kind string, open func(d Document) string) (remove func()) {
+	k.open[kind] = open
+	return func() { delete(k.open, kind) }
+}
+
+func (k *TemplateKinds) Register(h Host, kind string, open func(d Document) string) {
+	remove := k.Handle(kind, open)
+	h.AddDeactivateHook(remove)
+}
 
 func (k *TemplateKinds) Open(kind string, d Document) string {
 	if open, ok := k.open[kind]; ok {

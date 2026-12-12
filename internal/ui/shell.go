@@ -58,6 +58,7 @@ type Model struct {
 	relaunch     string
 	quitWaiting  int
 	frameSeq     uint64
+	perf         perfStats
 	colorless    bool
 	gfx          *graphics
 	posts        postQueue
@@ -145,6 +146,12 @@ type Model struct {
 	hosts            map[string]*host
 	welcome          welcomeState
 	viewMenuTitle    string
+	keymapGen        uint64
+	menuSynced       bool
+	menuSyncGen      uint64
+	menuSyncEditor   bool
+	cachedDensity    densityMetrics
+	densityReady     bool
 	recoveryOffers   []recoveryOffer
 	recoveryAsking   bool
 	startingUp       bool
@@ -217,6 +224,7 @@ func New(o Options) *Model {
 		hoveredTab:     -1,
 		gfx:            newGraphics(),
 		themeAnimStart: time.Now(),
+		sessionWriter:  backgroundWriter{onPanic: func(r any) { o.Logf("session write panic: %v", r) }},
 	}
 	if f, ok := o.FS.(outsideLinkFollower); ok {
 		f.FollowOutsideLinks(m.settings.Vault.FollowOutsideSymlinks)
@@ -308,6 +316,7 @@ func (m *Model) pluginName(id string) string {
 }
 
 func (m *Model) dropPluginState(owner string) {
+	m.scheduler.cancelOwner(owner)
 	for _, t := range m.tabs {
 		if t.viewOwner == owner {
 			t.clearView()
@@ -347,6 +356,8 @@ func (m *Model) applyKeybindings() {
 	fresh.SetPreset(keys.PresetBindings(m.settings.Keymap))
 	fresh.SetOverrides(m.settings.Keybindings)
 	m.keymap = fresh
+	m.keymapGen++
+	m.menuSynced = false
 	m.syncMenuBar()
 }
 

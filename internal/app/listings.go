@@ -139,10 +139,15 @@ func (l *listings) fileList(key string, now time.Time, walk func() []string) []s
 		l.mu.Unlock()
 		return files
 	}
+	started := l.gen
 	l.mu.Unlock()
 	files := walk()
 	l.mu.Lock()
-	l.files, l.key, l.built, l.stale = files, key, time.Now(), false
+	if l.gen == started {
+		l.files, l.key, l.built, l.stale = files, key, now, false
+	} else {
+		l.stale = true
+	}
 	l.mu.Unlock()
 	return files
 }
