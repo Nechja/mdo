@@ -132,6 +132,7 @@ func (p *Plugin) keymapMenu() []plugin.MenuItem {
 			Run:     func() { p.setKeymap(n) },
 		})
 	}
+	out = append(out, plugin.Separator(), plugin.MenuItem{Command: "view.keymap", Title: "Inspect Presets…"})
 	return out
 }
 

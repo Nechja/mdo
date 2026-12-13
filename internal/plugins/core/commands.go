@@ -13,6 +13,7 @@ import (
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
+	"mdoffice/internal/ui/keys"
 )
 
 const sidebarPanel = "core.files"
@@ -323,9 +324,74 @@ func (p *Plugin) pickKeymap() {
 		})
 	}
 	p.h.Pick(plugin.PickOptions{
-		Title: "Keymap Preset", Items: items,
-		OnAccept: func(item plugin.PickItem) { p.setKeymap(item.Data.(string)) },
+		Title:   "Keymap Preset",
+		Items:   items,
+		Preview: func(item plugin.PickItem) []string { return p.keymapPreview(item.Data.(string)) },
+		OnAccept: func(item plugin.PickItem) {
+			p.setKeymap(item.Data.(string))
+		},
 	})
+}
+
+var basicPreviewCommands = []string{
+	"view.command-palette",
+	"file.quick-open",
+	"file.save",
+	"file.save-as",
+	"file.open",
+	"file.new",
+	"file.close",
+	"view.toggle-sidebar",
+	"view.zen",
+	"find.find",
+	"find.replace",
+	"go.line",
+	"editor.undo",
+	"editor.redo",
+	"editor.delete-line",
+	"editor.duplicate-line",
+	"settingsui.open",
+}
+
+func (p *Plugin) keymapPreview(name string) []string {
+	cmds := map[string]plugin.Command{}
+	for _, c := range p.h.Commands() {
+		cmds[c.ID] = c
+	}
+	entries := keys.PresetEntries(name)
+	if len(entries) == 0 {
+		entries = defaultPresetEntries(cmds)
+	}
+	lines := []string{
+		settings.KeymapLabel(name) + " — " + settings.KeymapDescription(name),
+		"",
+	}
+	for _, entry := range entries {
+		title := entry.Command
+		if c, ok := cmds[entry.Command]; ok && c.Title != "" {
+			title = c.Title
+		}
+		lines = append(lines, fmt.Sprintf("%-24s %s", title, formatBindingList(entry.Keys)))
+	}
+	return lines
+}
+
+func defaultPresetEntries(cmds map[string]plugin.Command) []keys.PresetEntry {
+	var out []keys.PresetEntry
+	for _, id := range basicPreviewCommands {
+		if c, ok := cmds[id]; ok && len(c.Keys) > 0 {
+			out = append(out, keys.PresetEntry{Command: id, Keys: c.Keys})
+		}
+	}
+	return out
+}
+
+func formatBindingList(bindings []string) string {
+	shown := make([]string, len(bindings))
+	for i, b := range bindings {
+		shown[i] = keys.Display(b)
+	}
+	return strings.Join(shown, ", ")
 }
 
 func (p *Plugin) registerGoCommands() {

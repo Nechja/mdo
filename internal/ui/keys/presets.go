@@ -1,6 +1,32 @@
 package keys
 
-import "mdoffice/internal/core/settings"
+import (
+	"slices"
+
+	"mdoffice/internal/core/settings"
+)
+
+type PresetEntry struct {
+	Command string
+	Keys    []string
+}
+
+func PresetEntries(name string) []PresetEntry {
+	bindings := PresetBindings(name)
+	if len(bindings) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(bindings))
+	for id := range bindings {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	entries := make([]PresetEntry, len(ids))
+	for i, id := range ids {
+		entries[i] = PresetEntry{Command: id, Keys: bindings[id]}
+	}
+	return entries
+}
 
 func PresetBindings(name string) map[string][]string {
 	switch settings.NormalizeKeymap(name) {

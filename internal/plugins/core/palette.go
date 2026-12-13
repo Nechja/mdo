@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mdoffice/internal/core/fuzzy"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/vault"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/keys"
@@ -409,7 +410,7 @@ func (p *Plugin) keyboardShortcuts() {
 		})
 	}
 	p.h.Pick(plugin.PickOptions{
-		Title:       "Keyboard Shortcuts",
+		Title:       "Keyboard Shortcuts — " + settings.KeymapLabel(p.h.Settings().Keymap),
 		Placeholder: "Search commands and keys",
 		Items:       items,
 		OnAccept:    func(item plugin.PickItem) { p.h.RunChosenCommand(item.Data.(string)) },

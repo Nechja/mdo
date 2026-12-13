@@ -106,3 +106,24 @@ func TestAllPresetBindingsAreValidAndNormalized(t *testing.T) {
 		}
 	}
 }
+
+func TestPresetEntriesDeterministic(t *testing.T) {
+	if got := PresetEntries(settings.KeymapMDOBasic); got != nil {
+		t.Fatalf("mdo-basic PresetEntries = %v, want nil", got)
+	}
+	for _, name := range []string{settings.KeymapThePro, settings.KeymapPrettyCool, settings.KeymapTheWizard} {
+		a := PresetEntries(name)
+		b := PresetEntries(name)
+		if len(a) != len(PresetBindings(name)) {
+			t.Fatalf("preset %q len=%d, want %d", name, len(a), len(PresetBindings(name)))
+		}
+		for i := range a {
+			if a[i].Command != b[i].Command || !slices.Equal(a[i].Keys, b[i].Keys) {
+				t.Fatalf("preset %q entry %d not deterministic: %+v vs %+v", name, i, a[i], b[i])
+			}
+			if i > 0 && a[i-1].Command >= a[i].Command {
+				t.Fatalf("preset %q entries not sorted: %q >= %q", name, a[i-1].Command, a[i].Command)
+			}
+		}
+	}
+}
