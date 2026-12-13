@@ -30,11 +30,14 @@ type List struct {
 	pageSize int
 	reveal   bool
 	iconW    int
+	nav      NavKeys
 }
 
 const minLabelWidthBesideHint = 8
 
 func NewList() *List { return &List{selected: -1} }
+
+func (l *List) SetNavKeys(nav NavKeys) { l.nav = nav }
 
 func (l *List) Rows() []Row { return l.rows }
 
@@ -171,21 +174,46 @@ func (l *List) HandleKey(e plugin.KeyEvent) bool {
 	switch e.Key {
 	case "up":
 		l.Move(-1)
+		return true
 	case "down":
 		l.Move(1)
+		return true
 	case "pgup":
 		l.movePage(-1)
+		return true
 	case "pgdown":
 		l.movePage(1)
+		return true
 	case "home", "ctrl+home":
 		l.selectEdge(-1)
+		return true
 	case "end", "ctrl+end":
 		l.selectEdge(1)
+		return true
 	case "enter":
 		if l.Selected() < 0 {
 			return false
 		}
 		l.accept(l.selected)
+		return true
+	}
+	return l.handleNavAction(l.nav.Action(e.Key))
+}
+
+func (l *List) handleNavAction(action NavAction) bool {
+	switch action {
+	case NavUp:
+		l.Move(-1)
+	case NavDown:
+		l.Move(1)
+	case NavPageUp:
+		l.movePage(-1)
+	case NavPageDown:
+		l.movePage(1)
+	case NavHome:
+		l.selectEdge(-1)
+	case NavEnd:
+		l.selectEdge(1)
 	default:
 		return false
 	}

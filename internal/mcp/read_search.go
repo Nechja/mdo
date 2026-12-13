@@ -77,6 +77,18 @@ func (r *reader) searchNotesTool() Tool {
 	}
 }
 
+const (
+	defaultSearchLimit   = 20
+	maxSearchLimit       = 100
+	nameSearchMultiplier = 4
+)
+
+var matchFieldNames = map[vault.MatchField]string{
+	vault.MatchPath:  "path",
+	vault.MatchTitle: "title",
+	vault.MatchAlias: "alias",
+}
+
 func (r *reader) searchNotes(ctx context.Context, args json.RawMessage) (Result, error) {
 	var in struct {
 		Query string `json:"query"`
@@ -89,7 +101,7 @@ func (r *reader) searchNotes(ctx context.Context, args json.RawMessage) (Result,
 	if query == "" {
 		return Fail("Give a query to search for."), nil
 	}
-	limit := clampLimit(in.Limit, 20, 100)
+	limit := clampLimit(in.Limit, defaultSearchLimit, maxSearchLimit)
 	if err := r.fresh(ctx); err != nil {
 		return Result{}, err
 	}
@@ -117,33 +129,36 @@ func (r *reader) searchNotes(ctx context.Context, args json.RawMessage) (Result,
 		if !shows(res.Path) {
 			continue
 		}
-		m := searchMatch{Path: r.rel(res.Path), Title: res.Title, Match: "title", TotalHits: res.TotalHits}
-		for _, h := range res.Hits {
-			at := 0
-			if len(h.Ranges) > 0 {
-				at = h.Ranges[0].Start
-			}
-			m.Hits = append(m.Hits, searchHit{Line: line1(h.Line), Snippet: snippet(h.Text, at)})
-		}
-		if len(m.Hits) > 0 {
-			m.Match, m.Line, m.Snippet = "text", m.Hits[0].Line, m.Hits[0].Snippet
-		}
-		if !add(m, res.Path) {
+		if !add(r.searchMatchFromResult(res), res.Path) {
 			break
 		}
 	}
 	if !out.Truncated {
-		for _, nm := range v.FindNotes(query, limit*4) {
+		for _, nm := range v.FindNotes(query, limit*nameSearchMultiplier) {
 			if seen[nm.Path] || !shows(nm.Path) {
 				continue
 			}
-			field := map[vault.MatchField]string{vault.MatchPath: "path", vault.MatchTitle: "title", vault.MatchAlias: "alias"}[nm.Field]
-			if !add(searchMatch{Path: r.rel(nm.Path), Title: nm.Title, Match: field}, nm.Path) {
+			if !add(searchMatch{Path: r.rel(nm.Path), Title: nm.Title, Match: matchFieldNames[nm.Field]}, nm.Path) {
 				break
 			}
 		}
 	}
 	return structured(out)
+}
+
+func (r *reader) searchMatchFromResult(res vault.SearchResult) searchMatch {
+	m := searchMatch{Path: r.rel(res.Path), Title: res.Title, Match: "title", TotalHits: res.TotalHits}
+	for _, h := range res.Hits {
+		at := 0
+		if len(h.Ranges) > 0 {
+			at = h.Ranges[0].Start
+		}
+		m.Hits = append(m.Hits, searchHit{Line: line1(h.Line), Snippet: snippet(h.Text, at)})
+	}
+	if len(m.Hits) > 0 {
+		m.Match, m.Line, m.Snippet = "text", m.Hits[0].Line, m.Hits[0].Snippet
+	}
+	return m
 }
 
 type listEntry struct {

@@ -111,6 +111,8 @@ func (p *Picker) Input() *Input { return p.input }
 
 func (p *Picker) List() *List { return p.list }
 
+func (p *Picker) SetNavKeys(nav NavKeys) { p.list.SetNavKeys(nav) }
+
 type pickActionRow int
 
 func (p *Picker) HighlightedItem() (plugin.PickItem, bool) {
@@ -401,9 +403,24 @@ func (p *Picker) HandleKey(e plugin.KeyEvent) bool {
 		if p.runKey(e.Key) {
 			return true
 		}
+		if e.Key != "home" && e.Key != "end" && p.handleListNav(e.Key) {
+			return true
+		}
 		return p.input.HandleKey(e)
 	}
 	return true
+}
+
+func (p *Picker) handleListNav(key string) bool {
+	action := p.list.nav.Action(key)
+	switch action {
+	case NavUp, NavDown, NavPageUp, NavPageDown, NavHome, NavEnd:
+		if len(p.list.rows) == 0 {
+			return true
+		}
+		return p.list.handleNavAction(action)
+	}
+	return false
 }
 
 func (p *Picker) runKey(key string) bool {

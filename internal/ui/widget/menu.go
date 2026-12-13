@@ -42,6 +42,7 @@ type Menu struct {
 	levels  []*menuLevel
 	done    func(run func())
 	density Density
+	nav     NavKeys
 }
 
 func NewMenu(entries []MenuEntry, done func(run func())) *Menu {
@@ -49,6 +50,8 @@ func NewMenu(entries []MenuEntry, done func(run func())) *Menu {
 }
 
 func (m *Menu) SetDensity(d Density) { m.density = d }
+
+func (m *Menu) SetNavKeys(nav NavKeys) { m.nav = nav }
 
 func newMenuLevel(entries []MenuEntry, selectFirst bool) *menuLevel {
 	lv := &menuLevel{entries: entries, selected: noSelection, reveal: true}
@@ -213,27 +216,56 @@ func (m *Menu) HandleKey(e plugin.KeyEvent) bool {
 	switch e.Key {
 	case "down":
 		lv.step(1)
+		return true
 	case "up":
 		lv.step(-1)
+		return true
 	case "home":
 		lv.selectEdge(-1)
+		return true
 	case "end":
 		lv.selectEdge(1)
+		return true
 	case "right":
 		return m.openSubmenu(true)
 	case "left":
 		return m.closeSubmenu()
 	case "enter", "space":
 		m.activateSelected()
+		return true
 	case "esc":
 		if !m.closeSubmenu() {
 			m.finish(nil)
 		}
-	default:
-		letter, ok := typedLetter(e)
-		return ok && m.jumpToMnemonic(letter)
+		return true
 	}
-	return true
+	if handled, matched := m.handleNavKey(lv, e.Key); matched {
+		return handled
+	}
+	letter, ok := typedLetter(e)
+	return ok && m.jumpToMnemonic(letter)
+}
+
+func (m *Menu) handleNavKey(lv *menuLevel, key string) (handled, matched bool) {
+	switch m.nav.Action(key) {
+	case NavDown:
+		lv.step(1)
+		return true, true
+	case NavUp:
+		lv.step(-1)
+		return true, true
+	case NavHome:
+		lv.selectEdge(-1)
+		return true, true
+	case NavEnd:
+		lv.selectEdge(1)
+		return true, true
+	case NavRight:
+		return m.openSubmenu(true), true
+	case NavLeft:
+		return m.closeSubmenu(), true
+	}
+	return false, false
 }
 
 type menuColumns struct {

@@ -31,20 +31,7 @@ func (p *Plugin) registerStatus() {
 	}
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.file", Side: plugin.SideLeft, Priority: plugin.StatusPriorityFile, Shrinkable: true, Role: theme.StatusMode, HasRole: true,
-		Text: func() string {
-			d := h.ActiveDocument()
-			if d == nil {
-				return "MDO"
-			}
-			name := d.Name()
-			if !d.Untitled() {
-				name = h.RelPath(d.Path())
-			}
-			if d.Modified() {
-				return name + " " + h.Icons().Glyph(icons.Dirty)
-			}
-			return name
-		},
+		Text: p.fileStatusText,
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.theme", Side: plugin.SideRight, Priority: plugin.StatusPriorityTheme, Role: theme.StatusMuted, HasRole: true,
@@ -53,49 +40,22 @@ func (p *Plugin) registerStatus() {
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.language", Side: plugin.SideRight, Priority: plugin.StatusPrioritySyntax,
-		Text: withDoc(func(d plugin.Document) string {
-			if !d.Markdown().IsMarkdown() || p.plainNotesFolder() {
-				return ""
-			}
-			return markdown.LanguageLabel(d.Markdown().Language())
-		}),
+		Text:    withDoc(p.markdownLanguageStatus),
 		OnClick: func() { h.RunCommand("view.language") },
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.language-code", Side: plugin.SideRight, Priority: plugin.StatusPriorityWordCount, Position: plugin.StatusPrioritySyntax,
-		Text: withDoc(func(d plugin.Document) string {
-			if d.Markdown().IsMarkdown() {
-				return ""
-			}
-			return markdown.LanguageLabel(d.Markdown().Language())
-		}),
+		Text:    withDoc(codeLanguageStatus),
 		OnClick: func() { h.RunCommand("view.language") },
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.indent", Side: plugin.SideRight, Priority: plugin.StatusPriorityIndent,
-		Text: withDoc(func(d plugin.Document) string {
-			o := d.Buffer().Options()
-			if prose(d) && !o.UseTabs && o.TabWidth == settings.Default().Editor.TabWidth {
-				return ""
-			}
-			if !o.UseTabs && !prose(d) {
-				return fmt.Sprintf("Spaces: %d", o.IndentWidth)
-			}
-			if !o.UseTabs {
-				return fmt.Sprintf("Spaces: %d", o.TabWidth)
-			}
-			return fmt.Sprintf("Tabs: %d", o.TabWidth)
-		}),
+		Text:    withDoc(indentStatusText),
 		OnClick: func() { h.RunCommand("edit.indentation") },
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.line-ending", Side: plugin.SideRight, Priority: plugin.StatusPriorityLineEnding,
-		Text: withDoc(func(d plugin.Document) string {
-			if prose(d) && d.Buffer().LineEnding() != buffer.CRLF {
-				return ""
-			}
-			return lineEndingStatus(d.Buffer(), false)
-		}),
+		Text:    withDoc(lineEndingStatusText),
 		OnClick: func() { h.RunCommand("edit.toggle-line-ending") },
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
@@ -111,13 +71,65 @@ func (p *Plugin) registerStatus() {
 	})
 	h.AddStatusSegment(plugin.StatusSegment{
 		ID: "core.cursor", Side: plugin.SideRight, Priority: plugin.StatusPriorityCursor,
-		Text: inWrite(func(d plugin.Document) string {
-			b := d.Buffer()
-			cur := b.Cursor()
-			return fmt.Sprintf("Ln %d, Col %d", cur.Line+1, buffer.ColToGrapheme(b.Line(cur.Line), cur.Col)+1)
-		}),
+		Text:    inWrite(cursorStatusText),
 		OnClick: func() { h.RunCommand("go.line") },
 	})
+}
+
+func (p *Plugin) fileStatusText() string {
+	d := p.h.ActiveDocument()
+	if d == nil {
+		return "MDO"
+	}
+	name := d.Name()
+	if !d.Untitled() {
+		name = p.h.RelPath(d.Path())
+	}
+	if d.Modified() {
+		return name + " " + p.h.Icons().Glyph(icons.Dirty)
+	}
+	return name
+}
+
+func (p *Plugin) markdownLanguageStatus(d plugin.Document) string {
+	if !d.Markdown().IsMarkdown() || p.plainNotesFolder() {
+		return ""
+	}
+	return markdown.LanguageLabel(d.Markdown().Language())
+}
+
+func codeLanguageStatus(d plugin.Document) string {
+	if d.Markdown().IsMarkdown() {
+		return ""
+	}
+	return markdown.LanguageLabel(d.Markdown().Language())
+}
+
+func indentStatusText(d plugin.Document) string {
+	o := d.Buffer().Options()
+	if prose(d) && !o.UseTabs && o.TabWidth == settings.Default().Editor.TabWidth {
+		return ""
+	}
+	if !o.UseTabs && !prose(d) {
+		return fmt.Sprintf("Spaces: %d", o.IndentWidth)
+	}
+	if !o.UseTabs {
+		return fmt.Sprintf("Spaces: %d", o.TabWidth)
+	}
+	return fmt.Sprintf("Tabs: %d", o.TabWidth)
+}
+
+func lineEndingStatusText(d plugin.Document) string {
+	if prose(d) && d.Buffer().LineEnding() != buffer.CRLF {
+		return ""
+	}
+	return lineEndingStatus(d.Buffer(), false)
+}
+
+func cursorStatusText(d plugin.Document) string {
+	b := d.Buffer()
+	cur := b.Cursor()
+	return fmt.Sprintf("Ln %d, Col %d", cur.Line+1, buffer.ColToGrapheme(b.Line(cur.Line), cur.Col)+1)
 }
 
 func prose(d plugin.Document) bool {

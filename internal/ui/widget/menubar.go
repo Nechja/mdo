@@ -38,6 +38,7 @@ type MenuBar struct {
 	fit       int
 	rowY      int
 	density   Density
+	nav       NavKeys
 }
 
 func NewMenuBar() *MenuBar {
@@ -48,6 +49,13 @@ func (b *MenuBar) SetDensity(d Density) {
 	b.density = d
 	if b.menu != nil {
 		b.menu.SetDensity(d)
+	}
+}
+
+func (b *MenuBar) SetNavKeys(nav NavKeys) {
+	b.nav = nav
+	if b.menu != nil {
+		b.menu.SetNavKeys(nav)
 	}
 }
 
@@ -159,6 +167,7 @@ func (b *MenuBar) Open(index int) {
 		b.open = index
 		b.menu = NewMenu(b.entriesOf(b.titles[index]), b.finish)
 		b.menu.SetDensity(b.density)
+		b.menu.SetNavKeys(b.nav)
 	}
 }
 
@@ -174,6 +183,7 @@ func (b *MenuBar) openOverflow() {
 	b.open = menuOverflow
 	b.menu = NewMenu(entries, b.finish)
 	b.menu.SetDensity(b.density)
+	b.menu.SetNavKeys(b.nav)
 }
 
 func (b *MenuBar) overflowTitle(visible int) (int, bool) {
@@ -265,6 +275,12 @@ func (b *MenuBar) HandleKey(e plugin.KeyEvent) bool {
 	if !b.IsOpen() {
 		return false
 	}
+	if action := b.nav.Action(e.Key); action != NavNone {
+		if !b.menu.HandleKey(e) {
+			b.handleNavSwitch(action)
+		}
+		return true
+	}
 	if letter, ok := altLetter(e); ok {
 		b.OpenByMnemonic(letter)
 		return true
@@ -281,6 +297,15 @@ func (b *MenuBar) HandleKey(e plugin.KeyEvent) bool {
 		b.openRelative(1)
 	}
 	return true
+}
+
+func (b *MenuBar) handleNavSwitch(action NavAction) {
+	switch action {
+	case NavLeft:
+		b.openRelative(-1)
+	case NavRight:
+		b.openRelative(1)
+	}
 }
 
 func (b *MenuBar) toggle(position int) {

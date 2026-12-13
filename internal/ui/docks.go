@@ -597,26 +597,8 @@ func (m *Model) drawDockHeader(c draw.Canvas, dock plugin.Dock, active plugin.Pa
 	if overflow {
 		limit -= draw.TextWidth(more)
 	}
-	shownCount, shownWidth := 0, 0
-	for i := range panels {
-		switch modes[i] {
-		case dockTabFull:
-			shownCount++
-			shownWidth += full[i]
-		case dockTabCompact:
-			shownCount++
-			shownWidth += compact[i]
-		}
-	}
-	gap := 0
-	if shownCount > 1 {
-		for try := m.density().dockTabGap; try > 0; try-- {
-			if shownWidth+try*(shownCount-1) <= limit-1 {
-				gap = try
-				break
-			}
-		}
-	}
+	shownCount, shownWidth := measureDockTabs(modes, full, compact)
+	gap := fitGap(m.density().dockTabGap, shownWidth, shownCount-1, limit-1)
 	drawn := 0
 	for i, p := range panels {
 		if modes[i] == dockTabHidden {
@@ -625,33 +607,55 @@ func (m *Model) drawDockHeader(c draw.Canvas, dock plugin.Dock, active plugin.Pa
 		if drawn > 0 {
 			x += gap
 		}
-		st := muted
-		if p.ID == active.ID {
-			st = c.StyleOn(theme.SidebarDirectory, theme.Sidebar).With(draw.Bold)
-			if th, phase, ok := m.themeAnimFrame(); ok {
-				st.FG = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 4.5))
-			}
-			if m.dockFocused(dock) {
-				st.Underline = draw.UnderlineSingle
-			}
-		}
-		label, short := m.dockTabLabels(p)
-		if modes[i] == dockTabCompact {
-			label = short
-		}
-		w := c.TextTruncated(x, 0, limit-x, label, st)
-		id := p.ID
-		c.OnMouse(draw.Rect{X: x, W: w, H: 1}, func(e draw.MouseEvent) {
-			if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
-				m.focusPanel(id)
-			}
-		})
-		x += w
+		x += m.drawDockTab(c, dock, p, p.ID == active.ID, modes[i], x, limit, muted)
 		drawn++
 	}
 	if !overflow {
 		return
 	}
+	m.drawDockOverflow(c, dock, x, more, muted)
+}
+
+func measureDockTabs(modes []dockTabMode, full, compact []int) (count, width int) {
+	for i, mode := range modes {
+		switch mode {
+		case dockTabFull:
+			count++
+			width += full[i]
+		case dockTabCompact:
+			count++
+			width += compact[i]
+		}
+	}
+	return count, width
+}
+
+func (m *Model) drawDockTab(c draw.Canvas, dock plugin.Dock, p plugin.Panel, isActive bool, mode dockTabMode, x, limit int, muted draw.Style) int {
+	st := muted
+	if isActive {
+		st = c.StyleOn(theme.SidebarDirectory, theme.Sidebar).With(draw.Bold)
+		if th, phase, ok := m.themeAnimFrame(); ok {
+			st.FG = draw.FromThemeColor(th.AnimatedAccent(phase, 0, st.BG.Color, 4.5))
+		}
+		if m.dockFocused(dock) {
+			st.Underline = draw.UnderlineSingle
+		}
+	}
+	label, short := m.dockTabLabels(p)
+	if mode == dockTabCompact {
+		label = short
+	}
+	w := c.TextTruncated(x, 0, limit-x, label, st)
+	id := p.ID
+	c.OnMouse(draw.Rect{X: x, W: w, H: 1}, func(e draw.MouseEvent) {
+		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
+			m.focusPanel(id)
+		}
+	})
+	return w
+}
+
+func (m *Model) drawDockOverflow(c draw.Canvas, dock plugin.Dock, x int, more string, muted draw.Style) {
 	w := c.TextMax(x, 0, c.Width()-x, more, muted)
 	c.OnMouse(draw.Rect{X: x, W: w, H: 1}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {

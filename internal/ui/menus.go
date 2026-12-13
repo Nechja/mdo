@@ -201,6 +201,7 @@ func (m *Model) popupMenu(x, y int, items []plugin.MenuItem) {
 		}
 	})
 	ctx.menu.SetDensity(m.density().widget)
+	ctx.menu.SetNavKeys(m.widgetNavKeys())
 	m.context = ctx
 }
 

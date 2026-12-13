@@ -53,28 +53,25 @@ const (
 
 var TTSBackends = []string{TTSBackendAuto, TTSBackendPiper, TTSBackendEspeak, TTSBackendSpdSay, TTSBackendSay}
 
-func NormalizeTTSBackend(v string) string {
+func normalizeChoice(v, fallback string, valid []string) string {
 	norm := strings.ToLower(strings.TrimSpace(v))
 	norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
-	for _, ok := range TTSBackends {
+	for _, ok := range valid {
 		if norm == ok {
 			return ok
 		}
 	}
-	return TTSBackendAuto
+	return fallback
+}
+
+func NormalizeTTSBackend(v string) string {
+	return normalizeChoice(v, TTSBackendAuto, TTSBackends)
 }
 
 var Densities = []string{DensityBigusMonitor, DensityCozy, DensityCompact, DensitySoSmol}
 
 func NormalizeDensity(v string) string {
-	norm := strings.ToLower(strings.TrimSpace(v))
-	norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
-	for _, ok := range Densities {
-		if norm == ok {
-			return ok
-		}
-	}
-	return DensityCozy
+	return normalizeChoice(v, DensityCozy, Densities)
 }
 
 func DensityLabel(v string) string {
@@ -93,14 +90,7 @@ func DensityLabel(v string) string {
 var Keymaps = []string{KeymapMDOBasic, KeymapThePro, KeymapPrettyCool, KeymapTheWizard}
 
 func NormalizeKeymap(v string) string {
-	norm := strings.ToLower(strings.TrimSpace(v))
-	norm = strings.NewReplacer("_", "-", " ", "-").Replace(norm)
-	for _, ok := range Keymaps {
-		if norm == ok {
-			return ok
-		}
-	}
-	return KeymapMDOBasic
+	return normalizeChoice(v, KeymapMDOBasic, Keymaps)
 }
 
 func KeymapLabel(v string) string {

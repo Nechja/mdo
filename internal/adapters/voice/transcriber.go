@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	corevoice "mdoffice/internal/core/voice"
 	"mdoffice/internal/ports"
@@ -38,6 +39,38 @@ func normalizeBaseURL(raw string) (string, error) {
 	return s, nil
 }
 
+func (p *Port) postRequest(ctx context.Context, endpoint, contentType, apiKey string, body io.Reader, timeout, fallback time.Duration, label string) ([]byte, error) {
+	if timeout <= 0 {
+		timeout = fallback
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s server returned HTTP %d: %s", label, resp.StatusCode, strings.TrimSpace(string(data)))
+	}
+	return data, nil
+}
+
 func (p *Port) Transcribe(ctx context.Context, cfg ports.VoiceSTTConfig, audio []float32) (string, error) {
 	if len(audio) == 0 {
 		return "", nil
@@ -46,16 +79,26 @@ func (p *Port) Transcribe(ctx context.Context, cfg ports.VoiceSTTConfig, audio [
 	if err != nil {
 		return "", err
 	}
-	timeout := cfg.Timeout
-	if timeout <= 0 {
-		timeout = defaultSTTTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	wav := corevoice.EncodeWAV(audio, corevoice.SampleRate)
 	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
+	contentType, err := encodeTranscriptionMultipart(&body, cfg, corevoice.EncodeWAV(audio, corevoice.SampleRate))
+	if err != nil {
+		return "", err
+	}
+	data, err := p.postRequest(ctx, base+"/audio/transcriptions", contentType, cfg.APIKey, &body, cfg.Timeout, defaultSTTTimeout, "transcription")
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return "", fmt.Errorf("invalid transcription response: %w", err)
+	}
+	return strings.TrimSpace(out.Text), nil
+}
+
+func encodeTranscriptionMultipart(dst *bytes.Buffer, cfg ports.VoiceSTTConfig, wav []byte) (string, error) {
+	mw := multipart.NewWriter(dst)
 	part, err := mw.CreateFormFile("file", "audio.wav")
 	if err != nil {
 		return "", err
@@ -77,34 +120,5 @@ func (p *Port) Transcribe(ctx context.Context, cfg ports.VoiceSTTConfig, audio [
 	if err := mw.Close(); err != nil {
 		return "", err
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/audio/transcriptions", &body)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	if cfg.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
-	}
-
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("transcription server returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
-	}
-	var out struct {
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(data, &out); err != nil {
-		return "", fmt.Errorf("invalid transcription response: %w", err)
-	}
-	return strings.TrimSpace(out.Text), nil
+	return mw.FormDataContentType(), nil
 }

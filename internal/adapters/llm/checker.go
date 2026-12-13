@@ -200,23 +200,8 @@ func (c *Checker) Check(ctx context.Context, text string) ([]ports.GrammarIssue,
 		return nil, &Error{Kind: KindConfig, Message: "no grammar model selected"}
 	}
 	mask := mdmask.Mask(text)
-	var issues []ports.GrammarIssue
-	cached := map[span]bool{}
 	all := units(text, mask, c.cfg.MaxChunkBytes)
-	var known []Progress
-	for _, u := range all {
-		if found, ok := c.cache.get(unitKey(text[u.start:u.end], mask[u.start:u.end])); ok {
-			cached[u.span] = true
-			var mine []ports.GrammarIssue
-			for _, is := range found {
-				is.Start += u.start
-				is.End += u.start
-				mine = append(mine, is)
-			}
-			issues = append(issues, mine...)
-			known = append(known, Progress{Start: u.start, End: u.end, Issues: mine})
-		}
-	}
+	issues, cached, known := c.cachedUnits(text, mask, all)
 	chunks := pack(all, c.cfg.MaxChunkBytes, func(u span) bool { return cached[u] })
 	report := progressOf(ctx)
 	for _, k := range known {
@@ -253,10 +238,7 @@ dispatch:
 		wg.Go(func() {
 			defer func() { <-slots }()
 			found, err := c.checkChunk(ctx, parent, text[ch.start:ch.end], mask[ch.start:ch.end])
-			for i := range found {
-				found[i].Start += ch.start
-				found[i].End += ch.start
-			}
+			found = shiftIssues(found, ch.start)
 			if err == nil {
 				c.remember(text, mask, all, ch, found)
 			}
@@ -293,6 +275,33 @@ dispatch:
 	}
 	sort.Slice(issues, func(i, j int) bool { return issues[i].Start < issues[j].Start })
 	return issues, soft
+}
+
+func (c *Checker) cachedUnits(text string, mask []bool, all []unit) ([]ports.GrammarIssue, map[span]bool, []Progress) {
+	var issues []ports.GrammarIssue
+	cached := map[span]bool{}
+	var known []Progress
+	for _, u := range all {
+		found, ok := c.cache.get(unitKey(text[u.start:u.end], mask[u.start:u.end]))
+		if !ok {
+			continue
+		}
+		cached[u.span] = true
+		mine := shiftIssues(found, u.start)
+		issues = append(issues, mine...)
+		known = append(known, Progress{Start: u.start, End: u.end, Issues: mine})
+	}
+	return issues, cached, known
+}
+
+func shiftIssues(in []ports.GrammarIssue, offset int) []ports.GrammarIssue {
+	out := make([]ports.GrammarIssue, len(in))
+	for i, is := range in {
+		is.Start += offset
+		is.End += offset
+		out[i] = is
+	}
+	return out
 }
 
 func (c *Checker) remember(text string, mask []bool, all []unit, ch span, found []ports.GrammarIssue) {

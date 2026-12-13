@@ -1,0 +1,32 @@
+.PHONY: check race e2e-smoke lint hooks build install strip-comments
+
+check:
+	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
+	go mod tidy -diff
+	go run ./tools/stripcomments -check internal cmd e2e tools
+	go run ./tools/codecheck internal cmd
+	go vet ./...
+	go test ./internal/... ./cmd/... ./tools/...
+
+race:
+	go test -race ./internal/... ./cmd/...
+
+e2e-smoke:
+	go test ./e2e -run 'TestVoice|TestAnimated|TestKeymapPresets|TestUIDensity|TestTab|TestQCChrome|TestMenu|TestPlugin'
+	go test ./e2e/mcp
+
+lint:
+	golangci-lint run ./internal/... ./cmd/... ./tools/...
+
+hooks:
+	git config core.hooksPath .githooks
+
+build:
+	go build -o mdo ./cmd/mdo
+
+install:
+	go install ./cmd/mdo
+
+strip-comments:
+	go run ./tools/stripcomments internal cmd e2e tools
+	gofmt -w .

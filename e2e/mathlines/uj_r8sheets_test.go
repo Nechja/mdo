@@ -179,7 +179,7 @@ func TestUJANewQuarterColumnLinesUpAndJoinsThePlannedRowWithoutAFalseAlarm(t *te
 	tm.Press("enter")
 	jump(tm, "A2")
 	got := save(t, tm, "roadmap.md")
-	time.Sleep(time.Second)
+	tm.WaitStable(300 * time.Millisecond)
 	tm.ExpectNoText("leave out")
 	tm.ExpectNoText("leaves out")
 	if !strings.Contains(got, "=SUM(G2:G5)") || !strings.Contains(got, "=SUM(E2:E5)") {

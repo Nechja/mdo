@@ -91,7 +91,7 @@ func TestUJThemeStepIsForThisSessionUntilKept(t *testing.T) {
 	chromeStatusHas(tm, "◐ "+next.Name)
 	tm.WaitFor("Shift+F8 goes back")
 	tm.WaitFor("Keep")
-	time.Sleep(500 * time.Millisecond)
+	tm.WaitStable(200 * time.Millisecond)
 	if config := chromeConfig(t, tm); strings.Contains(config, next.ID) {
 		t.Fatalf("F8 alone must not rewrite the config:\n%s", config)
 	}

@@ -106,24 +106,42 @@ func (m *Model) completionKey(e plugin.KeyEvent) bool {
 	switch e.Key {
 	case "up":
 		state.list.Move(-1)
+		return true
 	case "down":
 		state.list.Move(1)
+		return true
 	case "pgup":
 		state.list.Move(-8)
+		return true
 	case "pgdown":
 		state.list.Move(8)
+		return true
 	case "enter", "tab":
 		if item, ok := state.list.Selected(); ok {
 			m.acceptCompletion(item)
 		} else {
 			m.hideCompletion(true)
 		}
+		return true
 	case "esc":
 		m.hideCompletion(true)
-	default:
-		return false
+		return true
 	}
-	return true
+	switch m.widgetNavKeys().Action(e.Key) {
+	case widget.NavUp:
+		state.list.Move(-1)
+		return true
+	case widget.NavDown:
+		state.list.Move(1)
+		return true
+	case widget.NavPageUp:
+		state.list.Move(-8)
+		return true
+	case widget.NavPageDown:
+		state.list.Move(8)
+		return true
+	}
+	return false
 }
 
 func (m *Model) acceptCompletion(item plugin.CompletionItem) {

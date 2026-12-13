@@ -1,4 +1,4 @@
-name: deploy
+name: release-artifacts
 
 on:
   push:
@@ -6,14 +6,14 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-site
+  group: release-artifacts
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  deploy:
+  build-release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,9 +50,8 @@ jobs:
           printf '{"version":"%s","commit":"%s","builtAt":"%s"}\n' "$version" "$GITHUB_SHA" "$built" > site/dist/latest.json
           cat site/dist/SHA256SUMS site/dist/latest.json
 
-      - uses: cloudflare/wrangler-action@v3
+      - uses: actions/upload-artifact@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: site
-          command: deploy
+          name: mdo-release
+          path: site/dist/
+          retention-days: 30

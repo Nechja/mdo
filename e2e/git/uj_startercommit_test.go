@@ -34,7 +34,7 @@ func TestUJBackupIntoARepoWithOnlyAReadmeCommitAsksFirst(t *testing.T) {
 
 	tm = s.open("a.md", harness.Launch{Cols: 160, Home: home})
 	tm.WaitFor("# A")
-	time.Sleep(3 * time.Second)
+	tm.WaitStable(600 * time.Millisecond)
 	if tm.Screen().Contains("Backup paused") {
 		t.Fatalf("backup paused after a restart:\n%s", tm.Screen().Text())
 	}
@@ -69,7 +69,7 @@ func TestUJBackupStillRefusesARepoWithMoreHandCommits(t *testing.T) {
 	head := strings.TrimSpace(s.git("rev-parse", "HEAD"))
 	tm := s.open("a.md", harness.Launch{Cols: 160})
 	waitStatus(tm, "main")
-	time.Sleep(2 * time.Second)
+	tm.WaitStable(300 * time.Millisecond)
 	expectAbsent(t, "backup", paletteRows(t, tm, "backup"), "Set Up Backup")
 	if got := strings.TrimSpace(s.git("rev-parse", "HEAD")); got != head {
 		t.Fatalf("backup set up in a repository with people's history")

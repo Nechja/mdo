@@ -176,6 +176,20 @@ func (m *Model) statsHUDRect() (draw.Rect, bool) {
 	}, true
 }
 
+const (
+	statsWarnAllocRateBPS   = 10 * (1 << 20)
+	statsWarnGoroutineDelta = 10
+	statsWarnRenderDuration = 16 * time.Millisecond
+)
+
+type statsStyles struct {
+	bg     draw.Style
+	border draw.Style
+	title  draw.Style
+	muted  draw.Style
+	warn   draw.Style
+}
+
 func (m *Model) drawStatsHUD(c draw.Canvas) {
 	if !m.settings.UI.ShowStats {
 		return
@@ -187,32 +201,34 @@ func (m *Model) drawStatsHUD(c draw.Canvas) {
 	if !ok {
 		return
 	}
-
-	bg := c.Style(theme.Dialog)
-	border := c.StyleOn(theme.DialogBorder, theme.Dialog)
-	title := c.StyleOn(theme.DialogTitle, theme.Dialog)
-	muted := c.StyleOn(theme.TextMuted, theme.Dialog)
-	warn := c.StyleOn(theme.DiagWarning, theme.Dialog)
-
+	st := statsStyles{
+		bg:     c.Style(theme.Dialog),
+		border: c.StyleOn(theme.DialogBorder, theme.Dialog),
+		title:  c.StyleOn(theme.DialogTitle, theme.Dialog),
+		muted:  c.StyleOn(theme.TextMuted, theme.Dialog),
+		warn:   c.StyleOn(theme.DiagWarning, theme.Dialog),
+	}
 	c.Shadow(r, c.Style(theme.DialogShadow))
-	c.Fill(r, bg)
-	c.Box(r, border)
+	c.Fill(r, st.bg)
+	c.Box(r, st.border)
 	c.BlockMouse(r)
 
-	c.Text(r.X+2, r.Y, " Stats ", title)
+	m.drawStatsHeader(c, r, st)
+	m.drawStatsMetrics(c, r, st)
+}
 
+func (m *Model) drawStatsHeader(c draw.Canvas, r draw.Rect, st statsStyles) {
+	c.Text(r.X+2, r.Y, " Stats ", st.title)
 	gcLabel := "[GC]"
 	closeLabel := "[×]"
 	if m.icons.Kind() == icons.KindASCII {
 		closeLabel = "[x]"
 	}
-	closeX := r.X + r.W - len(closeLabel) - 2
-	if m.icons.Kind() != icons.KindASCII {
-		closeX = r.X + r.W - draw.TextWidth(closeLabel) - 2
-	}
+	closeW := draw.TextWidth(closeLabel)
+	closeX := r.X + r.W - closeW - 2
 	gcX := closeX - len(gcLabel) - 1
 
-	c.Text(gcX, r.Y, gcLabel, title)
+	c.Text(gcX, r.Y, gcLabel, st.title)
 	c.OnMouse(draw.Rect{X: gcX, Y: r.Y, W: len(gcLabel), H: 1}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
 			runtime.GC()
@@ -221,50 +237,48 @@ func (m *Model) drawStatsHUD(c draw.Canvas) {
 		}
 	})
 
-	c.Text(closeX, r.Y, closeLabel, muted)
-	c.OnMouse(draw.Rect{X: closeX, Y: r.Y, W: draw.TextWidth(closeLabel), H: 1}, func(e draw.MouseEvent) {
+	c.Text(closeX, r.Y, closeLabel, st.muted)
+	c.OnMouse(draw.Rect{X: closeX, Y: r.Y, W: closeW, H: 1}, func(e draw.MouseEvent) {
 		if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
 			_ = m.updateSettings(func(s *settings.Settings) { s.UI.ShowStats = false })
 		}
 	})
+}
 
-	innerX := r.X + 2
-	valX := r.X + 9
-	maxValW := r.W - 11
-	row := func(dy int, label, val string, st draw.Style) {
-		c.Text(innerX, r.Y+dy, label, muted)
-		c.TextTruncated(valX, r.Y+dy, maxValW, val, st)
+func (m *Model) drawStatsMetrics(c draw.Canvas, r draw.Rect, st statsStyles) {
+	innerX, valX, maxValW := r.X+2, r.X+9, r.W-11
+	row := func(dy int, label, val string, valStyle draw.Style) {
+		c.Text(innerX, r.Y+dy, label, st.muted)
+		c.TextTruncated(valX, r.Y+dy, maxValW, val, valStyle)
 	}
-
 	p := &m.perf
-	row(1, "Heap", fmt.Sprintf("%s / %s", formatBytesShort(p.heapAlloc), formatBytesShort(p.heapSys)), bg)
+	row(1, "Heap", fmt.Sprintf("%s / %s", formatBytesShort(p.heapAlloc), formatBytesShort(p.heapSys)), st.bg)
 
 	rateStr := "+0B/s"
 	if p.allocRateBPS > 0 {
 		rateStr = "+" + formatBytesShort(uint64(p.allocRateBPS)) + "/s"
 	}
-	peakStyle := bg
-	if p.allocRateBPS > 10*(1<<20) {
-		peakStyle = warn
+	peakStyle := st.bg
+	if p.allocRateBPS > statsWarnAllocRateBPS {
+		peakStyle = st.warn
 	}
 	row(2, "Peak", fmt.Sprintf("%s  %s", formatBytesShort(p.peakHeap), rateStr), peakStyle)
-
-	row(3, "Trend", p.sparkline(m.icons.Kind() == icons.KindASCII), title)
+	row(3, "Trend", p.sparkline(m.icons.Kind() == icons.KindASCII), st.title)
 
 	gcVal := fmt.Sprintf("%d", p.numGC)
 	if p.numGC > 0 {
 		gcVal = fmt.Sprintf("%d (last %s)", p.numGC, formatDurationShort(p.lastGCPause))
 	}
-	row(4, "GC", gcVal, bg)
+	row(4, "GC", gcVal, st.bg)
 
 	gDelta := p.goroutines - p.baseGoroutine
 	gSign := "+"
 	if gDelta < 0 {
 		gSign = ""
 	}
-	gStyle := bg
-	if gDelta >= 10 {
-		gStyle = warn
+	gStyle := st.bg
+	if gDelta >= statsWarnGoroutineDelta {
+		gStyle = st.warn
 	}
 	row(5, "Gorout", fmt.Sprintf("%d (%s%d)", p.goroutines, gSign, gDelta), gStyle)
 
@@ -272,11 +286,10 @@ func (m *Model) drawStatsHUD(c draw.Canvas) {
 	if p.renderLen > 0 {
 		renderVal = fmt.Sprintf("%s (avg %s)", formatDurationShort(p.lastRender), formatDurationShort(p.avgRender()))
 	}
-	renderStyle := bg
-	if p.avgRender() > 16*time.Millisecond {
-		renderStyle = warn
+	renderStyle := st.bg
+	if p.avgRender() > statsWarnRenderDuration {
+		renderStyle = st.warn
 	}
 	row(6, "Render", renderVal, renderStyle)
-
-	row(7, "Tabs", fmt.Sprintf("%d   Frames %d", len(m.tabs), m.frameSeq), bg)
+	row(7, "Tabs", fmt.Sprintf("%d   Frames %d", len(m.tabs), m.frameSeq), st.bg)
 }

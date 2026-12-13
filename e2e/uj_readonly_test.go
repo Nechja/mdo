@@ -56,7 +56,7 @@ func TestUJReadOnlyFolderSaysSoOnceAndPausesAutosave(t *testing.T) {
 	tm.Type("c")
 	tm.Press("alt+1")
 	tm.Type("d")
-	time.Sleep(1500 * time.Millisecond)
+	tm.WaitStable(500 * time.Millisecond)
 	if got := autosaveLogFailures(home); got != tries {
 		t.Fatalf("autosave kept trying in a read-only folder: %d then %d", tries, got)
 	}

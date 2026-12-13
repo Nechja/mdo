@@ -426,6 +426,31 @@ func styleSquiggle(s Style, c Color, u UnderlineStyle) Style {
 	return s
 }
 
+const (
+	hueRed       = 25
+	hueAmber     = 80
+	hueGreen     = 150
+	hueUntracked = 205
+	hueBlue      = 250
+	hueConflict  = 355
+)
+
+func (b *builder) findHighlightHue(vivids []Color, fallback Color) Color {
+	best := -1.0
+	picked := fallback
+	if !b.tinted {
+		return picked
+	}
+	for _, c := range vivids {
+		_, _, h := c.OKLCH()
+		d := hueGap(h, b.hue)
+		if d > best+25 {
+			best, picked = d, c
+		}
+	}
+	return picked
+}
+
 func (b *builder) newPaintPalette(t *Theme) *paintPalette {
 	lv := b.lv
 	p := t.palette
@@ -466,27 +491,17 @@ func (b *builder) newPaintPalette(t *Theme) *paintPalette {
 		muted:     b.surf(lv.muted, 0.02),
 		dim:       b.surf(lv.dim, 0.025),
 		faint:     b.surf(lv.faint, 0.03),
-		red:       sem(25),
-		amber:     sem(80),
-		green:     sem(150),
-		blue:      sem(250),
-		conflict:  sem(355),
-		untrk:     FromOKLCH((lv.accentLo+lv.accentHi)/2, 0.09, 205).WithContrast(b.bodyMin, b.surfaces...),
+		red:       sem(hueRed),
+		amber:     sem(hueAmber),
+		green:     sem(hueGreen),
+		blue:      sem(hueBlue),
+		conflict:  sem(hueConflict),
+		untrk:     FromOKLCH((lv.accentLo+lv.accentHi)/2, 0.09, hueUntracked).WithContrast(b.bodyMin, b.surfaces...),
 		softL:     lv.softL,
 		softC:     lv.softC,
 	}
 
-	findHue := pp.vivid(2)
-	if b.tinted {
-		best := -1.0
-		for _, c := range vivids {
-			_, _, h := c.OKLCH()
-			d := hueGap(h, b.hue)
-			if d > best+25 {
-				best, findHue = d, c
-			}
-		}
-	}
+	findHue := b.findHighlightHue(vivids, pp.vivid(2))
 	findL := lv.softL - 0.07
 	if b.dark {
 		findL = lv.softL + 0.06

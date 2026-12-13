@@ -30,9 +30,9 @@ func TestUJSessionThemeEscLaterLeavesTheThemeAlone(t *testing.T) {
 	tm.Press("f9")
 	chromeStatusHas(tm, "◐ "+light.Name)
 	tm.WaitFor("for this session only")
-	time.Sleep(6 * time.Second)
+	tm.WaitGone("for this session only", 10*time.Second)
 	tm.Press("esc")
-	time.Sleep(300 * time.Millisecond)
+	tm.WaitStable(200 * time.Millisecond)
 	chromeStatusHas(tm, "◐ "+light.Name)
 	quit(t, tm)
 }

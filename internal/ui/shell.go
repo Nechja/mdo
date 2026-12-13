@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -371,9 +372,55 @@ func (m *Model) applyKeybindings() {
 	fresh.SetPreset(keys.PresetBindings(m.settings.Keymap))
 	fresh.SetOverrides(m.settings.Keybindings)
 	m.keymap = fresh
+	m.applyWidgetNavKeys()
 	m.menuSync.keymapGen++
 	m.menuSync.synced = false
 	m.syncMenuBar()
+}
+
+type navKeyTarget interface {
+	SetNavKeys(widget.NavKeys)
+}
+
+func (m *Model) widgetNavKeys() widget.NavKeys {
+	if m.keymap == nil {
+		return widget.NavKeys{}
+	}
+	return widget.NavKeys{
+		Up:       singleStepKeys(m.keymap.Bindings("editor.cursor-up")),
+		Down:     singleStepKeys(m.keymap.Bindings("editor.cursor-down")),
+		Left:     singleStepKeys(m.keymap.Bindings("editor.cursor-left")),
+		Right:    singleStepKeys(m.keymap.Bindings("editor.cursor-right")),
+		PageUp:   singleStepKeys(m.keymap.Bindings("editor.cursor-page-up")),
+		PageDown: singleStepKeys(m.keymap.Bindings("editor.cursor-page-down")),
+		Home:     singleStepKeys(m.keymap.Bindings("editor.cursor-doc-start")),
+		End:      singleStepKeys(m.keymap.Bindings("editor.cursor-doc-end")),
+	}
+}
+
+func singleStepKeys(bindings []string) []string {
+	var out []string
+	for _, b := range bindings {
+		if b != "" && !strings.Contains(b, " ") {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func (m *Model) applyWidgetNavKeys() {
+	nav := m.widgetNavKeys()
+	if m.menuBar != nil {
+		m.menuBar.SetNavKeys(nav)
+	}
+	if m.context != nil && m.context.menu != nil {
+		m.context.menu.SetNavKeys(nav)
+	}
+	for _, o := range m.overlays {
+		if target, ok := o.spec.Component.(navKeyTarget); ok {
+			target.SetNavKeys(nav)
+		}
+	}
 }
 
 func (m *Model) Init() tea.Cmd {

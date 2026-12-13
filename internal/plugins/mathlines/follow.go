@@ -210,6 +210,11 @@ func onlyChangedCell(before, after *sheet.Sheet) (sheet.Ref, bool) {
 	return found[0], true
 }
 
+type locatedFollow struct {
+	offer followOffer
+	edit  sheet.RowEdit
+}
+
 func (p *Plugin) fixFollowRows(d plugin.Document) {
 	if d == nil || len(p.follow[d.ID()]) == 0 {
 		return
@@ -223,15 +228,43 @@ func (p *Plugin) fixFollowRows(d plugin.Document) {
 		g.commitEdit()
 		set = g.set
 	}
+	disk := snapshotTableLines(set)
+	plan, outdated := planFollowOffers(set, offers)
+	for _, step := range plan {
+		applyFollowStep(set, step)
+	}
+	set.book.Recalculate()
+	fixed := countDifferingTableLines(disk, set)
+	switch {
+	case fixed == 0 && outdated > 0:
+		p.h.Toast(plugin.ToastWarn, "The table changed since the rows were added, so the formulas were left as they are")
+		return
+	case fixed == 0:
+		p.h.SetStatusMessage("The formulas already point at the right rows")
+		return
+	}
+	if inGrid {
+		g.write("Fix formulas")
+	} else if !p.fail("Fix formulas", p.applyOwn(d, buildFollowEdits(d.Buffer(), set, disk))) {
+		return
+	}
+	if outdated > 0 {
+		p.h.Toast(plugin.ToastWarn, "Fixed what still matched · some rows changed since, so their formulas were left as they are")
+		return
+	}
+	p.h.SetStatusMessage("Formulas now point at the moved rows")
+}
+
+func snapshotTableLines(set *tableSet) [][]string {
 	disk := make([][]string, set.book.Tables())
 	for i := range disk {
 		disk[i] = set.book.Sheet(i).Lines()
 	}
-	type located struct {
-		offer followOffer
-		edit  sheet.RowEdit
-	}
-	var plan []located
+	return disk
+}
+
+func planFollowOffers(set *tableSet, offers []followOffer) ([]locatedFollow, int) {
+	var plan []locatedFollow
 	outdated := 0
 	for _, offer := range offers {
 		if offer.table >= set.book.Tables() {
@@ -243,65 +276,53 @@ func (p *Plugin) fixFollowRows(d plugin.Document) {
 			outdated++
 			continue
 		}
-		plan = append(plan, located{offer, edit})
+		plan = append(plan, locatedFollow{offer, edit})
 	}
-	slices.SortStableFunc(plan, func(a, b located) int { return cmp.Compare(a.edit.At, b.edit.At) })
-	for _, step := range plan {
-		sh := set.book.Sheet(step.offer.table)
-		kept := map[sheet.Ref]string{}
-		for row := 0; row < sh.Rows(); row++ {
-			for col := 0; col < sh.Columns(); col++ {
-				ref := sheet.Ref{Col: col, Row: row}
-				if sh.IsFormula(ref) && !step.offer.stale[staleCell{sh.LiteralRowKey(row), col}] {
-					kept[ref] = sh.Text(ref)
-				}
-			}
-		}
-		set.book.FollowRows(step.offer.table, step.edit)
-		for ref, text := range kept {
-			if sh.Text(ref) != text {
-				_, _ = sh.SetCell(ref, text)
+	slices.SortStableFunc(plan, func(a, b locatedFollow) int { return cmp.Compare(a.edit.At, b.edit.At) })
+	return plan, outdated
+}
+
+func applyFollowStep(set *tableSet, step locatedFollow) {
+	sh := set.book.Sheet(step.offer.table)
+	kept := map[sheet.Ref]string{}
+	for row := 0; row < sh.Rows(); row++ {
+		for col := 0; col < sh.Columns(); col++ {
+			ref := sheet.Ref{Col: col, Row: row}
+			if sh.IsFormula(ref) && !step.offer.stale[staleCell{sh.LiteralRowKey(row), col}] {
+				kept[ref] = sh.Text(ref)
 			}
 		}
 	}
-	set.book.Recalculate()
+	set.book.FollowRows(step.offer.table, step.edit)
+	for ref, text := range kept {
+		if sh.Text(ref) != text {
+			_, _ = sh.SetCell(ref, text)
+		}
+	}
+}
+
+func countDifferingTableLines(disk [][]string, set *tableSet) int {
 	fixed := 0
 	for i := range disk {
 		fixed += differingLines(disk[i], set.book.Sheet(i).Lines())
 	}
-	switch {
-	case fixed == 0 && outdated > 0:
-		p.h.Toast(plugin.ToastWarn, "The table changed since the rows were added, so the formulas were left as they are")
-		return
-	case fixed == 0:
-		p.h.SetStatusMessage("The formulas already point at the right rows")
-		return
-	}
-	if inGrid {
-		g.write("Fix formulas")
-	} else {
-		b := d.Buffer()
-		var edits []buffer.Edit
-		for i := range disk {
-			lines := set.book.Sheet(i).Lines()
-			if slices.Equal(lines, disk[i]) {
-				continue
-			}
-			span := set.book.Span(i)
-			edits = append(edits, buffer.Edit{
-				Range: buffer.Range{Start: buffer.Pos{Line: span.First}, End: buffer.Pos{Line: span.End - 1, Col: len(b.Line(span.End - 1))}},
-				Text:  strings.Join(lines, "\n"),
-			})
+	return fixed
+}
+
+func buildFollowEdits(b *buffer.Buffer, set *tableSet, disk [][]string) []buffer.Edit {
+	var edits []buffer.Edit
+	for i := range disk {
+		lines := set.book.Sheet(i).Lines()
+		if slices.Equal(lines, disk[i]) {
+			continue
 		}
-		if !p.fail("Fix formulas", p.applyOwn(d, edits)) {
-			return
-		}
+		span := set.book.Span(i)
+		edits = append(edits, buffer.Edit{
+			Range: buffer.Range{Start: buffer.Pos{Line: span.First}, End: buffer.Pos{Line: span.End - 1, Col: len(b.Line(span.End - 1))}},
+			Text:  strings.Join(lines, "\n"),
+		})
 	}
-	if outdated > 0 {
-		p.h.Toast(plugin.ToastWarn, "Fixed what still matched · some rows changed since, so their formulas were left as they are")
-		return
-	}
-	p.h.SetStatusMessage("Formulas now point at the moved rows")
+	return edits
 }
 
 func differingLines(before, after []string) int {

@@ -63,15 +63,27 @@ func parseHunspell(aff, dic []byte) (*affixed, []string, error) {
 		return nil, nil, err
 	}
 	a := &affixed{words: map[string][]stemEntry{}, suffixes: map[string][]affixRule{}, prefixes: map[string][]affixRule{}}
+	format, err := parseAffixFile(a, decode(aff))
+	if err != nil {
+		return nil, nil, err
+	}
+	stems := parseDicEntries(a, format, decode(dic))
+	if len(a.words) == 0 {
+		return nil, nil, errors.New("has no words")
+	}
+	return a, stems, nil
+}
+
+func parseAffixFile(a *affixed, text string) (hunspellFormat, error) {
 	format := hunspellFormat{flags: "char"}
 	conds := map[string]*regexp.Regexp{}
 	var iconv []string
 	ruleHeaderUsed := false
-	lines := strings.Split(decode(aff), "\n")
+	lines := strings.Split(text, "\n")
 	for i := 0; i < len(lines); i++ {
 		fields := strings.Fields(lines[i])
 		if len(fields) > 0 && fields[0] == "COMPLEXPREFIXES" {
-			return nil, nil, errors.New("is written right to left, which mdo can't read yet")
+			return format, errors.New("is written right to left, which mdo can't read yet")
 		}
 		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") {
 			continue
@@ -82,7 +94,7 @@ func parseHunspell(aff, dic []byte) (*affixed, []string, error) {
 			case "long", "num", "UTF-8":
 				format.flags = fields[1]
 			default:
-				return nil, nil, fmt.Errorf("uses flags of type %q, which mdo can't read", fields[1])
+				return format, fmt.Errorf("uses flags of type %q, which mdo can't read", fields[1])
 			}
 		case "NEEDAFFIX", "PSEUDOROOT":
 			a.needAffix = fields[1]
@@ -120,50 +132,59 @@ func parseHunspell(aff, dic []byte) (*affixed, []string, error) {
 			}
 			format.aliases = append(format.aliases, format.split(fields[1]))
 		case "SFX", "PFX":
-			if len(fields) < 4 {
-				continue
-			}
-			count, err := strconv.Atoi(fields[3])
-			if err != nil || len(fields) > 4 && !strings.HasPrefix(fields[4], "#") {
-				continue
-			}
-			prefix, cross := fields[0] == "PFX", fields[2] == "Y"
-			for n := 0; n < count && i+1 < len(lines); n++ {
-				i++
-				r := strings.Fields(lines[i])
-				if len(r) < 4 || r[0] != fields[0] {
-					continue
-				}
-				rule := affixRule{flag: r[1], cross: cross}
-				if r[2] != "0" {
-					rule.strip = strings.ToLower(r[2])
-				}
-				add, next, _ := strings.Cut(r[3], "/")
-				if add == "0" {
-					add = ""
-				}
-				if next != "" {
-					rule.next = format.flagsOf(next)
-				}
-				cond := "."
-				if len(r) > 4 {
-					cond = r[4]
-				}
-				rule.cond = condition(conds, cond, prefix)
-				add = strings.ToLower(add)
-				if prefix {
-					a.prefixes[add] = append(a.prefixes[add], rule)
-				} else {
-					a.suffixes[add] = append(a.suffixes[add], rule)
-				}
-			}
+			i = parseAffixBlock(a, &format, conds, lines, i, fields)
 		}
 	}
 	if len(iconv) > 0 {
 		a.iconv = strings.NewReplacer(iconv...)
 	}
+	return format, nil
+}
+
+func parseAffixBlock(a *affixed, format *hunspellFormat, conds map[string]*regexp.Regexp, lines []string, i int, fields []string) int {
+	if len(fields) < 4 {
+		return i
+	}
+	count, err := strconv.Atoi(fields[3])
+	if err != nil || len(fields) > 4 && !strings.HasPrefix(fields[4], "#") {
+		return i
+	}
+	prefix, cross := fields[0] == "PFX", fields[2] == "Y"
+	for n := 0; n < count && i+1 < len(lines); n++ {
+		i++
+		r := strings.Fields(lines[i])
+		if len(r) < 4 || r[0] != fields[0] {
+			continue
+		}
+		rule := affixRule{flag: r[1], cross: cross}
+		if r[2] != "0" {
+			rule.strip = strings.ToLower(r[2])
+		}
+		add, next, _ := strings.Cut(r[3], "/")
+		if add == "0" {
+			add = ""
+		}
+		if next != "" {
+			rule.next = format.flagsOf(next)
+		}
+		cond := "."
+		if len(r) > 4 {
+			cond = r[4]
+		}
+		rule.cond = condition(conds, cond, prefix)
+		add = strings.ToLower(add)
+		if prefix {
+			a.prefixes[add] = append(a.prefixes[add], rule)
+		} else {
+			a.suffixes[add] = append(a.suffixes[add], rule)
+		}
+	}
+	return i
+}
+
+func parseDicEntries(a *affixed, format hunspellFormat, text string) []string {
 	var stems []string
-	for n, line := range strings.Split(decode(dic), "\n") {
+	for n, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(line, "\r")
 		if n == 0 || line == "" || line[0] == '\t' || line[0] == '#' {
 			continue
@@ -185,10 +206,7 @@ func parseHunspell(aff, dic []byte) (*affixed, []string, error) {
 			stems = append(stems, word)
 		}
 	}
-	if len(a.words) == 0 {
-		return nil, nil, errors.New("has no words")
-	}
-	return a, stems, nil
+	return stems
 }
 
 func splitEntry(line string) (word, flags string) {

@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"strings"
 
 	"mdoffice/internal/ports"
@@ -20,13 +18,6 @@ func (p *Port) Summarize(ctx context.Context, cfg ports.VoiceSummaryConfig, inst
 	if strings.TrimSpace(cfg.Model) == "" {
 		return "", fmt.Errorf("no summary model configured")
 	}
-	timeout := cfg.Timeout
-	if timeout <= 0 {
-		timeout = defaultSummaryTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
 	payload, err := json.Marshal(map[string]any{
 		"model":       cfg.Model,
 		"temperature": 0.2,
@@ -39,30 +30,10 @@ func (p *Port) Summarize(ctx context.Context, cfg ports.VoiceSummaryConfig, inst
 	if err != nil {
 		return "", err
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/chat/completions", bytes.NewReader(payload))
+	data, err := p.postRequest(ctx, base+"/chat/completions", "application/json", cfg.APIKey, bytes.NewReader(payload), cfg.Timeout, defaultSummaryTimeout, "summary")
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	if cfg.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
-	}
-
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("summary server returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
-	}
-
 	var out struct {
 		Choices []struct {
 			Message struct {

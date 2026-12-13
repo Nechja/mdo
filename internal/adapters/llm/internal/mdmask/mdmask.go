@@ -22,36 +22,14 @@ type line struct{ start, end int }
 
 func Mask(text string) []bool {
 	m := make([]bool, len(text))
-	var lines []line
-	for pos := 0; pos <= len(text); {
-		nl := strings.IndexByte(text[pos:], '\n')
-		if nl < 0 {
-			if pos < len(text) {
-				lines = append(lines, line{pos, len(text)})
-			}
-			break
-		}
-		lines = append(lines, line{pos, pos + nl})
-		pos += nl + 1
-	}
+	lines := splitLines(text)
 	fill := func(a, b int) {
 		for ; a < b && a < len(m); a++ {
 			m[a] = true
 		}
 	}
 	whole := func(l line) { fill(l.start, l.end+1) }
-	trimmedAt := func(i int) string { return strings.TrimSpace(text[lines[i].start:lines[i].end]) }
-
-	i := 0
-	if len(lines) > 0 && strings.TrimRight(text[:lines[0].end], " \t\r") == "---" {
-		for j := 1; j < len(lines); j++ {
-			if s := strings.TrimRight(text[lines[j].start:lines[j].end], " \t\r"); s == "---" || s == "..." {
-				fill(0, lines[j].end+1)
-				i = j + 1
-				break
-			}
-		}
-	}
+	i := maskFrontmatter(text, lines, fill)
 
 	var (
 		fence     string
@@ -98,7 +76,6 @@ func Mask(text string) []bool {
 			prevBlank, inTable = true, false
 			continue
 		}
-
 		if indent >= 4 && !inList && (prevBlank || prevCode) {
 			whole(l)
 			prevCode = true
@@ -108,16 +85,13 @@ func Mask(text string) []bool {
 
 		if isRule(trimmed) {
 			whole(l)
-
 			if i > 0 {
 				fill(lines[i-1].end, lines[i-1].end+1)
 			}
 			inTable = false
 			continue
 		}
-		if strings.Contains(trimmed, "|") &&
-			(inTable || strings.HasPrefix(trimmed, "|") || isDelimRow(trimmed) ||
-				(i+1 < len(lines) && isDelimRow(trimmedAt(i+1)))) {
+		if isTableRow(text, lines, i, trimmed, inTable) {
 			whole(l)
 			inTable = true
 			continue
@@ -125,21 +99,8 @@ func Mask(text string) []bool {
 		inTable = false
 
 		if loc := reHeading.FindStringIndex(content); loc != nil && indent < 4 {
-			fill(body, body+loc[1])
-			end := l.end
-			for end > body && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r') {
-				end--
-			}
-			closing := end
-			for closing > body && text[closing-1] == '#' {
-				closing--
-			}
-			if closing < end && closing > body && (text[closing-1] == ' ' || text[closing-1] == '\t') {
-				fill(closing, end)
-			}
-			fill(l.end, l.end+1)
+			maskHeading(text, body, l.end, loc[1], m, fill)
 			inList = false
-			inline(text, body+loc[1], l.end, m)
 			continue
 		}
 		if loc := reList.FindStringIndex(content); loc != nil {
@@ -163,15 +124,74 @@ func Mask(text string) []bool {
 		inline(text, body, l.end, m)
 	}
 
+	maskGlobalMatches(text, fill)
+	return m
+}
+
+func splitLines(text string) []line {
+	var lines []line
+	for pos := 0; pos <= len(text); {
+		nl := strings.IndexByte(text[pos:], '\n')
+		if nl < 0 {
+			if pos < len(text) {
+				lines = append(lines, line{pos, len(text)})
+			}
+			break
+		}
+		lines = append(lines, line{pos, pos + nl})
+		pos += nl + 1
+	}
+	return lines
+}
+
+func maskFrontmatter(text string, lines []line, fill func(int, int)) int {
+	if len(lines) == 0 || strings.TrimRight(text[:lines[0].end], " \t\r") != "---" {
+		return 0
+	}
+	for j := 1; j < len(lines); j++ {
+		if s := strings.TrimRight(text[lines[j].start:lines[j].end], " \t\r"); s == "---" || s == "..." {
+			fill(0, lines[j].end+1)
+			return j + 1
+		}
+	}
+	return 0
+}
+
+func isTableRow(text string, lines []line, i int, trimmed string, inTable bool) bool {
+	if !strings.Contains(trimmed, "|") {
+		return false
+	}
+	if inTable || strings.HasPrefix(trimmed, "|") || isDelimRow(trimmed) {
+		return true
+	}
+	return i+1 < len(lines) && isDelimRow(strings.TrimSpace(text[lines[i+1].start:lines[i+1].end]))
+}
+
+func maskHeading(text string, body, lineEnd, markerLen int, m []bool, fill func(int, int)) {
+	fill(body, body+markerLen)
+	end := lineEnd
+	for end > body && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r') {
+		end--
+	}
+	closing := end
+	for closing > body && text[closing-1] == '#' {
+		closing--
+	}
+	if closing < end && closing > body && (text[closing-1] == ' ' || text[closing-1] == '\t') {
+		fill(closing, end)
+	}
+	fill(lineEnd, lineEnd+1)
+	inline(text, body+markerLen, lineEnd, m)
+}
+
+func maskGlobalMatches(text string, fill func(int, int)) {
 	for _, loc := range reGlobal.FindAllStringIndex(text, -1) {
 		end := loc[1]
-
 		for end > loc[0] && strings.IndexByte(".,;:!?)\"'", text[end-1]) >= 0 {
 			end--
 		}
 		fill(loc[0], end)
 	}
-	return m
 }
 
 func skipQuote(text string, l line, m []bool) int {

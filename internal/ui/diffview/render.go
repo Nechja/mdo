@@ -449,7 +449,10 @@ func (v *View) drawInline(c draw.Canvas, y, width, digits int, r row, pal palett
 	if r.kind == deleted {
 		code = codeAt(v.oldCode, r.oldNo)
 	}
-	v.drawText(c, x, y, width-x, r.text, r.from, r.to, r.spans, code, line, word)
+	v.drawText(c, x, y, width-x, textRun{
+		text: r.text, from: r.from, to: r.to,
+		spans: r.spans, code: code, line: line, word: word,
+	})
 }
 
 func (v *View) drawSide(c draw.Canvas, y, width, digits int, r row, pal palette) {
@@ -478,7 +481,10 @@ func (v *View) drawCell(c draw.Canvas, x, y, width, digits int, cl cell, pal pal
 	if cl.kind == deleted {
 		code = codeAt(v.oldCode, cl.no)
 	}
-	v.drawText(c, x+off, y, width-off, cl.text, cl.from, cl.to, cl.spans, code, line, word)
+	v.drawText(c, x+off, y, width-off, textRun{
+		text: cl.text, from: cl.from, to: cl.to,
+		spans: cl.spans, code: code, line: line, word: word,
+	})
 }
 
 func (v *View) drawFold(c draw.Canvas, x, y, width int, r row, pal palette) {
@@ -487,21 +493,29 @@ func (v *View) drawFold(c draw.Canvas, x, y, width int, r row, pal palette) {
 	c.TextTruncated(x+2, y, width-3, label, pal.foldSt)
 }
 
-func (v *View) drawText(c draw.Canvas, x, y, width int, text string, from, to int, spans []gitstate.Span, code []markdown.Span, line, word draw.Style) {
+type textRun struct {
+	text       string
+	from, to   int
+	spans      []gitstate.Span
+	code       []markdown.Span
+	line, word draw.Style
+}
+
+func (v *View) drawText(c draw.Canvas, x, y, width int, run textRun) {
 	if width <= 0 {
 		return
 	}
-	xoff := v.xoff
-	if to > 0 {
-		text, xoff = text[from:to], 0
+	text, xoff := run.text, v.xoff
+	if run.to > 0 {
+		text, xoff = text[run.from:run.to], 0
 	}
 	for _, p := range layoutText(text, xoff, width) {
-		at := from + p.start
-		st := line
-		if inSpans(spans, at) {
-			st = word
+		at := run.from + p.start
+		st := run.line
+		if inSpans(run.spans, at) {
+			st = run.word
 		}
-		if fg, ok := codeColor(c, code, at); ok {
+		if fg, ok := codeColor(c, run.code, at); ok {
 			st = st.WithFG(fg)
 		}
 		c.Set(x+p.col, y, p.text, p.width, st)

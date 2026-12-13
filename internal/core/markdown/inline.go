@@ -341,9 +341,28 @@ func (p *parser) matchLink(open, limit int) (int, scope, bool) {
 	if p.budget <= 0 {
 		return 0, sc, false
 	}
+	closeAt, ok := p.scanLinkBracketEnd(open, limit)
+	if !ok || closeAt+1 >= limit {
+		return 0, sc, false
+	}
+	switch p.line[closeAt+1] {
+	case '(':
+		sc, ok = p.matchInlineLink(closeAt, limit)
+	case '[':
+		sc, ok = p.matchRefLink(closeAt, limit)
+	default:
+		return 0, sc, false
+	}
+	if !ok {
+		return 0, sc, false
+	}
+	sc.closeAt = closeAt
+	return closeAt, sc, true
+}
+
+func (p *parser) scanLinkBracketEnd(open, limit int) (int, bool) {
 	line := p.line
 	j, depth := open+1, 1
-scan:
 	for j < limit {
 		switch line[j] {
 		case '\\':
@@ -365,115 +384,132 @@ scan:
 		case ']':
 			depth--
 			if depth == 0 {
-				break scan
+				p.budget -= j - open
+				return j, true
 			}
 		}
 		j++
 	}
 	p.budget -= j - open
-	if j >= limit {
-		return 0, sc, false
+	return 0, false
+}
+
+func (p *parser) skipLineBlanks(i, limit int) int {
+	for i < limit && isBlank(p.line[i]) {
+		i++
 	}
-	closeAt := j
-	k := j + 1
-	if k >= limit {
-		return 0, sc, false
+	return i
+}
+
+func (p *parser) matchInlineLink(closeAt, limit int) (scope, bool) {
+	var sc scope
+	k := closeAt + 1
+	u := p.skipLineBlanks(k+1, limit)
+	ue, ok := p.scanInlineDest(u, limit)
+	if !ok {
+		return sc, false
 	}
-	skip := func(i int) int {
-		for i < limit && isBlank(line[i]) {
-			i++
-		}
-		return i
+	t := p.skipLineBlanks(ue, limit)
+	te, ok := p.scanInlineTitle(ue, t, limit)
+	if !ok {
+		return sc, false
 	}
-	switch line[k] {
-	case '(':
-		u := skip(k + 1)
-		ue := u
-		if u < limit && line[u] == '<' {
-			g := strings.IndexAny(line[u+1:limit], "<>")
-			if g < 0 || line[u+1+g] != '>' {
-				return 0, sc, false
-			}
-			ue = u + g + 2
-		} else {
-			parens := 0
-		dest:
-			for ue < limit {
-				switch ch := line[ue]; {
-				case ch == '\\':
-					ue++
-				case isBlank(ch):
-					break dest
-				case ch == '(':
-					parens++
-				case ch == ')':
-					if parens == 0 {
-						break dest
-					}
-					parens--
-				}
-				ue++
-			}
-			if ue > limit {
-				ue = limit
-			}
-			p.budget -= ue - u
+	e := p.skipLineBlanks(te, limit)
+	if e >= limit || p.line[e] != ')' {
+		return sc, false
+	}
+	sc.tail = [4]piece{
+		{closeAt, k + 1, KindLinkMarker, 0},
+		{u, ue, KindLinkURL, 0},
+		{t, te, KindLinkTitle, 0},
+		{e, e + 1, KindLinkMarker, 0},
+	}
+	sc.ntail = 4
+	sc.tailEnd = e + 1
+	return sc, true
+}
+
+func (p *parser) scanInlineDest(u, limit int) (int, bool) {
+	line := p.line
+	if u < limit && line[u] == '<' {
+		g := strings.IndexAny(line[u+1:limit], "<>")
+		if g < 0 || line[u+1+g] != '>' {
+			return 0, false
 		}
-		t := skip(ue)
-		te := t
-		if t > ue && t < limit && (line[t] == '"' || line[t] == '\'' || line[t] == '(') {
-			closer := line[t]
-			if closer == '(' {
-				closer = ')'
-			}
-			e := t + 1
-			for e < limit && line[e] != closer {
-				if line[e] == '\\' {
-					e++
-				}
-				e++
-			}
-			p.budget -= e - t
-			if e >= limit {
-				return 0, sc, false
-			}
-			te = e + 1
+		return u + g + 2, true
+	}
+	ue, parens := u, 0
+	for ue < limit {
+		ch := line[ue]
+		if ch == '\\' {
+			ue += 2
+			continue
 		}
-		e := skip(te)
-		if e >= limit || line[e] != ')' {
-			return 0, sc, false
+		if isBlank(ch) {
+			break
 		}
-		sc.tail = [4]piece{
-			{closeAt, k + 1, KindLinkMarker, 0},
-			{u, ue, KindLinkURL, 0},
-			{t, te, KindLinkTitle, 0},
-			{e, e + 1, KindLinkMarker, 0},
-		}
-		sc.ntail = 4
-		sc.tailEnd = e + 1
-	case '[':
-		r := k + 1
-		for r < limit && line[r] != ']' && line[r] != '[' {
-			if line[r] == '\\' {
-				r++
+		if ch == '(' {
+			parens++
+		} else if ch == ')' {
+			if parens == 0 {
+				break
 			}
+			parens--
+		}
+		ue++
+	}
+	if ue > limit {
+		ue = limit
+	}
+	p.budget -= ue - u
+	return ue, true
+}
+
+func (p *parser) scanInlineTitle(ue, t, limit int) (int, bool) {
+	line := p.line
+	if t <= ue || t >= limit || (line[t] != '"' && line[t] != '\'' && line[t] != '(') {
+		return t, true
+	}
+	closer := line[t]
+	if closer == '(' {
+		closer = ')'
+	}
+	e := t + 1
+	for e < limit && line[e] != closer {
+		if line[e] == '\\' {
+			e++
+		}
+		e++
+	}
+	p.budget -= e - t
+	if e >= limit {
+		return 0, false
+	}
+	return e + 1, true
+}
+
+func (p *parser) matchRefLink(closeAt, limit int) (scope, bool) {
+	var sc scope
+	line := p.line
+	k := closeAt + 1
+	r := k + 1
+	for r < limit && line[r] != ']' && line[r] != '[' {
+		if line[r] == '\\' {
 			r++
 		}
-		if r >= limit || line[r] != ']' {
-			return 0, sc, false
-		}
-		sc.tail = [4]piece{
-			{closeAt, k + 1, KindLinkMarker, 0},
-			{k + 1, r, KindLinkRef, 0},
-			{r, r + 1, KindLinkMarker, 0},
-		}
-		sc.ntail = 3
-		sc.tailEnd = r + 1
-	default:
-		return 0, sc, false
+		r++
 	}
-	sc.closeAt = closeAt
-	return closeAt, sc, true
+	if r >= limit || line[r] != ']' {
+		return sc, false
+	}
+	sc.tail = [4]piece{
+		{closeAt, k + 1, KindLinkMarker, 0},
+		{k + 1, r, KindLinkRef, 0},
+		{r, r + 1, KindLinkMarker, 0},
+	}
+	sc.ntail = 3
+	sc.tailEnd = r + 1
+	return sc, true
 }
 
 func autolinkEnd(line string, i, limit int) int {

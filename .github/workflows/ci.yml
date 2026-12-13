@@ -11,6 +11,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: go mod tidy
+        run: go mod tidy -diff
+      - name: stripcomments check
+        run: go run ./tools/stripcomments -check internal cmd e2e tools
+      - name: codecheck
+        run: go run ./tools/codecheck internal cmd
+      - run: go vet ./...
+      - run: go test ./tools/...
+
+  lint:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          args: ./internal/... ./cmd/... ./tools/...
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -19,12 +50,30 @@ jobs:
         with:
           go-version-file: go.mod
       - run: git config --global user.name ci && git config --global user.email ci@example.invalid
-      - name: gofmt
-        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - run: go vet ./...
       - run: go test ./internal/... ./cmd/...
       - name: memory, leak, and race checks
         run: go run ./tools/perf memcheck -pkg="./internal/ui ./internal/ui/draw ./internal/core/buffer"
+
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - run: go test -race ./internal/... ./cmd/...
+
+  e2e-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - run: go test ./e2e -run 'TestVoice|TestAnimated|TestKeymapPresets|TestUIDensity|TestTab|TestQCChrome|TestMenu|TestPlugin'
+      - run: go test ./e2e/mcp
 
   build:
     strategy:

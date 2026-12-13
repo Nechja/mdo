@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  printf "gofmt needed:\n%s\n" "$unformatted" >&2
+  exit 1
+fi
+
+go run ./tools/stripcomments -check internal cmd e2e tools
+go run ./tools/codecheck internal cmd
+go vet ./...

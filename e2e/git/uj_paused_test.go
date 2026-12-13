@@ -59,7 +59,7 @@ func TestUJBackupNotOfferedInAReadOnlyFolder(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(s.dir, 0o755) })
 	tm := s.open("plan.md", harness.Launch{Cols: 140})
 	tm.WaitFor("# Plan")
-	time.Sleep(time.Second)
+	tm.WaitStable(300 * time.Millisecond)
 	expectAbsent(t, "backup", paletteRows(t, tm, "backup"), "Set Up Backup")
 }
 

@@ -304,7 +304,17 @@ func (p *parser) blocks(lines []string) []node {
 }
 
 func (p *parser) blocksWith(lines []string, hints []tableHint) []node {
+	book, tables := p.parseTableBook(lines, hints)
 	var out []node
+	for i := 0; i < len(lines); {
+		nodes, next := p.parseBlockAt(lines, hints, book, tables, i)
+		out = append(out, nodes...)
+		i = next
+	}
+	return out
+}
+
+func (p *parser) parseTableBook(lines []string, hints []tableHint) (*sheet.Workbook, map[int]int) {
 	book := &sheet.Workbook{}
 	if mayHoldTable(hints) {
 		book = sheet.ParseDocument(lines, sheet.WithNumbers(p.digits))
@@ -313,82 +323,62 @@ func (p *parser) blocksWith(lines []string, hints []tableHint) []node {
 	for t := 0; t < book.Tables(); t++ {
 		tables[book.Span(t).First] = t
 	}
-	for i := 0; i < len(lines); {
-		line := lines[i]
-		if line == pageBreak {
-			out = append(out, node{kind: nodePageBreak})
-			i++
-			continue
-		}
-		if source, ok := strings.CutPrefix(line, sourceMark); ok {
-			if anchor, ok := p.enterSource(source); ok {
-				out = append(out, anchor)
-			}
-			i++
-			continue
-		}
-		if isBlank(line) {
-			i++
-			continue
-		}
-		if f, ok := openFence(line); ok {
-			end, closed := fenceEnd(lines, i, f)
-			out = append(out, p.fenced(f, lines[i+1:end]))
-			i = end
-			if closed {
-				i++
-			}
-			continue
-		}
-		if t, ok := tables[i]; ok {
-			out = append(out, p.table(book.Sheet(t)))
-			i = book.Span(t).End
-			continue
-		}
-		if next, ok := commentEnd(lines, i); ok {
-			i = next
-			continue
-		}
-		if math, next, ok := p.mathBlock(lines, i); ok {
-			out = append(out, math...)
-			i = next
-			continue
-		}
-		if m := headingPattern.FindStringSubmatch(line); m != nil {
-			out = append(out, p.heading(len(m[1]), m[2]))
-			i++
-			continue
-		}
-		if rulePattern.MatchString(line) {
-			out = append(out, node{kind: nodeRule})
-			i++
-			continue
-		}
-		if isQuoteLine(line) {
-			end := i
-			for end < len(lines) && isQuoteLine(lines[end]) {
-				end++
-			}
-			out = append(out, p.quote(lines[i:end]))
-			i = end
-			continue
-		}
-		if indentUpTo(line, 4) <= 3 && listPattern.MatchString(line) {
-			list, next := p.list(lines, hints, i)
-			out = append(out, list)
-			i = next
-			continue
-		}
-		if fig, ok := p.figure(lines, i); ok {
-			out = append(out, fig)
-			i++
-			continue
-		}
-		block, next := p.paragraph(lines, i, tables)
-		out = append(out, block)
-		i = next
+	return book, tables
+}
+
+func (p *parser) parseBlockAt(lines []string, hints []tableHint, book *sheet.Workbook, tables map[int]int, i int) ([]node, int) {
+	line := lines[i]
+	if line == pageBreak {
+		return []node{{kind: nodePageBreak}}, i + 1
 	}
-	return out
+	if source, ok := strings.CutPrefix(line, sourceMark); ok {
+		if anchor, ok := p.enterSource(source); ok {
+			return []node{anchor}, i + 1
+		}
+		return nil, i + 1
+	}
+	if isBlank(line) {
+		return nil, i + 1
+	}
+	if f, ok := openFence(line); ok {
+		end, closed := fenceEnd(lines, i, f)
+		next := end
+		if closed {
+			next++
+		}
+		return []node{p.fenced(f, lines[i+1:end])}, next
+	}
+	if t, ok := tables[i]; ok {
+		return []node{p.table(book.Sheet(t))}, book.Span(t).End
+	}
+	if next, ok := commentEnd(lines, i); ok {
+		return nil, next
+	}
+	if math, next, ok := p.mathBlock(lines, i); ok {
+		return math, next
+	}
+	if m := headingPattern.FindStringSubmatch(line); m != nil {
+		return []node{p.heading(len(m[1]), m[2])}, i + 1
+	}
+	if rulePattern.MatchString(line) {
+		return []node{{kind: nodeRule}}, i + 1
+	}
+	if isQuoteLine(line) {
+		end := i
+		for end < len(lines) && isQuoteLine(lines[end]) {
+			end++
+		}
+		return []node{p.quote(lines[i:end])}, end
+	}
+	if indentUpTo(line, 4) <= 3 && listPattern.MatchString(line) {
+		list, next := p.list(lines, hints, i)
+		return []node{list}, next
+	}
+	if fig, ok := p.figure(lines, i); ok {
+		return []node{fig}, i + 1
+	}
+	block, next := p.paragraph(lines, i, tables)
+	return []node{block}, next
 }
 
 func commentEnd(lines []string, i int) (next int, ok bool) {

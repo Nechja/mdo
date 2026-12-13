@@ -437,6 +437,7 @@ func (m *Model) pick(owner string, o plugin.PickOptions) plugin.Picker {
 			handle.Close()
 		}
 	})
+	picker.SetNavKeys(m.widgetNavKeys())
 	handle = m.openOverlay(owner, plugin.Overlay{
 		Component: pickerBody{picker}, Title: o.Title, Anchor: plugin.AnchorTop, Modal: true, NoDim: o.NoDim, KeepOnEsc: true,
 	}, picker.Measure, true)

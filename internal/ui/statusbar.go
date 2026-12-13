@@ -81,6 +81,18 @@ func (m *Model) statusSegments(c draw.Canvas) []shownSegment {
 	return out
 }
 
+func fitGap(preferred, used, gaps, available int) int {
+	if gaps <= 0 {
+		return 0
+	}
+	for try := preferred; try > 0; try-- {
+		if used+try*gaps <= available {
+			return try
+		}
+	}
+	return 0
+}
+
 func (m *Model) drawStatusBar(c draw.Canvas) {
 	bar := c.Style(theme.StatusBar)
 	c.Clear(bar)
@@ -98,8 +110,20 @@ func (m *Model) drawStatusBar(c draw.Canvas) {
 		demands[i] = statusDemand{width: seg.width, narrow: seg.narrow, shrinkable: seg.shrinkable, fit: segmentFit(seg)}
 	}
 	messageWidth, widths := fitStatus(c.Width(), wanted, demands)
-	used := messageWidth
-	leftCount, rightCount := 0, 0
+	used, leftCount, rightCount := measureStatusFit(segments, widths, messageWidth)
+	gaps := max(0, leftCount-1) + max(0, rightCount-1)
+	if messageWidth > 0 && leftCount > 0 {
+		gaps++
+	}
+	gap := fitGap(m.density().statusGap, used, gaps, c.Width())
+	x := m.drawStatusMessage(c, bar, message, messageWidth, leftCount, gap)
+	x, rx := m.drawStatusSegments(c, x, gap, segments, widths)
+	m.drawAmbientStrip(c, x+1, rx-x-2, bar.BG)
+	m.sweepStatusBarRGB(c, bar.BG)
+}
+
+func measureStatusFit(segments []shownSegment, widths []int, messageWidth int) (used, leftCount, rightCount int) {
+	used = messageWidth
 	for i, w := range widths {
 		if w == 0 {
 			continue
@@ -111,33 +135,27 @@ func (m *Model) drawStatusBar(c draw.Canvas) {
 			rightCount++
 		}
 	}
-	gaps := max(0, leftCount-1) + max(0, rightCount-1)
-	if messageWidth > 0 && leftCount > 0 {
-		gaps++
+	return used, leftCount, rightCount
+}
+
+func (m *Model) drawStatusMessage(c draw.Canvas, bar draw.Style, message string, width, leftCount, gap int) int {
+	if width <= 0 {
+		return 0
 	}
-	gap := 0
-	if gaps > 0 {
-		for try := m.density().statusGap; try > 0; try-- {
-			if used+try*gaps <= c.Width() {
-				gap = try
-				break
-			}
-		}
+	st := c.Style(theme.StatusAccent).Over(bar)
+	if th, phase, ok := m.themeAnimFrame(); ok && st.BG.Set && st.FG.Set {
+		bg, fg := th.AnimatedBadge(st.BG.Color, st.FG.Color, phase)
+		st.BG, st.FG = draw.FromThemeColor(bg), draw.FromThemeColor(fg)
 	}
-	x, rx := 0, c.Width()
-	if messageWidth > 0 {
-		st := c.Style(theme.StatusAccent).Over(bar)
-		if th, phase, ok := m.themeAnimFrame(); ok && st.BG.Set && st.FG.Set {
-			bg, fg := th.AnimatedBadge(st.BG.Color, st.FG.Color, phase)
-			st.BG, st.FG = draw.FromThemeColor(bg), draw.FromThemeColor(fg)
-		}
-		c.Fill(draw.Rect{X: x, W: messageWidth, H: 1}, st)
-		c.TextTruncated(x+1, 0, messageWidth-2, message, st)
-		x += messageWidth
-		if leftCount > 0 {
-			x += gap
-		}
+	c.Fill(draw.Rect{W: width, H: 1}, st)
+	c.TextTruncated(1, 0, width-2, message, st)
+	if leftCount > 0 {
+		return width + gap
 	}
+	return width
+}
+
+func (m *Model) drawStatusSegments(c draw.Canvas, x, gap int, segments []shownSegment, widths []int) (leftEnd, rightStart int) {
 	var right []int
 	drawnLeft := 0
 	for i, seg := range segments {
@@ -157,6 +175,7 @@ func (m *Model) drawStatusBar(c draw.Canvas) {
 		right = append(right, i)
 	}
 	sort.SliceStable(right, func(a, b int) bool { return segments[right[a]].place > segments[right[b]].place })
+	rx := c.Width()
 	for idx, i := range right {
 		if idx > 0 {
 			rx -= gap
@@ -164,8 +183,7 @@ func (m *Model) drawStatusBar(c draw.Canvas) {
 		rx -= widths[i]
 		m.drawSegment(c, rx, widths[i], segments[i])
 	}
-	m.drawAmbientStrip(c, x+1, rx-x-2, bar.BG)
-	m.sweepStatusBarRGB(c, bar.BG)
+	return x, rx
 }
 
 type statusDemand struct {

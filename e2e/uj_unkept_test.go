@@ -26,7 +26,7 @@ func TestUJAutosaveSaysOnceWhenTheEarlierVersionCannotBeKept(t *testing.T) {
 	tm.WaitGone(unkeptWarning, 3*time.Second)
 	tm.ExpectNoText("Earlier version not kept")
 	tm.Type("b")
-	time.Sleep(1500 * time.Millisecond)
+	tm.WaitStable(500 * time.Millisecond)
 	tm.ExpectNoText(unkeptWarning)
 	if got, _ := os.ReadFile(filepath.Join(dir, "plan.md")); string(got) != "plan\n" {
 		t.Fatalf("autosave wrote over a file it could not keep: %q", got)

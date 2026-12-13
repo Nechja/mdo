@@ -31,7 +31,7 @@ func TestUJBackupStaysOutOfACodeRepository(t *testing.T) {
 	head := strings.TrimSpace(s.git("rev-parse", "HEAD"))
 	tm := s.open("README.md", harness.Launch{Config: gitConfig + "[plugins.git]\nauto_commit = true\n"})
 	waitStatus(tm, "feature")
-	time.Sleep(time.Second)
+	tm.WaitStable(250 * time.Millisecond)
 	if strings.Contains(tm.Screen().Text(), "Back Up This Folder") {
 		t.Fatalf("offered to back up a code repository:\n%s", tm.Screen().Text())
 	}
@@ -60,7 +60,7 @@ func TestUJBackupStaysOutOfADocsFolderInsideACodeRepository(t *testing.T) {
 	tm := s.start(harness.Launch{Dir: filepath.Join(s.dir, "docs"), Args: []string{".", "guide.md"}})
 	tm.WaitFor("# Guide")
 	waitStatus(tm, "main")
-	time.Sleep(time.Second)
+	tm.WaitStable(250 * time.Millisecond)
 	expectAbsent(t, "backup", paletteRows(t, tm, "backup"), "Set Up Backup")
 }
 
@@ -104,7 +104,7 @@ func TestUJTurningBackupOffKeepsGitHiddenInAnMDOFolder(t *testing.T) {
 	tm.Press("ctrl+end")
 	tm.Type("more")
 	tm.Press("ctrl+s")
-	time.Sleep(2 * time.Second)
+	tm.WaitStable(500 * time.Millisecond)
 	sc := tm.Screen()
 	if line := statusLine(sc); strings.Contains(line, "main") {
 		t.Errorf("turning backup off shows the branch: %q", line)

@@ -44,6 +44,33 @@ func (t *Theme) Derive(def Definition) (*Theme, error) {
 		errs = append(errs, fmt.Errorf("theme %q: "+format, append([]any{def.ID}, args...)...))
 	}
 
+	stripes, tint := parseStripesAndTint(def, fail)
+	dark := t.Dark
+	if def.Dark != nil {
+		dark = *def.Dark
+	}
+
+	out := t.buildDerivedBase(dark, stripes, tint)
+	applyDerivedMeta(out, id, def)
+	unknown := applyRoleOverrides(out, def.Roles, fail)
+	for _, n := range unknown {
+		hint := ""
+		if s := suggestRole(n); s != "" {
+			hint = fmt.Sprintf(" (did you mean %q?)", s)
+		}
+		fail("unknown role %q%s", n, hint)
+	}
+	if len(unknown) > 0 {
+		errs = append(errs, fmt.Errorf("valid roles: %s", strings.Join(roleNames[:], ", ")))
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	out.enforce()
+	return out, nil
+}
+
+func parseStripesAndTint(def Definition, fail func(string, ...any)) ([]Color, Color) {
 	var stripes []Color
 	for _, h := range def.Stripes {
 		c, err := Hex(h)
@@ -61,30 +88,30 @@ func (t *Theme) Derive(def Definition) (*Theme, error) {
 		}
 		tint = c
 	}
-	dark := t.Dark
-	if def.Dark != nil {
-		dark = *def.Dark
-	}
+	return stripes, tint
+}
 
-	var out *Theme
+func (t *Theme) buildDerivedBase(dark bool, stripes []Color, tint Color) *Theme {
 	switch {
 	case len(stripes) > 0:
-		out = Build(Spec{Dark: dark, HighContrast: t.HighContrast, Stripes: stripes, Tint: tint})
+		return Build(Spec{Dark: dark, HighContrast: t.HighContrast, Stripes: stripes, Tint: tint})
 	case dark != t.Dark || tint.IsSet():
 		spec := t.spec
 		spec.Dark = dark
 		if dark != t.Dark {
-
 			spec.HighContrast = false
 			spec.Background, spec.Foreground, spec.Seeds, spec.Paint = Color{}, Color{}, nil, nil
 		}
 		if tint.IsSet() {
 			spec.Tint = tint
 		}
-		out = Build(spec)
+		return Build(spec)
 	default:
-		out = t.clone()
+		return t.clone()
 	}
+}
+
+func applyDerivedMeta(out *Theme, id string, def Definition) {
 	out.ID, out.Family = id, id
 	out.spec.ID, out.spec.Family = id, id
 	out.Name = strings.TrimSpace(def.Name)
@@ -97,9 +124,11 @@ func (t *Theme) Derive(def Definition) (*Theme, error) {
 		out.Collection = CollectionMine
 	}
 	out.spec.Collection = out.Collection
+}
 
-	names := make([]string, 0, len(def.Roles))
-	for n := range def.Roles {
+func applyRoleOverrides(out *Theme, roles map[string]RoleOverride, fail func(string, ...any)) []string {
+	names := make([]string, 0, len(roles))
+	for n := range roles {
 		names = append(names, n)
 	}
 	sort.Strings(names)
@@ -110,66 +139,61 @@ func (t *Theme) Derive(def Definition) (*Theme, error) {
 			unknown = append(unknown, n)
 			continue
 		}
-		o := def.Roles[n]
-		s := &out.styles[r]
-		setColor := func(field, v string, dst *Color) bool {
-			v = strings.TrimSpace(v)
-			if v == "" {
-				return false
-			}
-			if strings.EqualFold(v, "none") {
-				*dst = Color{}
-				return true
-			}
-			c, err := Hex(v)
-			if err != nil {
-				fail("role %q %s: %v", n, field, err)
-				return false
-			}
-			*dst = c
-			return true
-		}
-		pinFG := setColor("fg", o.FG, &s.FG)
-		setColor("bg", o.BG, &s.BG)
-		pinUL := setColor("underline_color", o.UnderlineColor, &s.UnderlineColor)
-		if pinFG || pinUL {
-			out.pinned[r] = true
-		}
-		if u := strings.ToLower(strings.TrimSpace(o.Underline)); u != "" {
-			found := false
-			for i, un := range underlineNames {
-				if u == un {
-					s.Underline, found = UnderlineStyle(i), true
-				}
-			}
-			if !found {
-				fail("role %q underline: unknown style %q (valid: %s)", n, o.Underline, strings.Join(underlineNames, ", "))
-			}
-		}
-		for _, f := range []struct {
-			src *bool
-			dst *bool
-		}{{o.Bold, &s.Bold}, {o.Italic, &s.Italic}, {o.Strike, &s.Strike}, {o.Faint, &s.Faint}} {
-			if f.src != nil {
-				*f.dst = *f.src
-			}
+		applyRoleOverride(out, r, n, roles[n], fail)
+	}
+	return unknown
+}
+
+func applyRoleOverride(out *Theme, r Role, name string, o RoleOverride, fail func(string, ...any)) {
+	s := &out.styles[r]
+	pinFG := applyOverrideColor(name, "fg", o.FG, &s.FG, fail)
+	applyOverrideColor(name, "bg", o.BG, &s.BG, fail)
+	pinUL := applyOverrideColor(name, "underline_color", o.UnderlineColor, &s.UnderlineColor, fail)
+	if pinFG || pinUL {
+		out.pinned[r] = true
+	}
+	if u := strings.ToLower(strings.TrimSpace(o.Underline)); u != "" {
+		if style, ok := parseUnderlineStyle(u); ok {
+			s.Underline = style
+		} else {
+			fail("role %q underline: unknown style %q (valid: %s)", name, o.Underline, strings.Join(underlineNames, ", "))
 		}
 	}
-	for _, n := range unknown {
-		hint := ""
-		if s := suggestRole(n); s != "" {
-			hint = fmt.Sprintf(" (did you mean %q?)", s)
+	for _, f := range []struct {
+		src *bool
+		dst *bool
+	}{{o.Bold, &s.Bold}, {o.Italic, &s.Italic}, {o.Strike, &s.Strike}, {o.Faint, &s.Faint}} {
+		if f.src != nil {
+			*f.dst = *f.src
 		}
-		fail("unknown role %q%s", n, hint)
 	}
-	if len(unknown) > 0 {
-		errs = append(errs, fmt.Errorf("valid roles: %s", strings.Join(roleNames[:], ", ")))
+}
+
+func applyOverrideColor(roleName, field, raw string, dst *Color, fail func(string, ...any)) bool {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return false
 	}
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
+	if strings.EqualFold(v, "none") {
+		*dst = Color{}
+		return true
 	}
-	out.enforce()
-	return out, nil
+	c, err := Hex(v)
+	if err != nil {
+		fail("role %q %s: %v", roleName, field, err)
+		return false
+	}
+	*dst = c
+	return true
+}
+
+func parseUnderlineStyle(u string) (UnderlineStyle, bool) {
+	for i, un := range underlineNames {
+		if u == un {
+			return UnderlineStyle(i), true
+		}
+	}
+	return UnderlineNone, false
 }
 
 func titleFromID(id string) string {

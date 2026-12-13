@@ -79,23 +79,34 @@ func run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 	store := config.New(paths)
 	themes := theme.NewRegistry()
 	warnings := warningTexts(store.LoadThemesInto(themes))
-	if parsed.listThemes {
-		if !printThemes(stdout, themes, parsed.collection) {
-			fmt.Fprintf(stderr, "mdo: no theme collection %q (collections: %s)\n", parsed.collection, strings.Join(collectionNames(themes), ", "))
-			return 2
-		}
-		return 0
-	}
-	if parsed.theme != "" {
-		if _, ok := themes.Get(theme.NormalizeID(parsed.theme)); !ok {
-			fmt.Fprintf(stderr, "mdo: unknown theme %q (see mdo --list-themes)\n", parsed.theme)
-			return 2
-		}
+	if code, handled := handleThemeFlags(parsed, themes, stdout, stderr); handled {
+		return code
 	}
 	if !interactive() {
 		fmt.Fprintln(stderr, noTerminal)
 		return 1
 	}
+	return runInteractive(parsed, home, paths, store, themes, plugins, warnings, stderr)
+}
+
+func handleThemeFlags(parsed arguments, themes *theme.Registry, stdout, stderr io.Writer) (int, bool) {
+	if parsed.listThemes {
+		if !printThemes(stdout, themes, parsed.collection) {
+			fmt.Fprintf(stderr, "mdo: no theme collection %q (collections: %s)\n", parsed.collection, strings.Join(collectionNames(themes), ", "))
+			return 2, true
+		}
+		return 0, true
+	}
+	if parsed.theme != "" {
+		if _, ok := themes.Get(theme.NormalizeID(parsed.theme)); !ok {
+			fmt.Fprintf(stderr, "mdo: unknown theme %q (see mdo --list-themes)\n", parsed.theme)
+			return 2, true
+		}
+	}
+	return 0, false
+}
+
+func runInteractive(parsed arguments, home string, paths config.Paths, store *config.Store, themes *theme.Registry, plugins []plugin.Plugin, warnings []string, stderr io.Writer) int {
 	created, err := store.EnsureDefaultConfig()
 	if err != nil {
 		warnings = append(warnings, "Could not write the default settings: "+err.Error())

@@ -68,23 +68,11 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	}()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.graphicsResized()
-		m.hover = nil
-		m.hoveredTab = -1
-		m.width, m.height, m.ready = msg.Width, msg.Height, true
-		m.layout = m.computeLayout()
-		m.pinRoomyDrawers()
-		m.revealActiveTab()
+		m.handleWindowSize(msg)
 	case TerminateMsg:
 		m.terminate()
 	case tea.ColorProfileMsg:
-		depth, mono := m.renderedDepth()
-		m.colorDepth = depthOf(msg.Profile)
-		m.colorless = msg.Profile <= colorprofile.ASCII
-		if d, c := m.renderedDepth(); d != depth || c != mono {
-			m.invalidateEditors()
-			m.registry.NotifyTheme(m.activeTheme())
-		}
+		m.handleColorProfile(msg)
 	case tea.KeyboardEnhancementsMsg:
 		m.enhancedKeys = msg.SupportsKeyDisambiguation()
 	case tea.KeyPressMsg:
@@ -108,15 +96,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.clearStatus()
 		m.handlePaste(msg.Content)
 	case tea.FocusMsg:
-		m.focused = true
-		m.retryUnwritable()
-		m.checkExternalChanges()
-		m.refreshVault()
-		m.registry.NotifyFocus(true)
+		m.handleFocus()
 	case tea.BlurMsg:
-		m.focused = false
-		m.autosaveOnFocusChange()
-		m.registry.NotifyFocus(false)
+		m.handleBlur()
 	case frameMsg:
 		m.ticking = false
 		m.advanceAnimations()
@@ -126,27 +108,11 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			quiet = true
 		}
 	case pollMsg:
-		m.retryUnwritable()
-		m.checkExternalChanges()
-		m.warnHistoryBroken()
-		m.warnHistoryStranded()
-		m.refreshVaultIfFoldersChanged()
-		m.noticeFolderKind()
-		if m.settings.UI.ShowStats {
-			m.perf.sample(m.now())
+		if m.handlePoll() {
 			quiet = false
 		}
-		m.queue(m.pollCmd())
 	case vaultReadyMsg:
-		if msg.err != nil {
-			m.opts.Logf("vault scan: %v", msg.err)
-		}
-		m.vaultRefresh.ready = true
-		m.registry.NotifyVault()
-		m.hintOutsideLinks()
-		m.workspace.WarmFiles()
-		m.considerSetupGuide()
-		m.saveAdoptedMemory()
+		m.handleVaultReady(msg)
 	case postMsg:
 		for _, fn := range msg.fns {
 			fn()
@@ -164,6 +130,67 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, tea.Quit
 	}
 	return m, m.flush()
+}
+
+func (m *Model) handleWindowSize(msg tea.WindowSizeMsg) {
+	m.graphicsResized()
+	m.hover = nil
+	m.hoveredTab = -1
+	m.width, m.height, m.ready = msg.Width, msg.Height, true
+	m.layout = m.computeLayout()
+	m.pinRoomyDrawers()
+	m.revealActiveTab()
+}
+
+func (m *Model) handleColorProfile(msg tea.ColorProfileMsg) {
+	depth, mono := m.renderedDepth()
+	m.colorDepth = depthOf(msg.Profile)
+	m.colorless = msg.Profile <= colorprofile.ASCII
+	if d, c := m.renderedDepth(); d != depth || c != mono {
+		m.invalidateEditors()
+		m.registry.NotifyTheme(m.activeTheme())
+	}
+}
+
+func (m *Model) handleFocus() {
+	m.focused = true
+	m.retryUnwritable()
+	m.checkExternalChanges()
+	m.refreshVault()
+	m.registry.NotifyFocus(true)
+}
+
+func (m *Model) handleBlur() {
+	m.focused = false
+	m.autosaveOnFocusChange()
+	m.registry.NotifyFocus(false)
+}
+
+func (m *Model) handlePoll() (dirty bool) {
+	m.retryUnwritable()
+	m.checkExternalChanges()
+	m.warnHistoryBroken()
+	m.warnHistoryStranded()
+	m.refreshVaultIfFoldersChanged()
+	m.noticeFolderKind()
+	if m.settings.UI.ShowStats {
+		m.perf.sample(m.now())
+		dirty = true
+	}
+	m.queue(m.pollCmd())
+	return dirty
+}
+
+func (m *Model) handleVaultReady(msg vaultReadyMsg) {
+	if msg.err != nil {
+		m.opts.Logf("vault scan: %v", msg.err)
+	}
+	m.vaultRefresh.ready = true
+	m.registry.NotifyVault()
+	m.hintOutsideLinks()
+	m.workspace.WarmFiles()
+	m.considerSetupGuide()
+	m.saveAdoptedMemory()
 }
 
 type TerminateMsg struct{}

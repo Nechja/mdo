@@ -252,15 +252,27 @@ func renderConfig(tree map[string]any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	canon := map[string]any{}
 	if _, err := toml.Decode(string(plain), &canon); err != nil {
 		return nil, err
 	}
-
 	r := &renderer{}
 	r.b.WriteString(configHeader)
 	done := map[string]bool{}
+	r.renderRootScalars(canon, done)
+	r.renderSections(canon, done)
+	r.renderSpecialTables(canon, done)
+	r.renderUnknown(canon, done)
+	if r.err == nil {
+		back := map[string]any{}
+		if _, err := toml.Decode(r.b.String(), &back); err == nil && reflect.DeepEqual(back, canon) {
+			return []byte(r.b.String()), nil
+		}
+	}
+	return plain, nil
+}
+
+func (r *renderer) renderRootScalars(canon map[string]any, done map[string]bool) {
 	for _, e := range layout[0].entries {
 		if v, ok := canon[e.key]; ok && isScalar(v) {
 			r.b.WriteString("\n")
@@ -280,6 +292,9 @@ func renderConfig(tree map[string]any) ([]byte, error) {
 			done[k] = true
 		}
 	}
+}
+
+func (r *renderer) renderSections(canon map[string]any, done map[string]bool) {
 	for _, sec := range layout[1:] {
 		m, ok := canon[sec.name].(map[string]any)
 		if !ok {
@@ -299,6 +314,9 @@ func renderConfig(tree map[string]any) ([]byte, error) {
 		}
 		r.table([]string{sec.name}, m, false, written)
 	}
+}
+
+func (r *renderer) renderSpecialTables(canon map[string]any, done map[string]bool) {
 	for _, special := range []struct{ key, help string }{{"keybindings", keybindingsHelp}, {"plugins", pluginsHelp}} {
 		r.b.WriteString("\n" + special.help)
 		if m, ok := canon[special.key].(map[string]any); ok {
@@ -306,6 +324,9 @@ func renderConfig(tree map[string]any) ([]byte, error) {
 			done[special.key] = true
 		}
 	}
+}
+
+func (r *renderer) renderUnknown(canon map[string]any, done map[string]bool) {
 	rest := map[string]any{}
 	for k, v := range canon {
 		if !done[k] {
@@ -316,12 +337,4 @@ func renderConfig(tree map[string]any) ([]byte, error) {
 		r.b.WriteString("\n# Settings this version of mdo does not know; kept as they were.\n")
 		r.table(nil, rest, false, nil)
 	}
-
-	if r.err == nil {
-		back := map[string]any{}
-		if _, err := toml.Decode(r.b.String(), &back); err == nil && reflect.DeepEqual(back, canon) {
-			return []byte(r.b.String()), nil
-		}
-	}
-	return plain, nil
 }

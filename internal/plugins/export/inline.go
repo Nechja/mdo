@@ -11,11 +11,12 @@ import (
 	"mdoffice/internal/core/safeurl"
 )
 
-const escapable = "\\`*_{}[]()#+-.!|~=<>$&\""
+const escapable = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 
 var (
 	entityPattern = regexp.MustCompile(`^&(?:[a-zA-Z][a-zA-Z0-9]{1,31}|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});`)
 	urlPattern    = regexp.MustCompile(`^https?://[^\s<>]+`)
+	wwwPattern    = regexp.MustCompile(`^www\.[^\s<>]+\.[^\s<>]+`)
 	tagPattern    = regexp.MustCompile(`^#[\p{L}_][\p{L}\p{N}_/-]*`)
 	autoPattern   = regexp.MustCompile(`^<((?:https?://|mailto:)[^\s<>]+)>`)
 )
@@ -85,9 +86,9 @@ func (p *parser) inlineAt(s string, i int, b *spanBuilder) int {
 	case '*', '_':
 		return p.emphasis(s, i, b)
 	case '~':
-		return p.paired(rest, "~~", spanStrike, b)
+		return p.paired(s, i, '~', spanStrike, b)
 	case '=':
-		return p.paired(rest, "==", spanMark, b)
+		return p.paired(s, i, '=', spanMark, b)
 	case '!':
 		if strings.HasPrefix(rest, "![[") {
 			if n := p.wikilink(rest[1:], true, b); n > 0 {
@@ -117,13 +118,9 @@ func (p *parser) inlineAt(s string, i int, b *spanBuilder) int {
 			b.add(span{kind: spanEntity, text: m})
 			return len(m)
 		}
-	case 'h':
+	case 'h', 'w':
 		if boundaryBefore(s, i) {
-			if m := urlPattern.FindString(rest); m != "" {
-				m = strings.TrimRight(m, ".,;:!?)'\"")
-				b.add(span{kind: spanLink, href: m, children: []span{{kind: spanText, text: m}}})
-				return len(m)
-			}
+			return bareURL(rest, b)
 		}
 	case '#':
 		if boundaryBefore(s, i) {
@@ -134,6 +131,40 @@ func (p *parser) inlineAt(s string, i int, b *spanBuilder) int {
 		}
 	}
 	return 0
+}
+
+func bareURL(rest string, b *spanBuilder) int {
+	m := urlPattern.FindString(rest)
+	prefix := ""
+	if m == "" {
+		m = wwwPattern.FindString(rest)
+		if m == "" {
+			return 0
+		}
+		prefix = "https://"
+	}
+	m = trimURLTail(m)
+	if m == "" {
+		return 0
+	}
+	b.add(span{kind: spanLink, href: prefix + m, children: []span{{kind: spanText, text: m}}})
+	return len(m)
+}
+
+func trimURLTail(m string) string {
+	for len(m) > 0 {
+		last := m[len(m)-1]
+		if strings.IndexByte(".,;:!?'\"", last) >= 0 {
+			m = m[:len(m)-1]
+			continue
+		}
+		if last == ')' && strings.Count(m, ")") > strings.Count(m, "(") {
+			m = m[:len(m)-1]
+			continue
+		}
+		break
+	}
+	return m
 }
 
 func boundaryBefore(s string, i int) bool {
@@ -284,25 +315,58 @@ func (p *parser) emphasis(s string, i int, b *spanBuilder) int {
 	return end + n - i
 }
 
-func (p *parser) paired(rest, marker string, kind spanKind, b *spanBuilder) int {
-	if !strings.HasPrefix(rest, marker) || len(rest) <= len(marker) || rest[len(marker)] == ' ' {
-		return 0
+func closingPaired(s string, from int, c byte) int {
+	for j := from; j < len(s); {
+		switch s[j] {
+		case '\\':
+			j += 2
+		case '`':
+			j = skipCode(s, j)
+		case c:
+			m := runLength(s[j:], c)
+			prev, _ := utf8.DecodeLastRuneInString(s[:j])
+			if m == 2 && j > from && !unicode.IsSpace(prev) {
+				return j
+			}
+			j += m
+		default:
+			j++
+		}
 	}
-	end := strings.Index(rest[len(marker):], marker)
-	if end <= 0 {
-		return 0
+	return -1
+}
+
+func (p *parser) paired(s string, i int, c byte, kind spanKind, b *spanBuilder) int {
+	n := runLength(s[i:], c)
+	if n != 2 || i+2 >= len(s) {
+		b.text.WriteString(s[i : i+n])
+		return n
 	}
-	b.add(span{kind: kind, children: p.inline(rest[len(marker) : len(marker)+end])})
-	return end + 2*len(marker)
+	next, _ := utf8.DecodeRuneInString(s[i+2:])
+	if unicode.IsSpace(next) {
+		b.text.WriteString(s[i : i+2])
+		return 2
+	}
+	at := closingPaired(s, i+2, c)
+	if at < 0 {
+		b.text.WriteString(s[i : i+2])
+		return 2
+	}
+	b.add(span{kind: kind, children: p.inline(s[i+2 : at])})
+	return at + 2 - i
 }
 
 func (p *parser) wikilink(rest string, embed bool, b *spanBuilder) int {
 	end := strings.Index(rest, "]]")
-	if end < 0 || strings.Contains(rest[:end], "\n") {
+	if end < 0 || strings.Contains(rest[:end], "\n") || strings.Contains(rest[2:end], "[") {
 		return 0
 	}
 	body := rest[2:end]
+	if strings.TrimSpace(body) == "" {
+		return 0
+	}
 	target, alias, hasAlias := strings.Cut(body, "|")
+	target = strings.TrimSuffix(target, "\\")
 	target, heading, _ := strings.Cut(strings.TrimSpace(target), "#")
 	target = strings.TrimSpace(target)
 	label := strings.TrimSpace(alias)

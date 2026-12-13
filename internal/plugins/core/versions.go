@@ -279,32 +279,8 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version, query strin
 	rows := sittings(versions)
 	now := time.Now()
 	open := map[*version]bool{}
-	items := func(query string) []plugin.PickItem {
-		cutoff, dated := dateCutoff(query, now)
-		query = strings.ToLower(strings.TrimSpace(query))
-		searching := !dated && query != ""
-		var out []plugin.PickItem
-		for _, v := range rows {
-			if dated && !v.At.Before(cutoff) {
-				continue
-			}
-			var shown []*version
-			for _, save := range v.others {
-				if open[v] || searching && save.matches(query) {
-					shown = append(shown, save)
-				}
-			}
-			if searching && !v.matches(query) && len(shown) == 0 {
-				continue
-			}
-			section := history.Day(now, v.At)
-			out = append(out, plugin.PickItem{Label: v.label(now), Section: section, Hint: v.words, Data: v})
-			for _, save := range shown {
-				out = append(out, plugin.PickItem{Label: "  " + save.label(now), Section: section, Hint: save.words, Data: save})
-			}
-		}
-		return out
-	}
+	items := func(q string) []plugin.PickItem { return buildVersionPickItems(rows, open, now, q) }
+
 	var actions []plugin.PickAction
 	for _, offer := range p.versionOffers() {
 		actions = append(actions, offer.Action)
@@ -321,32 +297,15 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version, query strin
 	picker = p.h.Pick(plugin.PickOptions{
 		Title: "Compare " + d.Name() + " with", Keys: []plugin.PickKey{toggle}, Placeholder: "Pick an earlier version, type words it contained, or a day like yesterday",
 		Query: query, Items: items(query), Unfiltered: true, Actions: actions, EmptyText: "No version matches that", WrapPreview: true,
-		OnQuery: func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
-		Preview: func(item plugin.PickItem) []string {
-			v := item.Data.(*version)
-			if !v.loaded {
-				return []string{"Loading…"}
-			}
-			return versionLines(v.text)
-		},
+		OnQuery:  func(query string, picker plugin.Picker) { picker.SetItems(items(query)) },
+		Preview:  previewVersionItem,
 		OnAccept: func(item plugin.PickItem) { p.compareWithVersion(d, item.Data.(*version)) },
 	})
 	picker.SetBusy(true)
 	current := gitstate.SplitText(d.Buffer().Bytes()).Lines
-	loading := slices.Clone(rows)
-	for _, v := range rows {
-		loading = append(loading, v.others...)
-	}
+	loading := flattenVersionRows(rows)
 	plugin.Async(p.h, func() ([]string, error) {
-		texts := make([]string, len(loading))
-		for i, v := range loading {
-			if i >= versionTextLimit && !v.local {
-				continue
-			}
-			data, _ := v.Load()
-			texts[i] = string(data)
-		}
-		return texts, nil
+		return loadVersionTexts(loading), nil
 	}, func(texts []string, _ error) {
 		for i, v := range loading {
 			v.text, v.loaded = texts[i], true
@@ -356,6 +315,61 @@ func (p *Plugin) pickVersion(d plugin.Document, versions []*version, query strin
 		picker.SetItems(items(picker.Query()))
 		picker.SetBusy(false)
 	})
+}
+
+func buildVersionPickItems(rows []*version, open map[*version]bool, now time.Time, query string) []plugin.PickItem {
+	cutoff, dated := dateCutoff(query, now)
+	query = strings.ToLower(strings.TrimSpace(query))
+	searching := !dated && query != ""
+	var out []plugin.PickItem
+	for _, v := range rows {
+		if dated && !v.At.Before(cutoff) {
+			continue
+		}
+		var shown []*version
+		for _, save := range v.others {
+			if open[v] || searching && save.matches(query) {
+				shown = append(shown, save)
+			}
+		}
+		if searching && !v.matches(query) && len(shown) == 0 {
+			continue
+		}
+		section := history.Day(now, v.At)
+		out = append(out, plugin.PickItem{Label: v.label(now), Section: section, Hint: v.words, Data: v})
+		for _, save := range shown {
+			out = append(out, plugin.PickItem{Label: "  " + save.label(now), Section: section, Hint: save.words, Data: save})
+		}
+	}
+	return out
+}
+
+func previewVersionItem(item plugin.PickItem) []string {
+	v := item.Data.(*version)
+	if !v.loaded {
+		return []string{"Loading…"}
+	}
+	return versionLines(v.text)
+}
+
+func flattenVersionRows(rows []*version) []*version {
+	loading := slices.Clone(rows)
+	for _, v := range rows {
+		loading = append(loading, v.others...)
+	}
+	return loading
+}
+
+func loadVersionTexts(loading []*version) []string {
+	texts := make([]string, len(loading))
+	for i, v := range loading {
+		if i >= versionTextLimit && !v.local {
+			continue
+		}
+		data, _ := v.Load()
+		texts[i] = string(data)
+	}
+	return texts
 }
 
 func keepChanged(rows []*version, current []string) []*version {
