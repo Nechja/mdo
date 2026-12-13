@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/sheet"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/keys"
@@ -30,7 +31,40 @@ func (p *Plugin) gridKey(g *gridView, key string, editing bool) bool {
 	return false
 }
 
+func (g *gridView) presetNavKey(key string) string {
+	switch settings.NormalizeKeymap(g.p.h.Settings().Keymap) {
+	case settings.KeymapThePro:
+		switch key {
+		case "alt+h":
+			return "left"
+		case "alt+j":
+			return "down"
+		case "alt+k":
+			return "up"
+		case "alt+l":
+			return "right"
+		}
+	case settings.KeymapTheWizard:
+		switch key {
+		case "ctrl+b":
+			return "left"
+		case "ctrl+n":
+			return "down"
+		case "ctrl+p":
+			return "up"
+		case "ctrl+f":
+			return "right"
+		case "ctrl+a":
+			return "home"
+		case "ctrl+e":
+			return "end"
+		}
+	}
+	return key
+}
+
 func (g *gridView) navigate(key string) bool {
+	key = g.presetNavKey(key)
 	extend := strings.Contains(key, "shift+")
 	plain := strings.Replace(key, "shift+", "", 1)
 	last := sheet.Ref{Col: g.sh.Columns() - 1, Row: g.sh.Rows() - 1}
@@ -89,7 +123,6 @@ func (g *gridView) navigate(key string) bool {
 func (g *gridView) HandleKey(e plugin.KeyEvent) bool {
 	g.notice = ""
 	handled := g.handleKey(e)
-	g.intro = false
 	g.dropUnusedGrowth(false)
 	return handled
 }
@@ -144,8 +177,6 @@ func (g *gridView) handleKey(e plugin.KeyEvent) bool {
 				g.p.h.ToastHere(plugin.ToastInfo, "Back to editing text · "+reopen+" reopens the sheet")
 			}
 		}
-	case "ctrl+shift+z":
-		g.redo()
 	default:
 		if e.Text == "" || strings.TrimSpace(e.Text) == "" {
 			return false

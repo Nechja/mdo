@@ -23,6 +23,7 @@ const (
 	LayoutPlaces
 	LayoutCurrency
 	LayoutGrouped
+	LayoutPercent
 )
 
 type ErrorCode string
@@ -87,6 +88,36 @@ func Grouped(amount float64, places int) Value {
 		v.Layout, v.Places = LayoutGrouped, min(max(places, 0), significantDigits)
 	}
 	return v
+}
+
+func Percent(ratio float64) Value {
+	v := Number(ratio)
+	if v.Kind == KindNumber {
+		v.Layout = LayoutPercent
+	}
+	return v
+}
+
+func ExplainError(code ErrorCode) string {
+	switch code {
+	case ErrorDivisionByZero:
+		return "Division by zero"
+	case ErrorReference:
+		return "Invalid cell or range reference"
+	case ErrorName:
+		return "Unrecognized function or name"
+	case ErrorValue:
+		return "Wrong value type or argument count"
+	case ErrorCycle:
+		return "Circular reference between cells"
+	case ErrorSyntax:
+		return "Formula syntax error"
+	case ErrorNumber:
+		return "Numeric value out of range"
+	case ErrorNotAvailable:
+		return "Value not found or unavailable"
+	}
+	return ""
 }
 
 func (v Value) Money() bool { return v.Kind == KindNumber && v.Layout == LayoutCurrency }

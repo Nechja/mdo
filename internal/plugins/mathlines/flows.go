@@ -90,7 +90,7 @@ func (p *Plugin) newSheet() {
 
 func (p *Plugin) promptNewSheet(d plugin.Document) {
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "Insert Sheet", Label: "Size (columns x rows) · rows include the heading", Initial: defaultSheetSize, Placeholder: defaultSheetSize,
+		Title: "Insert Sheet", Label: "Columns × rows (includes header row)", Initial: defaultSheetSize, Placeholder: defaultSheetSize,
 		Validate: func(value string) string {
 			if _, _, ok := parseSheetSize(value); !ok {
 				return fmt.Sprintf("Type columns x rows, from 1x2 up to %dx%d", maxNewColumns, maxNewRows)
@@ -109,7 +109,7 @@ func (p *Plugin) promptNewSheet(d plugin.Document) {
 
 func (p *Plugin) promptNewBlank() {
 	p.h.Prompt(plugin.PromptOptions{
-		Title: "New Spreadsheet", Label: "Size (columns x rows) · rows include the heading", Initial: defaultSheetSize, Placeholder: defaultSheetSize,
+		Title: "New Spreadsheet", Label: "Columns × rows (includes header row)", Initial: defaultSheetSize, Placeholder: defaultSheetSize,
 		Validate: func(value string) string {
 			if _, _, ok := parseSheetSize(value); !ok {
 				return fmt.Sprintf("Type columns x rows, from 1x2 up to %dx%d", maxNewColumns, maxNewRows)
@@ -125,13 +125,20 @@ func (p *Plugin) promptNewBlank() {
 }
 
 func (p *Plugin) pickNewDocument() {
-	items := make([]plugin.PickItem, len(starters))
-	for i, s := range starters {
-		items[i] = plugin.PickItem{Label: s.name, Detail: s.detail, Icon: icons.Sheet, HasIcon: true, Data: s}
+	items := make([]plugin.PickItem, 0, len(starters)+1)
+	for _, s := range starters {
+		items = append(items, plugin.PickItem{Label: s.name, Detail: s.detail, Icon: icons.Sheet, HasIcon: true, Data: s})
 	}
+	items = append(items, plugin.PickItem{Label: "Custom Size…", Detail: "Choose columns and rows", Icon: icons.Sheet, HasIcon: true})
 	p.h.Pick(plugin.PickOptions{
 		Title: "New Spreadsheet", Placeholder: "What kind of sheet?", Items: items,
-		OnAccept: func(item plugin.PickItem) { p.newDocument(item.Data.(starter)) },
+		OnAccept: func(item plugin.PickItem) {
+			if s, ok := item.Data.(starter); ok {
+				p.newDocument(s)
+				return
+			}
+			p.promptNewBlank()
+		},
 	})
 }
 

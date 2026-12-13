@@ -463,7 +463,7 @@ func (g *gridView) namesKey(e plugin.KeyEvent) bool {
 		ed.names.Move(-1)
 	case "down":
 		ed.names.Move(1)
-	case "tab":
+	case "tab", "enter":
 		if item, ok := ed.names.Selected(); ok {
 			g.acceptName(item.Label)
 		}
@@ -578,8 +578,11 @@ func (g *gridView) signatureHint() string {
 		return ""
 	}
 	name := enclosingFunction(ed.value(), ed.caret())
-	if hint, ok := functionHints[name]; ok {
-		return hint.signature
+	if name != "" {
+		return hintFor(name).signature
+	}
+	if isFormulaText(ed.value()) {
+		return "F3 functions · arrows pick cell"
 	}
 	return ""
 }

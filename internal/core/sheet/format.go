@@ -95,6 +95,8 @@ func FormatValue(v Value, maxDecimals int) string {
 		return formatMoney(v.Num, v.Unit, v.Places)
 	case LayoutGrouped:
 		return formatGrouped(v.Num, v.Places)
+	case LayoutPercent:
+		return formatDecimal(roundSignificant(v.Num*100), maxDecimals) + "%"
 	}
 	return formatDecimal(v.Num, maxDecimals)
 }

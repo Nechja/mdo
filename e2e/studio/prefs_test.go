@@ -68,9 +68,9 @@ func prefsKeyboardPage(t testing.TB, tm *rig.Term) (firstRow string) {
 		if !strings.Contains(s.Line(y), "Keymap preset") {
 			return false
 		}
-		parts := strings.Split(s.Line(y+1), "│")
+		parts := strings.Split(s.Line(y+2), "│")
 		for i, part := range parts {
-			if strings.Contains(part, "Editor") && i+1 < len(parts) {
+			if strings.Contains(part, "Files & Autosave") && i+1 < len(parts) {
 				firstRow = strings.TrimSpace(parts[i+1])
 				if cut := strings.Index(firstRow, "  "); cut > 0 {
 					firstRow = firstRow[:cut]

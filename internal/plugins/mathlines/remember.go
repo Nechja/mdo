@@ -116,7 +116,7 @@ func (p *Plugin) considerGrid(d plugin.Document) {
 	if d.Untitled() || d.Path() == "" || p.h.ActiveViewID(d) != "" {
 		return
 	}
-	if line, ok := p.gridFiles()[d.Path()]; ok && p.viewAvailable(d, line) {
+	if line, ok := p.gridFiles()[d.Path()]; ok && p.hasTables(d) {
 		p.openAt(d, line)
 	}
 }

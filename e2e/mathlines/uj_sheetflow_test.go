@@ -114,8 +114,8 @@ func TestUJSortFromTheCellMenu(t *testing.T) {
 	tm.Press("shift+f10")
 	tm.WaitFor("Sort")
 	tm.ClickText("Sort")
-	tm.WaitFor("Sort Rows by Column, Ascending")
-	tm.ClickText("Sort Rows by Column, Ascending")
+	tm.WaitFor("Ascending (A → Z)")
+	tm.ClickText("Ascending (A → Z)")
 	tm.WaitFor("Sorted rows 2-4 by column A, ascending · row 5 kept in place")
 	got := save(t, tm, "Ledger.md")
 	if !strings.Contains(got, "| Apple |   1 |     5 |      =B2*C2 |\n| Fig   |") {

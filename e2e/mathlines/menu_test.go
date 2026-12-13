@@ -35,7 +35,7 @@ func TestMathlinesMenuAndPaletteReachEveryStructuralCommand(t *testing.T) {
 	clickMenu(t, tm, "Mathlines")
 	s := tm.WaitFor("Back to Write")
 	tm.SnapshotPNG("menu")
-	for _, entry := range []string{"Edit Cell", "F2", "Go to Cell…", "Ctrl+G", "Cut Cells", "Paste Cells", "Ctrl+V", "Fill Down", "Ctrl+D", "Insert", "Delete", "Move", "Sort", "Column", "Sheets", "Import and Export", "Alt+P", "F3", "Ctrl+E"} {
+	for _, entry := range []string{"Edit Cell", "F2", "Go to Cell…", "Ctrl+G", "Cells", "Insert", "Delete", "Move", "Sort", "Column", "Sheets", "Alt+P", "F3", "Ctrl+E"} {
 		if !s.Contains(entry) {
 			t.Fatalf("the Mathlines menu lacks %q:\n%s", entry, s.Text())
 		}
@@ -65,19 +65,19 @@ func TestMathlinesMenuAndPaletteReachEveryStructuralCommand(t *testing.T) {
 	menuPick(t, tm, "Move", "Move Column Right")
 	tm.WaitFor("2  Apple │     5 │   1 │     5 │")
 	tm.WaitFor("C2     │ fx 1")
-	menuPick(t, tm, "Sort", "Sort Rows by Column, Descending")
+	menuPick(t, tm, "Sort", "Descending (Z → A)")
 	tm.WaitFor("Sorted rows 2-4 by column C, descending · row 5 kept in place")
 	tm.WaitFor("2  Pear  │     2 │   3 │     6 │")
-	menuPick(t, tm, "Column", "Align Column: Left")
+	menuPick(t, tm, "Column", "Left")
 	tm.WaitFor("2  Pear  │     2 │ 3   │     6 │")
 	clickMenu(t, tm, "Mathlines")
 	tm.ClickText("Column")
-	s = tm.WaitFor("Align Column: Left")
-	if _, y := find(t, s, "Align Column: Left"); !strings.ContainsAny(s.Line(y), "✓●◉•") {
+	s = tm.WaitFor("Left")
+	if _, y := find(t, s, "Left"); !strings.ContainsAny(s.Line(y), "✓●◉•") {
 		t.Fatalf("the current alignment is not checked in the menu: %q", s.Line(y))
 	}
 	tm.Press("esc", "esc")
-	tm.WaitGone("Align Column: Left")
+	tm.WaitGone("Cycle Alignment")
 	expectFile(t, tm, "Ledger.md", ledgerBody(
 		"| Item  | Price | Qty |       Total |",
 		"| ----- | ----: | :-- | ----------: |",

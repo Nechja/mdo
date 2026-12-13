@@ -108,6 +108,11 @@ func tokenize(source string, start int, decimalComma bool) ([]token, *FormulaErr
 			tokens = append(tokens, token{kind: tokenColon, text: ":", pos: i})
 			i++
 		case c == '!':
+			if i+1 < len(source) && source[i+1] == '=' {
+				tokens = append(tokens, token{kind: tokenOperator, text: "<>", pos: i})
+				i += 2
+				continue
+			}
 			tokens = append(tokens, token{kind: tokenBang, text: "!", pos: i})
 			i++
 		case c == '<' || c == '>':

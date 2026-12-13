@@ -864,7 +864,11 @@ func (g *gridView) duplicateSheet() {
 	if table := g.set.addressableAt(first); table >= 0 {
 		g.switchTo(table)
 	}
-	g.p.h.SetStatusMessage("This is a copy of " + original + ", after the last sheet. Alt+N names it")
+	if key := g.p.h.CommandKeys(gridID("name-sheet")); key != "" {
+		g.p.h.SetStatusMessage("This is a copy of " + original + ", after the last sheet. " + key + " names it")
+		return
+	}
+	g.p.h.SetStatusMessage("This is a copy of " + original + ", after the last sheet")
 }
 
 func (g *gridView) promptName() {

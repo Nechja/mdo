@@ -36,7 +36,6 @@ type Plugin struct {
 	commands     []gridCommand
 	startAtData  bool
 	startAt      *sheet.Ref
-	introduced   bool
 	lastFind     string
 	hinted       tableHint
 	shortSeen    map[int]map[shortKey]int
@@ -70,9 +69,10 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerInline()
 	h.AddView(plugin.ViewSpec{
 		ID: viewID, Name: "Mathlines", Description: "Spreadsheets with formulas", Icon: icons.Sheet,
-		NewCommand: commandNewDocument,
-		Available:  p.viewAvailable,
-		Open:       p.openGrid,
+		NewCommand:  commandNewDocument,
+		OpenCommand: commandOpen,
+		Available:   p.viewAvailable,
+		Open:        p.openGrid,
 	})
 	plugin.TemplateKindsOf(h).Register(h, string(templates.Sheet), func(d plugin.Document) string { p.openCreated(d); return "" })
 	p.registerCommands()
@@ -141,7 +141,7 @@ func (p *Plugin) activeGrid() *gridView {
 	return p.grids[d.ID()]
 }
 
-func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
+func (p *Plugin) hasTables(d plugin.Document) bool {
 	if !d.Markdown().IsMarkdown() {
 		return false
 	}
@@ -149,6 +149,10 @@ func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
 		return st.set.count() > 0
 	}
 	return p.tables(d).count() > 0
+}
+
+func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
+	return d.Markdown().IsMarkdown()
 }
 
 func (p *Plugin) fail(action string, err error) bool {

@@ -14,19 +14,19 @@ func TestExportWritesValuesOrFormulasAndConfirmsOverwrites(t *testing.T) {
 	t.Parallel()
 	tm := openLedger(t, setup{})
 	dir := tm.Dir()
-	clickMenu(t, tm, "Mathlines")
-	tm.ClickText("Import and Export")
-	tm.ClickText("Export Sheet to CSV (Values)…")
-	s := tm.WaitFor("Save as")
-	if !s.Contains("Ledger-table-1.csv") {
-		t.Fatalf("the export prompt does not suggest a file name:\n%s", s.Text())
+	clickMenu(t, tm, "File")
+	tm.ClickText("Import and Export Sheets")
+	tm.ClickText("Export CSV (Values)…")
+	s := tm.WaitFor("Ledger-table-1.csv")
+	if !s.Contains("Save as") {
+		t.Fatalf("the export prompt does not show Save as:\n%s", s.Text())
 	}
 	tm.Press("esc")
 	tm.WaitGone("Save as")
 	if _, err := os.Stat(filepath.Join(dir, "Ledger-table-1.csv")); err == nil {
 		t.Fatalf("a cancelled export wrote a file")
 	}
-	palette(tm, "export sheet to csv (values)")
+	palette(tm, "export csv (values)")
 	tm.WaitFor("Save as")
 	tm.Press("enter")
 	tm.WaitFor("Exported Table 1 to Ledger-table-1.csv")
@@ -35,7 +35,7 @@ func TestExportWritesValuesOrFormulasAndConfirmsOverwrites(t *testing.T) {
 		t.Fatalf("exported values:\n%q\nwant\n%q", got, values)
 	}
 
-	palette(tm, "export sheet to csv (formulas)")
+	palette(tm, "export csv (formulas)")
 	tm.WaitFor("Save as")
 	tm.Press("enter")
 	tm.WaitFor("Replace File?")
@@ -44,7 +44,7 @@ func TestExportWritesValuesOrFormulasAndConfirmsOverwrites(t *testing.T) {
 	if got := harness.ReadFile(t, filepath.Join(dir, "Ledger-table-1.csv")); got != values {
 		t.Fatalf("a declined overwrite changed the file:\n%q", got)
 	}
-	palette(tm, "export sheet to csv (formulas)")
+	palette(tm, "export csv (formulas)")
 	tm.WaitFor("Save as")
 	tm.Press("enter")
 	tm.WaitFor("Replace File?")
@@ -58,7 +58,7 @@ func TestExportWritesValuesOrFormulasAndConfirmsOverwrites(t *testing.T) {
 
 	tm.Press("esc")
 	tm.WaitFor("# Ledger")
-	palette(tm, "export sheet to csv (values)")
+	palette(tm, "export csv (values)")
 	tm.WaitFor("Save as")
 	tm.Press("ctrl+a")
 	tm.Type("out/ledger.tsv")
@@ -70,7 +70,7 @@ func TestExportWritesValuesOrFormulasAndConfirmsOverwrites(t *testing.T) {
 	gotoLine(tm, "1")
 	tm.Press("f1")
 	tm.WaitFor("Type a command")
-	tm.Type("export sheet to csv")
+	tm.Type("export csv (values)")
 	tm.WaitFor("No matching commands")
 	tm.Press("esc")
 	tm.WaitGone("Command Palette")
@@ -88,7 +88,7 @@ func TestImportCreatesATableHereOrANewDocument(t *testing.T) {
 	gotoLine(tm, "3")
 	clickMenu(t, tm, "File")
 	tm.ClickText("Import and Export Sheets")
-	tm.ClickText("Import CSV/TSV as a Table Here…")
+	tm.ClickText("Import CSV/TSV Here…")
 	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.WaitFor("fruit.csv")
 	tm.WaitFor("tabs.tsv")
@@ -102,7 +102,7 @@ func TestImportCreatesATableHereOrANewDocument(t *testing.T) {
 	tm.WaitGone("No such file")
 	tm.ExpectNoText("Notes.md ●")
 
-	palette(tm, "import csv/tsv as a table here")
+	palette(tm, "import csv/tsv here")
 	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("data/fruit.csv")
 	tm.Press("enter")
@@ -127,7 +127,7 @@ func TestImportCreatesATableHereOrANewDocument(t *testing.T) {
 		t.Fatalf("undo did not remove the imported table in one step:\n%s", got)
 	}
 
-	palette(tm, "import csv/tsv as a new document")
+	palette(tm, "import csv/tsv as new sheet")
 	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("tabs.tsv")
 	tm.Press("enter")

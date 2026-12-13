@@ -66,7 +66,7 @@ type page struct {
 
 var pageIcons = map[string]icons.Name{
 	pageAppearance: icons.Palette, pageEditor: icons.Write, pageFiles: icons.File, pageSpelling: icons.Text,
-	pageGrammar: icons.Info, pageVoice: icons.Info, pageFolder: icons.Folder, pageKeyboard: icons.Keyboard, pagePlugins: icons.Plugin,
+	pageGrammar: icons.Info, pageVoice: icons.Radio, pageFolder: icons.Folder, pageKeyboard: icons.Keyboard, pagePlugins: icons.Plugin,
 }
 
 var lockedPlugins = []string{"core", ID}
@@ -107,8 +107,11 @@ func (d *dialog) buildPages() {
 		unavailable: "No grammar plugin is active, so there is nothing to set up. Enable it on the Plugins page.",
 		enabled:     func() bool { return d.grammarSetupCommand() != "" },
 		run:         func() { d.leaveAndRun(d.grammarSetupCommand()) }})
-	for _, c := range d.sortedCommands() {
-		add(pageKeyboard, &row{kind: rowKey, label: commandLabel(c), help: c.ID, command: c})
+	if cmds := d.sortedCommands(); len(cmds) > 0 {
+		add(pageKeyboard, &row{kind: rowHeader, label: "Shortcuts"})
+		for _, c := range cmds {
+			add(pageKeyboard, &row{kind: rowKey, label: commandLabel(c), help: c.ID, command: c})
+		}
 	}
 	for _, status := range d.pluginStatuses() {
 		name := status.Manifest.Name

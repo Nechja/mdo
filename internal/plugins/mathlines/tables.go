@@ -213,17 +213,6 @@ func hasFormulas(sh *sheet.Sheet) bool {
 	return false
 }
 
-var errorExplanations = map[sheet.ErrorCode]string{
-	sheet.ErrorDivisionByZero: "Division by zero",
-	sheet.ErrorReference:      "Refers to a cell or sheet that does not exist",
-	sheet.ErrorName:           "Unknown function name",
-	sheet.ErrorValue:          "A value has the wrong type for this formula",
-	sheet.ErrorCycle:          "Circular reference: the formula depends on itself",
-	sheet.ErrorSyntax:         "The formula cannot be parsed",
-	sheet.ErrorNumber:         "The result is not a valid number",
-	sheet.ErrorNotAvailable:   "No matching value is available",
-}
-
 func cellError(sh *sheet.Sheet, ref sheet.Ref) (code, message string, ok bool) {
 	value := sh.Value(ref)
 	if !sh.IsFormula(ref) || !value.IsError() {
@@ -243,7 +232,10 @@ func cellError(sh *sheet.Sheet, ref sheet.Ref) (code, message string, ok bool) {
 	if input, text, posing := sh.TextPosingAsNumber(ref); posing {
 		return code, input.String() + " holds the text '" + text + "', not a number" + numberHint(sh, text), true
 	}
-	return code, errorExplanations[value.ErrorCode()], true
+	if explained := sh.ExplainCell(ref); explained != "" {
+		return code, explained, true
+	}
+	return code, sheet.ExplainError(value.ErrorCode()), true
 }
 
 func numberHint(sh *sheet.Sheet, text string) string {

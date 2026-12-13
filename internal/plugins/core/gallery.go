@@ -35,7 +35,7 @@ func (p *Plugin) newMenu() []plugin.MenuItem {
 		{Command: newCommand, Title: "Note", Visible: func() bool { return !p.h.CodeProject() }},
 		{Command: newNoteCommand, Title: "Note", Visible: p.h.CodeProject},
 		{Command: newCodeCommand, Title: "Code File…"},
-		{Command: "mathlines.new-blank", Title: "Spreadsheet…"},
+		{Command: "mathlines.new-document", Title: "Spreadsheet…"},
 		{Command: "deck.new-presentation", Title: "Presentation"},
 		{Command: "diagrams.new-document", Title: "Diagram…"},
 		{Command: "pixels.new-document", Title: "Picture…"},

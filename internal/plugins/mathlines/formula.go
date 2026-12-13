@@ -1,6 +1,8 @@
 package mathlines
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -279,90 +281,16 @@ type functionHint struct {
 	summary   string
 }
 
-var functionHints = map[string]functionHint{
-	"SUM":         {"SUM(value, ...)", "Adds numbers and ranges"},
-	"AVERAGE":     {"AVERAGE(value, ...)", "Arithmetic mean of the numbers"},
-	"AVG":         {"AVG(value, ...)", "Arithmetic mean of the numbers"},
-	"MIN":         {"MIN(value, ...)", "Smallest number"},
-	"MAX":         {"MAX(value, ...)", "Largest number"},
-	"PRODUCT":     {"PRODUCT(value, ...)", "Multiplies numbers and ranges"},
-	"MEDIAN":      {"MEDIAN(value, ...)", "Middle value of the numbers"},
-	"STDEV":       {"STDEV(value, ...)", "Sample standard deviation"},
-	"STDEV.S":     {"STDEV.S(value, ...)", "Sample standard deviation"},
-	"STDEVP":      {"STDEVP(value, ...)", "Population standard deviation"},
-	"STDEV.P":     {"STDEV.P(value, ...)", "Population standard deviation"},
-	"VAR":         {"VAR(value, ...)", "Sample variance"},
-	"VAR.S":       {"VAR.S(value, ...)", "Sample variance"},
-	"VARP":        {"VARP(value, ...)", "Population variance"},
-	"VAR.P":       {"VAR.P(value, ...)", "Population variance"},
-	"COUNT":       {"COUNT(value, ...)", "How many cells hold numbers"},
-	"COUNTA":      {"COUNTA(value, ...)", "How many cells are not empty"},
-	"COUNTIF":     {"COUNTIF(range, criterion)", "Counts cells matching a criterion"},
-	"SUMIF":       {"SUMIF(range, criterion, [sum_range])", "Adds cells matching a criterion"},
-	"SUMIFS":      {"SUMIFS(sum_range, range, criterion, ...)", "Adds cells matching every criterion"},
-	"COUNTIFS":    {"COUNTIFS(range, criterion, ...)", "Counts cells matching every criterion"},
-	"AVERAGEIF":   {"AVERAGEIF(range, criterion, [average_range])", "Mean of cells matching a criterion"},
-	"ROUND":       {"ROUND(number, [places])", "Rounds to the nearest value"},
-	"ROUNDUP":     {"ROUNDUP(number, [places])", "Rounds away from zero"},
-	"ROUNDDOWN":   {"ROUNDDOWN(number, [places])", "Rounds toward zero"},
-	"FLOOR":       {"FLOOR(number, [multiple])", "Rounds down to a multiple"},
-	"CEILING":     {"CEILING(number, [multiple])", "Rounds up to a multiple"},
-	"INT":         {"INT(number)", "Rounds down to a whole number"},
-	"ABS":         {"ABS(number)", "Absolute value"},
-	"SQRT":        {"SQRT(number)", "Square root"},
-	"POWER":       {"POWER(base, exponent)", "Raises a number to a power"},
-	"MOD":         {"MOD(number, divisor)", "Remainder of a division"},
-	"IF":          {"IF(condition, then, [else])", "Chooses a value by a condition"},
-	"IFERROR":     {"IFERROR(value, fallback)", "Replaces an error with a fallback"},
-	"AND":         {"AND(condition, ...)", "True when every condition holds"},
-	"OR":          {"OR(condition, ...)", "True when any condition holds"},
-	"NOT":         {"NOT(condition)", "Inverts a condition"},
-	"CONCAT":      {"CONCAT(text, ...)", "Joins texts together"},
-	"CONCATENATE": {"CONCATENATE(text, ...)", "Joins texts together"},
-	"LEN":         {"LEN(text)", "Number of characters"},
-	"UPPER":       {"UPPER(text)", "Converts to upper case"},
-	"LOWER":       {"LOWER(text)", "Converts to lower case"},
-	"TRIM":        {"TRIM(text)", "Removes surplus spaces"},
-	"LEFT":        {"LEFT(text, [count])", "First characters of a text"},
-	"RIGHT":       {"RIGHT(text, [count])", "Last characters of a text"},
-	"MID":         {"MID(text, start, count)", "Characters from the middle of a text"},
-	"TEXT":        {"TEXT(value, pattern)", "Formats a value with a pattern"},
-	"VALUE":       {"VALUE(text)", "Converts a text to a number"},
-	"TODAY":       {"TODAY()", "The current date"},
-	"NOW":         {"NOW()", "The current date and time"},
-	"DATE":        {"DATE(year, month, day)", "Builds a date"},
-	"YEAR":        {"YEAR(date)", "Year of a date"},
-	"MONTH":       {"MONTH(date)", "Month of a date"},
-	"DAY":         {"DAY(date)", "Day of the month of a date"},
-	"VLOOKUP":     {"VLOOKUP(key, range, column, [sorted])", "Finds a key in the first column of a range"},
-	"XLOOKUP":     {"XLOOKUP(key, lookup_range, result_range, [if_missing])", "Finds a key and returns the matching result"},
-	"INDEX":       {"INDEX(range, row, [column])", "The value at a position in a range"},
-	"MATCH":       {"MATCH(key, range, [mode])", "Position of a key in a range"},
-	"LN":          {"LN(number)", "Natural logarithm"},
-	"LOG":         {"LOG(number, [base])", "Logarithm, base 10 unless given"},
-	"LOG10":       {"LOG10(number)", "Base-10 logarithm"},
-	"EXP":         {"EXP(number)", "e raised to a power"},
-	"DAYS":        {"DAYS(end, start)", "Days from one date to another"},
-	"EDATE":       {"EDATE(date, months)", "The same day some months later or earlier"},
-	"EOMONTH":     {"EOMONTH(date, months)", "Last day of the month some months away"},
-	"WEEKDAY":     {"WEEKDAY(date, [type])", "Day of the week, 1 for Sunday unless type says otherwise"},
-	"WEEKNUM":     {"WEEKNUM(date, [type])", "Week of the year, 21 for ISO weeks"},
-	"DATEDIF":     {"DATEDIF(start, end, unit)", "Whole Y, M or D between dates, or YM, MD, YD"},
-	"NETWORKDAYS": {"NETWORKDAYS(start, end, [holidays])", "Working days between dates"},
-	"COUNTBLANK":  {"COUNTBLANK(range)", "How many cells are empty"},
-	"TEXTJOIN":    {"TEXTJOIN(separator, skip_empty, text, ...)", "Joins texts with a separator"},
-	"IFS":         {"IFS(condition, value, ...)", "Value of the first condition that holds"},
-	"SWITCH":      {"SWITCH(value, case, result, ..., [default])", "Result for the first matching case"},
-}
+var builtinRegistry = sheet.NewRegistry()
 
 func hintFor(name string) functionHint {
-	if hint, ok := functionHints[name]; ok {
-		return hint
+	if info, ok := builtinRegistry.Describe(name); ok {
+		return functionHint{signature: info.Signature, summary: info.Summary}
 	}
 	return functionHint{signature: name + "(...)"}
 }
 
-func functionNames() []string { return sheet.NewRegistry().Names() }
+func functionNames() []string { return builtinRegistry.Names() }
 
 func matchingFunctions(prefix string) []string {
 	upper := strings.ToUpper(prefix)
@@ -372,5 +300,11 @@ func matchingFunctions(prefix string) []string {
 			out = append(out, name)
 		}
 	}
+	slices.SortFunc(out, func(a, b string) int {
+		if c := cmp.Compare(len(a), len(b)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a, b)
+	})
 	return out
 }

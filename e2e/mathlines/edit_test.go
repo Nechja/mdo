@@ -103,7 +103,7 @@ func TestFormulaEditingCompletesNamesAndPointsAtCells(t *testing.T) {
 	tm.Type("=su")
 	s := tm.WaitFor("SUMIF(range, criterion, [sum_range])")
 	tm.SnapshotPNG("autocomplete")
-	if !s.Contains("SUM(value, ...)") {
+	if !s.Contains("SUM(value1, [value2], ...)") {
 		t.Fatalf("the completion popup has no signature hints:\n%s", s.Text())
 	}
 	tm.Press("esc")
@@ -115,7 +115,7 @@ func TestFormulaEditingCompletesNamesAndPointsAtCells(t *testing.T) {
 	tm.Press("down", "up", "tab")
 	tm.WaitFor("fx =SUM(")
 	tm.WaitGone("SUMIF(range")
-	tm.WaitFor("SUM(value, ...)")
+	tm.WaitFor("SUM(value1, [value2], ...)")
 	tm.Press("up")
 	tm.WaitFor("fx =SUM(D3")
 	tm.Press("shift+up")
@@ -206,7 +206,7 @@ func TestFormulaErrorsAreExplainedAndNeverCrash(t *testing.T) {
 	tm.WaitFor("│ 960 │")
 	tm.ExpectNoText("#ERR!")
 
-	for formula, shown := range map[string]string{"=1/0": "Division by zero", "=D4": "Circular reference", "=NOPE(1)": "There is no function called NOPE", "=ZZ9": "Refers to a cell or sheet that does not exist"} {
+	for formula, shown := range map[string]string{"=1/0": "Division by zero", "=D4": "Circular reference", "=NOPE(1)": "There is no function called NOPE", "=ZZ9": "Invalid cell or range reference"} {
 		tm.Press("ctrl+end")
 		tm.Type(formula)
 		tm.Press("enter")

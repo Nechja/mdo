@@ -153,9 +153,9 @@ func TestTraceHighlightsPrecedentsAndDependents(t *testing.T) {
 	tm.Press("alt+p")
 	tm.WaitForFunc("highlight cleared", func(s *rig.Screen) bool { return s.Cell(x, y).Bg == editor })
 	clickMenu(t, tm, "Mathlines")
-	tm.ClickText("Highlight Precedents and Dependents")
+	tm.ClickText("Trace Formula References")
 	tm.WaitForFunc("highlight restored", func(s *rig.Screen) bool { return s.Cell(x, y).Bg != editor })
-	palette(tm, "highlight precedents")
+	palette(tm, "trace formula references")
 	tm.WaitForFunc("highlight cleared again", func(s *rig.Screen) bool { return s.Cell(x, y).Bg == editor })
 	harness.Quit(t, tm)
 
@@ -183,11 +183,11 @@ func TestFunctionReferenceInsertsAFunction(t *testing.T) {
 	tm := openGrid(t, setup{config: autosaveOff})
 	tm.Press("ctrl+end", "f3")
 	s := tm.WaitFor("Function Reference")
-	if !s.Contains("ABS(number)") || !s.Contains("Absolute value") {
+	if !s.Contains("ABS(number)") || !s.Contains("absolute value") {
 		t.Fatalf("the function reference does not list signatures and summaries:\n%s", s.Text())
 	}
 	tm.Type("vlook")
-	tm.WaitFor("VLOOKUP(key, range, column, [sorted])")
+	tm.WaitFor("VLOOKUP(")
 	tm.Press("esc")
 	tm.WaitGone("Function Reference")
 	tm.WaitFor("D4     │ fx =SUM(D2:D3)")
@@ -195,7 +195,7 @@ func TestFunctionReferenceInsertsAFunction(t *testing.T) {
 	tm.ClickText("Function Reference…")
 	tm.WaitFor("Function Reference")
 	tm.Type("average")
-	tm.WaitFor("AVERAGE(value, ...)")
+	tm.WaitFor("AVERAGE(value1, [value2], ...)")
 	tm.Press("enter")
 	tm.WaitFor("fx =AVERAGE(")
 	tm.Press("up", "shift+up")

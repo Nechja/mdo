@@ -158,7 +158,13 @@ func (p *Plugin) viewsMenu() []plugin.MenuItem {
 			Enabled: func() bool {
 				return d != nil && (spec.Available == nil || spec.Available(d, d.Buffer().Cursor().Line))
 			},
-			Run: func() { p.fail(spec.Name, p.h.OpenView(d, spec.ID, d.Buffer().Cursor().Line)) },
+			Run: func() {
+				if spec.OpenCommand != "" {
+					p.h.RunCommand(spec.OpenCommand)
+					return
+				}
+				p.fail(spec.Name, p.h.OpenView(d, spec.ID, d.Buffer().Cursor().Line))
+			},
 		})
 	}
 	return out

@@ -41,7 +41,7 @@ func TestOpenSheetAtTheCursorByKeyMenuAndPalette(t *testing.T) {
 	tm.WaitFor("Ln 8, Col 15")
 	tm.Press("alt+a")
 	s := tm.WaitFor("Cell B3")
-	if !strings.Contains(s.Line(0), " Go   Mathlines   Help") {
+	if !strings.Contains(s.Line(0), " Preferences   Mathlines   Help") {
 		t.Fatalf("the Mathlines menu is not in the menu bar: %q", s.Line(0))
 	}
 	if s.Contains("Back to [[Roadmap]]") {
@@ -114,14 +114,14 @@ func TestOpenSheetCreatesOneWhenTheDocumentHasNone(t *testing.T) {
 
 	tm.Press("ctrl+end")
 	tm.Press("alt+a")
-	tm.WaitFor("Size (columns x rows)")
+	tm.WaitFor("Columns × rows")
 	tm.SnapshotPNG("new-sheet-prompt")
 	tm.Press("esc")
-	tm.WaitGone("Size (columns x rows)")
+	tm.WaitGone("Columns × rows")
 	tm.ExpectNoText("Notes.md ●")
 
 	tm.Press("alt+a")
-	tm.WaitFor("Size (columns x rows)")
+	tm.WaitFor("Columns × rows")
 	tm.Press("ctrl+a")
 	tm.Type("lots")
 	tm.Press("enter")

@@ -178,7 +178,11 @@ func TestQA6AltSpaceSelectsTheRowAndCtrlSpaceTheColumn(t *testing.T) {
 			tm.WaitFor("Cell B2")
 			tm.Press("ctrl+space")
 			tm.WaitFor("Range B1:B4")
-			tm.WaitFor("Alt+Space selects a row")
+			if kitty {
+				tm.WaitFor("Shift+Space selects a row")
+			} else {
+				tm.WaitFor("Alt+Space selects a row")
+			}
 			tm.Press("esc")
 			tm.WaitFor("Cell B1")
 			harness.Quit(t, tm)
@@ -209,17 +213,18 @@ func TestQA6DuplicatingASheetKeepsTheNumbersOfTheOtherSheets(t *testing.T) {
 func TestQA6TheFirstSheetOfASessionSaysHowToEditAndLeave(t *testing.T) {
 	t.Parallel()
 	tm := openGrid(t, setup{config: autosaveOff})
-	_, y := find(t, tm.WaitFor("Enter edits it, Esc returns to Write"), "Table 1")
+	s := tm.WaitFor("Enter edit · = formula · F3 functions · Esc Write")
+	_, y := find(t, s, "Table 1")
+	if strings.Contains(s.Line(y), "Esc") {
+		t.Fatalf("the sheet tab bar should not duplicate the Esc hint:\n%s", s.Text())
+	}
 	tm.Press("right")
 	tm.WaitFor("Cell B2")
-	tm.WaitGone("Esc returns to Write")
 	tm.Press("esc")
 	tm.WaitGone("Cell B2")
 	tm.Press("alt+a")
-	s := tm.WaitFor("Cell B2")
-	if strings.Contains(s.Line(y), "Esc") {
-		t.Fatalf("the hint came back on the second visit:\n%s", s.Text())
-	}
+	tm.WaitFor("Cell B2")
+	tm.WaitFor("Enter edit · = formula · F3 functions · Esc Write")
 	harness.Quit(t, tm)
 }
 

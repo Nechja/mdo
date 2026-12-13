@@ -31,6 +31,12 @@ func (r *Registry) Register(name string, minArgs, maxArgs int, function Function
 	r.functions[strings.ToUpper(name)] = registered{minArgs, maxArgs, function}
 }
 
+type FunctionInfo struct {
+	Name      string
+	Signature string
+	Summary   string
+}
+
 func (r *Registry) Names() []string {
 	names := make([]string, 0, len(r.functions))
 	for name := range r.functions {
@@ -38,6 +44,33 @@ func (r *Registry) Names() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+func (r *Registry) Describe(name string) (FunctionInfo, bool) {
+	upper := strings.ToUpper(name)
+	entry, ok := r.functions[upper]
+	if !ok {
+		return FunctionInfo{}, false
+	}
+	if info, found := builtinCatalog[upper]; found {
+		return info, true
+	}
+	sig := upper + "(...)"
+	if entry.maxArgs == 0 {
+		sig = upper + "()"
+	}
+	return FunctionInfo{Name: upper, Signature: sig}, true
+}
+
+func (r *Registry) Catalog() []FunctionInfo {
+	names := r.Names()
+	out := make([]FunctionInfo, 0, len(names))
+	for _, name := range names {
+		if info, ok := r.Describe(name); ok {
+			out = append(out, info)
+		}
+	}
+	return out
 }
 
 func (r *Registry) lookup(name string) (registered, bool) {

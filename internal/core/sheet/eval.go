@@ -179,7 +179,7 @@ func (e *evaluator) scalar(n node) Value {
 		if !ok {
 			return Failure(ErrorValue)
 		}
-		return Number(roundSignificant(number / 100))
+		return Percent(roundSignificant(number / 100))
 	case binaryNode:
 		return e.binary(n)
 	case callNode:
@@ -267,6 +267,17 @@ func moneyResult(op string, left, right, result Value) Value {
 	return money.dress(result)
 }
 
+func isPercentOrEmpty(v Value) bool {
+	return v.Kind == KindEmpty || (v.Kind == KindNumber && v.Layout == LayoutPercent)
+}
+
+func keepPercent(left, right, result Value) Value {
+	if result.Kind == KindNumber && (left.Layout == LayoutPercent || right.Layout == LayoutPercent) && isPercentOrEmpty(left) && isPercentOrEmpty(right) {
+		result.Layout = LayoutPercent
+	}
+	return result
+}
+
 func arithmetic(op string, left, right Value, a, b float64) Value {
 	leftDate, rightDate := left.Layout == LayoutDate, right.Layout == LayoutDate
 	switch op {
@@ -275,13 +286,13 @@ func arithmetic(op string, left, right Value, a, b float64) Value {
 		if leftDate != rightDate {
 			return asDate(result)
 		}
-		return result
+		return keepPercent(left, right, result)
 	case "-":
 		result := Number(roundSignificant(a - b))
 		if leftDate && !rightDate {
 			return asDate(result)
 		}
-		return result
+		return keepPercent(left, right, result)
 	case "*":
 		return Number(roundSignificant(a * b))
 	case "/":

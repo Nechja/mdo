@@ -542,20 +542,14 @@ func (g *gridView) drawTabs(c draw.Canvas, lay *gridLayout, st gridStyles) {
 		lay.tabs = append(lay.tabs, tabSlot{table: indexes[i], x: x, w: w})
 		x += w + 1
 	}
-	if !g.intro {
-		return
-	}
-	for _, hint := range gridIntroductions {
-		if w := draw.TextWidth(hint); x+w+2 <= lay.width {
-			c.Text(lay.width-w-1, y, hint, st.tabInactive.With(draw.Italic))
-			return
-		}
-	}
 }
 
 func (g *gridView) backLabel(c draw.Canvas, width int) string {
-	if width < 56 {
+	if width < 36 {
 		return " " + c.Icon(icons.Write) + " "
+	}
+	if width < 56 {
+		return " Write "
 	}
 	return " " + c.Icon(icons.Write) + " Write "
 }
@@ -569,7 +563,7 @@ func (g *gridView) barMessage() (string, bool) {
 	}
 	_, message, failed := cellError(g.sh, g.cur)
 	if t, short := g.shortTotalHere(); short && !failed {
-		message = shortTotalText(t) + " · the cell menu extends it"
+		message = shortTotalText(t) + " · right-click to extend"
 	}
 	if message == "" && g.cur.Row == 0 && g.empty(g.cur) {
 		message = "Type a heading for column " + sheet.ColumnName(g.cur.Col)

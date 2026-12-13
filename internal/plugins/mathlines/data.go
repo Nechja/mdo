@@ -45,7 +45,7 @@ type starter struct {
 var starters = loadStarters()
 
 func loadStarters() []starter {
-	out := []starter{{name: "Blank", detail: "four columns with empty headings to type into"}}
+	out := []starter{{name: "Blank", detail: "Empty 4×5 sheet"}}
 	for _, t := range templates.OfKind(templates.Builtins(), templates.Sheet) {
 		out = append(out, starter{name: t.Name, detail: t.Description, body: t.Body})
 	}

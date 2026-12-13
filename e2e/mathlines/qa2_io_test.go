@@ -25,7 +25,7 @@ func TestQA2CSVEdgeCasesSurviveImportAndExport(t *testing.T) {
 	}, args: []string{"Notes.md"}, config: autosaveOff})
 	tm.WaitFor("# Notes")
 
-	palette(tm, "import csv/tsv as a new document")
+	palette(tm, "import csv/tsv as new sheet")
 	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("odd.csv")
 	tm.Press("enter")
@@ -35,7 +35,7 @@ func TestQA2CSVEdgeCasesSurviveImportAndExport(t *testing.T) {
 			t.Fatalf("BOM, CRLF, quoted newline or ragged row imported wrongly (%q):\n%s", row, s.Text())
 		}
 	}
-	palette(tm, "export sheet to csv (values)")
+	palette(tm, "export csv (values)")
 	tm.WaitFor("Save as")
 	tm.Press("ctrl+a")
 	tm.Type("out.csv")
@@ -46,7 +46,7 @@ func TestQA2CSVEdgeCasesSurviveImportAndExport(t *testing.T) {
 		t.Fatalf("export of the odd sheet:\n%q\nwant\n%q", got, want)
 	}
 
-	palette(tm, "import csv/tsv as a new document")
+	palette(tm, "import csv/tsv as new sheet")
 	tm.WaitFor("Pick a .csv or .tsv file")
 	tm.Type("big.csv")
 	tm.Press("enter")

@@ -50,7 +50,6 @@ type gridView struct {
 
 	grown  grownRow
 	filled filledCells
-	intro  bool
 
 	edit    *cellEditor
 	nameBox *widget.Input
@@ -98,14 +97,8 @@ func (p *Plugin) openGrid(d plugin.Document, line int) plugin.DocumentView {
 	}
 	p.grids[d.ID()] = g
 	p.rememberGrid(d, g.anchorLine)
-	if !p.introduced {
-		p.introduced = true
-		g.intro = true
-	}
 	return g
 }
-
-var gridIntroductions = []string{"Type to fill a cell, Enter edits it, Esc returns to Write", "Enter edits, Esc returns to Write", "Esc: back to Write"}
 
 func nearestTable(set *tableSet, indexes []int, line int) int {
 	best := indexes[0]
@@ -404,12 +397,36 @@ func (g *gridView) sizeText() string {
 	return fmt.Sprintf("%d rows %s %d columns", g.sh.Rows(), g.p.times(), g.sh.Columns())
 }
 
+func (g *gridView) hintText() string {
+	if g.edit != nil {
+		return "Enter save · Esc cancel · F3 functions"
+	}
+	return "Enter edit · = formula · F3 functions · Esc Write"
+}
+
+func (g *gridView) hintFit(width int) string {
+	options := []string{"F2 edit · F3 functions · Esc Write", "Esc Write"}
+	if g.edit != nil {
+		options = []string{"Enter save · Esc cancel", "Esc cancel"}
+	}
+	for _, text := range options {
+		if draw.TextWidth(text) <= width {
+			return text
+		}
+	}
+	return ""
+}
+
 func (g *gridView) StatusSegments() []plugin.StatusSegment {
 	return []plugin.StatusSegment{
 		{
 			ID: viewID + ".cell", Side: plugin.SideLeft, Priority: plugin.StatusPriorityViewPrimary, Role: theme.StatusAccent, HasRole: true,
 			Text:    g.cellText,
 			OnClick: g.focusNameBox,
+		},
+		{
+			ID: viewID + ".hint", Side: plugin.SideLeft, Priority: plugin.StatusPriorityInactiveFeature,
+			Text: g.hintText, Fit: g.hintFit,
 		},
 		{
 			ID: viewID + ".stats", Side: plugin.SideRight, Priority: plugin.StatusPrioritySelection,

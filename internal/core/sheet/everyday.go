@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 func init() {
@@ -22,6 +24,19 @@ func init() {
 	builtin(3, Variadic, textJoin, "TEXTJOIN")
 	builtin(2, Variadic, firstTrue, "IFS")
 	builtin(3, Variadic, switchValue, "SWITCH")
+	builtin(1, Variadic, sumProduct, "SUMPRODUCT")
+	builtin(2, 2, ifNA, "IFNA")
+	builtin(3, Variadic, averageIfs, "AVERAGEIFS")
+	builtin(3, Variadic, maxIfs, "MAXIFS")
+	builtin(3, Variadic, minIfs, "MINIFS")
+	builtin(1, 1, isBlank, "ISBLANK")
+	builtin(1, 1, isNumber, "ISNUMBER")
+	builtin(1, 1, isText, "ISTEXT")
+	builtin(1, 1, isError, "ISERROR")
+	builtin(3, 4, substituteText, "SUBSTITUTE")
+	builtin(2, 3, findText, "FIND")
+	builtin(2, 3, searchText, "SEARCH")
+	builtin(1, 1, textual(properCase), "PROPER")
 }
 
 func finite(x float64) Value {
@@ -332,4 +347,275 @@ func switchValue(_ Environment, args []Argument) Value {
 		return rest[len(rest)-1].Scalar()
 	}
 	return Failure(ErrorNotAvailable)
+}
+
+func sumProduct(_ Environment, args []Argument) Value {
+	rows, cols := args[0].Rows(), args[0].Columns()
+	for _, arg := range args[1:] {
+		if arg.Rows() != rows || arg.Columns() != cols {
+			return Failure(ErrorValue)
+		}
+	}
+	money := sumProductMoney(args)
+	total := 0.0
+	for row := 0; row < rows; row++ {
+		for col := 0; col < cols; col++ {
+			prod, failure, ok := productAt(args, row, col)
+			if !ok {
+				return failure
+			}
+			total += prod
+		}
+	}
+	return money.dress(Number(roundSignificant(total)))
+}
+
+func productAt(args []Argument, row, col int) (float64, Value, bool) {
+	prod := 1.0
+	for _, arg := range args {
+		v := arg.At(row, col)
+		if v.IsError() {
+			return 0, v, false
+		}
+		if v.Kind == KindNumber {
+			prod *= v.Num
+			continue
+		}
+		if !arg.IsRange() {
+			n, ok := v.ToNumber()
+			if !ok {
+				return 0, Failure(ErrorValue), false
+			}
+			prod *= n
+			continue
+		}
+		prod = 0
+	}
+	return prod, Value{}, true
+}
+
+func sumProductMoney(args []Argument) moneyUnit {
+	var money moneyUnit
+	currencyArgs := 0
+	for _, arg := range args {
+		var argMoney moneyUnit
+		hasCurrency := false
+		for _, v := range arg.Values() {
+			if v.Money() {
+				hasCurrency = true
+				argMoney.add(v)
+			}
+		}
+		if hasCurrency {
+			currencyArgs++
+			if currencyArgs > 1 || argMoney.mixed {
+				return moneyUnit{mixed: true}
+			}
+			money = argMoney
+		}
+	}
+	return money
+}
+
+func ifNA(_ Environment, args []Argument) Value {
+	if v := args[0].Scalar(); v.ErrorCode() != ErrorNotAvailable {
+		return v
+	}
+	return args[1].Scalar()
+}
+
+func collectIfs(args []Argument) (numberSeries, Value, bool) {
+	target := args[0]
+	c, failure, ok := conditionsOf(args[1:], target.Rows(), target.Columns())
+	if !ok {
+		return numberSeries{}, failure, false
+	}
+	series := numberSeries{allDates: true}
+	for row := 0; row < target.Rows(); row++ {
+		for col := 0; col < target.Columns(); col++ {
+			if !c.hold(row, col) {
+				continue
+			}
+			v := target.At(row, col)
+			if v.IsError() {
+				return series, v, false
+			}
+			if v.Kind == KindNumber {
+				series.add(v, v.Num)
+			}
+		}
+	}
+	series.allDates = series.allDates && len(series.numbers) > 0
+	return series, Value{}, true
+}
+
+func averageIfs(_ Environment, args []Argument) Value {
+	series, failure, ok := collectIfs(args)
+	if !ok {
+		return failure
+	}
+	return series.dress(average(series))
+}
+
+func maxIfs(_ Environment, args []Argument) Value {
+	series, failure, ok := collectIfs(args)
+	if !ok {
+		return failure
+	}
+	return series.dress(maximum(series))
+}
+
+func minIfs(_ Environment, args []Argument) Value {
+	series, failure, ok := collectIfs(args)
+	if !ok {
+		return failure
+	}
+	return series.dress(minimum(series))
+}
+
+func isBlank(_ Environment, args []Argument) Value {
+	return Boolean(args[0].Scalar().Kind == KindEmpty)
+}
+
+func isNumber(_ Environment, args []Argument) Value {
+	return Boolean(args[0].Scalar().Kind == KindNumber)
+}
+
+func isText(_ Environment, args []Argument) Value {
+	return Boolean(args[0].Scalar().Kind == KindString)
+}
+
+func isError(_ Environment, args []Argument) Value {
+	return Boolean(args[0].Scalar().IsError())
+}
+
+func substituteText(_ Environment, args []Argument) Value {
+	reader := argumentReader{args: args}
+	text, oldText, newText := reader.text(0), reader.text(1), reader.text(2)
+	if reader.failed {
+		return reader.failure
+	}
+	if !reader.has(3) {
+		if oldText == "" {
+			return String(text)
+		}
+		return String(strings.ReplaceAll(text, oldText, newText))
+	}
+	instance := reader.integer(3, 0)
+	if reader.failed {
+		return reader.failure
+	}
+	if instance < 1 {
+		return Failure(ErrorValue)
+	}
+	if oldText == "" {
+		return String(text)
+	}
+	return String(replaceInstance(text, oldText, newText, instance))
+}
+
+func replaceInstance(text, oldText, newText string, instance int) string {
+	offset := 0
+	for count := 1; count <= instance; count++ {
+		idx := strings.Index(text[offset:], oldText)
+		if idx < 0 {
+			return text
+		}
+		pos := offset + idx
+		if count == instance {
+			return text[:pos] + newText + text[pos+len(oldText):]
+		}
+		offset = pos + len(oldText)
+	}
+	return text
+}
+
+func findText(_ Environment, args []Argument) Value {
+	reader := argumentReader{args: args}
+	needle, haystack := reader.text(0), reader.text(1)
+	start := reader.integer(2, 1)
+	if reader.failed {
+		return reader.failure
+	}
+	runes := []rune(haystack)
+	if start < 1 || start > len(runes)+1 {
+		return Failure(ErrorValue)
+	}
+	if needle == "" {
+		return Number(float64(start))
+	}
+	rest := string(runes[start-1:])
+	idx := strings.Index(rest, needle)
+	if idx < 0 {
+		return Failure(ErrorValue)
+	}
+	return Number(float64(utf8.RuneCountInString(rest[:idx]) + start))
+}
+
+func searchText(_ Environment, args []Argument) Value {
+	reader := argumentReader{args: args}
+	needle, haystack := reader.text(0), reader.text(1)
+	start := reader.integer(2, 1)
+	if reader.failed {
+		return reader.failure
+	}
+	runes := []rune(strings.ToLower(haystack))
+	if start < 1 || start > len(runes)+1 {
+		return Failure(ErrorValue)
+	}
+	if needle == "" {
+		return Number(float64(start))
+	}
+	pattern := []rune(strings.ToLower(needle))
+	for i := start - 1; i <= len(runes); i++ {
+		if wildcardPrefix(pattern, runes[i:]) {
+			return Number(float64(i + 1))
+		}
+	}
+	return Failure(ErrorValue)
+}
+
+func wildcardPrefix(p, t []rune) bool {
+	pi, ti := 0, 0
+	star, mark := -1, 0
+	for pi < len(p) {
+		switch {
+		case p[pi] == '*':
+			star, mark = pi, ti
+			pi++
+		case p[pi] == '~' && pi+1 < len(p) && ti < len(t) && p[pi+1] == t[ti]:
+			pi += 2
+			ti++
+		case !(p[pi] == '~' && pi+1 < len(p)) && ti < len(t) && (p[pi] == '?' || p[pi] == t[ti]):
+			pi++
+			ti++
+		case star >= 0 && mark < len(t):
+			mark++
+			ti = mark
+			pi = star + 1
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func properCase(s string) Value {
+	var b strings.Builder
+	b.Grow(len(s))
+	inWord := false
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			if !inWord {
+				b.WriteRune(unicode.ToUpper(r))
+				inWord = true
+			} else {
+				b.WriteRune(unicode.ToLower(r))
+			}
+			continue
+		}
+		b.WriteRune(r)
+		inWord = false
+	}
+	return String(b.String())
 }

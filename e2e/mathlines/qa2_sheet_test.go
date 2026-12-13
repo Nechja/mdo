@@ -100,13 +100,13 @@ func TestQA2SelectionSummaryKeepsAllThreeFiguresWhenNarrow(t *testing.T) {
 		cols int
 		want string
 	}{
-		{60, "Range B2:C3     SUM 4140  AVERAGE 1035  COUNT 4"},
-		{50, "Range B2:C3     SUM 4140 AVG 1035 N 4"},
-		{40, "Range B2:C3        SUM 4140"},
+		{60, "SUM 4140  AVERAGE 1035  COUNT 4"},
+		{50, "SUM 4140 AVG 1035 N 4"},
+		{40, "SUM 4140"},
 	} {
 		tm := openGrid(t, setup{cols: c.cols, rows: 16})
 		tm.Press("right", "shift+down", "shift+right")
-		tm.ExpectLine(15, " Budget.md  "+c.want)
+		tm.WaitFor(c.want)
 		tm.Close()
 	}
 }

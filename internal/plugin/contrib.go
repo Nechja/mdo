@@ -292,6 +292,7 @@ type ViewSpec struct {
 	Description string
 	Icon        icons.Name
 	NewCommand  string
+	OpenCommand string
 	Hidden      bool
 	Available   func(d Document, line int) bool
 	Open        func(d Document, line int) DocumentView

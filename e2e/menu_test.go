@@ -1069,8 +1069,8 @@ func TestMenuNoMenuListsTheSameItemTwice(t *testing.T) {
 		if got := w.shortcut("Edit", "Select All"); got != "Ctrl+A" {
 			t.Errorf("Edit ▸ Select All shows %q in %s, where Ctrl+A does it", got, c.name)
 		}
-		if got := w.shortcut("Mathlines", "Undo"); c.name == "Mathlines" && got != "Ctrl+Z" {
-			t.Errorf("Mathlines ▸ Undo owns Ctrl+Z in the grid, the menu shows %q", got)
+		if got := w.shortcut("Mathlines ▸ Cells", "Undo"); c.name == "Mathlines" && got != "Ctrl+Z" {
+			t.Errorf("Mathlines ▸ Cells ▸ Undo owns Ctrl+Z in the grid, the menu shows %q", got)
 		}
 		menuLeaveView(tm, c)
 	}

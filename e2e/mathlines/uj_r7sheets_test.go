@@ -285,7 +285,7 @@ const invoice = `# Invoice
 func TestUJExportedValuesLookLikeTheGrid(t *testing.T) {
 	t.Parallel()
 	tm := openFileGrid(t, setup{config: autosaveOff, cols: 140}, "Invoice.md", invoice, "5")
-	palette(tm, "export sheet to csv (values)")
+	palette(tm, "export csv (values)")
 	tm.WaitFor("Save as")
 	tm.Press("ctrl+a")
 	tm.Type("invoice.csv")

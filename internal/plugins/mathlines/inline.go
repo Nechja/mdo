@@ -292,13 +292,15 @@ func (p *Plugin) inlineResult(st *docState, cell inlineCell) (plugin.InlineText,
 	role := theme.TextMuted
 	if cell.sheet.Value(cell.ref).IsError() {
 		if awaitsInput(cell.sheet, cell.ref, map[sheet.Ref]bool{}) {
-			return plugin.InlineText{}, false
+			return plugin.InlineText{Col: cell.span.end, Text: " " + p.arrow() + " —", Role: role}, true
 		}
 		role = theme.DiagError
 	}
 	shown := cell.sheet.ShownWith(cell.ref, st.placesOf(cell.sheet)[cell.ref.Col])
 	return plugin.InlineText{Col: cell.span.end, Text: " " + p.arrow() + " " + strings.ReplaceAll(shown, `\|`, "|"), Role: role}, true
 }
+
+const maxInlinePaddedWidth = 68
 
 func (p *Plugin) inlineWidths(d plugin.Document, st *docState, table int) []int {
 	if widths, ok := st.widths[table]; ok {
@@ -314,13 +316,23 @@ func (p *Plugin) inlineWidths(d plugin.Document, st *docState, table int) []int 
 		st.widths[table] = widths
 		return widths
 	}
+	maxLine := 0
 	for line := span.First; line < span.End && line < b.LineCount(); line++ {
-		read, _ := readTableLine(st, table, b.Line(line), line)
+		text := b.Line(line)
+		maxLine = max(maxLine, draw.TextWidth(text))
+		read, _ := readTableLine(st, table, text, line)
 		for _, cell := range read.cells {
 			if result, ok := p.inlineResult(st, cell); ok && cell.ref.Col < len(widths) {
 				widths[cell.ref.Col] = max(widths[cell.ref.Col], draw.TextWidth(result.Text))
 			}
 		}
+	}
+	extra := 0
+	for _, w := range widths {
+		extra += w
+	}
+	if maxLine+extra > maxInlinePaddedWidth {
+		clear(widths)
 	}
 	st.widths[table] = widths
 	return widths
@@ -381,9 +393,9 @@ func (p *Plugin) decorate(d plugin.Document, line int) plugin.LineDecorations {
 			result.Text += strings.Repeat(" ", pad)
 			out.Inline = append(out.Inline, result)
 		case sh.Alignment(col) == sheet.AlignRight:
-			out.Inline = append(out.Inline, plugin.InlineText{Col: cell.start, Text: strings.Repeat(" ", pad)})
+			out.Inline = append(out.Inline, plugin.InlineText{Col: cell.start, Text: strings.Repeat(" ", pad), Role: theme.TextMuted})
 		default:
-			out.Inline = append(out.Inline, plugin.InlineText{Col: cell.end, Text: strings.Repeat(" ", pad)})
+			out.Inline = append(out.Inline, plugin.InlineText{Col: cell.end, Text: strings.Repeat(" ", pad), Role: theme.TextMuted})
 		}
 	}
 	return out

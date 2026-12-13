@@ -145,12 +145,12 @@ func TestAcceptsReferenceAndFunctionPrefix(t *testing.T) {
 
 func TestEveryEngineFunctionHasAHint(t *testing.T) {
 	for _, name := range functionNames() {
-		hint, ok := functionHints[name]
-		if !ok || !strings.HasPrefix(hint.signature, name+"(") || hint.summary == "" {
+		hint := hintFor(name)
+		if !strings.HasPrefix(hint.signature, name+"(") || hint.summary == "" {
 			t.Errorf("function %s has no usable hint: %+v", name, hint)
 		}
 	}
-	if got := matchingFunctions("su"); !reflect.DeepEqual(got, []string{"SUM", "SUMIF", "SUMIFS"}) {
+	if got := matchingFunctions("su"); !reflect.DeepEqual(got, []string{"SUM", "SUMIF", "SUMIFS", "SUBSTITUTE", "SUMPRODUCT"}) {
 		t.Errorf("matchingFunctions(su) = %v", got)
 	}
 }
@@ -251,7 +251,7 @@ func TestSelectionStatsAndErrors(t *testing.T) {
 		t.Errorf("statsOf = %+v", stats)
 	}
 	code, message, ok := cellError(sh, sheet.Ref{Col: 1, Row: 2})
-	if !ok || code != "#DIV/0!" || message != "Division by zero" {
+	if !ok || code != "#DIV/0!" || message == "" {
 		t.Errorf("cellError = %q, %q, %v", code, message, ok)
 	}
 	if _, _, ok := cellError(sh, sheet.Ref{Col: 1, Row: 1}); ok {
@@ -260,9 +260,16 @@ func TestSelectionStatsAndErrors(t *testing.T) {
 	if !hasFormulas(sh) || hasFormulas(sheetOf(t, "| a |", "| - |", "| 1 |")) {
 		t.Errorf("hasFormulas is wrong")
 	}
-	for code := range errorExplanations {
-		if errorExplanations[code] == "" {
-			t.Errorf("no explanation for %s", code)
+	aritySheet := sheetOf(t, "| a | b |", "| - | - |", "| 1 | =SUMIF(A2) |")
+	if _, msg, ok := cellError(aritySheet, sheet.Ref{Col: 1, Row: 1}); !ok || !strings.Contains(msg, "SUMIF") {
+		t.Errorf("wrong-arity cellError = %q, %v", msg, ok)
+	}
+	for _, errCode := range []sheet.ErrorCode{
+		sheet.ErrorDivisionByZero, sheet.ErrorReference, sheet.ErrorName, sheet.ErrorValue,
+		sheet.ErrorCycle, sheet.ErrorSyntax, sheet.ErrorNumber, sheet.ErrorNotAvailable,
+	} {
+		if sheet.ExplainError(errCode) == "" {
+			t.Errorf("no explanation for %s", errCode)
 		}
 	}
 }

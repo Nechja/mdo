@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -40,6 +41,83 @@ func (s *Sheet) UnknownFunction(ref Ref) (string, []string, bool) {
 		return "", nil, false
 	}
 	return unknown, closeNames(unknown, s.registry.Names()), true
+}
+
+func (s *Sheet) ExplainCell(ref Ref) string {
+	if !s.Contains(ref) {
+		return ""
+	}
+	val := s.values[s.index(ref)]
+	if !val.IsError() {
+		return ""
+	}
+	if failure, ok := s.FormulaError(ref); ok {
+		return failure.Error()
+	}
+	if val.ErrorCode() == ErrorName {
+		if msg := s.unknownFunctionMessage(ref); msg != "" {
+			return msg
+		}
+	}
+	if val.ErrorCode() == ErrorValue {
+		if msg := s.arityError(ref); msg != "" {
+			return msg
+		}
+	}
+	return ExplainError(val.ErrorCode())
+}
+
+func (s *Sheet) unknownFunctionMessage(ref Ref) string {
+	name, suggestions, ok := s.UnknownFunction(ref)
+	if !ok {
+		return ""
+	}
+	if len(suggestions) > 0 {
+		return "Unknown function " + name + " — did you mean " + strings.Join(suggestions, ", ") + "?"
+	}
+	return "Unknown function " + name
+}
+
+func (s *Sheet) arityError(ref Ref) string {
+	formula := s.formulas[s.index(ref)]
+	if formula == nil || formula.root == nil {
+		return ""
+	}
+	message := ""
+	visitCalls(formula.root, func(call callNode) {
+		if message != "" {
+			return
+		}
+		entry, ok := s.registry.lookup(call.name)
+		if !ok {
+			return
+		}
+		got := len(call.args)
+		if got < entry.minArgs || (entry.maxArgs >= 0 && got > entry.maxArgs) {
+			message = formatArityError(strings.ToUpper(call.name), entry.minArgs, entry.maxArgs, got)
+		}
+	})
+	return message
+}
+
+func formatArityError(name string, minArgs, maxArgs, got int) string {
+	gotText := strconv.Itoa(got)
+	switch {
+	case minArgs == 0 && maxArgs == 0:
+		return name + " takes no arguments, got " + gotText
+	case minArgs == maxArgs:
+		return name + " needs " + strconv.Itoa(minArgs) + " " + argWord(minArgs) + ", got " + gotText
+	case maxArgs < 0:
+		return name + " needs at least " + strconv.Itoa(minArgs) + " " + argWord(minArgs) + ", got " + gotText
+	}
+	return name + " needs " + strconv.Itoa(minArgs) + " to " + strconv.Itoa(maxArgs) + " arguments, got " + gotText
+}
+
+func argWord(n int) string {
+	if n == 1 {
+		return "argument"
+	}
+	return "arguments"
 }
 
 func closeNames(name string, names []string) []string {

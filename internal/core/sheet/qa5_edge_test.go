@@ -10,7 +10,11 @@ var errorSources = map[string]ErrorCode{
 	"1/0": ErrorDivisionByZero, "NOPE(1)": "#NAME?", `"x"*1`: "#VALUE!", "Z99": ErrorReference,
 }
 
-var swallowsErrors = map[string]bool{"IF": true, "IFERROR": true, "COUNT": true, "COUNTA": true}
+var swallowsErrors = map[string]bool{
+	"IF": true, "IFERROR": true, "IFNA": true,
+	"COUNT": true, "COUNTA": true,
+	"ISBLANK": true, "ISNUMBER": true, "ISTEXT": true, "ISERROR": true,
+}
 
 func TestEveryFunctionPassesAnErrorArgumentThrough(t *testing.T) {
 	for _, name := range NewRegistry().Names() {

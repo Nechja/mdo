@@ -45,6 +45,8 @@ func ParseLiteral(text string) Value {
 	}
 	if amount, ok := parseAmount(plain); ok {
 		switch {
+		case amount.percent:
+			return Percent(amount.number)
 		case amount.unit != "":
 			return Currency(amount.number, amount.unit, amount.places)
 		case amount.grouped:
@@ -92,6 +94,7 @@ type amount struct {
 	unit    string
 	places  int
 	grouped bool
+	percent bool
 }
 
 func fractionDigits(digits string) int {
@@ -156,7 +159,7 @@ func parseAmount(s string) (amount, bool) {
 	if negative || accounting {
 		number = -number
 	}
-	return amount{number: number, unit: unit, places: fractionDigits(digits), grouped: grouped}, true
+	return amount{number: number, unit: unit, places: fractionDigits(digits), grouped: grouped, percent: percent}, true
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }

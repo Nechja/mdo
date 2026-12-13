@@ -180,6 +180,7 @@ func TestClearAndFillRanges(t *testing.T) {
 	tm.Press("shift+right")
 	tm.WaitFor("Range B5:C5")
 	clickMenu(t, tm, "Mathlines")
+	tm.ClickText("Cells")
 	x, y := find(t, tm.WaitFor("Fill Right"), "Fill Right")
 	if line := tm.Screen().Line(y); !strings.Contains(line, "Ctrl+R") {
 		t.Fatalf("Fill Right shows no shortcut in the menu: %q", line)
@@ -276,7 +277,7 @@ func TestHeaderContextMenusSortAlignAndEdit(t *testing.T) {
 	s := tm.Screen()
 	bx, by := find(t, s, " B ")
 	tm.RightClick(bx+1, by)
-	s = tm.WaitFor("Sort Rows by Column, Descending")
+	s = tm.WaitFor("Descending (Z → A)")
 	tm.SnapshotPNG("column-menu")
 	tm.WaitFor("Range B1:B5")
 	for _, entry := range []string{"Insert Column Left", "Delete Column", "Align", "Auto-fit Column Width"} {
@@ -285,9 +286,9 @@ func TestHeaderContextMenusSortAlignAndEdit(t *testing.T) {
 		}
 	}
 	tm.Press("esc")
-	tm.WaitGone("Sort Rows by Column, Descending")
+	tm.WaitGone("Descending (Z → A)")
 	tm.RightClick(bx+1, by)
-	tm.ClickText("Sort Rows by Column, Descending")
+	tm.ClickText("Descending (Z → A)")
 	tm.WaitFor("Sorted rows 3-4 by column B, descending · row 5 kept in place")
 	s = tm.WaitFor("4  Apple │   1 │     5 │     5 │")
 	_, pear := find(t, s, "Pear  │")
@@ -312,7 +313,7 @@ func TestHeaderContextMenusSortAlignAndEdit(t *testing.T) {
 
 	tm.RightClick(bx+1, by)
 	tm.ClickText("Align")
-	tm.ClickText("Align Column: Center")
+	tm.ClickText("Center")
 	tm.WaitFor("│  3  │")
 	tm.Press("alt+l")
 	tm.WaitFor("│   3 │")

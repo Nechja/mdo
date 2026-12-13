@@ -104,7 +104,6 @@ func (g *gridView) nearestCell(x, y int) sheet.Ref {
 func (g *gridView) HandleMouse(e plugin.MouseEvent) bool {
 	handled := g.handleMouse(e)
 	if e.Action != draw.MouseHover && e.Action != draw.MouseDrag {
-		g.intro = false
 		g.dropUnusedGrowth(false)
 	}
 	return handled

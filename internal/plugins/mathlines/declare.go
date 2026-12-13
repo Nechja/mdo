@@ -12,8 +12,8 @@ func (p *Plugin) declareOptions() {
 		plugin.OptionSpec{Key: optionMaxDecimals, Label: "Decimal places", Kind: plugin.OptionInt, Default: sheet.DefaultMaxDecimals, Min: 0, Max: 10,
 			Description: "Most decimal places shown for a computed value."},
 		plugin.OptionSpec{Key: optionMaxColumnWidth, Label: "Widest column", Kind: plugin.OptionInt, Default: defaultMaxColumn, Min: minColumnWidth, Max: maxManualColumn,
-			Description: "Widest a grid column grows on its own, in cells."},
-		plugin.OptionSpec{Key: optionTrace, Label: "Trace references", Kind: plugin.OptionBool, Default: true,
+			Description: "Maximum auto-fit column width (characters)."},
+		plugin.OptionSpec{Key: optionTrace, Label: "Trace formula references", Kind: plugin.OptionBool, Default: true,
 			Description: "Colour the cells a formula refers to when a grid opens."},
 	)
 }
