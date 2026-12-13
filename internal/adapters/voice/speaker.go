@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,12 +14,17 @@ import (
 	"strconv"
 	"strings"
 
+	corevoice "mdoffice/internal/core/voice"
 	"mdoffice/internal/ports"
 )
 
-const defaultPiperRate = 22050
+const (
+	defaultPiperRate = 22050
+	sapiScript       = "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; if ($env:MDO_TTS_VOICE) { $s.SelectVoice($env:MDO_TTS_VOICE) }; $s.Speak([Console]::In.ReadToEnd())"
+	wavPlayScript    = "(New-Object Media.SoundPlayer $env:MDO_WAV_PATH).PlaySync()"
+)
 
-var ErrNoSpeaker = errors.New("no speech engine found (install piper, espeak-ng, spd-say, or macOS say)")
+var ErrNoSpeaker = errors.New("no speech engine found (install piper, espeak-ng, spd-say, macOS say, or Windows PowerShell)")
 
 func (p *Port) findSpeaker(backend, piperDir, voice string) (kind, bin string) {
 	want := strings.ToLower(strings.TrimSpace(backend))
@@ -27,7 +33,11 @@ func (p *Port) findSpeaker(backend, piperDir, voice string) (kind, bin string) {
 	}
 	candidates := []string{want}
 	if want == "auto" {
-		candidates = []string{"piper", "espeak", "spd-say", "say"}
+		if p.goos == "windows" {
+			candidates = []string{"piper", "sapi", "espeak"}
+		} else {
+			candidates = []string{"piper", "espeak", "spd-say", "say"}
+		}
 	}
 	for _, c := range candidates {
 		if path := p.resolveSpeaker(c, piperDir, voice); path != "" {
@@ -47,10 +57,15 @@ func (p *Port) resolveSpeaker(kind, piperDir, voice string) string {
 		if findPiperModel(piperDir, voice) == "" {
 			return ""
 		}
-		if p.findRawPlayer() == "" {
+		if p.findRawPlayer() == "" && p.findPowerShell() == "" {
 			return ""
 		}
 		return bin
+	case "sapi":
+		if p.goos != "windows" {
+			return ""
+		}
+		return p.findPowerShell()
 	case "espeak":
 		for _, name := range []string{"espeak-ng", "espeak"} {
 			if bin, err := p.lookPath(name); err == nil {
@@ -71,6 +86,18 @@ func (p *Port) resolveSpeaker(kind, piperDir, voice string) string {
 
 func (p *Port) findRawPlayer() string {
 	for _, name := range []string{"pw-cat", "aplay"} {
+		if bin, err := p.lookPath(name); err == nil {
+			return bin
+		}
+	}
+	return ""
+}
+
+func (p *Port) findPowerShell() string {
+	if p.goos != "windows" {
+		return ""
+	}
+	for _, name := range []string{"powershell", "pwsh"} {
 		if bin, err := p.lookPath(name); err == nil {
 			return bin
 		}
@@ -129,6 +156,32 @@ func piperSampleRate(modelPath string) int {
 	return meta.Audio.SampleRate
 }
 
+func speakerArgs(kind, voice string) []string {
+	switch kind {
+	case "sapi":
+		return []string{"-NoProfile", "-NonInteractive", "-Command", sapiScript}
+	case "espeak":
+		var args []string
+		if voice != "" {
+			args = append(args, "-v", voice)
+		}
+		return append(args, "--stdin")
+	case "spd-say":
+		args := []string{"-w"}
+		if voice != "" {
+			args = append(args, "-t", voice)
+		}
+		return append(args, "-e")
+	case "say":
+		var args []string
+		if voice != "" {
+			args = append(args, "-v", voice)
+		}
+		return append(args, "-f", "-")
+	}
+	return nil
+}
+
 func (p *Port) Speak(ctx context.Context, cfg ports.VoiceTTSConfig, text string) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -141,26 +194,10 @@ func (p *Port) Speak(ctx context.Context, cfg ports.VoiceTTSConfig, text string)
 	if kind == "piper" {
 		return p.speakPiper(ctx, bin, findPiperModel(cfg.PiperDir, cfg.Voice), text)
 	}
-	var args []string
-	switch kind {
-	case "espeak":
-		if cfg.Voice != "" {
-			args = append(args, "-v", cfg.Voice)
-		}
-		args = append(args, "--stdin")
-	case "spd-say":
-		args = append(args, "-w")
-		if cfg.Voice != "" {
-			args = append(args, "-t", cfg.Voice)
-		}
-		args = append(args, "-e")
-	case "say":
-		if cfg.Voice != "" {
-			args = append(args, "-v", cfg.Voice)
-		}
-		args = append(args, "-f", "-")
+	cmd := exec.CommandContext(ctx, bin, speakerArgs(kind, cfg.Voice)...)
+	if kind == "sapi" && cfg.Voice != "" {
+		cmd.Env = append(os.Environ(), "MDO_TTS_VOICE="+cfg.Voice)
 	}
-	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Stdin = strings.NewReader(text + "\n")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -178,19 +215,24 @@ func (p *Port) Speak(ctx context.Context, cfg ports.VoiceTTSConfig, text string)
 }
 
 func (p *Port) speakPiper(ctx context.Context, piperBin, modelPath, text string) error {
+	rate := piperSampleRate(modelPath)
 	playerBin := p.findRawPlayer()
 	if playerBin == "" {
-		return ErrNoSpeaker
+		ps := p.findPowerShell()
+		if ps == "" {
+			return ErrNoSpeaker
+		}
+		return speakPiperWindows(ctx, piperBin, ps, modelPath, rate, text)
 	}
-	rate := strconv.Itoa(piperSampleRate(modelPath))
+	rateStr := strconv.Itoa(rate)
 	piper := exec.CommandContext(ctx, piperBin, "-m", modelPath, "--output-raw")
 	piper.Stdin = strings.NewReader(text + "\n")
 
 	var playerArgs []string
 	if filepath.Base(playerBin) == "pw-cat" {
-		playerArgs = []string{"--playback", "--raw", "--rate", rate, "--channels", "1", "--format", "s16", "-"}
+		playerArgs = []string{"--playback", "--raw", "--rate", rateStr, "--channels", "1", "--format", "s16", "-"}
 	} else {
-		playerArgs = []string{"-q", "-f", "S16_LE", "-r", rate, "-c", "1", "-t", "raw"}
+		playerArgs = []string{"-q", "-f", "S16_LE", "-r", rateStr, "-c", "1", "-t", "raw"}
 	}
 	player := exec.CommandContext(ctx, playerBin, playerArgs...)
 
@@ -216,4 +258,44 @@ func (p *Port) speakPiper(ctx context.Context, piperBin, modelPath, text string)
 		return piperErr
 	}
 	return playerErr
+}
+
+func speakPiperWindows(ctx context.Context, piperBin, psBin, modelPath string, rate int, text string) error {
+	piper := exec.CommandContext(ctx, piperBin, "-m", modelPath, "--output-raw")
+	piper.Stdin = strings.NewReader(text + "\n")
+	stdout, err := piper.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := piper.Start(); err != nil {
+		return err
+	}
+	raw, readErr := io.ReadAll(io.LimitReader(stdout, maxRecordBytes))
+	waitErr := piper.Wait()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if readErr != nil {
+		return readErr
+	}
+	if waitErr != nil {
+		return waitErr
+	}
+	tmp, err := os.CreateTemp("", "mdo-piper-*.wav")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	wav := corevoice.EncodeWAV(corevoice.DecodePCM16LE(raw), rate)
+	if _, err := tmp.Write(wav); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	play := exec.CommandContext(ctx, psBin, "-NoProfile", "-NonInteractive", "-Command", wavPlayScript)
+	play.Env = append(os.Environ(), "MDO_WAV_PATH="+tmpPath)
+	return play.Run()
 }

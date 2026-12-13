@@ -3,6 +3,7 @@ package voice
 import (
 	"net/http"
 	"os/exec"
+	"runtime"
 	"time"
 
 	"mdoffice/internal/ports"
@@ -18,6 +19,7 @@ const (
 type Port struct {
 	lookPath func(string) (string, error)
 	client   *http.Client
+	goos     string
 }
 
 var _ ports.VoiceBackend = (*Port)(nil)
@@ -35,7 +37,7 @@ func newPort(lookPath func(string) (string, error), client *http.Client) *Port {
 		*c = *client
 	}
 	c.CheckRedirect = refuseRedirect
-	return &Port{lookPath: lookPath, client: c}
+	return &Port{lookPath: lookPath, client: c, goos: runtime.GOOS}
 }
 
 func (p *Port) Probe(piperDir string) ports.VoiceCapabilities {

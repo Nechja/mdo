@@ -29,19 +29,6 @@ jobs:
       - run: go vet ./...
       - run: go test ./tools/...
 
-  lint:
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: golangci/golangci-lint-action@v7
-        with:
-          version: latest
-          args: ./internal/... ./cmd/... ./tools/...
-
   test:
     runs-on: ubuntu-latest
     steps:

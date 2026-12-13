@@ -152,3 +152,52 @@ func TestProbeAndPiperSampleRate(t *testing.T) {
 		t.Fatalf("fallback Probe = %+v, want espeak", caps)
 	}
 }
+
+func TestWindowsRecorderAndSpeakerCommandConstruction(t *testing.T) {
+	bins := map[string]string{
+		"ffmpeg":     `C:\ffmpeg\bin\ffmpeg.exe`,
+		"powershell": `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
+	}
+	p := newPort(func(name string) (string, error) {
+		if path, ok := bins[name]; ok {
+			return path, nil
+		}
+		return "", errors.New("not found")
+	}, nil)
+	p.goos = "windows"
+
+	caps := p.Probe("")
+	if caps.Recorder != "ffmpeg" || caps.Speaker != "sapi" {
+		t.Fatalf("windows Probe = %+v, want ffmpeg + sapi", caps)
+	}
+
+	args := recorderArgs("ffmpeg", "Microphone (USB)")
+	wantJoined := "-f dshow -i audio=Microphone (USB) -f s16le -ar 16000 -ac 1 -loglevel error pipe:1"
+	if got := strings.Join(args, " "); got != wantJoined {
+		t.Fatalf("ffmpeg args = %q, want %q", got, wantJoined)
+	}
+
+	defaultArgs := recorderArgs("ffmpeg", "")
+	if !strings.Contains(strings.Join(defaultArgs, " "), "audio=default") {
+		t.Fatalf("default ffmpeg args = %v, want audio=default", defaultArgs)
+	}
+
+	sapiArgs := speakerArgs("sapi", "Microsoft Zira")
+	if len(sapiArgs) != 4 || sapiArgs[0] != "-NoProfile" || !strings.Contains(sapiArgs[3], "Console]::In.ReadToEnd()") {
+		t.Fatalf("unexpected sapi args: %v", sapiArgs)
+	}
+
+	dir := t.TempDir()
+	voicesDir := filepath.Join(dir, "voices")
+	if err := os.MkdirAll(voicesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(voicesDir, "en.onnx"), []byte("onnx"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bins["piper"] = `C:\piper\piper.exe`
+	caps = p.Probe(dir)
+	if caps.Speaker != "piper" {
+		t.Fatalf("windows piper Probe = %+v, want piper", caps)
+	}
+}

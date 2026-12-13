@@ -16,10 +16,14 @@ import (
 
 const stopGrace = 500 * time.Millisecond
 
-var ErrNoRecorder = errors.New("no audio recorder found (install arecord, pw-record, or sox)")
+var ErrNoRecorder = errors.New("no audio recorder found (install arecord, pw-record, sox, or ffmpeg)")
 
 func (p *Port) findRecorder() (name, bin string) {
-	for _, candidate := range []string{"arecord", "pw-record", "rec"} {
+	candidates := []string{"arecord", "pw-record", "rec"}
+	if p.goos == "windows" {
+		candidates = []string{"ffmpeg", "sox", "rec"}
+	}
+	for _, candidate := range candidates {
 		if path, err := p.lookPath(candidate); err == nil {
 			return candidate, path
 		}
@@ -42,6 +46,14 @@ func recorderArgs(name, device string) []string {
 			args = append(args, "--target", device)
 		}
 		return append(args, "-")
+	case "ffmpeg":
+		input := "audio=default"
+		if device != "" {
+			input = "audio=" + device
+		}
+		return []string{"-f", "dshow", "-i", input, "-f", "s16le", "-ar", rate, "-ac", "1", "-loglevel", "error", "pipe:1"}
+	case "sox":
+		return []string{"-q", "-d", "-t", "raw", "-r", rate, "-b", "16", "-c", "1", "-e", "signed-integer", "-L", "-"}
 	default:
 		return []string{"-q", "-t", "raw", "-r", rate, "-b", "16", "-c", "1", "-e", "signed-integer", "-L", "-"}
 	}
@@ -57,6 +69,10 @@ func (p *Port) Record(ctx context.Context, device string, stop <-chan struct{}) 
 	if err != nil {
 		return nil, err
 	}
+	var stdin io.WriteCloser
+	if name == "ffmpeg" {
+		stdin, _ = cmd.StdinPipe()
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
@@ -69,9 +85,9 @@ func (p *Port) Record(ctx context.Context, device string, stop <-chan struct{}) 
 		defer close(stopped)
 		select {
 		case <-stop:
-			stopProcess(cmd)
+			stopRecorder(cmd, stdin)
 		case <-ctx.Done():
-			stopProcess(cmd)
+			stopRecorder(cmd, stdin)
 		case <-done:
 		}
 	}()
@@ -80,6 +96,9 @@ func (p *Port) Record(ctx context.Context, device string, stop <-chan struct{}) 
 	waitErr := cmd.Wait()
 	close(done)
 	<-stopped
+	if stdin != nil {
+		_ = stdin.Close()
+	}
 
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -97,7 +116,11 @@ func (p *Port) Record(ctx context.Context, device string, stop <-chan struct{}) 
 	return corevoice.DecodePCM16LE(raw), nil
 }
 
-func stopProcess(cmd *exec.Cmd) {
+func stopRecorder(cmd *exec.Cmd, stdin io.WriteCloser) {
+	if stdin != nil {
+		_, _ = io.WriteString(stdin, "q\n")
+		_ = stdin.Close()
+	}
 	if cmd.Process == nil {
 		return
 	}
