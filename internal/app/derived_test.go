@@ -25,7 +25,7 @@ func TestDerivedWritesStayInsideTheVault(t *testing.T) {
 	}
 	for name, target := range links {
 		if err := os.Symlink(target, filepath.Join(vault, name)); err != nil {
-			t.Fatal(err)
+			t.Skip("symlinks unavailable:", err)
 		}
 	}
 	w := NewWorkspace(Options{FS: osfs.New(vault), Root: vault})

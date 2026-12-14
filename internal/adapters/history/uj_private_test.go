@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"mdoffice/internal/adapters/osfs"
@@ -39,8 +40,10 @@ func TestUJHistoryFilesArePrivateFromTheStart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := info.Mode().Perm(); got != want {
-			t.Errorf("%s is %o, want %o", name, got, want)
+		if runtime.GOOS != "windows" {
+			if got := info.Mode().Perm(); got != want {
+				t.Errorf("%s is %o, want %o", name, got, want)
+			}
 		}
 	}
 }

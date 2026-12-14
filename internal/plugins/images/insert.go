@@ -257,7 +257,7 @@ func (p *Plugin) completePath(value string) []string {
 	if typed == "" || typed == "~" {
 		typed = "~/"
 	}
-	cut := strings.LastIndex(typed, "/") + 1
+	cut := strings.LastIndexAny(typed, "/\\") + 1
 	shown, prefix := typed[:cut], typed[cut:]
 	dir := p.h.VaultRoot()
 	if shown != "" {
@@ -288,12 +288,16 @@ func (p *Plugin) completePath(value string) []string {
 }
 
 func (p *Plugin) expand(path string) string {
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		if home := p.getenv("HOME"); home != "" {
+	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, "~\\") {
+		home := p.getenv("HOME")
+		if home == "" {
+			home = p.getenv("USERPROFILE")
+		}
+		if home != "" {
 			return filepath.Join(home, path[1:])
 		}
 	}
-	if !filepath.IsAbs(path) {
+	if !filepath.IsAbs(path) && !strings.HasPrefix(path, "/") {
 		return filepath.Join(p.h.VaultRoot(), path)
 	}
 	return path

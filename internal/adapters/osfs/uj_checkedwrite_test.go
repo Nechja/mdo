@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -61,8 +62,10 @@ func TestCheckedWriteReplacesAnUnchangedFile(t *testing.T) {
 	if got := readBack(t, p); got != "new\n" {
 		t.Fatalf("got %q", got)
 	}
-	if info, _ := os.Stat(p); info.Mode().Perm() != 0o600 {
-		t.Fatalf("mode changed to %v", info.Mode())
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(p); info.Mode().Perm() != 0o600 {
+			t.Fatalf("mode changed to %v", info.Mode())
+		}
 	}
 }
 

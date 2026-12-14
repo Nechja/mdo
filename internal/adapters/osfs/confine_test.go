@@ -31,7 +31,7 @@ func TestWalkStaysInsideTheVaultAndSurvivesLinkCycles(t *testing.T) {
 		filepath.Join(vault, "alias"):         filepath.Join(vault, "notes"),
 	} {
 		if err := os.Symlink(target, link); err != nil {
-			t.Fatal(err)
+			t.Skip("symlinks unavailable:", err)
 		}
 	}
 	var seen []string
@@ -87,7 +87,7 @@ func TestOutsideLinkedFoldersAreReportedOrFollowedOnRequest(t *testing.T) {
 		filepath.Join(outside, "deep", "again"): outside,
 	} {
 		if err := os.Symlink(target, link); err != nil {
-			t.Fatal(err)
+			t.Skip("symlinks unavailable:", err)
 		}
 	}
 	f := New(vault)

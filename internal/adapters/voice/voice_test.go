@@ -139,6 +139,7 @@ func TestProbeAndPiperSampleRate(t *testing.T) {
 		}
 		return "", errors.New("not found")
 	}, nil)
+	p.goos = "linux"
 
 	caps := p.Probe(dir)
 	if caps.Recorder != "arecord" || caps.Speaker != "piper" {

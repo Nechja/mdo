@@ -15,7 +15,7 @@ func TestUJHomeLikeFolders(t *testing.T) {
 	}
 	link := filepath.Join(base, "link")
 	if err := os.Symlink(home, link); err != nil {
-		t.Fatal(err)
+		t.Skip("symlinks unavailable:", err)
 	}
 	getenv := func(key string) string {
 		if key == "HOME" {

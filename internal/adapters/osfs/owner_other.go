@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package osfs
 
@@ -11,4 +11,4 @@ var newFileMode = fs.FileMode(0o644)
 
 func matchOwner(*os.File, fs.FileInfo) error { return nil }
 
-func sharedInode(fs.FileInfo) bool { return false }
+func sharedInode(string, fs.FileInfo) bool { return false }

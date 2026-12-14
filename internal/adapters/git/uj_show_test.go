@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -15,13 +16,17 @@ func TestUJShowTellsAMissingFileFromAGitFailure(t *testing.T) {
 	dir, r := newRepo(t)
 	ctx := context.Background()
 	write(t, filepath.Join(dir, "notas", "año nuevo.md"), "")
-	write(t, filepath.Join(dir, "[draft]*.md"), "brackets\n")
+	bracketName := "[draft]*.md"
+	if runtime.GOOS == "windows" {
+		bracketName = "[draft].md"
+	}
+	write(t, filepath.Join(dir, bracketName), "brackets\n")
 	sh(t, dir, "add", ".")
 	sh(t, dir, "commit", "-qm", "more")
 	for _, c := range []struct{ rev, path, want string }{
 		{"HEAD", "a.md", "one\ntwo\nthree\n"},
 		{"HEAD", "notas/año nuevo.md", ""},
-		{"", "[draft]*.md", "brackets\n"},
+		{"", bracketName, "brackets\n"},
 	} {
 		got, err := r.Show(ctx, c.rev, c.path)
 		if err != nil || string(got) != c.want {
@@ -45,7 +50,7 @@ func TestUJShowTellsAMissingFileFromAGitFailure(t *testing.T) {
 	if _, err := r.Show(ctx, "no-such-branch", "a.md"); err == nil || errors.Is(err, gitstate.ErrNotInRevision) {
 		t.Fatalf("an unknown revision = %v, want a real error", err)
 	}
-	for _, c := range []struct{ rev, path string }{{"HEAD", "a.md"}, {"", "a.md"}, {"", "[draft]*.md"}, {"HEAD", "notas/año nuevo.md"}} {
+	for _, c := range []struct{ rev, path string }{{"HEAD", "a.md"}, {"", "a.md"}, {"", bracketName}, {"HEAD", "notas/año nuevo.md"}} {
 		if r.absent(ctx, c.rev, c.path) {
 			t.Fatalf("%q in %q reads as absent", c.path, c.rev)
 		}

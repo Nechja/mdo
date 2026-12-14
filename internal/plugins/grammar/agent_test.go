@@ -231,8 +231,9 @@ func TestAgentDialogCodeFolderAddsAllowCode(t *testing.T) {
 		t.Fatalf("notes folder: code=%v problem=%q", s.code, problem)
 	}
 	s, problem = agentDialogFor(t, h, tool).server()
-	if problem != "" || !s.code || !strings.Contains(s.snippet(clientClaudeCode), "--allow-code "+tool) {
-		t.Fatalf("code folder: problem=%q snippet=%s", problem, s.snippet(clientClaudeCode))
+	snippet := s.snippet(clientClaudeCode)
+	if problem != "" || !s.code || !strings.Contains(snippet, "--allow-code ") || !strings.Contains(snippet, tool) {
+		t.Fatalf("code folder: problem=%q snippet=%s", problem, snippet)
 	}
 	h.code = true
 	s, _ = agentDialogFor(t, h, notes).server()

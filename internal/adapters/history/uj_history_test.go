@@ -3,6 +3,7 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"mdoffice/internal/adapters/osfs"
@@ -30,8 +31,10 @@ func TestUJHistoryIsPrivateToTheUser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := info.Mode().Perm(); got != want {
-			t.Errorf("%s is %o, want %o", name, got, want)
+		if runtime.GOOS != "windows" {
+			if got := info.Mode().Perm(); got != want {
+				t.Errorf("%s is %o, want %o", name, got, want)
+			}
 		}
 	}
 	if got := s.Origins()["k1"]; got != "/notes/diary.md" {

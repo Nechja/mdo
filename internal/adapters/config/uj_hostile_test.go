@@ -12,7 +12,7 @@ func TestUJHostileFolderLinksOutsideAreRejected(t *testing.T) {
 	outside := t.TempDir()
 	for _, link := range []string{"Daily", "Forms"} {
 		if err := os.Symlink(outside, filepath.Join(root, link)); err != nil {
-			t.Fatal(err)
+			t.Skip("symlinks unavailable:", err)
 		}
 	}
 	if err := os.Mkdir(filepath.Join(root, "Templates"), 0o755); err != nil {

@@ -33,7 +33,7 @@ func vault(t *testing.T) (root, outside string) {
 	write(filepath.Join(root, "empty.png"), nil)
 	link := func(target, name string) {
 		if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
-			t.Fatal(err)
+			t.Skip("symlinks unavailable:", err)
 		}
 	}
 	link(filepath.Join(outside, "id_ed25519"), "logo.png")

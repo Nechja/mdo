@@ -419,7 +419,7 @@ func TestReadRefusesSymlinkOutOfVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(outside, "private.md"), filepath.Join(root, "away.md")); err != nil {
-		t.Fatal(err)
+		t.Skip("symlinks unavailable:", err)
 	}
 	if err := os.Symlink(outside, filepath.Join(root, "elsewhere")); err != nil {
 		t.Fatal(err)

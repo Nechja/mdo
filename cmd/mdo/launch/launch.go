@@ -365,12 +365,7 @@ func startingRoot(cwd, configured string) (root, why string) {
 }
 
 func atOrAboveHome(dir string) bool {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return dir == "/"
-	}
-	home = filepath.ToSlash(filepath.Clean(home))
-	return dir == home || dir == "/" || strings.HasPrefix(home, strings.TrimSuffix(dir, "/")+"/")
+	return settings.HomeLike(dir, os.Getenv)
 }
 
 func isRepoTop(dir, home string) bool {

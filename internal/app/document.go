@@ -53,7 +53,7 @@ func (s diskSnapshot) sameStat(info fs.FileInfo) bool {
 const verifyContentBelow = 8 << 20
 
 func (s diskSnapshot) trustStat(info fs.FileInfo, verify bool) bool {
-	return s.sameStat(info) && (!verify || info.Size() > verifyContentBelow)
+	return s.sameStat(info) && ((!verify && s.identified) || info.Size() > verifyContentBelow)
 }
 
 type bufferLines struct{ b *buffer.Buffer }

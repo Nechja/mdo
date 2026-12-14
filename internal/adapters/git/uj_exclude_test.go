@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -22,8 +23,10 @@ func TestUJExcludeLocallyKeepsWhatWasThereAndLeavesNoTempFiles(t *testing.T) {
 	if string(got) != mine+"\n/exports/\n" {
 		t.Fatalf("exclude = %q", got)
 	}
-	if info, _ := os.Stat(exclude); info.Mode().Perm() != 0o600 {
-		t.Fatalf("mode = %v", info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(exclude); info.Mode().Perm() != 0o600 {
+			t.Fatalf("mode = %v", info.Mode().Perm())
+		}
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".git", "info", ".*.tmp")); len(left) > 0 {
 		t.Fatalf("temp files left: %v", left)

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -246,7 +247,7 @@ func TestUJWorkingFileWithUnknownTextIsKeptBeforeItIsReplaced(t *testing.T) {
 		t.Fatalf("the marked text was not kept: %q", log.got[file])
 	}
 	info, err := os.Stat(file)
-	if err != nil || info.Mode().Perm() != 0o640 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o640) {
 		t.Fatalf("mode = %v (%v), want 0640", info.Mode().Perm(), err)
 	}
 	if err := w.replace(ctx, "notes/plan.md", []byte(marked), []byte("stale\n")); !errors.Is(err, ports.ErrChangedMeanwhile) {

@@ -2,13 +2,14 @@ package settings
 
 import (
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 type tree map[string][]string
 
-func (t tree) names(dir string) []string { return t[dir] }
+func (t tree) names(dir string) []string { return t[filepath.ToSlash(dir)] }
 
 func (t tree) files(root string) []string {
 	var out []string

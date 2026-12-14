@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,19 +43,24 @@ func read(t *testing.T, path string) string {
 
 func TestResolvePaths(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	root := t.TempDir()
+	explicit := filepath.Join(root, "explicit")
+	xdgC := filepath.Join(root, "xdg", "c")
+	xdgS := filepath.Join(root, "xdg", "s")
+	home := filepath.Join(root, "home", "u")
 
-	p := ResolvePaths("/explicit", env(map[string]string{"XDG_CONFIG_HOME": "/xdg"}), "/home/u")
-	if p.ConfigFile() != "/explicit/config.toml" || p.SessionFile() != "/explicit/session.toml" ||
-		p.ThemesDir() != "/explicit/themes" || p.DictionaryFile() != "/explicit/dictionary.txt" {
+	p := ResolvePaths(explicit, env(map[string]string{"XDG_CONFIG_HOME": xdgC}), home)
+	if p.ConfigFile() != filepath.Join(explicit, "config.toml") || p.SessionFile() != filepath.Join(explicit, "session.toml") ||
+		p.ThemesDir() != filepath.Join(explicit, "themes") || p.DictionaryFile() != filepath.Join(explicit, "dictionary.txt") {
 		t.Errorf("explicit dir: %+v", p)
 	}
-	p = ResolvePaths("", env(map[string]string{"XDG_CONFIG_HOME": "/xdg/c", "XDG_STATE_HOME": "/xdg/s"}), "/home/u")
-	if p.ConfigFile() != "/xdg/c/mdoffice/config.toml" || p.SessionFile() != "/xdg/s/mdoffice/session.toml" {
+	p = ResolvePaths("", env(map[string]string{"XDG_CONFIG_HOME": xdgC, "XDG_STATE_HOME": xdgS}), home)
+	if p.ConfigFile() != filepath.Join(xdgC, "mdoffice", "config.toml") || p.SessionFile() != filepath.Join(xdgS, "mdoffice", "session.toml") {
 		t.Errorf("xdg: %+v", p)
 	}
 
-	p = ResolvePaths("", env(map[string]string{"XDG_CONFIG_HOME": "relative/dir"}), "/home/u")
-	if p.ConfigDir != "/home/u/.config/mdoffice" || p.StateDir != "/home/u/.local/state/mdoffice" {
+	p = ResolvePaths("", env(map[string]string{"XDG_CONFIG_HOME": "relative/dir"}), home)
+	if p.ConfigDir != filepath.Join(home, ".config", "mdoffice") || p.StateDir != filepath.Join(home, ".local", "state", "mdoffice") {
 		t.Errorf("fallback: %+v", p)
 	}
 }
@@ -146,7 +152,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Errorf("round trip changed settings:\n got %+v\nwant %+v\nfile:\n%s", got, want, read(t, s.Paths().ConfigFile()))
 	}
 	info, err := os.Stat(s.Paths().ConfigFile())
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("config holds an API key and must be 0600, got %v (%v)", info.Mode().Perm(), err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(s.Paths().ConfigDir, ".*tmp")); len(left) != 0 {

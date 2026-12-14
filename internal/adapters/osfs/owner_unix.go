@@ -35,7 +35,7 @@ func matchOwner(tmp *os.File, original fs.FileInfo) error {
 	return nil
 }
 
-func sharedInode(info fs.FileInfo) bool {
+func sharedInode(_ string, info fs.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	return ok && st.Nlink > 1
 }

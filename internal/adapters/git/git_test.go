@@ -113,6 +113,9 @@ func TestStatusHandlesAwkwardNamesAndRenames(t *testing.T) {
 	dir, r := newRepo(t)
 	ctx := context.Background()
 	names := []string{"with space.md", "ünï 日本.md", "line\nbreak.md"}
+	if runtime.GOOS == "windows" {
+		names[2] = "[bracket] name.md"
+	}
 	for _, n := range names {
 		write(t, filepath.Join(dir, n), "x\n")
 	}

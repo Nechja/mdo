@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -216,7 +217,7 @@ func TestInstallReplacesTheProgramAndLeavesNoTemporaryFiles(t *testing.T) {
 		t.Fatalf("the program was not replaced: %q %v", data, err)
 	}
 	info, err := os.Stat(at.exe)
-	if err != nil || info.Mode().Perm() != 0o755 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o755) {
 		t.Fatalf("the new program is not executable: %v %v", info.Mode(), err)
 	}
 	at.holds(t, "mdo", Marker)
@@ -335,6 +336,9 @@ func TestWithoutTheMarkerTheCommandIsShownAndNothingIsReplaced(t *testing.T) {
 }
 
 func TestAFolderThatCantBeWrittenGetsTheCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX directory permissions do not apply on Windows")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root writes anywhere")
 	}

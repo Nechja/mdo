@@ -46,7 +46,7 @@ func FromMap(files map[string]string) *FS {
 }
 
 func key(p string) string {
-	return path.Clean("/" + p)[1:]
+	return path.Clean("/" + strings.ReplaceAll(p, "\\", "/"))[1:]
 }
 
 func pathErr(op, p string, err error) error {

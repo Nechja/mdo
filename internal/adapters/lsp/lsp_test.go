@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	fakeBinary = filepath.Join(dir, "fakelsp")
+	if runtime.GOOS == "windows" {
+		fakeBinary += ".exe"
+	}
 	if out, err := exec.Command("go", "build", "-o", fakeBinary, "./testdata/fakelsp").CombinedOutput(); err != nil {
 		fmt.Fprintln(os.Stderr, string(out), err)
 		os.RemoveAll(dir)

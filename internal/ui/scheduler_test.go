@@ -68,7 +68,7 @@ func TestDebounceTriggeredOnEveryDecoratedLineKeepsASingleTimer(t *testing.T) {
 }
 
 func TestDebounceRunsOnceAfterTheQuietPeriodAndRearmsOnTheNextTrigger(t *testing.T) {
-	h, p := openDebouncer(t, time.Nanosecond)
+	h, p := openDebouncer(t, 0)
 	pending := h.timersOf("debouncer")
 	if len(pending) != 1 {
 		t.Fatalf("%d timers pending, want 1", len(pending))

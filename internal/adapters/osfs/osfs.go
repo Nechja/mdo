@@ -132,7 +132,7 @@ func (f *FS) WriteFile(p string, data []byte) error {
 		return writeError(target, err)
 	}
 	probe.Close()
-	if sharedInode(si) {
+	if sharedInode(target, si) {
 		return writeError(target, writeInPlace(target, data))
 	}
 	err = writeAtomically(target, data, si)
@@ -197,7 +197,7 @@ func (f *FS) WriteFileIf(p string, data []byte, unchanged func(current []byte) b
 		return writeError(target, err)
 	}
 	probe.Close()
-	if sharedInode(si) {
+	if sharedInode(target, si) {
 		if err := check(); err != nil {
 			return writeError(target, err)
 		}
