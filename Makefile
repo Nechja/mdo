@@ -1,4 +1,4 @@
-.PHONY: check race e2e-smoke lint hooks build install strip-comments
+.PHONY: check race e2e-smoke lint vuln hooks build install strip-comments
 
 check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -17,6 +17,9 @@ e2e-smoke:
 
 lint:
 	golangci-lint run ./internal/... ./cmd/... ./tools/...
+
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 hooks:
 	git config core.hooksPath .githooks
