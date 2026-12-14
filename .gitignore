@@ -4,6 +4,7 @@
 /mdo.exe
 *.prof
 *.pprof
+*.heap
 *.out
 .perf/
 .env*

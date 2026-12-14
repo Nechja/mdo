@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 )
 
+var neverMatch = regexp.MustCompile(`\A\z.`)
+
 type affixRule struct {
 	flag  string
 	strip string
@@ -297,7 +299,7 @@ func condition(cache map[string]*regexp.Regexp, cond string, prefix bool) *regex
 	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
-		re = regexp.MustCompile(`\A\z.`)
+		re = neverMatch
 	}
 	cache[key] = re
 	return re

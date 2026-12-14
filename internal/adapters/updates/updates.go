@@ -85,7 +85,10 @@ func New(o Options) *Port {
 		o.MaxBinary = MaxBinary
 	}
 	o.Source = strings.TrimSuffix(o.Source, "/")
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{
+		Timeout:       60 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	return &Port{o: o, client: client}
 }
 

@@ -244,7 +244,11 @@ func (s *server) initialize(m message) {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
 	}
-	_ = json.Unmarshal(m.Params, &p)
+	if len(m.Params) > 0 {
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			s.opts.Logf("mcp: initialize params: %v", err)
+		}
+	}
 	version := LatestProtocol
 	if slices.Contains(Protocols, p.ProtocolVersion) {
 		version = p.ProtocolVersion

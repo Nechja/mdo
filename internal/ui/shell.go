@@ -249,7 +249,11 @@ func New(o Options) *Model {
 	m.useIcons(icons.Resolve(m.settings.UI.Icons, o.Getenv))
 	m.applyDensity()
 	m.theme = m.resolveInitialTheme()
-	m.session, _ = o.Store.LoadSession()
+	session, err := o.Store.LoadSession()
+	if err != nil {
+		o.Logf("load session: %v", err)
+	}
+	m.session = session
 	m.adoptRememberedOptions()
 	m.docks[plugin.DockLeft] = dockState{visible: m.settings.Sidebar.Visible, size: m.settings.Sidebar.Width}
 	m.docks[plugin.DockRight] = dockState{size: m.settings.UI.RightPanelWidth}

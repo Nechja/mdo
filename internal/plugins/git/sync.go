@@ -154,15 +154,9 @@ func (p *Plugin) quitCommit(done func(), until time.Time) {
 	}
 	repo, now, scope, filter, since := p.automatic(r), p.now(), p.vaultScope(r), p.backupFilter(), p.sinceFor()(r.repo.Root())
 	p.h.Go(func() any {
-		finished := make(chan struct{})
-		go func() {
-			defer close(finished)
-			_ = commitVault(context.Background(), repo, now, scope, filter, since)
-		}()
-		select {
-		case <-finished:
-		case <-time.After(max(left, 0)):
-		}
+		ctx, cancel := context.WithTimeout(context.Background(), max(left, 0))
+		defer cancel()
+		_ = commitVault(ctx, repo, now, scope, filter, since)
 		return nil
 	}, func(any) { done() })
 }
