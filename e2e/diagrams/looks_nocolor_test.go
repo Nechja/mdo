@@ -9,7 +9,7 @@ import (
 func TestNoColorShowsTheSelectionInReverseVideo(t *testing.T) {
 	t.Parallel()
 	tm := openEditor(t, note(small), harness.Launch{Env: []string{"NO_COLOR=1"}})
-	s := tm.WaitFor("Edit  Start")
+	s := tm.WaitFor("Edit   Start")
 	x, y := find(t, s, "Start")
 	if !s.Cell(x, y).Reverse {
 		t.Fatalf("the selected node is not marked without colour:\n%s", s.Dump())
@@ -19,7 +19,7 @@ func TestNoColorShowsTheSelectionInReverseVideo(t *testing.T) {
 		t.Fatalf("an unselected node is reversed too")
 	}
 	tm.Press("down")
-	s = tm.WaitFor("Edit  Middle")
+	s = tm.WaitFor("Edit   Middle")
 	if !s.Cell(mx, my).Reverse || s.Cell(x, y).Reverse {
 		t.Fatalf("the reverse mark did not follow the selection:\n%s", s.Dump())
 	}

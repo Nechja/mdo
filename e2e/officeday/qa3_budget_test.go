@@ -40,7 +40,7 @@ func TestQA3BudgetTypedRowByRowGrowsTheSheetInsteadOfOverwritingTheLastRow(t *te
 	tm.Type("# November")
 	tm.Press("enter", "enter")
 	palette(tm, "insert sheet", "Mathlines: Insert Sheet…")
-	tm.WaitFor("Size (columns x rows)")
+	tm.WaitFor("Columns × rows")
 	tm.Press("ctrl+a")
 	tm.Type("3x2")
 	tm.Press("enter")
@@ -179,7 +179,7 @@ func TestQA3BudgetTotalsReadAsMoneyAndCategoriesAddUpWithSumifs(t *testing.T) {
 	tm.Paste("2026-12-01\t$15.00\tFood\tyes\n2026-12-02\t$1,200.00\tRent\tyes\n")
 	tm.WaitFor("$1,215.00")
 
-	palette(tm, "csv (values)", "Mathlines: Export Sheet to CSV (Values)…")
+	palette(tm, "csv (values)", "Mathlines: Export CSV (Values)…")
 	tm.WaitFor("Household-december.csv")
 	tm.Press("enter")
 	tm.WaitFor("Exported December to Household-december.csv")

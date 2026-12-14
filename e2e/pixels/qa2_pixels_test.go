@@ -28,7 +28,7 @@ func savedCanvas(t testing.TB, tm *rig.Term) *px.Canvas {
 	t.Helper()
 	tm.WaitFor("Art.md ●")
 	tm.Press("ctrl+s")
-	tm.WaitFor("Art.md ×")
+	tm.WaitFor("Art.md  ×")
 	lines := strings.Split(harness.ReadFile(t, artPath(tm)), "\n")
 	blocks := px.FindBlocks(lines)
 	if len(blocks) != 1 {
@@ -361,7 +361,7 @@ func TestQA2ResizeKeepsThePictureAtEachOfTheNineAnchorsWithOneUndo(t *testing.T)
 		}
 	}
 	tm.Press("ctrl+s")
-	tm.WaitFor("Art.md ×")
+	tm.WaitFor("Art.md  ×")
 	if got := savedCanvasNow(t, tm); !got.Equal(before) {
 		t.Fatalf("eighteen resizes and undos did not come back:\n%s", strings.Join(rowsOf(got), "\n"))
 	}

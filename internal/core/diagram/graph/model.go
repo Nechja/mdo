@@ -247,6 +247,7 @@ type Message struct {
 	Text       string
 	Stroke     Stroke
 	Head       Head
+	Tail       Head
 	Activate   bool
 	Deactivate bool
 	Line       int

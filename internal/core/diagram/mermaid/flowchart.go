@@ -81,6 +81,8 @@ func splitStatements(line string, from int) []Span {
 		case c == ';' && depth == 0:
 			spans = append(spans, Span{start, i})
 			start = i + 1
+		case c == '%' && depth == 0 && i+1 < len(line) && line[i+1] == '%':
+			return append(spans, Span{start, i})
 		}
 	}
 	return append(spans, Span{start, len(line)})
@@ -139,6 +141,8 @@ func (f *flow) statement(i, start, end int) {
 			g := f.d.Group(f.frames[len(f.frames)-1].id)
 			st.Group = g.ID
 			g.Direction = &dir
+		} else {
+			f.d.Direction = dir
 		}
 		f.src.add(st)
 	case "classDef":
@@ -459,6 +463,49 @@ func scanShape(line string, pos, end int) (int, bool) {
 	return pos, false
 }
 
+func balancePair(b bracket) (byte, byte, bool) {
+	switch b.close[len(b.close)-1] {
+	case ')':
+		return '(', ')', true
+	case ']':
+		if b.open[0] == '[' {
+			return '[', ']', true
+		}
+	case '}':
+		return '{', '}', true
+	}
+	return 0, 0, false
+}
+
+func balancedClose(text string, body int, b bracket) (int, bool) {
+	openCh, closeCh, ok := balancePair(b)
+	if !ok {
+		return 0, false
+	}
+	depth, quote := 0, false
+	for i := body; i < len(text); i++ {
+		if text[i] == '"' {
+			quote = !quote
+			continue
+		}
+		if quote {
+			continue
+		}
+		if depth == 0 && strings.HasPrefix(text[i:], b.close) {
+			return i - body, true
+		}
+		switch text[i] {
+		case openCh:
+			depth++
+		case closeCh:
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return 0, false
+}
+
 func shapeClose(text string, b bracket) (int, bool) {
 	body := len(b.open)
 	inner := skipSpace(text, body)
@@ -471,9 +518,12 @@ func shapeClose(text string, b bracket) (int, bool) {
 			}
 		}
 	}
-	at := strings.Index(text[body:], b.close)
-	if at < 0 {
-		return 0, false
+	at, ok := balancedClose(text, body, b)
+	if !ok {
+		at = strings.Index(text[body:], b.close)
+		if at < 0 {
+			return 0, false
+		}
 	}
 	if b.open == "[/" || b.open == "[\\" {
 		other := "\\]"

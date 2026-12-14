@@ -217,7 +217,7 @@ func TestKeyboardOnlyDrawing(t *testing.T) {
 	tm.WaitFor("X 7, Y 3")
 	expectPixelNear(t, tm, g, 5, 3, blue)
 	tm.Press("esc")
-	tm.WaitFor("Line  X 7, Y 3")
+	tm.WaitFor("Line   X 7, Y 3")
 	expectPixelNear(t, tm, g, 5, 3, green)
 	if s := tm.Screen(); s.Contains("Art.md ●") {
 		t.Fatalf("a cancelled anchor changed the document:\n%s", s.Text())
@@ -257,7 +257,7 @@ func TestKeyboardPenCancelsWithEscape(t *testing.T) {
 	tm.Press("esc")
 	tm.WaitGone("pen down")
 	expectClear(t, tm, g, th, 1, 0)
-	s := tm.WaitFor("Pencil  X 3, Y 1")
+	s := tm.WaitFor("Pencil   X 3, Y 1")
 	if s.Contains("Art.md ●") {
 		t.Fatalf("a cancelled pen stroke changed the document:\n%s", s.Text())
 	}

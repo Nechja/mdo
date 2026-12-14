@@ -4,6 +4,8 @@ import (
 	"strconv"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/templates"
+	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 )
 
@@ -152,7 +154,7 @@ func (p *Plugin) registerCommands() {
 	p.categorized(plugin.MenuFormat, cmdDeckStyle, "Deck Style…", p.writing, a.pickDeckStyle)
 	p.h.AddContextMenu(plugin.ContextEditor, a.slideMenu)
 	p.h.AddHoverProvider(p.directiveHover)
-	p.h.AddCommand(plugin.Command{ID: cmdNewPresentation, Title: "New Presentation", Category: category, Keywords: []string{"deck", "slides"}, Run: p.newPresentation})
+	p.h.AddCommand(plugin.Command{ID: cmdNewPresentation, Title: "New Presentation…", Category: category, Keywords: []string{"deck", "slides"}, Run: p.pickNewPresentation})
 	p.h.AddCommand(plugin.Command{ID: cmdNewExample, Title: "New Example Presentation", Category: category, Run: p.newExamplePresentation})
 	p.h.AddCommand(plugin.Command{
 		ID: cmdTogglePanel, Title: "Slides Panel", Category: category,
@@ -215,6 +217,34 @@ func (p *Plugin) present(mode startMode) {
 	p.start = mode
 	p.report("Deck", p.h.OpenView(d, viewID, d.Buffer().Cursor().Line))
 	p.start = startAtLine
+}
+
+func (p *Plugin) pickNewPresentation() {
+	items := []plugin.PickItem{
+		{Label: "Blank Presentation", Detail: "Starter slides to type into", Icon: icons.Deck, HasIcon: true, Data: "blank"},
+		{Label: "Example Presentation", Detail: "A tour of layouts, themes and transitions", Icon: icons.Deck, HasIcon: true, Data: "example"},
+	}
+	for _, t := range templates.OfKind(templates.Builtins(), templates.Deck) {
+		items = append(items, plugin.PickItem{Label: t.Name, Detail: t.Description, Icon: icons.Deck, HasIcon: true, Data: t})
+	}
+	p.h.Pick(plugin.PickOptions{
+		Title: "New Presentation", Placeholder: "What kind of presentation?", Items: items,
+		OnAccept: func(item plugin.PickItem) {
+			switch v := item.Data.(type) {
+			case string:
+				if v == "example" {
+					p.newExamplePresentation()
+					return
+				}
+				p.newPresentation()
+			case templates.Template:
+				d := p.h.NewDocument(v.Body)
+				p.decks[d.ID()] = true
+				p.h.RevealPosition(d, buffer.Pos{})
+				p.h.FocusEditor()
+			}
+		},
+	})
 }
 
 func (p *Plugin) newPresentation() {

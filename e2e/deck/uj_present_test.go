@@ -102,6 +102,8 @@ func TestUJStarterDeckMentionsTalkLength(t *testing.T) {
 	tm := start(t, launch{cols: 120, rows: 40, files: map[string]string{"x.md": "x\n"}})
 	tm.WaitFor("x")
 	runPalette(tm, "new presentation", "New Presentation")
+	tm.WaitFor("Blank Presentation")
+	tm.Press("enter")
 	tm.WaitFor("Presentation title")
 	tm.Press("ctrl+end")
 	tm.WaitFor("Set Talk Length")

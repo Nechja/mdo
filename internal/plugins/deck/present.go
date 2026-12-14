@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"mdoffice/internal/core/buffer"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/plugins/deck/slide"
 	"mdoffice/internal/ui/draw"
+	"mdoffice/internal/ui/keys"
 	"mdoffice/internal/ui/widget"
 )
 
@@ -450,6 +452,26 @@ func (v *presenter) pickSlide() {
 	})
 }
 
+func (v *presenter) presetNavKey(key string) string {
+	switch settings.NormalizeKeymap(v.p.h.Settings().Keymap) {
+	case settings.KeymapThePro:
+		switch key {
+		case "alt+l", "alt+j":
+			return "right"
+		case "alt+h", "alt+k":
+			return "left"
+		}
+	case settings.KeymapTheWizard:
+		switch key {
+		case "ctrl+f", "ctrl+n":
+			return "right"
+		case "ctrl+b", "ctrl+p":
+			return "left"
+		}
+	}
+	return key
+}
+
 func (v *presenter) HandleKey(e plugin.KeyEvent) bool {
 	switch v.mode {
 	case modeHelp:
@@ -466,7 +488,7 @@ func (v *presenter) HandleKey(e plugin.KeyEvent) bool {
 		v.blank = false
 		return true
 	}
-	switch e.Key {
+	switch v.presetNavKey(keys.Normalize(e.Key)) {
 	case "right", "space", "enter", "pgdown":
 		v.next()
 	case "left", "backspace", "pgup":

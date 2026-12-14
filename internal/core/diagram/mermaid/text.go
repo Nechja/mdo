@@ -165,6 +165,20 @@ func trimRightSpace(s string, end int) int {
 	return end
 }
 
+func stripInlineComment(s string) string {
+	quote := false
+	for i := 0; i < len(s); i++ {
+		if s[i] == '"' {
+			quote = !quote
+			continue
+		}
+		if !quote && s[i] == '%' && i+1 < len(s) && s[i+1] == '%' {
+			return s[:i]
+		}
+	}
+	return s
+}
+
 func firstWord(s string) string {
 	s = strings.TrimSpace(s)
 	for i, r := range s {

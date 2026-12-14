@@ -102,9 +102,10 @@ func TestWriteShowsParseProblemsOnTheirLines(t *testing.T) {
 	}
 	clickMenu(t, tm, "View")
 	tm.ClickText("Open As")
-	disabled := rigColor(th.Style(theme.MenuItemDisabled).FG)
-	tm.ExpectStyleAt("Pixels", func(c rig.Cell) bool { return c.Fg == disabled })
-	tm.Press("esc", "esc")
+	tm.ClickText("Pixels")
+	tm.WaitFor("Fix Drawing?")
+	tm.Press("esc")
+	tm.WaitGone("Fix Drawing?")
 	harness.Quit(t, tm)
 }
 
@@ -117,12 +118,6 @@ func TestEveryWayToOpenTheCanvas(t *testing.T) {
 	tm.WaitFor("Before the drawing.")
 	tm.WaitFor("Ln 5, Col 1")
 
-	clickMenu(t, tm, "Tools")
-	tm.ClickText("Edit Drawing")
-	tm.WaitFor("8×6 px")
-	tm.Press("esc")
-	tm.WaitFor("Before the drawing.")
-
 	runFromPalette(tm, "Edit Drawing")
 	tm.WaitFor("8×6 px")
 	tm.Press("ctrl+e")
@@ -132,7 +127,7 @@ func TestEveryWayToOpenTheCanvas(t *testing.T) {
 	tm.ClickText("Open As")
 	tm.ClickText("Pixels")
 	s := tm.WaitFor("8×6 px")
-	if !strings.Contains(s.Line(0), " Go  Pixels  Help") {
+	if !strings.Contains(s.Line(0), " Preferences   Pixels   Help") {
 		t.Fatalf("the canvas menu is not in the menu bar: %q", s.Line(0))
 	}
 	tm.ClickText("Write")

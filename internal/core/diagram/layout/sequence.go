@@ -305,7 +305,7 @@ func (l *seqLayout) message(step, number int, m *graph.Message, y int, active ma
 	a, b := l.index[m.From], l.index[m.To]
 	label := l.messageLabel(number, m)
 	lw, lh := widest(label), len(label)
-	p := graph.Path{Edge: step, Stroke: m.Stroke, Head: m.Head, Label: label}
+	p := graph.Path{Edge: step, Stroke: m.Stroke, Head: m.Head, Tail: m.Tail, Label: label}
 	var span graph.Rect
 	used := 0
 	if a == b {

@@ -143,9 +143,13 @@ func (p *Plugin) blockDecorations(d plugin.Document, start int, lines []string, 
 			p.markProblem(out, lines, body, problem)
 		}
 	}
-	if len(found) == 0 && p.previews && b.Closed && b.End < len(out) {
+	if p.previews && b.Closed && b.End < len(out) {
 		at := b.End
-		out[at].Blocks = append(out[at].Blocks, p.previewBlock(d, start, body))
+		if len(found) == 0 {
+			out[at].Blocks = append(out[at].Blocks, p.previewBlock(d, start, body))
+		} else {
+			out[at].Blocks = append(out[at].Blocks, p.errorPreviewBlock(d, start, found[0]))
+		}
 	}
 	return out
 }

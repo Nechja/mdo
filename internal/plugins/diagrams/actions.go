@@ -83,7 +83,7 @@ var viewActions = func() []action {
 	out := []action{
 		{id: "undo", title: "Undo", keys: []string{"ctrl+z"}, group: groupEdit, run: (*diagramView).undo},
 		{id: "redo", title: "Redo", keys: []string{"ctrl+y", "ctrl+shift+z"}, group: groupEdit, run: (*diagramView).redo},
-		{id: "select-all", title: "Select All Nodes", keys: []string{"ctrl+a"}, group: groupEdit, run: (*diagramView).selectAll},
+		{id: "select-all", title: "Select All", keys: []string{"ctrl+a"}, group: groupEdit, run: (*diagramView).selectAll},
 		{id: "mark", title: "Add to Selection", keys: []string{"space"}, group: groupEdit, run: (*diagramView).toggleMark},
 		{id: "delete", title: "Delete", keys: []string{"delete", "backspace"}, group: groupEdit, run: (*diagramView).deleteSelection, enabled: hasTargets},
 		{id: "add-node", title: "Add Node", keys: []string{"n", "insert"}, group: groupNode, run: func(v *diagramView) { v.addNode(nil, "") }, enabled: editable},
@@ -105,7 +105,7 @@ var viewActions = func() []action {
 		{id: "zoom-in", title: "Zoom In", keys: []string{"+", "="}, group: groupView, run: func(v *diagramView) { v.setZoom(1) }},
 		{id: "zoom-out", title: "Zoom Out", keys: []string{"-"}, group: groupView, run: func(v *diagramView) { v.setZoom(2) }},
 		{id: "zoom-reset", title: "Actual Size and Centre", keys: []string{"0"}, group: groupView, run: (*diagramView).resetView},
-		{id: "grid", title: "Snap Grid Dots", keys: []string{"#"}, group: groupView, run: func(v *diagramView) { v.grid = !v.grid }, checked: func(v *diagramView) bool { return v.grid }},
+		{id: "grid", title: "Snap Grid", keys: []string{"#"}, group: groupView, run: func(v *diagramView) { v.grid = !v.grid }, checked: func(v *diagramView) bool { return v.grid }},
 	}
 	for _, c := range shapeChoices {
 		out = append(out, shapeAction(c))
@@ -207,17 +207,31 @@ func (v *diagramView) Menu() (string, []plugin.MenuItem) {
 	return "Diagram", v.menu
 }
 
+func (v *diagramView) menuItemByID(id string) plugin.MenuItem {
+	for _, a := range viewActions {
+		if a.id == id {
+			return v.menuItem(a)
+		}
+	}
+	return plugin.MenuItem{}
+}
+
 func (v *diagramView) buildMenu() []plugin.MenuItem {
-	items := v.groupItems(groupEdit, nil)
-	items = append(items, plugin.Separator())
-	items = append(items, v.groupItems(groupNode, isPlain)...)
-	items = append(items, plugin.Submenu("Shape", v.groupItems(groupNode, isRadio)...))
-	items = append(items, plugin.Separator())
-	items = append(items, v.groupItems(groupConnection, nil)...)
-	items = append(items, plugin.Separator())
-	items = append(items, v.groupItems(groupArrange, isPlain)...)
-	items = append(items, plugin.Submenu("Direction", v.groupItems(groupArrange, isRadio)...))
-	items = append(items, plugin.Separator())
-	items = append(items, v.groupItems(groupView, nil)...)
-	return append(items, plugin.Separator(), plugin.CommandItem(insertCommand), plugin.CommandItem("view.write"))
+	nodeItems := append(v.groupItems(groupNode, isPlain), plugin.Separator(), plugin.Submenu("Shape", v.groupItems(groupNode, isRadio)...))
+	arrangeItems := append(v.groupItems(groupArrange, isPlain), plugin.Separator(), plugin.Submenu("Direction", v.groupItems(groupArrange, isRadio)...))
+	return []plugin.MenuItem{
+		v.menuItemByID("add-node"),
+		v.menuItemByID("add-next"),
+		v.menuItemByID("rename"),
+		v.menuItemByID("connect"),
+		plugin.Separator(),
+		plugin.Submenu("Edit", v.groupItems(groupEdit, nil)...),
+		plugin.Submenu("Node", nodeItems...),
+		plugin.Submenu("Connection", v.groupItems(groupConnection, nil)...),
+		plugin.Submenu("Arrange", arrangeItems...),
+		plugin.Submenu("View", v.groupItems(groupView, nil)...),
+		plugin.Separator(),
+		plugin.CommandItem(insertCommand),
+		plugin.CommandItem("view.write"),
+	}
 }

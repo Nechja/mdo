@@ -27,7 +27,7 @@ func (p *parser) er(body int) {
 			continue
 		}
 		line := p.lines[i]
-		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(stripInlineComment(line)), ";"))
 		if text == "" {
 			continue
 		}
@@ -138,8 +138,10 @@ func (e *erParser) line(i int, text string) {
 			return
 		}
 	}
-	name := strings.TrimSpace(strings.TrimSuffix(text, "{"))
-	if strings.HasSuffix(text, "{") || !strings.ContainsAny(name, " \t") || strings.HasPrefix(name, `"`) {
+	cleaned, emptyBlock := stripEmptyBraces(text)
+	open := !emptyBlock && strings.HasSuffix(cleaned, "{")
+	name := strings.TrimSpace(strings.TrimSuffix(cleaned, "{"))
+	if emptyBlock || open || !strings.ContainsAny(name, " \t") || strings.HasPrefix(name, `"`) {
 		classes := ""
 		if at := strings.Index(name, ":::"); at >= 0 {
 			name, classes = name[:at], name[at+3:]
@@ -153,7 +155,7 @@ func (e *erParser) line(i int, text string) {
 		if classes != "" {
 			n.Classes = appendUnique(n.Classes, strings.TrimSpace(classes))
 		}
-		if strings.HasSuffix(text, "{") {
+		if open {
 			e.entity, e.at = n.ID, i
 		}
 		return

@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"strings"
 
+	"mdoffice/internal/core/diagram"
 	"mdoffice/internal/core/diagram/graph"
 	"mdoffice/internal/core/diagram/render"
 	"mdoffice/internal/core/theme"
+	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/draw"
 )
@@ -254,7 +256,24 @@ func (v *diagramView) drawOverview(c draw.Canvas, pal *palette, pic *picture) {
 	}
 }
 
+func formatProblem(p graph.Problem) string {
+	if p.Line >= 0 {
+		return fmt.Sprintf("Line %d: %s", p.Line+1, p.Message)
+	}
+	return p.Message
+}
+
 func (v *diagramView) drawEmpty(c draw.Canvas) {
+	if found := problems(v.pic.diagram); len(found) > 0 {
+		mid := v.canvas.Y + v.canvas.H/2
+		errSt := c.Style(theme.DiagError)
+		errSt.Underline = draw.UnderlineNone
+		c.TextCentered(draw.Rect{X: v.canvas.X, Y: mid, W: v.canvas.W, H: 1}, formatProblem(found[0]), errSt)
+		if mid+1 < v.canvas.Y+v.canvas.H {
+			c.TextCentered(draw.Rect{X: v.canvas.X, Y: mid + 1, W: v.canvas.W, H: 1}, "Esc back to Write to fix", c.Style(theme.TextMuted))
+		}
+		return
+	}
 	text := "Nothing to draw yet"
 	if v.editable() {
 		text += ": press N or double-click to add a node"
@@ -421,7 +440,7 @@ func (v *diagramView) chips() []chip {
 		{id: "rename", label: "Label", icon: "Aa", plain: "Aa", tip: "Edit the label (Enter, F2 or double-click)", off: !hasTargets(v)},
 		{id: "delete", label: "Delete", icon: "×", plain: "x", tip: "Delete the selection (Delete)", off: !hasTargets(v)},
 		{id: "group", label: "Group", icon: "▢", plain: "[]", tip: "Group the selected nodes in a subgraph (G)", off: !hasTargets(v)},
-		{id: "auto-layout", label: "Auto-layout", icon: "↻", plain: "@", tip: "Forget hand-placed positions and lay everything out again (Shift+L)"},
+		{id: "auto-layout", label: "Auto-layout", icon: "↻", plain: "@", tip: "Reset manual positions and auto-layout (Shift+L)"},
 		{id: "flip-direction", label: d, icon: d, plain: d, tip: "Switch between top-down and left-right (D)"},
 	}
 	return append(out, zoom...)
@@ -475,22 +494,47 @@ func (v *diagramView) title() string {
 
 const titleRoom = 28
 
+func (v *diagramView) backLabel(c draw.Canvas, width int) string {
+	if width < 36 {
+		return " " + c.Icon(icons.Write) + " "
+	}
+	if width < 56 {
+		return " Write "
+	}
+	return " " + c.Icon(icons.Write) + " Write "
+}
+
 func (v *diagramView) drawHeader(c draw.Canvas) {
 	w, _ := c.Size()
 	c.Fill(draw.Rect{X: 0, Y: 0, W: w, H: 1}, c.Style(theme.TabBar))
+	back := v.backLabel(c, w)
+	backW := draw.TextWidth(back)
+	backX := max(0, w-backW)
+	avail := max(0, backX-1)
 	title := v.title()
 	room := min(draw.TextWidth(title), titleRoom) + 3
 	chips := v.chips()
 	compact := false
-	if v.chipsWidth(chips, false) > w-room {
+	if v.chipsWidth(chips, false) > avail-room {
 		compact = true
 	}
-	if compact && v.chipsWidth(chips, true) > w-room {
+	if compact && v.chipsWidth(chips, true) > avail-room {
 		more := v.p.ellipsis()
 		chips = []chip{{id: "more", label: more, icon: more, plain: more, tip: "Diagram tools"}}
 	}
-	x := max(0, w-v.chipsWidth(chips, compact))
-	c.TextTruncated(1, 0, max(0, x-2), title, c.Style(theme.TabActive).With(draw.Bold))
+	x := max(0, avail-v.chipsWidth(chips, compact))
+	titleW := max(0, x-2)
+	drawn := c.TextTruncated(1, 0, titleW, title, c.Style(theme.TabActive).With(draw.Bold))
+	if v.siblings > 1 && drawn > 0 {
+		v.hits = append(v.hits, hit{
+			rect: draw.Rect{X: 1, Y: 0, W: drawn, H: 1},
+			tip:  "Switch diagram",
+			run: func() {
+				lines := v.doc.Buffer().Lines()
+				v.p.pickDiagram(v.doc, lines, diagram.FindBlocks(lines))
+			},
+		})
+	}
 	screen := c.ScreenRect()
 	for _, ch := range chips {
 		label := " " + v.chipText(ch, compact) + " "
@@ -513,6 +557,8 @@ func (v *diagramView) drawHeader(c draw.Canvas) {
 		}
 		x += width + 1
 	}
+	c.Text(backX, 0, back, c.Style(theme.Button))
+	v.hits = append(v.hits, hit{rect: draw.Rect{X: backX, Y: 0, W: backW, H: 1}, tip: "Back to Write (Esc)", run: v.backToWrite})
 }
 
 type hint struct {
@@ -541,7 +587,7 @@ func (v *diagramView) hint() hint {
 	case v.drag.kind == dragMove:
 		return hint{parts: []string{"Drop to place", "snaps to the grid", "Esc cancels"}, head: 3}
 	case !v.editable():
-		return hint{parts: []string{"This kind is edited as text", "Esc back to Write", "Alt+Arrows pan", "Minus zooms out"}, head: 2}
+		return hint{parts: []string{"This kind is edited as text", "Esc back to Write", "Alt+Arrows pan", "- / + zoom"}, head: 2}
 	}
 	esc := []string{"? help", "Esc back to Write"}
 	if v.escClears() {
@@ -562,7 +608,11 @@ func (v *diagramView) drawFooter(c draw.Canvas) {
 	if v.p.ascii() {
 		text = strings.ReplaceAll(text, "·", "-")
 	}
-	if notes := v.pic.scene.Notes; len(notes) > 0 && v.editor == nil {
+	if found := problems(v.pic.diagram); len(found) > 0 && v.editor == nil {
+		text = formatProblem(found[0]) + " " + v.p.dot() + " Esc back to Write to fix"
+		st = c.Style(theme.DiagError)
+		st.Underline = draw.UnderlineNone
+	} else if notes := v.pic.scene.Notes; len(notes) > 0 && v.editor == nil {
 		text = "Not drawn: " + strings.Join(notes, "; ")
 		st = c.Style(theme.DiagWarning)
 	}

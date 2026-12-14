@@ -51,7 +51,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	h.AddView(plugin.ViewSpec{
 		ID: viewID, Name: AppName, Description: "Flowcharts and diagrams", Icon: icons.Diagram,
-		NewCommand: newDocument, Available: p.viewAvailable, Open: p.openView,
+		NewCommand: newDocument, OpenCommand: editCommand, Available: p.viewAvailable, Open: p.openView,
 	})
 	plugin.TemplateKindsOf(h).Register(h, string(templates.Diagram), func(d plugin.Document) string { p.openCreated(d); return "" })
 	h.AddCommand(plugin.Command{ID: editCommand, Title: "Edit Diagram", Category: category, Keys: []string{editKey}, Run: p.editDiagram})
@@ -62,6 +62,15 @@ func (p *Plugin) Activate(h plugin.Host) {
 		Checked: func() bool { return p.previews }, Run: p.togglePreviews,
 	})
 	h.AddMenuItems(plugin.MenuInsert, 60, plugin.MenuItem{Command: insertCommand, Title: "Diagram…"})
+	h.AddContextMenu(plugin.ContextEditor, func(ctx plugin.ContextInfo) []plugin.MenuItem {
+		if ctx.Doc == nil {
+			return nil
+		}
+		if _, inside := blockContaining(diagram.FindBlocks(ctx.Doc.Buffer().Lines()), ctx.Pos.Line); !inside {
+			return nil
+		}
+		return []plugin.MenuItem{plugin.CommandItem(editCommand)}
+	})
 	h.AddDecorator(p.decorate)
 	h.AddFoldProvider(p.foldProvider())
 	h.AddHoverProvider(p.hover)
@@ -96,11 +105,7 @@ func (p *Plugin) report(action string, err error) {
 }
 
 func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
-	if !d.Markdown().IsMarkdown() {
-		return false
-	}
-	_, ok := targetBlock(diagram.FindBlocks(d.Buffer().Lines()), line)
-	return ok
+	return d.Markdown().IsMarkdown()
 }
 
 func (p *Plugin) openView(d plugin.Document, line int) plugin.DocumentView {
@@ -135,8 +140,8 @@ func (p *Plugin) editDiagram() {
 	index, inside := blockContaining(blocks, cursor)
 	switch {
 	case len(blocks) == 0:
-		p.h.Toast(plugin.ToastInfo, "No diagram here yet, so let us make one")
-		p.pickInsert()
+		p.h.Toast(plugin.ToastInfo, "No diagram here yet — pick one to insert")
+		p.pickInsertAndOpen()
 	case inside:
 		p.openBlock(d, blocks[index])
 	case len(blocks) == 1:
@@ -176,7 +181,7 @@ func (p *Plugin) togglePreviews() {
 
 const (
 	optionKeysHint = "keys_hint_seen"
-	keysHint       = "Keys are commands here · ? help · Esc back to Write"
+	keysHint       = "Letter keys are commands here"
 )
 
 func (p *Plugin) firstTimeHint() {

@@ -1,6 +1,9 @@
 package diagram
 
 import (
+	"strconv"
+	"strings"
+
 	"mdoffice/internal/core/diagram/graph"
 	"mdoffice/internal/core/diagram/layout"
 	"mdoffice/internal/core/diagram/mermaid"
@@ -43,7 +46,11 @@ func Fit(body []string, width, height int) (*graph.Diagram, *graph.Scene) {
 	if fits(scene, width, height) {
 		return d, scene
 	}
-	candidates := []*graph.Scene{scene, layout.Layout(d, layout.Options{Compact: true})}
+	candidates := []*graph.Scene{
+		scene,
+		layout.Layout(d, layout.Options{Compact: true}),
+		layout.Layout(d, layout.Options{Compact: true, MaxLabelWidth: 14}),
+	}
 	if d.Kind != graph.Sequence && d.Kind != graph.Pie && d.Kind != graph.Mindmap {
 		turned := *d
 		turned.Direction = graph.LeftRight
@@ -117,8 +124,10 @@ func colour(c render.Cell, p Colours) Cell {
 		return out
 	}
 	switch c.Ink {
-	case render.InkBorder, render.InkNoteBorder:
+	case render.InkBorder:
 		out.FG = first(c.Style.Stroke, p.Border)
+	case render.InkNoteBorder:
+		out.FG = first(c.Style.Stroke, p.Note, p.Border)
 	case render.InkText, render.InkNoteText:
 		out.FG = first(c.Style.Color, p.Text)
 	case render.InkEdge, render.InkLifeline:
@@ -142,8 +151,39 @@ func colour(c render.Cell, p Colours) Cell {
 	}
 	if c.Filled && c.Style.Fill != "" {
 		out.BG = c.Style.Fill
+		if c.Style.Color == "" && (c.Ink == render.InkText || c.Ink == render.InkNoteText) {
+			out.FG = contrastInk(c.Style.Fill, out.FG)
+		}
 	}
 	return out
+}
+
+func parseHexRGB(s string) (r, g, b float64, ok bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	switch len(s) {
+	case 3, 4:
+		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
+	case 6, 8:
+		s = s[:6]
+	default:
+		return 0, 0, 0, false
+	}
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return float64(v>>16&0xFF) / 255, float64(v>>8&0xFF) / 255, float64(v&0xFF) / 255, true
+}
+
+func contrastInk(fill, fallback string) string {
+	r, g, b, ok := parseHexRGB(fill)
+	if !ok {
+		return fallback
+	}
+	if 0.2126*r+0.7152*g+0.0722*b > 0.5 {
+		return "#1f2328"
+	}
+	return "#f0f3f6"
 }
 
 func first(values ...string) string {

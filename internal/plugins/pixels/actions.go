@@ -222,6 +222,11 @@ func (v *canvasView) Menu() (string, []plugin.MenuItem) {
 	return "Pixels", v.menu
 }
 
+func (v *canvasView) switchDrawing() {
+	lines := v.doc.Buffer().Lines()
+	v.p.pickDrawing(v.doc, lines, px.FindBlocks(lines))
+}
+
 func (v *canvasView) buildMenu() []plugin.MenuItem {
 	items := v.groupItems(groupEdit)
 	items = append(items,
@@ -234,6 +239,11 @@ func (v *canvasView) buildMenu() []plugin.MenuItem {
 		plugin.Separator(),
 	)
 	items = append(items, v.groupItems(groupFile)...)
+	items = append(items, plugin.MenuItem{
+		Title:   "Switch Drawing…",
+		Enabled: func() bool { return v.siblings > 1 },
+		Run:     v.switchDrawing,
+	})
 	items = append(items, plugin.Separator())
 	items = append(items, v.groupItems(groupHelp)...)
 	return append(items, plugin.CommandItem("view.write"))

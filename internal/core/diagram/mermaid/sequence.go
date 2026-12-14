@@ -10,19 +10,20 @@ type seqArrow struct {
 	token  string
 	stroke graph.Stroke
 	head   graph.Head
+	tail   graph.Head
 }
 
 var seqArrows = []seqArrow{
-	{"<<-->>", graph.StrokeDotted, graph.HeadArrow},
-	{"<<->>", graph.StrokeSolid, graph.HeadArrow},
-	{"-->>", graph.StrokeDotted, graph.HeadArrow},
-	{"->>", graph.StrokeSolid, graph.HeadArrow},
-	{"--x", graph.StrokeDotted, graph.HeadCross},
-	{"-x", graph.StrokeSolid, graph.HeadCross},
-	{"--)", graph.StrokeDotted, graph.HeadOpenArrow},
-	{"-)", graph.StrokeSolid, graph.HeadOpenArrow},
-	{"-->", graph.StrokeDotted, graph.HeadNone},
-	{"->", graph.StrokeSolid, graph.HeadNone},
+	{"<<-->>", graph.StrokeDotted, graph.HeadArrow, graph.HeadArrow},
+	{"<<->>", graph.StrokeSolid, graph.HeadArrow, graph.HeadArrow},
+	{"-->>", graph.StrokeDotted, graph.HeadArrow, graph.HeadNone},
+	{"->>", graph.StrokeSolid, graph.HeadArrow, graph.HeadNone},
+	{"--x", graph.StrokeDotted, graph.HeadCross, graph.HeadNone},
+	{"-x", graph.StrokeSolid, graph.HeadCross, graph.HeadNone},
+	{"--)", graph.StrokeDotted, graph.HeadOpenArrow, graph.HeadNone},
+	{"-)", graph.StrokeSolid, graph.HeadOpenArrow, graph.HeadNone},
+	{"-->", graph.StrokeDotted, graph.HeadNone, graph.HeadNone},
+	{"->", graph.StrokeSolid, graph.HeadNone, graph.HeadNone},
 }
 
 type seqParser struct {
@@ -48,7 +49,7 @@ func (p *parser) sequence(body int) {
 			continue
 		}
 		line := p.lines[i]
-		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(stripInlineComment(line)), ";"))
 		if text == "" {
 			continue
 		}
@@ -235,7 +236,7 @@ func (s *seqParser) message(i int, text string) {
 	}
 	from := strings.TrimSpace(head[:at])
 	to := strings.TrimSpace(head[at+len(arrow.token):])
-	m := &graph.Message{Stroke: arrow.stroke, Head: arrow.head, Line: i}
+	m := &graph.Message{Stroke: arrow.stroke, Head: arrow.head, Tail: arrow.tail, Line: i}
 	if strings.HasPrefix(to, "+") {
 		m.Activate, to = true, strings.TrimSpace(to[1:])
 	} else if strings.HasPrefix(to, "-") {

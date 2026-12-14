@@ -10,6 +10,7 @@ import (
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ports"
+	"mdoffice/internal/ui/keys"
 )
 
 const (
@@ -67,6 +68,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerCommands()
 	p.registerMenus()
 	p.registerStatus()
+	h.AddKeyInterceptor(100, p.interceptKey)
 	h.AddDeactivateHook(p.stopAll)
 	h.AddQuitHook(func(done func()) {
 		p.stopAll()
@@ -74,11 +76,20 @@ func (p *Plugin) Activate(h plugin.Host) {
 	})
 }
 
+func (p *Plugin) interceptKey(_ plugin.Document, e plugin.KeyEvent) bool {
+	if keys.Normalize(e.Key) == "esc" && (p.state == stateSpeaking || p.state == stateSummarizing) {
+		p.hush()
+		return true
+	}
+	return false
+}
+
 func (p *Plugin) registerCommands() {
 	p.h.AddCommand(plugin.Command{
 		ID:       CommandDictate,
 		Title:    "Toggle Dictation",
 		Category: "Tools",
+		Keys:     []string{"ctrl+alt+v"},
 		Keywords: []string{"dictate", "voice", "speech", "vtt", "microphone", "mic", "transcribe"},
 		Run:      p.toggleDictate,
 	})
@@ -101,6 +112,7 @@ func (p *Plugin) registerCommands() {
 		ID:       CommandSummarizeScreen,
 		Title:    "Summarize Screen",
 		Category: "Tools",
+		Keys:     []string{"ctrl+alt+r"},
 		Keywords: []string{"screen summary", "summarize", "tts", "voice", "accessibility", "ai"},
 		Run:      p.summarizeScreen,
 	})

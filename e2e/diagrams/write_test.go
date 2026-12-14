@@ -110,7 +110,7 @@ func TestATallPreviewIsCappedWithAFooterAndDoubleClickOpensTheEditor(t *testing.
 	x, y = find(t, tm.Screen(), "│ Stage 3 │")
 	tm.DoubleClick(x+3, y)
 	tm.WaitFor("Arrows select")
-	tm.WaitFor("Edit  Stage 0")
+	tm.WaitFor("Edit   Stage 0")
 	harness.Quit(t, tm)
 }
 

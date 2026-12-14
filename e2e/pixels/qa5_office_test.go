@@ -93,7 +93,7 @@ func TestQA5FileNewPictureStartsADocumentWithACanvas(t *testing.T) {
 	tm := openArt(t, artNote, harness.Launch{Cols: 120, Rows: 36})
 	clickMenu(t, tm, "File")
 	harness.ClickMenuItem(t, tm, "New")
-	harness.ClickMenuItem(t, tm, "Picture…")
+	harness.ClickMenuItem(t, tm, "Drawing…")
 	tm.WaitFor("Picture name")
 	tm.Press("enter")
 	tm.WaitFor("Canvas size in pixels")

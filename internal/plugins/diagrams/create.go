@@ -25,9 +25,17 @@ func (p *Plugin) templateItems() []plugin.PickItem {
 }
 
 func (p *Plugin) pickInsert() {
+	p.pickInsertWith(false)
+}
+
+func (p *Plugin) pickInsertAndOpen() {
+	p.pickInsertWith(true)
+}
+
+func (p *Plugin) pickInsertWith(openAfter bool) {
 	p.h.Pick(plugin.PickOptions{
 		Title: "Insert Diagram", Placeholder: "What kind of diagram?", Items: p.templateItems(),
-		OnAccept: func(item plugin.PickItem) { p.insertTemplate(item.Data.(templates.Template)) },
+		OnAccept: func(item plugin.PickItem) { p.insertTemplate(item.Data.(templates.Template), openAfter) },
 	})
 }
 
@@ -71,7 +79,7 @@ func (p *Plugin) openCreated(d plugin.Document) {
 	p.h.RevealPosition(d, buffer.Pos{Line: last, Col: len(lines[last])})
 }
 
-func (p *Plugin) insertTemplate(t templates.Template) {
+func (p *Plugin) insertTemplate(t templates.Template, openAfter bool) {
 	d := p.h.ActiveDocument()
 	if d == nil {
 		p.newDocument(t)
@@ -95,6 +103,10 @@ func (p *Plugin) insertTemplate(t templates.Template) {
 		return
 	}
 	if visual(body) {
+		if openAfter {
+			p.report(AppName, p.h.OpenView(d, viewID, start))
+			return
+		}
 		below, err := lineBelow(d, start+len(block)-1)
 		if err != nil {
 			p.report("Insert Diagram", err)

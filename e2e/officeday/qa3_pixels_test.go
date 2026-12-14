@@ -42,7 +42,7 @@ func TestQA3IconDrawnWithTheMouseExportedAndEmbeddedInANoteAndASlide(t *testing.
 	black := rig.Hex("#000000")
 
 	tm.Press("r")
-	tm.WaitFor("Rectangle  X")
+	tm.WaitFor("Rectangle   X")
 	dragPixels(tm, g, rig.MouseLeft, 1, 1, 14, 14)
 	expectPixel(t, tm, g, 14, 14, black)
 	tm.Press(".")

@@ -38,7 +38,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.h = h
 	h.AddView(plugin.ViewSpec{
 		ID: viewID, Name: "Pixels", Description: "Pixel art stored as plain text", Icon: icons.Pixels,
-		NewCommand: newDocument, Available: p.viewAvailable, Open: p.openView,
+		NewCommand: newDocument, OpenCommand: editCommand, Available: p.viewAvailable, Open: p.openView,
 	})
 	h.AddCommand(plugin.Command{
 		ID: editCommand, Title: "Edit Drawing", Category: category, Keys: []string{"alt+u"},
@@ -46,6 +46,15 @@ func (p *Plugin) Activate(h plugin.Host) {
 	})
 	h.AddCommand(plugin.Command{ID: newCommand, Title: "Insert Drawing…", Category: category, Run: p.promptNewDrawing})
 	h.AddMenuItems(plugin.MenuInsert, 60, plugin.MenuItem{Command: newCommand, Title: "Drawing…"})
+	h.AddContextMenu(plugin.ContextEditor, func(ctx plugin.ContextInfo) []plugin.MenuItem {
+		if ctx.Doc == nil {
+			return nil
+		}
+		if _, inside := blockContaining(px.FindBlocks(ctx.Doc.Buffer().Lines()), ctx.Pos.Line); !inside {
+			return nil
+		}
+		return []plugin.MenuItem{plugin.CommandItem(editCommand)}
+	})
 	h.AddCommand(plugin.Command{ID: newDocument, Title: "New Picture…", Category: category, Run: p.promptNewPicture})
 	p.registerCanvasCommands()
 	h.AddDecorator(p.decorate)
@@ -76,17 +85,7 @@ func (p *Plugin) report(action string, err error) {
 }
 
 func (p *Plugin) viewAvailable(d plugin.Document, line int) bool {
-	if !d.Markdown().IsMarkdown() {
-		return false
-	}
-	lines := d.Buffer().Lines()
-	blocks := px.FindBlocks(lines)
-	index, ok := targetBlock(blocks, line)
-	if !ok {
-		return false
-	}
-	_, err := px.ParseLines(blocks[index].Body(lines))
-	return err == nil
+	return d.Markdown().IsMarkdown()
 }
 
 func (p *Plugin) openView(d plugin.Document, line int) plugin.DocumentView {
@@ -121,7 +120,7 @@ func (p *Plugin) editDrawing() {
 	index, inside := blockContaining(blocks, cursor)
 	switch {
 	case len(blocks) == 0:
-		p.h.Toast(plugin.ToastInfo, "No drawing here yet, so let us make one")
+		p.h.Toast(plugin.ToastInfo, "No drawing here yet — pick one to insert")
 		p.promptNewDrawing()
 	case inside:
 		p.openBlock(d, lines, blocks[index])

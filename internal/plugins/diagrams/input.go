@@ -3,8 +3,10 @@ package diagrams
 import (
 	"mdoffice/internal/core/diagram/edit"
 	"mdoffice/internal/core/diagram/graph"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/draw"
+	"mdoffice/internal/ui/keys"
 )
 
 type dragKind int
@@ -45,31 +47,60 @@ func arrowDelta(key string) (dx, dy int, ok bool) {
 	return 0, 0, false
 }
 
+func (v *diagramView) presetNavKey(key string) string {
+	switch settings.NormalizeKeymap(v.p.h.Settings().Keymap) {
+	case settings.KeymapThePro:
+		switch key {
+		case "alt+h":
+			return "left"
+		case "alt+j":
+			return "down"
+		case "alt+k":
+			return "up"
+		case "alt+l":
+			return "right"
+		}
+	case settings.KeymapTheWizard:
+		switch key {
+		case "ctrl+b":
+			return "left"
+		case "ctrl+n":
+			return "down"
+		case "ctrl+p":
+			return "up"
+		case "ctrl+f":
+			return "right"
+		}
+	}
+	return key
+}
+
 func (v *diagramView) HandleKey(e plugin.KeyEvent) bool {
 	v.p.endHint()
 	if v.editor != nil && v.editorKey(e) {
 		return true
 	}
-	if e.Key == "esc" {
+	key := keys.Normalize(e.Key)
+	if key == "esc" {
 		v.escape()
 		return true
 	}
 	if v.drag.kind != dragNone {
 		return true
 	}
-	if dx, dy, ok := arrowDelta(e.Key); ok {
+	if dx, dy, ok := arrowDelta(v.presetNavKey(key)); ok {
 		v.focusToward(dx, dy)
 		return true
 	}
-	switch e.Key {
+	switch key {
 	case "shift+left", "shift+right", "shift+up", "shift+down":
-		dx, dy, _ := arrowDelta(e.Key[len("shift+"):])
+		dx, dy, _ := arrowDelta(key[len("shift+"):])
 		v.run(action{run: func(v *diagramView) { v.moveSelection(dx, dy) }, enabled: hasTargets})
 		return true
 	case "alt+left", "alt+right", "alt+up", "alt+down", "ctrl+left", "ctrl+right", "ctrl+up", "ctrl+down":
-		dx, dy, _ := arrowDelta(e.Key[len("alt+"):])
-		if e.Key[0] == 'c' {
-			dx, dy, _ = arrowDelta(e.Key[len("ctrl+"):])
+		dx, dy, _ := arrowDelta(key[len("alt+"):])
+		if key[0] == 'c' {
+			dx, dy, _ = arrowDelta(key[len("ctrl+"):])
 		}
 		v.pan(dx*8, dy*4)
 		return true

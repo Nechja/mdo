@@ -9,13 +9,13 @@ import (
 
 func TestQC6ANewlyNamedNodeStaysSelectedForTheNextAction(t *testing.T) {
 	tm := openEditor(t, note(small), harness.Launch{Cols: 140, Rows: 40})
-	tm.WaitFor("Edit  Start")
+	tm.WaitFor("Edit   Start")
 	tm.Press("a")
 	tm.WaitFor("Type the label")
 	tm.Type("絵文字 ok")
 	tm.Press("enter")
 	tm.WaitFor("Added 絵文字 ok")
-	harness.WaitStatus(tm, "Edit  絵文字 ok")
+	harness.WaitStatus(tm, "Edit   絵文字 ok")
 	tm.Press("f2")
 	tm.WaitFor("Type the label")
 	tm.Press("ctrl+u")

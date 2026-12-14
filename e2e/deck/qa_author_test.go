@@ -26,7 +26,7 @@ func TestQAHeadingUnderlineInADeckIsFlaggedAndBothViewsAgree(t *testing.T) {
 	tm := startUnderline(t)
 	s := tm.WaitFor(underlineAdvice)
 	_, y := find(t, s, underlineAdvice)
-	if !strings.Contains(s.Line(y), "4 ---") || strings.Count(s.Text(), underlineAdvice) != 1 {
+	if !strings.Contains(s.Line(y), "4  ---") || strings.Count(s.Text(), underlineAdvice) != 1 {
 		t.Fatalf("the advice belongs on line 4 only:\n%s", s.Text())
 	}
 	if !s.Contains("Slide 1/2") || !s.Contains("Slide 2 · Three") {

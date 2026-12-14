@@ -188,19 +188,19 @@ func AddEdge(lines []string, from, to, label string) []string {
 	if !c.editable() || a == nil && c.d.Group(from) == nil || b == nil && c.d.Group(to) == nil {
 		return c.unchanged()
 	}
+	parent := ""
+	if a != nil && b != nil && a.Parent == b.Parent {
+		parent = a.Parent
+	}
 	if c.d.Kind == graph.State {
 		text := stateToken(from) + " --> " + stateToken(to)
 		if label = stateLabel(label); label != "" {
 			text += " : " + label
 		}
-		parent := ""
-		if a != nil && b != nil && a.Parent == b.Parent {
-			parent = a.Parent
-		}
 		c.insertInto(parent, text)
 		return c.done()
 	}
-	c.insertInto("", from+" "+formatLink(linkSpec{head: graph.HeadArrow, length: 1, label: label})+" "+to)
+	c.insertInto(parent, from+" "+formatLink(linkSpec{head: graph.HeadArrow, length: 1, label: label})+" "+to)
 	return c.done()
 }
 
@@ -421,7 +421,7 @@ func ClearPins(lines []string, ids []string) []string {
 
 func SetDirection(lines []string, d graph.Direction) []string {
 	c := begin(lines)
-	if c.src.Header < 0 || c.d.Kind == graph.Unknown || c.d.Kind == graph.Sequence || c.d.Kind == graph.Pie {
+	if c.src.Header < 0 || c.d.Kind == graph.Unknown || c.d.Kind == graph.Sequence || c.d.Kind == graph.Pie || c.d.Kind == graph.Mindmap {
 		return c.unchanged()
 	}
 	if c.d.Kind == graph.Flowchart {
@@ -526,4 +526,58 @@ func Ungroup(lines []string, groupID string) []string {
 	c.deleteStatement(first)
 	c.deleteStatement(last)
 	return c.done()
+}
+
+func SetGroupLabel(lines []string, groupID, label string) []string {
+	c := begin(lines)
+	if !c.editable() || c.d.Group(groupID) == nil {
+		return c.unchanged()
+	}
+	for _, st := range c.src.Statements {
+		if st.Kind != mermaid.StmtSubgraph || st.Group != groupID {
+			continue
+		}
+		if c.d.Kind == graph.State {
+			c.setStateGroupLabel(st, groupID, label)
+			return c.done()
+		}
+		c.setFlowGroupLabel(st, groupID, label)
+		return c.done()
+	}
+	return c.unchanged()
+}
+
+func (c *change) setStateGroupLabel(st mermaid.Statement, groupID, label string) {
+	if !st.Label.Empty() {
+		c.patch(st.Line, st.Label.Start, st.Label.End, `"`+stateLabel(label)+`"`)
+		return
+	}
+	c.patch(st.Line, st.Span.Start, st.Span.End, `state "`+stateLabel(label)+`" as `+groupID+` {`)
+}
+
+func (c *change) setFlowGroupLabel(st mermaid.Statement, groupID, label string) {
+	if !st.Label.Empty() {
+		existing := c.text(st.Line, st.Label)
+		switch {
+		case strings.HasPrefix(existing, "["):
+			if label == "" {
+				c.patch(st.Line, st.Span.Start, st.Span.End, "subgraph "+groupID)
+				return
+			}
+			c.patch(st.Line, st.Label.Start, st.Label.End, "["+mermaid.QuoteLabel(label)+"]")
+			return
+		case strings.HasPrefix(existing, `"`):
+			q := mermaid.QuoteLabel(label)
+			if !strings.HasPrefix(q, `"`) {
+				q = `"` + q + `"`
+			}
+			c.patch(st.Line, st.Label.Start, st.Label.End, q)
+			return
+		}
+	}
+	if label == "" {
+		c.patch(st.Line, st.Span.Start, st.Span.End, "subgraph "+groupID)
+		return
+	}
+	c.patch(st.Line, st.Span.Start, st.Span.End, "subgraph "+groupID+" ["+mermaid.QuoteLabel(label)+"]")
 }

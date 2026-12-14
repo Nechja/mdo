@@ -61,16 +61,6 @@ func TestNewSlideByKeyMenuAndPalette(t *testing.T) {
 	quit(t, tm)
 }
 
-func deckMenu(t *testing.T, tm *rig.Term, item string) {
-	t.Helper()
-	clickMenu(t, tm, "Tools")
-	tm.WaitFor("Deck")
-	tm.ClickText("Deck")
-	tm.WaitFor("Present from Current Slide")
-	tm.ClickText(item)
-	tm.WaitGone("Present from Current Slide")
-}
-
 func TestDuplicateDeleteAndMoveSlideCommands(t *testing.T) {
 	t.Parallel()
 	tm := startOps(t, launch{})
@@ -90,9 +80,9 @@ func TestDuplicateDeleteAndMoveSlideCommands(t *testing.T) {
 	undo2("duplicate")
 
 	goToLine(tm, 9)
-	deckMenu(t, tm, "Duplicate Slide")
+	runPalette(tm, "duplicate slide", "Deck: Duplicate Slide")
 	tm.WaitFor("Slide 3/4")
-	undo2("duplicate by menu")
+	undo2("duplicate by palette again")
 
 	goToLine(tm, 9)
 	runPalette(tm, "delete slide", "Deck: Delete Slide")
@@ -102,7 +92,8 @@ func TestDuplicateDeleteAndMoveSlideCommands(t *testing.T) {
 	undo2("delete")
 
 	goToLine(tm, 9)
-	deckMenu(t, tm, "Delete Slide")
+	clickMenu(t, tm, "Edit")
+	tm.ClickText("Delete Slide")
 	tm.WaitFor("/2")
 	undo2("delete by menu")
 
@@ -116,11 +107,11 @@ func TestDuplicateDeleteAndMoveSlideCommands(t *testing.T) {
 	undo2("move up")
 
 	goToLine(tm, 9)
-	deckMenu(t, tm, "Move Slide Down")
+	runPalette(tm, "move slide down", "Deck: Move Slide Down")
 	tm.WaitFor("Moved slide 2 to 3")
 	tm.WaitFor("Slide 3/3")
-	expectOps(t, tm, "# One\n\nalpha\n\n---\n\n## Three\n\ngamma\n\n---\n\n## Two\n\nbeta\n", "move down by menu")
-	deckMenu(t, tm, "Move Slide Down")
+	expectOps(t, tm, "# One\n\nalpha\n\n---\n\n## Three\n\ngamma\n\n---\n\n## Two\n\nbeta\n", "move down by palette")
+	runPalette(tm, "move slide down", "Deck: Move Slide Down")
 	tm.ExpectText("Slide 3/3")
 	undo2("move down")
 	quit(t, tm)
@@ -197,10 +188,6 @@ func TestStatusSegmentOpensTheOverview(t *testing.T) {
 	tm.WaitFor("5 / 7")
 	tm.Press("esc")
 	tm.WaitFor("Slide 5/7")
-	deckMenu(t, tm, "Slide Overview")
-	tm.WaitFor("5 of 7")
-	tm.Press("esc", "esc")
-	tm.WaitFor("Slide 5/7")
 	quit(t, tm)
 }
 
@@ -235,7 +222,7 @@ func TestSlidesPanelListsAndJumps(t *testing.T) {
 	tm.Type("X")
 	tm.WaitFor("X## Three")
 	tm.Press("ctrl+z")
-	tm.WaitFor("ops.md ×")
+	tm.WaitFor("ops.md  ×")
 
 	runPalette(tm, "focus slides", "Deck: Focus Slides Panel")
 	tm.Press("up")
@@ -245,7 +232,7 @@ func TestSlidesPanelListsAndJumps(t *testing.T) {
 	tm.Type("Y")
 	tm.WaitFor("Y## Two")
 	tm.Press("ctrl+z")
-	tm.WaitFor("ops.md ×")
+	tm.WaitFor("ops.md  ×")
 
 	runPalette(tm, "focus slides", "Deck: Focus Slides Panel")
 	tm.Press("home", "enter")
@@ -444,6 +431,8 @@ func TestNewPresentationFromPaletteMenuAndWelcome(t *testing.T) {
 		t.Fatalf("Deck is not in the welcome app list:\n%s", s.Text())
 	}
 	tm.ClickText("Slide shows you can present")
+	tm.WaitFor("Blank Presentation")
+	tm.Press("enter")
 	s = tm.WaitFor("# Presentation title")
 	if !s.Contains("Slide 1/3") || !s.Contains("Untitled-1") {
 		t.Fatalf("starter deck:\n%s", s.Text())
@@ -459,10 +448,14 @@ func TestNewPresentationFromPaletteMenuAndWelcome(t *testing.T) {
 	tm.WaitFor("Slide 1/3")
 
 	runPalette(tm, "new presentation", "Deck: New Presentation")
+	tm.WaitFor("Blank Presentation")
+	tm.Press("enter")
 	tm.WaitFor("Untitled-2")
 	clickMenu(t, tm, "File")
 	harness.ClickMenuItem(t, tm, "New")
-	harness.ClickMenuItem(t, tm, "Presentation")
+	harness.ClickMenuItem(t, tm, "Presentation…")
+	tm.WaitFor("Blank Presentation")
+	tm.Press("enter")
 	tm.WaitFor("Untitled-3")
 	tm.Type("Third")
 	tm.WaitFor("# Third")
@@ -497,12 +490,15 @@ func TestExportToHTML(t *testing.T) {
 		t.Fatalf("export changed the document")
 	}
 
-	deckMenu(t, tm, "Export…")
+	clickMenu(t, tm, "File")
+	tm.ClickText("Export…")
 	tm.WaitFor("Slides (HTML)")
 	tm.Press("2")
 	tm.WaitFor("Exported talk.html")
 
 	runPalette(tm, "new presentation", "Deck: New Presentation")
+	tm.WaitFor("Blank Presentation")
+	tm.Press("enter")
 	tm.WaitFor("# Presentation title")
 	runPalette(tm, "slides as html", "Deck: Export Slides as HTML")
 	tm.WaitFor("Save the presentation first")

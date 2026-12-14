@@ -1,6 +1,7 @@
 package diagrams
 
 import (
+	"mdoffice/internal/core/diagram/graph"
 	"mdoffice/internal/core/diagram/render"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
@@ -36,6 +37,36 @@ func (p *Plugin) previewBlock(d plugin.Document, start int, body []string) plugi
 		Draw: func(c draw.Canvas, first int) {
 			pic := p.previewPicture(doc, start, body, c.Width())
 			p.drawPreview(c, first, pic)
+		},
+		Mouse: func(e draw.MouseEvent, row int) bool {
+			if e.Action == draw.MouseWheel {
+				return false
+			}
+			if e.Action == draw.MousePress && e.Button == draw.ButtonLeft {
+				if e.Clicks >= 2 {
+					p.report(AppName, p.h.OpenView(d, viewID, start))
+				} else if key := p.h.CommandKeys(editCommand); key != "" {
+					p.h.SetStatusMessage("Double-click or " + key + " to edit diagram")
+				} else {
+					p.h.SetStatusMessage("Double-click to edit diagram")
+				}
+			}
+			return true
+		},
+	}
+}
+
+func (p *Plugin) errorPreviewBlock(d plugin.Document, start int, problem graph.Problem) plugin.Block {
+	message := formatProblem(problem)
+	return plugin.Block{
+		Rows: func(int) int { return 1 },
+		Draw: func(c draw.Canvas, first int) {
+			if first != 0 {
+				return
+			}
+			st := c.Style(theme.DiagError)
+			st.Underline = draw.UnderlineNone
+			c.TextTruncated(previewIndent, 0, max(0, c.Width()-previewIndent), message, st)
 		},
 		Mouse: func(e draw.MouseEvent, row int) bool {
 			if e.Action == draw.MouseWheel {

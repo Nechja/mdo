@@ -377,7 +377,14 @@ func (v *canvasView) drawHeader(c draw.Canvas, ch chrome) {
 		return
 	}
 	x += c.Text(x+1, bar.Y, c.Icon(icons.Pixels), ch.accent.WithBG(ch.surface.BG).WithFG(ch.selected.FG)) + 2
-	c.TextTruncated(x, bar.Y, right-x-1, v.title(), ch.text.With(draw.Bold))
+	drawn := c.TextTruncated(x, bar.Y, right-x-1, v.title(), ch.text.With(draw.Bold))
+	if v.siblings > 1 && drawn > 0 {
+		v.onClick(draw.Rect{X: x, Y: bar.Y, W: drawn, H: 1}, func(e plugin.MouseEvent) {
+			if e.Button == draw.ButtonLeft {
+				v.switchDrawing()
+			}
+		})
+	}
 }
 
 func (v *canvasView) zoomLabels(minimal bool) ([]string, []func()) {

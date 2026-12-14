@@ -26,7 +26,7 @@ func (p *parser) pie(header int) {
 			continue
 		}
 		line := p.lines[i]
-		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(stripInlineComment(line)), ";"))
 		if text == "" {
 			continue
 		}

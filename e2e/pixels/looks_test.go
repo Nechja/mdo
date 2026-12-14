@@ -220,12 +220,12 @@ func TestTheCanvasMenuListsEveryAction(t *testing.T) {
 			}
 		}
 	}
-	clickBelow(t, tm, "Filled Shapes")
+	tm.ClickText("Filled Shapes")
 	tm.WaitGone("Export PNG…")
 	clickMenu(t, tm, "Pixels")
 	tm.WaitFor("Export PNG…")
 	clickBelow(t, tm, "Tool")
-	clickBelow(t, tm, "Ellipse")
+	tm.ClickText("Ellipse     O")
 	waitTool(tm, "Ellipse")
 	tm.WaitFor("Filled")
 

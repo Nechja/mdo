@@ -62,7 +62,7 @@ func TestUJDiagramCanvasHintsThatKeysAreCommandsAndQuestionMarkHelps(t *testing.
 	tm := open(t, note(pipeline), harness.Launch{Cols: 140, Rows: 40})
 	tm.Press(editKey)
 	tm.WaitFor("Arrows select")
-	tm.WaitFor("Keys are commands here · ? help · Esc back to Write")
+	tm.WaitFor("Letter keys are commands here")
 	tm.Press("?")
 	s := tm.WaitFor("Diagram Keys")
 	for _, want := range []string{"Add Node", "Undo", "Esc"} {
@@ -76,7 +76,7 @@ func TestUJDiagramCanvasHintsThatKeysAreCommandsAndQuestionMarkHelps(t *testing.
 	tm.WaitFor("```mermaid")
 	tm.Press(editKey)
 	tm.WaitFor("Arrows select")
-	if tm.Screen().Contains("Keys are commands here") {
+	if tm.Screen().Contains("Letter keys are commands here") {
 		t.Fatalf("the first-time hint came back:\n%s", tm.Screen().Text())
 	}
 	harness.Quit(t, tm)

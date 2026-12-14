@@ -34,7 +34,7 @@ func TestNewDrawingPromptsForSizeAndPaletteThenOpensTheCanvas(t *testing.T) {
 	}
 
 	clickMenu(t, tm, "Insert")
-	tm.ClickText("Insert Drawing…")
+	tm.ClickText("Drawing…")
 	tm.WaitFor("Canvas size in pixels")
 	tm.Type("8x10")
 	tm.Press("enter")

@@ -8,7 +8,7 @@ import (
 	"mdoffice/internal/core/diagram/graph"
 )
 
-var classRelation = regexp.MustCompile(`^([\p{L}\p{N}_~]+|` + "`[^`]*`" + `)\s*(?:"([^"]*)"\s*)?(<\||\*|o|<)?(--|\.\.)(\|>|\*|o|>)?\s*(?:"([^"]*)"\s*)?([\p{L}\p{N}_~]+|` + "`[^`]*`" + `)\s*(?::\s*(.*))?$`)
+var classRelation = regexp.MustCompile(`^([\p{L}\p{N}_~]+(?:-[\p{L}\p{N}_~]+)*|` + "`[^`]*`" + `)\s*(?:"([^"]*)"\s*)?(<\||\*|o|<)?(--|\.\.)(\|>|\*|o|>)?\s*(?:"([^"]*)"\s*)?([\p{L}\p{N}_~]+(?:-[\p{L}\p{N}_~]+)*|` + "`[^`]*`" + `)\s*(?::\s*(.*))?$`)
 
 type classParser struct {
 	*parser
@@ -54,7 +54,7 @@ func (p *parser) class(body int) {
 			continue
 		}
 		line := p.lines[i]
-		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(stripInlineComment(line)), ";"))
 		if text == "" {
 			continue
 		}
@@ -199,8 +199,21 @@ func (c *classParser) line(i int, text string) {
 	c.problem(i, leadingSpace(c.lines[i]), "expected a class, a member or a relation like A <|-- B")
 }
 
+func stripEmptyBraces(s string) (string, bool) {
+	trimmed := strings.TrimSpace(s)
+	if !strings.HasSuffix(trimmed, "}") {
+		return s, false
+	}
+	before := strings.TrimSpace(trimmed[:len(trimmed)-1])
+	if !strings.HasSuffix(before, "{") {
+		return s, false
+	}
+	return strings.TrimSpace(before[:len(before)-1]), true
+}
+
 func (c *classParser) declare(i int, rest string) {
-	open := strings.HasSuffix(rest, "{")
+	rest, emptyBlock := stripEmptyBraces(rest)
+	open := !emptyBlock && strings.HasSuffix(rest, "{")
 	rest = strings.TrimSpace(strings.TrimSuffix(rest, "{"))
 	if rest == "" {
 		c.problem(i, -1, "class needs a name")

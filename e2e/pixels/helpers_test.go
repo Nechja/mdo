@@ -92,7 +92,7 @@ func save(t testing.TB, tm *rig.Term) string {
 	t.Helper()
 	tm.WaitFor("Art.md ●")
 	tm.Press("ctrl+s")
-	tm.WaitFor("Art.md ×")
+	tm.WaitFor("Art.md  ×")
 	return harness.ReadFile(t, artPath(tm))
 }
 

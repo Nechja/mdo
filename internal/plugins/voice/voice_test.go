@@ -104,6 +104,9 @@ func (h *fakeHost) CopyText(text string) {
 	h.copied = text
 	h.mu.Unlock()
 }
+func (h *fakeHost) AddKeyInterceptor(priority int, k plugin.KeyInterceptor) {
+	h.reg.AddKeyInterceptor(ID, priority, k)
+}
 func (h *fakeHost) After(_ time.Duration, _ func()) func() { return func() {} }
 func (h *fakeHost) runUI(fn func()) {
 	h.uiMu.Lock()
@@ -285,5 +288,28 @@ func TestHushAndDeactivateCancelActiveSpeech(t *testing.T) {
 
 	if b.speakCtxErr != context.Canceled {
 		t.Fatalf("after disable: speakCtxErr = %v, want context.Canceled", b.speakCtxErr)
+	}
+}
+
+func TestEscHushesOnlyWhenSpeaking(t *testing.T) {
+	doc := &fakeDoc{id: 1, name: "note.md", buf: newTestBuf("Long text to read.")}
+	h := newFakeHost(doc)
+	b := &fakeBackend{
+		speakBlock:   make(chan struct{}),
+		speakStarted: make(chan struct{}, 1),
+	}
+	p := New(b)
+	p.Activate(h)
+
+	if h.reg.InterceptKey(doc, plugin.KeyEvent{Key: "esc"}) {
+		t.Fatalf("Esc intercepted while idle")
+	}
+	h.runUI(p.readAloud)
+	<-b.speakStarted
+	var consumed bool
+	h.runUI(func() { consumed = h.reg.InterceptKey(doc, plugin.KeyEvent{Key: "esc"}) })
+	h.wg.Wait()
+	if !consumed || b.speakCtxErr != context.Canceled {
+		t.Fatalf("Esc while speaking: consumed=%v err=%v", consumed, b.speakCtxErr)
 	}
 }

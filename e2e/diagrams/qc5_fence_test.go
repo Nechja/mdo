@@ -17,7 +17,7 @@ func TestQC5PinMermaidInAListItemIsPreviewed(t *testing.T) {
 func renameKeepsPrefix(t *testing.T, doc, prefix string) {
 	t.Helper()
 	tm := openEditor(t, doc, harness.Launch{Cols: 140, Rows: 40})
-	tm.WaitFor("Edit  Alpha")
+	tm.WaitFor("Edit   Alpha")
 	tm.Press("f2")
 	tm.WaitFor("Type the label")
 	tm.Press("ctrl+u")

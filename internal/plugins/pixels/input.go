@@ -4,8 +4,10 @@ import (
 	"strings"
 
 	px "mdoffice/internal/core/pixels"
+	"mdoffice/internal/core/settings"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ui/draw"
+	"mdoffice/internal/ui/keys"
 )
 
 const keyboardStride = 4
@@ -436,22 +438,51 @@ func (v *canvasView) escape() {
 
 var leavingKeys = map[string]bool{"ctrl+q": true, "ctrl+w": true, "ctrl+f4": true}
 
+func (v *canvasView) presetNavKey(key string) string {
+	switch settings.NormalizeKeymap(v.p.h.Settings().Keymap) {
+	case settings.KeymapThePro:
+		switch key {
+		case "alt+h":
+			return "left"
+		case "alt+j":
+			return "down"
+		case "alt+k":
+			return "up"
+		case "alt+l":
+			return "right"
+		}
+	case settings.KeymapTheWizard:
+		switch key {
+		case "ctrl+b":
+			return "left"
+		case "ctrl+n":
+			return "down"
+		case "ctrl+p":
+			return "up"
+		case "ctrl+f":
+			return "right"
+		}
+	}
+	return key
+}
+
 func (v *canvasView) HandleKey(e plugin.KeyEvent) bool {
 	if v.drag.kind == dragNone && v.zoneKey(e) {
 		return true
 	}
-	if e.Key == "esc" {
+	key := keys.Normalize(e.Key)
+	if key == "esc" {
 		v.escape()
 		return true
 	}
 	if v.drag.kind != dragNone {
-		return !leavingKeys[e.Key]
+		return !leavingKeys[key]
 	}
-	if dx, dy, ok := arrowDelta(e.Key); ok {
+	if dx, dy, ok := arrowDelta(v.presetNavKey(key)); ok {
 		v.arrow(dx, dy)
 		return true
 	}
-	if e.Key == "space" || e.Key == "enter" {
+	if key == "space" || key == "enter" {
 		v.activate()
 		return true
 	}

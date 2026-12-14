@@ -196,7 +196,7 @@ func (v *diagramView) DocumentChanged(change buffer.Change) {
 	blocks := diagram.FindBlocks(lines)
 	index, found := v.locate(blocks, start)
 	if !found {
-		v.lose("The diagram is gone, so back to Write")
+		v.lose("Diagram removed — back to Write")
 		return
 	}
 	block := blocks[index]

@@ -53,7 +53,11 @@ func (p *parser) state(body int) {
 			continue
 		}
 		line := p.lines[i]
-		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+		raw := line
+		if s.note == nil {
+			raw = stripInlineComment(line)
+		}
+		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), ";"))
 		if text == "" {
 			continue
 		}
