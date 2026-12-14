@@ -1,6 +1,7 @@
 /e2e/artifacts/
 *.test
 /mdo
+/mdo.exe
 *.prof
 *.pprof
 *.out
