@@ -2,72 +2,21 @@ package ui
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"mdoffice/internal/adapters/clipboard"
-	"mdoffice/internal/adapters/config"
-	"mdoffice/internal/adapters/history"
-	"mdoffice/internal/adapters/osfs"
-	"mdoffice/internal/app"
 	"mdoffice/internal/core/settings"
-	"mdoffice/internal/core/theme"
 	"mdoffice/internal/plugin"
 )
 
 func newBenchModel(tb testing.TB, files map[string]string, plugins ...plugin.Plugin) *Model {
 	tb.Helper()
-	root := filepath.ToSlash(tb.TempDir())
-	for name, content := range files {
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			tb.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			tb.Fatal(err)
-		}
-	}
-	state := tb.TempDir()
-	store := config.New(config.Paths{ConfigDir: state, StateDir: state})
-	cfg := settings.Default()
-	cfg.UI.ReducedMotion = true
-	fsys := osfs.New(root)
-	var m *Model
-	ws := app.NewWorkspace(app.Options{
-		FS:       fsys,
-		Root:     root,
-		StateDir: state,
-		History:  history.New(fsys, state),
-		Settings: func() settings.Settings {
-			if m == nil {
-				return cfg
-			}
-			return m.settings
-		},
-	})
-	m = New(Options{
-		Workspace: ws,
-		Store:     store,
-		Settings:  cfg,
-		Themes:    theme.NewRegistry(),
-		Clipboard: clipboard.NewMemory(),
-		FS:        fsys,
-		Plugins:   plugins,
-		StateDir:  state,
-		Version:   "bench",
-	})
-	tb.Cleanup(func() {
-		m.sessionWriter.wait()
-		ws.FlushRecovery()
-	})
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m.View()
-	return m
+	h := newHarnessWith(tb, files, func(o *Options) { o.Version = "bench" }, plugins...)
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	return h.m
 }
 
 func benchMarkdownDoc(lines int) string {

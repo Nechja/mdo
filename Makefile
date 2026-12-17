@@ -1,4 +1,4 @@
-.PHONY: check race e2e-smoke lint vuln hooks build install strip-comments
+.PHONY: check race perf clean e2e-smoke lint vuln hooks build install strip-comments
 
 check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -10,6 +10,12 @@ check:
 
 race:
 	go test -race ./internal/... ./cmd/...
+
+perf:
+	go run ./tools/perf check
+
+clean:
+	rm -rf .perf e2e/artifacts *.test *.prof *.pprof *.heap *.out
 
 e2e-smoke:
 	go test ./e2e -run 'TestVoice|TestAnimated|TestKeymapPresets|TestUIDensity|TestTab|TestQCChrome|TestMenu|TestPlugin'

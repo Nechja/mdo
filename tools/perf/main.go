@@ -60,16 +60,6 @@ func main() {
 	}
 }
 
-func splitPkgs(s string) []string {
-	var out []string
-	for _, f := range strings.Fields(s) {
-		if f != "" {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 func runBench(args []string) error {
 	fs := flag.NewFlagSet("bench", flag.ContinueOnError)
 	pkg := fs.String("pkg", "./internal/... ./cmd/...", "space-separated package patterns")
@@ -90,7 +80,7 @@ func runBench(args []string) error {
 		"-benchtime=" + *benchtime,
 		fmt.Sprintf("-count=%d", *count),
 	}
-	cmdArgs = append(cmdArgs, splitPkgs(*pkg)...)
+	cmdArgs = append(cmdArgs, strings.Fields(*pkg)...)
 
 	var buf bytes.Buffer
 	w := io.MultiWriter(os.Stdout, &buf)
@@ -148,12 +138,14 @@ func runProfile(args []string) error {
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		return err
 	}
+	binPath := filepath.Join(*outDir, "bench.test")
 	cpuPath := filepath.Join(*outDir, "cpu.pprof")
 	memPath := filepath.Join(*outDir, "mem.pprof")
 	tracePath := filepath.Join(*outDir, "trace.out")
 
 	cmdArgs := []string{
 		"test",
+		"-o=" + binPath,
 		"-run=^$",
 		"-bench=" + *bench,
 		"-benchmem",
@@ -172,17 +164,17 @@ func runProfile(args []string) error {
 
 	nodeFlag := fmt.Sprintf("-nodecount=%d", *topN)
 	fmt.Println("\n=== Top CPU ===")
-	_ = execStreaming("go", []string{"tool", "pprof", "-top", nodeFlag, cpuPath}, os.Stdout, os.Stderr)
+	_ = execStreaming("go", []string{"tool", "pprof", "-top", nodeFlag, binPath, cpuPath}, os.Stdout, os.Stderr)
 
 	fmt.Println("\n=== Top Memory (alloc_space) ===")
-	_ = execStreaming("go", []string{"tool", "pprof", "-top", "-alloc_space", nodeFlag, memPath}, os.Stdout, os.Stderr)
+	_ = execStreaming("go", []string{"tool", "pprof", "-top", "-alloc_space", nodeFlag, binPath, memPath}, os.Stdout, os.Stderr)
 
 	fmt.Println("\n=== Top Memory (inuse_space) ===")
-	_ = execStreaming("go", []string{"tool", "pprof", "-top", "-inuse_space", nodeFlag, memPath}, os.Stdout, os.Stderr)
+	_ = execStreaming("go", []string{"tool", "pprof", "-top", "-inuse_space", nodeFlag, binPath, memPath}, os.Stdout, os.Stderr)
 
 	fmt.Printf("\nProfiles saved in %s\n", *outDir)
-	fmt.Printf("  Interactive CPU:  go tool pprof -http=:0 %s\n", cpuPath)
-	fmt.Printf("  Interactive Mem:  go tool pprof -http=:0 -alloc_space %s\n", memPath)
+	fmt.Printf("  Interactive CPU:  go tool pprof -http=:0 %s %s\n", binPath, cpuPath)
+	fmt.Printf("  Interactive Mem:  go tool pprof -http=:0 -alloc_space %s %s\n", binPath, memPath)
 	if *withTrace {
 		fmt.Printf("  Execution trace:  go tool trace %s\n", tracePath)
 	}
@@ -205,7 +197,7 @@ func runMemcheck(args []string) error {
 	if *verbose {
 		cmdArgs = append(cmdArgs, "-v")
 	}
-	cmdArgs = append(cmdArgs, splitPkgs(*pkg)...)
+	cmdArgs = append(cmdArgs, strings.Fields(*pkg)...)
 	return execStreaming("go", cmdArgs, os.Stdout, os.Stderr)
 }
 
@@ -218,7 +210,7 @@ func runRace(args []string) error {
 	}
 
 	cmdArgs := []string{"test", "-race", "-count=1", "-timeout=" + *timeout}
-	cmdArgs = append(cmdArgs, splitPkgs(*pkg)...)
+	cmdArgs = append(cmdArgs, strings.Fields(*pkg)...)
 	return execStreaming("go", cmdArgs, os.Stdout, os.Stderr)
 }
 

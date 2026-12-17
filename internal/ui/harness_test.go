@@ -18,18 +18,18 @@ import (
 )
 
 type harness struct {
-	t     *testing.T
+	t     testing.TB
 	m     *Model
 	root  string
 	store *config.Store
 }
 
-func newHarness(t *testing.T, files map[string]string, plugins ...plugin.Plugin) *harness {
+func newHarness(t testing.TB, files map[string]string, plugins ...plugin.Plugin) *harness {
 	t.Helper()
 	return newHarnessWith(t, files, func(*Options) {}, plugins...)
 }
 
-func newHarnessWith(t *testing.T, files map[string]string, adjust func(*Options), plugins ...plugin.Plugin) *harness {
+func newHarnessWith(t testing.TB, files map[string]string, adjust func(*Options), plugins ...plugin.Plugin) *harness {
 	t.Helper()
 	root := filepath.ToSlash(t.TempDir())
 	for name, content := range files {
