@@ -295,6 +295,7 @@ type ViewSpec struct {
 	OpenCommand string
 	Hidden      bool
 	Available   func(d Document, line int) bool
+	Detected    func(d Document) bool
 	Open        func(d Document, line int) DocumentView
 }
 

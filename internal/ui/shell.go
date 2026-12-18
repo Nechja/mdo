@@ -86,6 +86,7 @@ type Model struct {
 	active    int
 	activated *tab
 	tabScroll int
+	switcher  switcherCache
 
 	focus         focusTarget
 	docks         [3]dockState

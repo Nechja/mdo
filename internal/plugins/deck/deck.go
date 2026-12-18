@@ -124,6 +124,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddView(plugin.ViewSpec{
 		ID: viewID, Name: "Deck", Description: "Slide shows you can present", Icon: icons.Deck, NewCommand: cmdNewPresentation,
 		Available: func(d plugin.Document, _ int) bool { return d.Markdown().IsMarkdown() },
+		Detected:  func(d plugin.Document) bool { return d.Markdown().IsMarkdown() && p.outlined(d).count() >= 2 },
 		Open:      func(d plugin.Document, line int) plugin.DocumentView { return p.openPresenter(d, line) },
 	})
 	plugin.TemplateKindsOf(h).Register(h, string(templates.Deck), p.openCreated)

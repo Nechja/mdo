@@ -52,6 +52,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddView(plugin.ViewSpec{
 		ID: viewID, Name: AppName, Description: "Flowcharts and diagrams", Icon: icons.Diagram,
 		NewCommand: newDocument, OpenCommand: editCommand, Available: p.viewAvailable, Open: p.openView,
+		Detected: func(d plugin.Document) bool {
+			return d.Markdown().IsMarkdown() && len(diagram.FindBlocks(d.Buffer().Lines())) > 0
+		},
 	})
 	plugin.TemplateKindsOf(h).Register(h, string(templates.Diagram), func(d plugin.Document) string { p.openCreated(d); return "" })
 	h.AddCommand(plugin.Command{ID: editCommand, Title: "Edit Diagram", Category: category, Keys: []string{editKey}, Run: p.editDiagram})

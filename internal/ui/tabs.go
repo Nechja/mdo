@@ -448,10 +448,11 @@ func (m *Model) tabMinWidthFits(d densityMetrics) bool {
 	if d.tabMinWidth <= 0 {
 		return false
 	}
-	if m.layout.tabBar.W <= 0 {
+	stripW := m.tabStripWidth(m.layout.tabBar.W)
+	if stripW <= 0 {
 		return true
 	}
-	return len(m.tabs)*(d.tabMinWidth+d.tabGap) <= m.layout.tabBar.W
+	return len(m.tabs)*(d.tabMinWidth+d.tabGap) <= stripW
 }
 
 func (m *Model) tabWidth(t *tab) int {
@@ -481,7 +482,7 @@ func (m *Model) revealActiveTab() {
 	if m.active < m.tabScroll {
 		m.tabScroll = max(0, m.active)
 	}
-	avail := m.layout.tabBar.W - 4
+	avail := m.tabStripWidth(m.layout.tabBar.W) - 4
 	if avail <= 0 {
 		return
 	}
@@ -509,7 +510,11 @@ func (m *Model) drawTabBar(c draw.Canvas) {
 	if m.tabScroll > 0 {
 		x = m.drawTabScroller(c, 0, icons.ScrollLeft, -1)
 	}
+	switcher, switcherW := m.viewSwitcher(c.Width())
 	limit := c.Width()
+	if switcherW > 0 {
+		limit = c.Width() - switcherW - 2
+	}
 	overflow := false
 	for i := m.tabScroll; i < len(m.tabs); i++ {
 		w := m.tabWidth(m.tabs[i])
@@ -534,6 +539,9 @@ func (m *Model) drawTabBar(c draw.Canvas) {
 		}
 		m.tabBarWheel(e)
 	})
+	if switcherW > 0 {
+		m.drawViewSwitcher(c, c.Width()-switcherW-1, switcher)
+	}
 }
 
 func (m *Model) tabBarWheel(e draw.MouseEvent) {
@@ -661,6 +669,10 @@ func (m *Model) tabMouse(i, closeX, closeW int, e draw.MouseEvent) {
 }
 
 func (m *Model) tabAtScreenX(sx int) int {
+	limit := m.layout.tabBar.X + m.tabStripWidth(m.layout.tabBar.W)
+	if m.layout.tabBar.W > 0 && sx >= limit {
+		return -1
+	}
 	tabGap := m.density().tabGap
 	x := m.layout.tabBar.X
 	if m.tabScroll > 0 {

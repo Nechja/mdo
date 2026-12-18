@@ -39,6 +39,9 @@ func (p *Plugin) Activate(h plugin.Host) {
 	h.AddView(plugin.ViewSpec{
 		ID: viewID, Name: "Pixels", Description: "Pixel art stored as plain text", Icon: icons.Pixels,
 		NewCommand: newDocument, OpenCommand: editCommand, Available: p.viewAvailable, Open: p.openView,
+		Detected: func(d plugin.Document) bool {
+			return d.Markdown().IsMarkdown() && len(px.FindBlocks(d.Buffer().Lines())) > 0
+		},
 	})
 	h.AddCommand(plugin.Command{
 		ID: editCommand, Title: "Edit Drawing", Category: category, Keys: []string{"alt+u"},

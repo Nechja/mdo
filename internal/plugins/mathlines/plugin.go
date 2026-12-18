@@ -72,6 +72,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 		NewCommand:  commandNewDocument,
 		OpenCommand: commandOpen,
 		Available:   p.viewAvailable,
+		Detected:    p.hasTables,
 		Open:        p.openGrid,
 	})
 	plugin.TemplateKindsOf(h).Register(h, string(templates.Sheet), func(d plugin.Document) string { p.openCreated(d); return "" })
