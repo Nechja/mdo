@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const lockRetry = 20 * time.Millisecond
+const lockRetry = 5 * time.Millisecond
 
 func lockFile(path string) (unlock func(), err error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
