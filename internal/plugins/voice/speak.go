@@ -47,16 +47,40 @@ func (p *Plugin) readScreen() {
 	p.speakText(spoken)
 }
 
-func (p *Plugin) summarizeScreen() {
+func (p *Plugin) whereAmI() {
 	if p.backend == nil {
 		p.h.Toast(plugin.ToastWarn, "Voice backend is unavailable.")
 		return
 	}
-	screen := p.h.ScreenText()
-	if doc := p.h.ActiveDocument(); doc != nil && doc.Name() != "" {
-		screen = "Active note: " + doc.Name() + "\n" + screen
+	spoken := corevoice.DescribeLocation(p.captureSnapshot())
+	if spoken == "" {
+		p.h.Toast(plugin.ToastInfo, "Nothing on screen to describe.")
+		return
 	}
-	input := corevoice.BuildScreenSummaryInput(screen, corevoice.DefaultSummaryChars)
+	p.h.SetStatusMessage(spoken)
+	p.speakText(spoken)
+}
+
+func (p *Plugin) captureSnapshot() corevoice.ScreenSnapshot {
+	snap := p.h.ScreenSnapshot()
+	if snap.Empty() {
+		snap.Fallback = p.h.ScreenText()
+	}
+	if snap.ActiveNote == nil {
+		if doc := p.h.ActiveDocument(); doc != nil && doc.Name() != "" {
+			snap.ActiveNote = &corevoice.NoteLocation{Name: doc.Name(), Modified: doc.Modified()}
+		}
+	}
+	return snap
+}
+
+func (p *Plugin) summarizeScreen(detail corevoice.SummaryDetail) {
+	if p.backend == nil {
+		p.h.Toast(plugin.ToastWarn, "Voice backend is unavailable.")
+		return
+	}
+	snap := p.captureSnapshot()
+	instructions, input := corevoice.BuildScreenSummary(snap, detail, 0)
 	if input == "" {
 		p.h.Toast(plugin.ToastInfo, "Nothing on screen to summarize.")
 		return
@@ -64,8 +88,12 @@ func (p *Plugin) summarizeScreen() {
 	s := p.h.Settings()
 	sumCfg, ok := summaryConfig(s)
 	if !ok {
-		p.h.Toast(plugin.ToastInfo, "No summary model configured; reading screen text.")
-		p.speakText(input)
+		p.h.Toast(plugin.ToastInfo, "No summary model configured; reading screen location.")
+		fallback := corevoice.DescribeLocation(snap)
+		if fallback == "" {
+			fallback = input
+		}
+		p.speakText(fallback)
 		return
 	}
 	p.hush()
@@ -77,7 +105,7 @@ func (p *Plugin) summarizeScreen() {
 	p.setState(stateSummarizing)
 
 	p.h.Go(func() any {
-		summary, err := p.backend.Summarize(ctx, sumCfg, corevoice.SummaryInstructions, input)
+		summary, err := p.backend.Summarize(ctx, sumCfg, instructions, input)
 		if err != nil {
 			return speakResult{seq: seq, err: err}
 		}

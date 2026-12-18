@@ -7,6 +7,7 @@ import (
 
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
+	corevoice "mdoffice/internal/core/voice"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/plugin"
 	"mdoffice/internal/ports"
@@ -16,11 +17,14 @@ import (
 const (
 	ID = "voice"
 
-	CommandDictate         = "voice.dictate"
-	CommandReadAloud       = "voice.read-aloud"
-	CommandReadScreen      = "voice.read-screen"
-	CommandSummarizeScreen = "voice.summarize-screen"
-	CommandHush            = "voice.hush"
+	CommandDictate                 = "voice.dictate"
+	CommandReadAloud               = "voice.read-aloud"
+	CommandReadScreen              = "voice.read-screen"
+	CommandSummarizeScreen         = "voice.summarize-screen"
+	CommandSummarizeScreenDetailed = "voice.summarize-screen-detailed"
+	CommandWhereAmI                = "voice.where-am-i"
+	CommandToggleDictateButton     = "voice.show-dictate-button"
+	CommandHush                    = "voice.hush"
 
 	defaultTimeout = 30 * time.Second
 )
@@ -68,6 +72,7 @@ func (p *Plugin) Activate(h plugin.Host) {
 	p.registerCommands()
 	p.registerMenus()
 	p.registerStatus()
+	h.AddSettingsListener(func(settings.Settings) { h.Redraw() })
 	h.AddKeyInterceptor(100, p.interceptKey)
 	h.AddDeactivateHook(p.stopAll)
 	h.AddQuitHook(func(done func()) {
@@ -89,7 +94,7 @@ func (p *Plugin) registerCommands() {
 		ID:       CommandDictate,
 		Title:    "Toggle Dictation",
 		Category: "Tools",
-		Keys:     []string{"ctrl+alt+v"},
+		Keys:     []string{"ctrl+alt+v", "alt+shift+v"},
 		Keywords: []string{"dictate", "voice", "speech", "vtt", "microphone", "mic", "transcribe"},
 		Run:      p.toggleDictate,
 	})
@@ -112,9 +117,33 @@ func (p *Plugin) registerCommands() {
 		ID:       CommandSummarizeScreen,
 		Title:    "Summarize Screen",
 		Category: "Tools",
-		Keys:     []string{"ctrl+alt+r"},
+		Keys:     []string{"alt+shift+y", "ctrl+alt+r"},
 		Keywords: []string{"screen summary", "summarize", "tts", "voice", "accessibility", "ai"},
-		Run:      p.summarizeScreen,
+		Run:      func() { p.summarizeScreen(corevoice.SummaryQuick) },
+	})
+	p.h.AddCommand(plugin.Command{
+		ID:       CommandSummarizeScreenDetailed,
+		Title:    "Summarize Screen (Detailed)",
+		Category: "Tools",
+		Keys:     []string{"alt+shift+i", "ctrl+alt+shift+r"},
+		Keywords: []string{"screen summary", "detailed", "walkthrough", "summarize", "tts", "voice", "accessibility", "ai"},
+		Run:      func() { p.summarizeScreen(corevoice.SummaryDetailed) },
+	})
+	p.h.AddCommand(plugin.Command{
+		ID:       CommandWhereAmI,
+		Title:    "Where Am I?",
+		Category: "Tools",
+		Keys:     []string{"alt+shift+w", "ctrl+alt+w"},
+		Keywords: []string{"where", "location", "orient", "focus", "cursor", "tts", "voice", "accessibility"},
+		Run:      p.whereAmI,
+	})
+	p.h.AddCommand(plugin.Command{
+		ID:       CommandToggleDictateButton,
+		Title:    "Show Dictation Button",
+		Category: "Tools",
+		Keywords: []string{"dictate", "voice", "mic", "button", "status bar"},
+		Checked:  func() bool { return p.h.Settings().Voice.ShowDictateButton },
+		Run:      p.toggleDictateButton,
 	})
 	p.h.AddCommand(plugin.Command{
 		ID:       CommandHush,
@@ -132,7 +161,10 @@ func (p *Plugin) registerMenus() {
 		plugin.CommandItem(CommandReadAloud),
 		plugin.CommandItem(CommandReadScreen),
 		plugin.CommandItem(CommandSummarizeScreen),
+		plugin.CommandItem(CommandSummarizeScreenDetailed),
+		plugin.CommandItem(CommandWhereAmI),
 		plugin.Separator(),
+		plugin.CommandItem(CommandToggleDictateButton),
 		plugin.CommandItem(CommandHush),
 	))
 }
@@ -141,7 +173,7 @@ func (p *Plugin) registerStatus() {
 	p.h.AddStatusSegment(plugin.StatusSegment{
 		ID:       "voice.state",
 		Side:     plugin.SideRight,
-		Priority: plugin.StatusPriorityInactiveFeature,
+		Priority: plugin.StatusPriorityGrammar,
 		Role:     theme.StatusAccent,
 		HasRole:  true,
 		Text:     p.statusText,
@@ -173,17 +205,36 @@ func (p *Plugin) statusText() string {
 		}
 		return "🔊 Speaking"
 	default:
+		if p.h != nil && p.h.Settings().Voice.ShowDictateButton {
+			if ascii {
+				return "Mic"
+			}
+			return "🎤 Dictate"
+		}
 		return ""
 	}
 }
 
 func (p *Plugin) statusClicked() {
 	switch p.state {
+	case stateIdle:
+		if p.h != nil && p.h.Settings().Voice.ShowDictateButton {
+			p.toggleDictate()
+		}
 	case stateListening:
 		p.stopDictation()
 	case stateSpeaking, stateSummarizing:
 		p.hush()
 	}
+}
+
+func (p *Plugin) toggleDictateButton() {
+	on := !p.h.Settings().Voice.ShowDictateButton
+	if err := p.h.UpdateSettings(func(s *settings.Settings) { s.Voice.ShowDictateButton = on }); err != nil {
+		p.h.Toast(plugin.ToastError, "Could not update setting: "+plugin.ErrorReason(err))
+		return
+	}
+	p.h.Redraw()
 }
 
 func (p *Plugin) setState(next voiceState) {

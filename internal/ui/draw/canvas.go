@@ -128,13 +128,24 @@ func (f *Frame) String() string {
 }
 
 func (f *Frame) PlainText() string {
+	return f.PlainTextRect(f.Bounds())
+}
+
+func (f *Frame) PlainTextRect(r Rect) string {
+	if f == nil {
+		return ""
+	}
+	clip := r.Intersect(f.Bounds())
+	if clip.Empty() {
+		return ""
+	}
 	var b strings.Builder
-	for y := 0; y < f.h; y++ {
-		if y > 0 {
+	for y := clip.Y; y < clip.Bottom(); y++ {
+		if y > clip.Y {
 			b.WriteByte('\n')
 		}
 		var row strings.Builder
-		for x := 0; x < f.w; x++ {
+		for x := clip.X; x < clip.Right(); x++ {
 			if c := f.cells[y*f.w+x]; c.Width > 0 {
 				row.WriteString(c.Text)
 			}

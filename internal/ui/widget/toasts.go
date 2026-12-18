@@ -77,7 +77,26 @@ type ToastOrigin struct {
 	Place  any
 }
 
+type ToastSnapshot struct {
+	Level plugin.ToastLevel
+	Text  string
+}
+
 func NewToasts() *Toasts { return &Toasts{} }
+
+func (t *Toasts) Active(now time.Time) []ToastSnapshot {
+	if t == nil {
+		return nil
+	}
+	var out []ToastSnapshot
+	for _, item := range t.items {
+		if item == nil || item.hidden || item.gone(now) {
+			continue
+		}
+		out = append(out, ToastSnapshot{Level: item.level, Text: item.text})
+	}
+	return out
+}
 
 func toastLifetime(level plugin.ToastLevel, text string) time.Duration {
 	switch level {

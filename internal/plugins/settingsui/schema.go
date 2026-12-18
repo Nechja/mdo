@@ -147,10 +147,10 @@ var known = []meta{
 	{key: "grammar.timeout_seconds", page: pageGrammar, label: "Timeout (seconds)", help: "Request timeout in seconds (+2m while a model loads).", min: 1, max: 600, step: 5},
 	{key: "grammar.check_on_save", page: pageGrammar, label: "Check on save", help: "Check the full document on save."},
 
-	{key: "voice.stt_base_url", page: pageVoice, label: "Transcription URL", help: "OpenAI-compatible /v1 server for voice dictation.", keywords: []string{"voice", "vtt", "stt", "whisper", "dictation"}},
+	{key: "voice.stt_base_url", page: pageVoice, label: "Transcription URL", help: "OpenAI-compatible /v1 or whisper.cpp server for voice dictation.", keywords: []string{"voice", "vtt", "stt", "whisper", "dictation"}},
 	{key: "voice.stt_model", page: pageVoice, label: "Transcription model", help: "Model name sent for dictation.", keywords: []string{"voice", "vtt", "stt", "whisper"}},
 	{key: "voice.stt_api_key", page: pageVoice, label: "Transcription API key", help: "Optional API key for dictation.", secret: true},
-	{key: "voice.stt_device", page: pageVoice, label: "Microphone device", help: "ALSA capture device (empty uses system default).", keywords: []string{"mic", "audio", "alsa"}},
+	{key: "voice.stt_device", page: pageVoice, label: "Microphone device", help: "Audio capture device (empty uses system default).", keywords: []string{"mic", "audio", "alsa", "dshow"}},
 	{key: "voice.stt_language", page: pageVoice, label: "Dictation language", help: "ISO language code such as en (empty auto-detects)."},
 	{key: "voice.tts_backend", page: pageVoice, label: "Speech engine", help: "Text-to-speech backend for reading aloud.", keywords: []string{"tts", "speech", "piper", "espeak", "say"},
 		options: []option{
@@ -165,6 +165,7 @@ var known = []meta{
 	{key: "voice.summary_base_url", page: pageVoice, label: "Summary URL", help: "Server for screen summary (empty uses Grammar URL).", keywords: []string{"summary", "screen", "ai"}},
 	{key: "voice.summary_model", page: pageVoice, label: "Summary model", help: "Model for screen summary (empty uses Grammar model)."},
 	{key: "voice.summary_api_key", page: pageVoice, label: "Summary API key", help: "Optional API key for screen summary.", secret: true},
+	{key: "voice.show_dictate_button", page: pageVoice, label: "Show dictation button", help: "Keep a clickable dictation button visible in the status bar.", keywords: []string{"voice", "dictate", "mic", "button", "status"}},
 
 	{key: "vault.root", page: pageFolder, label: "Start folder", help: "Folder opened when starting mdo from home (applies on restart).", path: true, restart: true},
 	{key: "vault.ignore", page: pageFolder, label: "Folders and files to skip", help: "Comma-separated glob patterns excluded from search, links, and tree (e.g. drafts/, *.tmp, archive/**)."},

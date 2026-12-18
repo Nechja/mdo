@@ -19,6 +19,16 @@ import (
 
 var errRedirect = errors.New("redirect refused")
 
+type httpStatusError struct {
+	label  string
+	status int
+	body   string
+}
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("%s server returned HTTP %d: %s", e.label, e.status, e.body)
+}
+
 func refuseRedirect(req *http.Request, _ []*http.Request) error {
 	return fmt.Errorf("%w to %s", errRedirect, req.URL.Redacted())
 }
@@ -66,7 +76,11 @@ func (p *Port) postRequest(ctx context.Context, endpoint, contentType, apiKey st
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s server returned HTTP %d: %s", label, resp.StatusCode, strings.TrimSpace(string(data)))
+		return nil, &httpStatusError{
+			label:  label,
+			status: resp.StatusCode,
+			body:   strings.TrimSpace(string(data)),
+		}
 	}
 	return data, nil
 }
@@ -84,7 +98,15 @@ func (p *Port) Transcribe(ctx context.Context, cfg ports.VoiceSTTConfig, audio [
 	if err != nil {
 		return "", err
 	}
-	data, err := p.postRequest(ctx, base+"/audio/transcriptions", contentType, cfg.APIKey, &body, cfg.Timeout, defaultSTTTimeout, "transcription")
+	payload := body.Bytes()
+	endpoint, fallback := transcriptionEndpoints(base)
+	data, err := p.postRequest(ctx, endpoint, contentType, cfg.APIKey, bytes.NewReader(payload), cfg.Timeout, defaultSTTTimeout, "transcription")
+	if err != nil && fallback != "" {
+		var statusErr *httpStatusError
+		if errors.As(err, &statusErr) && statusErr.status == http.StatusNotFound {
+			data, err = p.postRequest(ctx, fallback, contentType, cfg.APIKey, bytes.NewReader(payload), cfg.Timeout, defaultSTTTimeout, "transcription")
+		}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -121,4 +143,12 @@ func encodeTranscriptionMultipart(dst *bytes.Buffer, cfg ports.VoiceSTTConfig, w
 		return "", err
 	}
 	return mw.FormDataContentType(), nil
+}
+
+func transcriptionEndpoints(base string) (primary, fallback string) {
+	if strings.HasSuffix(base, "/inference") || strings.HasSuffix(base, "/audio/transcriptions") {
+		return base, ""
+	}
+	root := strings.TrimSuffix(base, "/v1")
+	return base + "/audio/transcriptions", root + "/inference"
 }

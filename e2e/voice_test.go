@@ -15,7 +15,7 @@ func TestVoiceMenuPaletteAndPreferences(t *testing.T) {
 	harness.ClickMenu(t, tm, "Tools")
 	harness.ClickMenuItem(t, tm, "Voice")
 	s := tm.WaitFor("Summarize Screen")
-	for _, item := range []string{"Toggle Dictation", "Read Aloud", "Read Screen", "Summarize Screen", "Stop Speaking"} {
+	for _, item := range []string{"Toggle Dictation", "Read Aloud", "Read Screen", "Summarize Screen", "Summarize Screen (Detailed)", "Where Am I?", "Stop Speaking"} {
 		if !s.Contains(item) {
 			t.Fatalf("Tools > Voice submenu missing %q:\n%s", item, s.Text())
 		}

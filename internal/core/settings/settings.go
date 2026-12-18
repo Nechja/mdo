@@ -218,17 +218,18 @@ func (g Grammar) Timeout() time.Duration { return time.Duration(g.TimeoutSeconds
 func (g Grammar) Active() bool { return g.Enabled && g.Provider != GrammarOff }
 
 type Voice struct {
-	STTBaseURL     string `toml:"stt_base_url"`
-	STTModel       string `toml:"stt_model"`
-	STTAPIKey      string `toml:"stt_api_key"`
-	STTDevice      string `toml:"stt_device"`
-	STTLanguage    string `toml:"stt_language"`
-	TTSBackend     string `toml:"tts_backend"`
-	PiperDir       string `toml:"piper_dir"`
-	TTSVoice       string `toml:"tts_voice"`
-	SummaryBaseURL string `toml:"summary_base_url"`
-	SummaryModel   string `toml:"summary_model"`
-	SummaryAPIKey  string `toml:"summary_api_key"`
+	STTBaseURL        string `toml:"stt_base_url"`
+	STTModel          string `toml:"stt_model"`
+	STTAPIKey         string `toml:"stt_api_key"`
+	STTDevice         string `toml:"stt_device"`
+	STTLanguage       string `toml:"stt_language"`
+	TTSBackend        string `toml:"tts_backend"`
+	PiperDir          string `toml:"piper_dir"`
+	TTSVoice          string `toml:"tts_voice"`
+	SummaryBaseURL    string `toml:"summary_base_url"`
+	SummaryModel      string `toml:"summary_model"`
+	SummaryAPIKey     string `toml:"summary_api_key"`
+	ShowDictateButton bool   `toml:"show_dictate_button"`
 }
 
 type Vault struct {

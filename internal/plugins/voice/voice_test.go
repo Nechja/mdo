@@ -46,6 +46,7 @@ type fakeHost struct {
 	cfg         settings.Settings
 	doc         *fakeDoc
 	screen      string
+	snapshot    corevoice.ScreenSnapshot
 	toasts      []string
 	status      string
 	copied      string
@@ -86,9 +87,19 @@ func (h *fakeHost) Documents() []plugin.Document {
 	return []plugin.Document{h.doc}
 }
 func (h *fakeHost) Settings() settings.Settings { return h.cfg }
-func (h *fakeHost) Icons() icons.Set            { return icons.New(icons.KindUnicode) }
-func (h *fakeHost) ScreenText() string          { return h.screen }
-func (h *fakeHost) Redraw()                     {}
+func (h *fakeHost) UpdateSettings(change func(*settings.Settings)) error {
+	h.mu.Lock()
+	change(&h.cfg)
+	h.mu.Unlock()
+	return nil
+}
+func (h *fakeHost) AddSettingsListener(fn func(settings.Settings)) {
+	h.reg.AddSettingsListener(ID, fn)
+}
+func (h *fakeHost) Icons() icons.Set                         { return icons.New(icons.KindUnicode) }
+func (h *fakeHost) ScreenText() string                       { return h.screen }
+func (h *fakeHost) ScreenSnapshot() corevoice.ScreenSnapshot { return h.snapshot }
+func (h *fakeHost) Redraw()                                  {}
 func (h *fakeHost) SetStatusMessage(text string) {
 	h.mu.Lock()
 	h.status = text
@@ -130,6 +141,8 @@ type fakeBackend struct {
 	transcribed  string
 	spoken       []string
 	summaryOut   string
+	summaryInst  string
+	summaryIn    string
 	recordReady  chan struct{}
 	speakBlock   chan struct{}
 	speakStarted chan struct{}
@@ -175,7 +188,11 @@ func (b *fakeBackend) Speak(ctx context.Context, _ ports.VoiceTTSConfig, text st
 	return nil
 }
 
-func (b *fakeBackend) Summarize(_ context.Context, _ ports.VoiceSummaryConfig, _, _ string) (string, error) {
+func (b *fakeBackend) Summarize(_ context.Context, _ ports.VoiceSummaryConfig, inst, in string) (string, error) {
+	b.mu.Lock()
+	b.summaryInst = inst
+	b.summaryIn = in
+	b.mu.Unlock()
 	return b.summaryOut, nil
 }
 
@@ -246,7 +263,7 @@ func TestSummarizeScreenWithModelAndFallback(t *testing.T) {
 	p := New(b)
 	p.Activate(h)
 
-	p.summarizeScreen()
+	p.summarizeScreen(corevoice.SummaryQuick)
 	h.wg.Wait()
 	if len(b.spoken) != 1 || b.spoken[0] == "" {
 		t.Fatalf("fallback spoken = %v, want non-empty screen text", b.spoken)
@@ -254,10 +271,67 @@ func TestSummarizeScreenWithModelAndFallback(t *testing.T) {
 
 	h.cfg.Voice.SummaryBaseURL = "http://localhost:11434/v1"
 	h.cfg.Voice.SummaryModel = "gemma3"
-	p.summarizeScreen()
+	h.snapshot = corevoice.ScreenSnapshot{
+		Focus:      corevoice.FocusInfo{Kind: "editor", Label: "notes.md"},
+		ActiveNote: &corevoice.NoteLocation{Name: "notes.md", Line: 2, Column: 1, LineCount: 5},
+		Regions:    []corevoice.ScreenRegion{{Kind: "editor", Name: "notes.md", Text: "Hello from the editor"}},
+	}
+	p.summarizeScreen(corevoice.SummaryDetailed)
 	h.wg.Wait()
 	if len(b.spoken) != 2 || b.spoken[1] != "You are editing notes.md." {
 		t.Fatalf("summary spoken = %v, want cleaned summary", b.spoken)
+	}
+	if b.summaryInst != corevoice.DetailedSummaryInstructions {
+		t.Fatalf("expected detailed instructions, got %q", b.summaryInst)
+	}
+}
+
+func TestWhereAmISpeaksLocationWithoutModel(t *testing.T) {
+	doc := &fakeDoc{id: 1, name: "plan.md", buf: newTestBuf("# Goals\n\nShip slice 1")}
+	h := newFakeHost(doc)
+	h.snapshot = corevoice.ScreenSnapshot{
+		Focus:      corevoice.FocusInfo{Kind: "editor"},
+		ActiveNote: &corevoice.NoteLocation{Name: "plan.md", Modified: true, Line: 3, Column: 1, LineCount: 3, Heading: "Goals"},
+	}
+	b := &fakeBackend{}
+	p := New(b)
+	p.Activate(h)
+
+	p.whereAmI()
+	h.wg.Wait()
+	if len(b.spoken) != 1 || b.spoken[0] == "" {
+		t.Fatalf("whereAmI spoken = %v, want non-empty orientation", b.spoken)
+	}
+}
+
+func TestDictateButtonSettingAndClick(t *testing.T) {
+	doc := &fakeDoc{id: 1, name: "note.md", buf: newTestBuf("")}
+	h := newFakeHost(doc)
+	b := &fakeBackend{
+		recordSample: loudTone(400),
+		transcribed:  "clicked dictation",
+		recordReady:  make(chan struct{}),
+	}
+	p := New(b)
+	p.Activate(h)
+
+	if got := p.statusText(); got != "" {
+		t.Fatalf("statusText while hidden = %q, want empty", got)
+	}
+	p.toggleDictateButton()
+	if !h.cfg.Voice.ShowDictateButton {
+		t.Fatalf("expected ShowDictateButton to be enabled")
+	}
+	if got := p.statusText(); got != "🎤 Dictate" {
+		t.Fatalf("statusText while shown = %q, want 🎤 Dictate", got)
+	}
+
+	h.runUI(p.statusClicked)
+	<-b.recordReady
+	h.runUI(p.statusClicked)
+	h.wg.Wait()
+	if got := doc.buf.Text(); got != "clicked dictation" {
+		t.Fatalf("buffer text = %q, want clicked dictation", got)
 	}
 }
 

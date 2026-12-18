@@ -11,6 +11,7 @@ import (
 	"mdoffice/internal/core/settings"
 	"mdoffice/internal/core/theme"
 	"mdoffice/internal/core/vault"
+	"mdoffice/internal/core/voice"
 	"mdoffice/internal/icons"
 	"mdoffice/internal/ports"
 	"mdoffice/internal/ui/draw"
@@ -214,6 +215,7 @@ type SystemEnv interface {
 	CopyText(text string)
 	ClipboardText() string
 	ScreenText() string
+	ScreenSnapshot() voice.ScreenSnapshot
 	Logf(format string, args ...any)
 }
 

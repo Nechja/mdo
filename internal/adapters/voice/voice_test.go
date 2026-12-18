@@ -64,6 +64,45 @@ func TestTranscribeUploadsWAVAndParsesText(t *testing.T) {
 	}
 }
 
+func TestTranscribeFallsBackToWhisperInferenceOn404(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.URL.Path == "/v1/audio/transcriptions" {
+			http.Error(w, "File Not Found", http.StatusNotFound)
+			return
+		}
+		if r.URL.Path != "/inference" {
+			http.Error(w, "unexpected path", http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, `{"text":"from inference"}`)
+	}))
+	defer srv.Close()
+
+	p := newPort(nil, srv.Client())
+	got, err := p.Transcribe(context.Background(), ports.VoiceSTTConfig{
+		BaseURL: srv.URL,
+	}, []float32{0.1, -0.1, 0.2, -0.2})
+	if err != nil {
+		t.Fatalf("Transcribe failed: %v", err)
+	}
+	if got != "from inference" {
+		t.Fatalf("got %q, want from inference", got)
+	}
+	if len(paths) != 2 || paths[0] != "/v1/audio/transcriptions" || paths[1] != "/inference" {
+		t.Fatalf("paths = %v, want [/v1/audio/transcriptions /inference]", paths)
+	}
+
+	paths = nil
+	got, err = p.Transcribe(context.Background(), ports.VoiceSTTConfig{
+		BaseURL: srv.URL + "/inference",
+	}, []float32{0.1, -0.1})
+	if err != nil || got != "from inference" || len(paths) != 1 || paths[0] != "/inference" {
+		t.Fatalf("explicit /inference failed: got=%q err=%v paths=%v", got, err, paths)
+	}
+}
+
 func TestSummarizePostsChatCompletionAndRefusesRedirect(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/redirect/chat/completions" {
