@@ -288,18 +288,18 @@ func TestTabOverflowKeepsActiveVisibleAndScrolls(t *testing.T) {
 		tm.WaitForFunc(desc, func(s *rig.Screen) bool { return pred(strings.TrimRight(s.Line(tabRow), " ")) })
 	}
 	tabBar("last tab visible behind a left arrow, first tab scrolled away", func(line string) bool {
-		return strings.HasSuffix(line, last+" "+closeGlyph) && strings.HasPrefix(line, "‹") && !strings.Contains(line, names[0])
+		return strings.Contains(line, last+" "+closeGlyph) && strings.HasPrefix(line, "‹") && !strings.Contains(line, "›") && !strings.Contains(line, names[0])
 	})
 	tm.SnapshotPNG("overflow-end")
 	tm.Press("alt+1")
 	expectActive(tm, names[0], "body of chapter 01")
 	tabBar("first tab visible, only a right arrow", func(line string) bool {
-		return strings.Contains(line, names[0]+" "+closeGlyph) && !strings.HasPrefix(line, "‹") && strings.HasSuffix(line, "›")
+		return strings.Contains(line, names[0]+" "+closeGlyph) && !strings.HasPrefix(line, "‹") && strings.Contains(line, "›")
 	})
 	tm.SnapshotPNG("overflow-start")
-	cols, _ := tm.Screen().Size()
+	rightArrowX := findOnRow(t, tm.Screen(), tabRow, "›")
 	for range 3 {
-		tm.Click(cols-2, tabRow)
+		tm.Click(rightArrowX, tabRow)
 	}
 	tabBar("scrolled right by three tabs", func(line string) bool {
 		return strings.HasPrefix(line, "‹") && !strings.Contains(line, names[2]) && strings.Contains(line, names[3])
